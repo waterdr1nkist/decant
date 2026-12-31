@@ -43,16 +43,25 @@
   $effect(save)
 
   function go(view: Tool | 'settings') {
+    // A box left open on a page that's no longer shown is invisible but still blocks every click.
+    if (view !== app.view) document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close(''))
     app.view = view
     if (view !== 'settings') settings.last = view
   }
   // Which way the sidebar highlight is travelling, and whether it's only a short hop.
   let place = -1
-  let trip = $state({ up: false, near: false })
+  let trip = $state({ up: false, near: false, leap: false })
+  let nav = $state<HTMLElement>()
   $effect.pre(() => {
     const to = app.view === 'settings' ? 99 : untrack(() => shown.indexOf(app.view as Tool))
-    if (to !== place) trip = { up: to < place, near: Math.abs(to - place) < 3 }
+    if (to !== place) trip = { up: to < place, near: Math.abs(to - place) < 3, leap: place >= 0 && Math.abs(to - place) > 9 }
     place = to
+  })
+  // Settings is at the far end, so the highlight doesn't cross all that empty space. It drops in from just beside where it's going.
+  $effect(() => {
+    if (!trip.leap || document.documentElement.hasAttribute('data-still')) return
+    nav?.animate([{ translate: `0 ${trip.up ? 30 : -30}px`, scale: '0.96 0.7', opacity: 0 }, { opacity: 1, offset: 0.3 }, {}],
+      { pseudoElement: '::before', duration: 180, easing: getComputedStyle(document.documentElement).getPropertyValue('--settle') })
   })
   let sizing: ReturnType<typeof setTimeout>
   function resized() {
@@ -103,6 +112,9 @@
     }
   }
 
+  // Nothing may fail silently: a button that seems to do nothing is worse than a message.
+  addEventListener('unhandledrejection', (e) => say(`That didn't work. ${e.reason?.message ?? e.reason}`, true))
+
   onMount(() => {
     getCurrentWindow().show()
     listen<string>('copied-link', (e) => copied(e.payload))
@@ -120,6 +132,7 @@
 
   function keys(e: KeyboardEvent) {
     if (!e.ctrlKey || e.altKey) return
+    if (document.querySelector('dialog[open]')) { e.preventDefault(); return }
     const n = Number(e.key)
     if (n >= 1 && n <= shown.length) { go(shown[n - 1]); e.preventDefault() }
     if (e.key === ',') { go('settings'); e.preventDefault() }
@@ -131,7 +144,7 @@
 <svelte:window onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault() }} />
 
 <div class={['frame', { slim: settings.slim, ...trip }]}>
-  <nav class="glide fill" aria-label="Tools">
+  <nav class="glide fill" aria-label="Tools" bind:this={nav}>
     <div class="brand"><img src={logo} alt="" width="30" height="30" /><span>Decant</span></div>
     {#each shown as t (t)}
       {const T = $derived(TOOL[t])}
@@ -192,10 +205,11 @@
   /* Its leading edge sets off first, so it stretches like a drop of liquid and then gathers itself. */
   nav::before {
     inset: anchor(top) anchor(right) anchor(bottom) anchor(left); width: auto; height: auto; border-radius: var(--round); box-shadow: var(--shine), 0 2px 10px color-mix(in oklch, var(--pour) 30%, transparent);
-    transition: 0.26s var(--settle); transition-property: top, bottom, left, right; transition-duration: 0.3s, 0.22s, 0.26s, 0.26s;
+    transition: 0.2s var(--settle); transition-property: top, bottom, left, right; transition-duration: 0.23s, 0.17s, 0.2s, 0.2s;
   }
-  .up nav::before { transition-duration: 0.22s, 0.3s, 0.26s, 0.26s; }
+  .up nav::before { transition-duration: 0.17s, 0.23s, 0.2s, 0.2s; }
   .near nav::before { transition-timing-function: var(--spring); }
+  .leap nav::before { transition: none; }
   .frame { --from: 1; } .up { --from: -1; }
   :global([data-solid]) nav { background: var(--glass); box-shadow: none; } :global([data-solid]) nav button { box-shadow: none; }
   nav button:focus-visible { outline-color: var(--on-glass); }

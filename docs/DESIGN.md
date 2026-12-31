@@ -76,10 +76,18 @@ How it works, in `src/app.css` and `src/lib/glass.ts`:
 - A page slides in from the direction the highlight travelled. The bottom bar stays put.
 - The curves are real damped springs. `--spring` bounces about 11% and is for short hops. `--settle`
   bounces 2% and is for longer trips, where a big bounce would leave its track.
-- Switching takes about a quarter of a second, and most of the distance is covered in the first tenth.
+- Switching takes about a fifth of a second, and most of the distance is covered in the first tenth.
   People do it all day, so it should feel instant with a bit of life, never like waiting.
+- Long trips aren't travelled. To and from Settings, the highlight drops in from just beside its new place.
+  Going to a PDF page jumps close and eases in over 130 ms, however far away it is.
 - Everything can be interrupted, and nothing waits for an animation to finish.
 - The Animation setting, or asking Windows for less motion, makes every change instant.
+
+## Buttons that can't do anything yet
+
+- Leave them pressable and say what's missing, unless the reason is obvious on screen. A grey button looks broken.
+- An error always shows a message. Nothing fails silently.
+- A dialog closes when its page is left, because a hidden dialog still blocks every click.
 
 ## The liquid
 

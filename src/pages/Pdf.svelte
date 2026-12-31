@@ -58,6 +58,10 @@
     ed.setMode('select')
     view?.scrollTo(0, 0)
   }
+  function saveNow() {
+    if (doc!.dirty || ed.typing || ed.busy) save()
+    else say('Nothing has changed yet, so there’s nothing to save.')
+  }
   async function save(): Promise<boolean> { return doc ? ed.save(doc.path).then((ok) => { if (ok) say('Saved'); return ok }) : false }
   async function saveCopy() {
     const path = await saveAs({ defaultPath: doc!.path.replace(/(\.pdf)?$/i, ' (edited).pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
@@ -194,7 +198,9 @@
     const dir = await open({ directory: true, title: 'Choose where to put the pages' })
     if (dir) api.pdf.split(dir).then((f) => { say(`Saved ${f.length} PDFs`); api.reveal(f[0]) }, (e) => say(String(e), true))
   }
-  const remove = () => ed.edit({ op: 'deletePages', pages: target }).then((ok) => { if (ok) ed.picked = [] })
+  /** A PDF can't have no pages, so removing the last ones means taking the whole PDF out. */
+  const all = $derived(!!doc && target.length >= doc.pages.length)
+  const remove = () => all ? close() : ed.edit({ op: 'deletePages', pages: target }).then((ok) => { if (ok) ed.picked = [] })
   async function redact() {
     const by = Map.groupBy($state.snapshot(ed.redactions), (r) => r.page)
     for (const [page, rs] of by) if (!(await ed.edit({ op: 'redact', page, areas: rs.map((r) => r.area) }))) return
@@ -228,9 +234,27 @@
   }
   function go(i: number) {
     ed.current = i
-    view?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'start', behavior: settings.motion ? 'smooth' : 'auto' })
+    const page = view?.querySelector(`[data-page="${i}"]`)
+    if (!view || !page) return
+    // The browser's own smooth scrolling takes longer the further it goes. This jumps close, then eases in, so every page takes the same moment.
+    cancelAnimationFrame(moving)
+    const from = view.scrollTop
+    page.scrollIntoView({ block: 'start', behavior: 'instant' })
+    const to = view.scrollTop, start = to - Math.max(-160, Math.min(160, to - from))
+    let began = 0
+    if (to === from || document.documentElement.hasAttribute('data-still')) { moving = 0; return }
+    const step = (now: number) => {
+      began ||= now
+      const t = Math.min(1, (now - began) / 130)
+      view?.scrollTo(0, start + (to - start) * (1 - (1 - t) ** 3))
+      moving = t < 1 ? requestAnimationFrame(step) : 0
+    }
+    view.scrollTo(0, start)
+    moving = requestAnimationFrame(step)
   }
+  let moving = 0
   function scrolled() {
+    if (moving) return // the page being gone to is already marked
     const mid = view!.getBoundingClientRect().top + view!.clientHeight / 3
     const at = [...view!.querySelectorAll<HTMLElement>('[data-page]')].findLast((p) => p.getBoundingClientRect().top <= mid)
     if (at) ed.current = Number(at.dataset.page)
@@ -297,8 +321,8 @@
         <button disabled={doc.pages.length < 2} onclick={act(split)}>Split into single pages…</button>
       </div>
       <button class="btn" onclick={saveCopy}>Save a copy</button>
-      <button class="btn pour" disabled={!doc.dirty && !ed.typing && !ed.busy} onclick={save}><Save size={16} />Save</button>
-      <button class="btn bare icon" title="Close this PDF" aria-label="Close this PDF" onclick={close}><X size={18} /></button>
+      <button class="btn pour" onclick={saveNow}><Save size={16} />Save</button>
+      <button class="btn" title="Take this PDF out of Decant. The file itself stays on your PC." aria-label="Close this PDF" onclick={close}><X size={16} />Close</button>
     </div>
     {#if ed.mode === 'redact' || ed.redactions.length}
       <div class="notice" role="status">
@@ -324,7 +348,7 @@
         <div class="pageacts">
           <button class="btn bare icon" title="Turn {target.length > 1 ? `${target.length} pages` : 'page'}" aria-label="Turn page" onclick={() => ed.edit({ op: 'rotate', pages: target, degrees: 90 })}><RotateCw size={17} /></button>
           <button class="btn bare icon" title="Add pages from another PDF" aria-label="Add pages from another PDF" onclick={addPdf}><FilePlus2 size={17} /></button>
-          <button class="btn bare icon" title="Delete {target.length > 1 ? `${target.length} pages` : 'page'}" aria-label="Delete page" disabled={target.length >= doc.pages.length} onclick={remove}><Trash2 size={17} /></button>
+          <button class="btn bare icon" title={all ? 'Close this PDF' : `Delete ${target.length > 1 ? `${target.length} pages` : 'page'}`} aria-label={all ? 'Close this PDF' : 'Delete page'} onclick={remove}><Trash2 size={17} /></button>
         </div>
       </div>
       <div class="desk" style:--bars="{bar + 26}px">
@@ -421,7 +445,7 @@
   .thumb { display: grid; justify-items: center; gap: 0.3em; padding: 0.5em; border: 0; border-radius: var(--round); background: none; font-size: 0.9em; color: var(--soft); touch-action: none; }
   .thumb:hover { background: var(--sunk); } .thumb.picked { background: var(--sunk); color: var(--ink); }
   .thumb.on .num { font-weight: 700; color: var(--ink); }
-  .mini { width: 6.2em; background: #fff; box-shadow: 0 0 0 1px #0002; } .strip::before { border-radius: 1px; outline: 2.5px solid var(--pour); outline-offset: 0; }
+  .mini { width: 6.2em; background: #fff; box-shadow: 0 0 0 1px #0002; } .strip::before { transition-duration: 0.09s; border-radius: 1px; outline: 2.5px solid var(--pour); outline-offset: 0; }
   .mini img { width: 100%; height: 100%; display: block; } .mini img:not([src]) { visibility: hidden; }
   .carried { opacity: 0.35; } .gap { flex: none; height: 3px; border-radius: 3px; background: var(--pour); }
   .pageacts { display: flex; justify-content: center; gap: 0.2em; padding: 0.4em; border-top: 1px solid var(--line); }

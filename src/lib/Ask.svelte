@@ -6,7 +6,8 @@
   let answer: (v: string) => void = () => {}
   export function ask() {
     el!.returnValue = ''
-    el!.showModal()
+    if (el!.open) answer('') // asked again before the last question was answered
+    else el!.showModal()
     return new Promise<string>((r) => (answer = r))
   }
   const close = (v: string) => el!.close(v)

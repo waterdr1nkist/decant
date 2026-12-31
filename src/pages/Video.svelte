@@ -33,11 +33,12 @@
     if (!app.incoming.length) return
     const paths = app.incoming
     app.incoming = []
+    const slow = setTimeout(() => say('Opening it…'), 500)
     api.inspect(paths).then((files) => {
       const videos = files.filter((f) => f.kind === 'video')
       if (videos.length < files.length || !files.length) say('Only videos can be edited here.', true)
-      cut.add(videos)
-    })
+      return cut.add(videos)
+    }).then(() => { if (app.toast?.text === 'Opening it…') app.toast = null }).finally(() => clearTimeout(slow))
   })
   // Load a clip when it's chosen. The window may only play files it has been handed.
   $effect(() => {
@@ -148,6 +149,7 @@
   }
 
   function make() {
+    if (untouched) return say('Drag the ends of the strip to trim it, or choose a crop, then save.')
     video?.pause()
     const first = cut.clips[0].name.replace(/\.[^.]+$/, '')
     const job = new Job('video', cut.clips.length > 1 ? `${first} and ${cut.clips.length - 1} more` : first, { duration: total })
@@ -239,7 +241,7 @@
   {#snippet foot()}
     <SaveTo bind:dir={settings.videoDir} />
     {#if clip}<span class="soft num">{precise(total)} long</span>{/if}
-    <button class="btn pour big" disabled={!clip || untouched} onclick={make}>{label}</button>
+    <button class="btn pour big" disabled={!clip} onclick={make}>{label}</button>
   {/snippet}
 </Page>
 

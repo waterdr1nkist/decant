@@ -91,7 +91,7 @@ svg.lucide { flex: none; }
 :root[data-sizing] .glide::before { transition: none; }
 
 /* A page arriving after a switch. --from is 1 when moving down the sidebar and -1 when moving up. */
-.arrive { animation: arrive-fade 0.1s ease-out, arrive-slide 0.26s var(--settle); }
+.arrive { animation: arrive-fade 0.1s ease-out, arrive-slide 0.2s var(--settle); }
 @keyframes arrive-fade { from { opacity: 0; } }
 @keyframes arrive-slide { from { translate: 0 calc(var(--from, 1) * 14px); } }
 
