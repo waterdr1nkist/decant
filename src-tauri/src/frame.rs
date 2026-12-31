@@ -102,7 +102,7 @@ fn note(w: &WebviewWindow) {
 /// screen, so it's kept out of sight from the moment it exists until it's painted, a few milliseconds later.
 mod launch {
     use super::*;
-    use windows::Win32::Graphics::Dwm::DWMWA_CLOAK;
+    use windows::Win32::Graphics::Dwm::{DwmFlush, DWMWA_CLOAK};
     use windows::Win32::Graphics::Gdi::{GetDC, RedrawWindow, ReleaseDC, GdiFlush, RDW_ERASE, RDW_ERASENOW, RDW_INVALIDATE};
     use windows::Win32::Graphics::GdiPlus::{
         FillModeAlternate, GdipAddPathArc, GdipClosePathFigure, GdipCreateFromHDC, GdipCreatePath, GdipCreateSolidFill, GdipDeleteBrush, GdipDeleteGraphics, GdipDeletePath,
@@ -156,6 +156,8 @@ mod launch {
                 } else if big && m.message == WM_SIZE && m.wParam.0 == SIZE_MAXIMIZED as usize {
                     // This paints it at its new size, which comes back through here.
                     let _ = unsafe { RedrawWindow(Some(m.hwnd), None, None, RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW) };
+                    // A big window takes longer to reach the screen than it does to paint.
+                    let _ = unsafe { DwmFlush() };
                     uncover();
                 }
             }
@@ -194,12 +196,14 @@ mod launch {
     }
 }
 
-/// While nobody can see it, the page is told to live on as little memory as it can. Everything in it keeps working.
+/// While nobody can see it, the page stops drawing and lives on as little memory as it can. Everything else in it keeps working.
+/// Nothing tells it by itself: without this, a minimised window goes on drawing every frame behind the game being recorded.
 fn rest(w: &WebviewWindow, out_of_sight: bool) {
     static RESTING: AtomicBool = AtomicBool::new(false);
     if RESTING.swap(out_of_sight, Ordering::Relaxed) == out_of_sight { return }
     let level = if out_of_sight { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
     let _ = w.with_webview(move |v| unsafe {
+        let _ = v.controller().SetIsVisible(!out_of_sight);
         // Older versions of Edge's engine don't know this, and that's fine.
         if let Ok(v) = v.controller().CoreWebView2().and_then(|v| v.cast::<ICoreWebView2_19>()) { let _ = v.SetMemoryUsageTargetLevel(level); }
     });
