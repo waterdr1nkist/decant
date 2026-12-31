@@ -8,6 +8,8 @@ import { settings, type Tool } from './settings.svelte'
 export const app = $state({
   view: 'convert' as Tool | 'settings',
   about: null as About | null,
+  /** Whether the graphics card can help. null until something has asked. */
+  gpu: null as boolean | null,
   dragging: false,
   /** Where the files being dragged are, in page pixels. */
   pointer: { x: 0, y: 0 },
@@ -26,6 +28,10 @@ type Action = { label: string; go: () => void }
 let timer: ReturnType<typeof setTimeout>
 /** Wait for this before judging a file: files can arrive before `app.about` does when Decant is opened with them. */
 export const loaded = api.about().then((a) => { app.about = a })
+
+/** Finds out about the graphics card, once, when a page first needs to know. */
+let asked = false
+export function askGpu() { if (!asked) { asked = true; api.gpuReady().then((yes) => (app.gpu = yes), () => {}) } }
 
 /** For things that aren't about one particular file. Those go on the file's row. */
 export function say(text: string, bad = false, action?: Action, ms = action ? 15000 : bad ? 9000 : 4000) {

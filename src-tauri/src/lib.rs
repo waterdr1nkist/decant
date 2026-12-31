@@ -218,19 +218,23 @@ fn look_up(app: AppHandle, jobs: State<Jobs>, id: String, url: String, whole_pla
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct About { version: String, downloader: String, gpu: bool, downloads: Option<PathBuf>, inputs: Vec<&'static str>, videos: Vec<&'static str>, shrinkable: Vec<&'static str>, photos: Vec<&'static str>, sounds: Vec<&'static str>, cleanable: Vec<&'static str>, fonts: Vec<&'static str> }
+struct About { version: String, downloads: Option<PathBuf>, inputs: Vec<&'static str>, videos: Vec<&'static str>, shrinkable: Vec<&'static str>, photos: Vec<&'static str>, sounds: Vec<&'static str>, cleanable: Vec<&'static str>, fonts: Vec<&'static str> }
 
+/// What the page needs to know from the start. Anything that takes a while to find out is asked for separately.
 #[tauri::command(async)]
 fn about(app: AppHandle) -> About {
     About {
         version: app.package_info().version.to_string(),
-        downloader: download::version().unwrap_or_default(),
-        gpu: media::encoder_works("h264_nvenc"),
         downloads: app.path().download_dir().ok(),
         inputs: formats::accepted(), videos: formats::video_inputs(), shrinkable: formats::shrinkable(), photos: formats::photos(), sounds: formats::sounds(), cleanable: clean::accepted(), fonts: pdf::font_names(),
     }
 }
 
+/// Whether this PC's graphics card can compress video. Trying it takes a moment the first time.
+#[tauri::command(async)]
+fn gpu_ready() -> bool { media::encoder_works("h264_nvenc") }
+#[tauri::command(async)]
+fn downloader_version() -> Res<String> { download::version() }
 #[tauri::command(async)]
 fn update_downloader() -> Res<String> { download::update(&Ctx::new(Arc::default(), |_, _| {})) }
 
@@ -356,7 +360,10 @@ fn video_strip(path: PathBuf, seconds: f64) -> Res<tauri::ipc::Response> { video
 #[tauri::command]
 fn watch_folder(app: AppHandle, dir: Option<PathBuf>) { watch::folder(dir, move |p| { let _ = app.emit("watched-file", p); }) }
 #[tauri::command]
-fn window_edge(window: tauri::WebviewWindow, colour: Option<[u8; 3]>) -> Res { frame::edge(&window, colour) }
+fn dress_window(window: tauri::WebviewWindow, line: Option<[u8; 3]>, faces: [frame::Face; 2]) -> Res { frame::dress(&window, line, faces) }
+/// Carries on out of sight, with an icon by the clock.
+#[tauri::command]
+fn hide_window(window: tauri::WebviewWindow) { frame::hide(&window) }
 #[tauri::command]
 fn cover_maximise(window: tauri::WebviewWindow, area: Option<[i32; 4]>) -> Res { frame::cover(&window, area) }
 
@@ -415,6 +422,8 @@ pub fn run() {
         .manage(recorder::Chosen::default())
         .manage(Waiting(Mutex::new(vec![opened(std::env::args().skip(1))])))
         .setup(|app| {
+            // First, so there's something to see while the rest gets ready.
+            frame::open(app)?;
             if !cfg!(debug_assertions) {
                 proc::set_tools_dir(&app.path().resource_dir()?.join("tools"));
             }
@@ -426,7 +435,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, inspect, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
-            check_update, install_update, open_page, window_edge, cover_maximise, thumbnail, open_file, copied_files, pdf_lock, pdf_read_scans,
+            check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, open_file, copied_files, pdf_lock, pdf_read_scans,
             photo_preview, remover_ready, forget_remover, sound_wave, hidden_details, plan_names, rename_files, files_in, still_there,
             recorder::record_sources, recorder::record_shot, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split

@@ -57,12 +57,14 @@
     await api.showMenu(on).catch((e) => say(String(e), true))
     menu = await api.menuShown()
   }
+  let downloader = $state('')
+  api.downloaderVersion().then((v) => (downloader = v), () => {})
   async function update() {
     updating = true
     try {
       const v = await api.updateDownloader()
-      say(v === app.about?.downloader ? 'The downloader is already up to date.' : `Downloader updated to ${v}.`)
-      if (app.about) app.about.downloader = v
+      say(v === downloader ? 'The downloader is already up to date.' : `Downloader updated to ${v}.`)
+      downloader = v
     } catch (e) { say(String(e), true) } finally { updating = false }
   }
 </script>
@@ -167,7 +169,7 @@
         <p class="soft">Decant {app.about?.version ?? ''} is free and open source. Files never leave this PC.</p>
         <div class="line"><span>New versions<small class="soft"><button class="link soft" onclick={() => api.openPage('/releases').catch((e) => say(String(e), true))}>See what changed</button></small></span>
           <button class="btn" disabled={looking} onclick={lookForUpdate}>{looking ? 'Checking' : 'Check now'}</button></div>
-        <div class="line"><span>Video downloader<small class="soft num">Version {app.about?.downloader ?? ''}. Update it if downloads stop working.</small></span>
+        <div class="line"><span>Video downloader<small class="soft num">{downloader ? `Version ${downloader}. ` : ''}Update it if downloads stop working.</small></span>
           <button class="btn" disabled={updating} onclick={update}>{updating ? 'Updating' : 'Update'}</button></div>
       </section>
     </div>

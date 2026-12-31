@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Plus } from '@lucide/svelte'
   import { api } from '../lib/api'
-  import { app, Job, queue, loaded, say } from '../lib/app.svelte'
+  import { app, askGpu, Job, queue, loaded, say } from '../lib/app.svelte'
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
   import Row from '../lib/Row.svelte'
@@ -11,6 +11,7 @@
   import Seg from '../lib/Seg.svelte'
   import { compressWith, settings, type Preset } from '../lib/settings.svelte'
 
+  askGpu()
   const o = $derived(settings.compress)
   const jobs = $derived(queue.of('compress'))
   const ready = $derived(jobs.filter((j) => j.state === 'ready'))
@@ -44,7 +45,7 @@
     })
   })
 
-  const run = (job: Job) => queue.start(job, { kind: 'compress', src: job.detail.path!, options: compressWith(o, o.gpu && !!app.about?.gpu) }, settings.compressDir)
+  const run = (job: Job) => queue.start(job, { kind: 'compress', src: job.detail.path!, options: compressWith(o, o.gpu) }, settings.compressDir)
 </script>
 
 <Page title="Compress">
@@ -100,7 +101,7 @@
       {#if videos}<label><span>Plays on</span>
         <select bind:value={o.hevc}><option value={false}>Everything</option><option value={true}>Newer devices, better quality</option></select>
       </label>{/if}
-      {#if videos && app.about?.gpu}
+      {#if videos && app.gpu}
         <label class="row"><span>Use graphics card<small class="soft">Much faster, slightly lower quality</small></span><input class="switch" type="checkbox" role="switch" bind:checked={o.gpu} /></label>
       {/if}
     </aside>

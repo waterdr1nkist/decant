@@ -30,7 +30,7 @@ export type JobUpdate =
   | { state: 'cancelled'; id: string }
 export type Entry = { url: string; title: string; duration: number | null; thumbnail: string | null }
 export type Found = { title: string; channel: string; playlist: boolean; heights: number[]; entries: Entry[] }
-export type About = { version: string; downloader: string; gpu: boolean; downloads: string | null; inputs: string[]; videos: string[]; shrinkable: string[]; photos: string[]; sounds: string[]; cleanable: string[]; fonts: string[] }
+export type About = { version: string; downloads: string | null; inputs: string[]; videos: string[]; shrinkable: string[]; photos: string[]; sounds: string[]; cleanable: string[]; fonts: string[] }
 
 export type Area = { x: number; y: number; w: number; h: number }
 export type Style = { font: string; size: number; color: string; bold: boolean; italic: boolean }
@@ -45,6 +45,9 @@ export type MediaInfo = { duration: number; width: number; height: number; fps: 
 export type SpeechModel = { id: 'fast' | 'accurate'; mb: number; ready: boolean }
 export type Edit = { op: string; [k: string]: unknown }
 
+/** The page from a distance, painted on the window the moment it opens. The panel is the one the tools sit on. */
+export type Face = { back: number[]; panel: { x: number; y: number; w: number; gap: number; round: number; colour: number[] } | null }
+
 /** Files opened from outside, and the tool chosen for them if there was one. */
 export type Opened = { tool: 'convert' | 'compress' | 'video' | 'pdf' | 'photo' | 'sound' | 'clean' | null; paths: string[] }
 
@@ -54,6 +57,9 @@ export const api = {
   inspect: (paths: string[]) => invoke<FileInfo[]>('inspect', { paths }),
   lookUp: (id: string, url: string, wholePlaylist: boolean) => invoke<Found>('look_up', { id, url, wholePlaylist }),
   about: () => invoke<About>('about'),
+  /** Whether the graphics card can compress video. Trying it takes a moment the first time. */
+  gpuReady: () => invoke<boolean>('gpu_ready'),
+  downloaderVersion: () => invoke<string>('downloader_version'),
   updateDownloader: () => invoke<string>('update_downloader'),
   reveal: (path: string) => invoke('reveal', { path }),
   takeOpened: () => invoke<Opened[]>('take_opened'),
@@ -70,8 +76,10 @@ export const api = {
   checkUpdate: () => invoke<{ version: string } | null>('check_update'),
   installUpdate: () => invoke('install_update'),
   openPage: (path: string) => invoke('open_page', { path }),
-  /** The hairline Windows draws round the window. null leaves it to Windows. */
-  windowEdge: (colour: number[] | null) => invoke('window_edge', { colour }),
+  /** The hairline Windows draws round the window (null leaves it to Windows), and how the page looks while Windows is light and while it's dark. */
+  dressWindow: (line: number[] | null, faces: [Face, Face]) => invoke('dress_window', { line, faces }),
+  /** Carries on out of sight, with an icon by the clock. */
+  hideWindow: () => invoke('hide_window'),
   /** Where the page's maximise button is, in real pixels, so Windows can offer its snap layouts there. */
   coverMaximise: (area: number[] | null) => invoke('cover_maximise', { area }),
   thumbnail: (path: string) => invoke<ArrayBuffer>('thumbnail', { path }),

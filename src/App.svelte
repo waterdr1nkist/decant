@@ -9,7 +9,7 @@
   import Ask from './lib/Ask.svelte'
   import { knock, still } from './lib/feel'
   import Flood from './lib/Flood.svelte'
-  import { beforeClosing, close, dress, frame, fullscreen, settle } from './lib/frame.svelte'
+  import { beforeClosing, close, dress, frame, follow, fullscreen } from './lib/frame.svelte'
   import Logo from './lib/Logo.svelte'
   import { keepUp, rec } from './lib/recorder.svelte'
   import { applyLook, compressWith, pourColour, save, settings, theme, type Tool } from './lib/settings.svelte'
@@ -50,12 +50,18 @@
   let systemStill = $state(calm.matches)
   calm.onchange = () => (systemStill = calm.matches)
 
+  const painted = new Promise<void>((ok) => new PerformanceObserver((_, o) => { o.disconnect(); ok() }).observe({ type: 'paint', buffered: true }))
   $effect(() => {
     applyLook(systemDark, systemSolid, systemStill)
     // Windows' own menus and file windows follow the app's light or dark choice.
     getCurrentWindow().setTheme(settings.mode === 'system' ? null : settings.mode === 'light' ? 'light' : 'dark').catch(() => {})
     const look = getComputedStyle(document.body)
-    api.windowEdge(contrast ? null : rgb(look.getPropertyValue('--line'))).catch(() => {})
+    const back = rgb(look.getPropertyValue('--bg'))
+    const box = nav?.getBoundingClientRect()
+    const face = { back, panel: box ? { x: box.x, y: box.y, w: box.width, gap: innerHeight - box.bottom, round: parseFloat(getComputedStyle(nav!).borderTopLeftRadius), colour: rgb(look.getPropertyValue('--glass')) } : null }
+    const line = contrast ? null : rgb(look.getPropertyValue('--line'))
+    // Not before the page is on screen: until then, the window shows how it looked last time.
+    painted.then(() => api.dressWindow(line, [face, face])).catch(() => {})
     const { h, c } = theme(), css = (l: number, s: number) => `rgb(${rgb(`oklch(${l} ${s * c} ${h})`)})`
     dress(css(0.27, 0.055), css(0.92, 0.022), pourColour()).catch(() => {})
   })
@@ -127,7 +133,7 @@
     if (p && f.kind && app.about?.shrinkable.includes(f.name.split('.').pop()!.toLowerCase())) {
       const job = new Job('compress', f.name, { path, size: f.size, kind: f.kind })
       queue.add(job)
-      queue.start(job, { kind: 'compress', src: path, options: compressWith(p, settings.compress.gpu && !!app.about?.gpu) }, out)
+      queue.start(job, { kind: 'compress', src: path, options: compressWith(p, settings.compress.gpu) }, out)
     } else if (!p && f.targets.includes(then)) {
       const job = new Job('convert', f.name, { path, size: f.size, kind: f.kind!, targets: f.targets })
       job.target = then
@@ -176,12 +182,12 @@
   const running = $derived(queue.jobs.filter((j) => j.busy).length)
 
   onMount(() => {
-    settle()
+    follow()
     // Closing would stop the recorder, which may not be what's wanted.
     beforeClosing(async () => {
       if (quitting || (!rec.on && rec.clips === null)) { quitting = false; return true }
       const a = await askTray!.ask()
-      if (a === 'keep') getCurrentWindow().hide()
+      if (a === 'keep') api.hideWindow()
       return a === 'ok'
     })
     listen('quit', async () => {

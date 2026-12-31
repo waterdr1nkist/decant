@@ -1,6 +1,6 @@
-// The window itself: its size, its icon, and the questions asked before it closes.
+// The window itself: its state, its icon, and the questions asked before it closes. Where it opens is remembered in src-tauri/src/frame.rs.
 import { Image as Icon } from '@tauri-apps/api/image'
-import { availableMonitors, getCurrentWindow, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 
 const win = getCurrentWindow()
 export const frame = $state({ big: false, full: false, away: false })
@@ -23,36 +23,13 @@ export const close = () => win.close()
 export async function maximise() { if (frame.full) await fullscreen(); else await win.toggleMaximize() }
 export async function fullscreen() { frame.full = !frame.full; await win.setFullscreen(frame.full) }
 
-const KEY = 'decant.window'
-type Spot = { x: number; y: number; w: number; h: number; big: boolean }
-
-/** Puts the window back where it was, unless that screen is no longer there. Then keeps note of where it goes. */
-export async function settle() {
-  try {
-    const s: Spot | null = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    if (s) {
-      const seen = (await availableMonitors()).some(({ position: p, size: m }) => s.x + s.w / 2 > p.x && s.x + s.w / 2 < p.x + m.width && s.y > p.y - 20 && s.y < p.y + m.height - 80)
-      if (seen) { await win.setPosition(new PhysicalPosition(s.x, s.y)); await win.setSize(new PhysicalSize(s.w, s.h)) }
-      if (s.big) await win.toggleMaximize()
-    }
-  } catch { /* it opens where Windows puts it */ }
-  await win.show()
-  let timer: ReturnType<typeof setTimeout>
-  const note = () => { clearTimeout(timer); timer = setTimeout(remember, 250) }
-  async function remember() {
-    frame.big = await win.isMaximized()
-    if (frame.full || (await win.isMinimized())) return
-    const old: Spot | null = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    const [p, s] = await Promise.all([win.outerPosition(), win.innerSize()])
-    // While it's maximised, keep the size it goes back to.
-    const spot = frame.big ? { ...(old ?? { x: p.x + 60, y: p.y + 60, w: 1180, h: 780 }), big: true } : { x: p.x, y: p.y, w: s.width, h: s.height, big: false }
-    localStorage.setItem(KEY, JSON.stringify(spot))
-  }
-  win.onResized(async () => { frame.big = await win.isMaximized(); note() })
-  win.onMoved(note)
+/** Follows what happens to the window. */
+export function follow() {
+  const look = async () => { frame.big = await win.isMaximized() }
+  win.onResized(look)
   win.onFocusChanged(({ payload }) => (frame.away = !payload))
   win.onCloseRequested((e) => { e.preventDefault(); leave() })
-  frame.big = await win.isMaximized()
+  look()
 }
 
 /** The taskbar button wears the theme too. */

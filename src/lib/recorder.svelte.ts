@@ -34,7 +34,7 @@ listen<string>('clipped', ({ payload: path }) => {
   if (!p) return
   const small = new Job('compress', fileName(path), { path, kind: 'video' })
   queue.add(small)
-  queue.start(small, { kind: 'compress', src: path, options: compressWith(p, settings.compress.gpu && !!app.about?.gpu) }, null)
+  queue.start(small, { kind: 'compress', src: path, options: compressWith(p, settings.compress.gpu) }, null)
 })
 
 export async function start() {

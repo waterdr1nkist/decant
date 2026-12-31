@@ -1,18 +1,239 @@
-//! The native half of the page's own maximise button.
-//!
-//! Windows 11 shows its snap layouts over whatever answers "maximise button" when asked what's under the mouse.
-//! The page can't answer that, so a small see-through window sits over the button, answers, and passes the mouse on.
+//! The window itself: opening it, remembering it, and the native half of the page's own maximise button.
 
 use crate::proc::Res;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-use std::sync::OnceLock;
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use std::sync::{Mutex, OnceLock};
+use tauri::window::Color;
+use tauri::{App, AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL};
+use windows::core::Interface;
 use windows::core::w;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT};
 use windows::Win32::UI::WindowsAndMessaging::*;
+
+// ---------------------------------------------------------------- opening it
+
+type Rgb = [u8; 3];
+
+/// What's needed before the page exists: where the window was, and how the page looks from a distance.
+/// With these it can open at once, in place and in the right colours, while Edge's engine takes half a second to start.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+struct Kept { place: Option<Place>, big: bool, light: Option<Face>, dark: Option<Face> }
+
+/// The colour behind the page, and the panel its tools sit on.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Face { back: Rgb, panel: Option<Panel> }
+/// As the page measures it. It ends `gap` above the bottom of the window.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Panel { x: f32, y: f32, w: f32, gap: f32, round: f32, colour: Rgb }
+
+/// In pixels as Windows' scaling counts them, so it's the same size on a screen with a different scale.
+/// While it's maximised, this is still where it goes back to.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+struct Place { x: f64, y: f64, w: f64, h: f64 }
+
+/// The default look, for the first time it's opened. Afterwards the page says how it looks.
+const LIGHT: Face = Face { back: [244, 246, 243], panel: Some(Panel { x: 10.0, y: 10.0, w: 210.0, gap: 10.0, round: 20.5, colour: [18, 62, 42] }) };
+const DARK: Face = Face { back: [20, 24, 22], panel: Some(Panel { x: 10.0, y: 10.0, w: 210.0, gap: 10.0, round: 20.5, colour: [9, 45, 29] }) };
+
+static KEPT: Mutex<(Option<Kept>, Option<PathBuf>)> = Mutex::new((None, None));
+
+fn change(f: impl FnOnce(&mut Kept)) { f(KEPT.lock().unwrap().0.get_or_insert_default()) }
+fn write() {
+    let k = KEPT.lock().unwrap();
+    if let (Some(kept), Some(file)) = &*k {
+        // Written beside it and swapped in, so a power cut can't leave half a file.
+        let new = file.with_extension("new");
+        if std::fs::write(&new, serde_json::to_vec(kept).unwrap_or_default()).is_ok() { let _ = std::fs::rename(&new, file); }
+    }
+}
+fn windows_is_light() -> bool {
+    winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .and_then(|k| k.get_value::<u32, _>("AppsUseLightTheme")).map_or(true, |v| v != 0)
+}
+
+pub fn open(app: &App) -> Result<(), Box<dyn std::error::Error>> {
+    let file = app.path().app_local_data_dir()?.join("window.json");
+    let kept: Kept = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let face = if windows_is_light() { kept.light.unwrap_or(LIGHT) } else { kept.dark.unwrap_or(DARK) };
+    let [r, g, b] = face.back;
+    // The page starts out see-through (that's the 0), so what launch paints on the window shows until the page has something to show.
+    let mut window = WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?.background_color(Color(r, g, b, 0)).maximized(kept.big);
+    // If that screen is gone, Windows picks a place on one that's there.
+    window = match kept.place {
+        Some(p) => window.inner_size(p.w, p.h).position(p.x, p.y),
+        None => window.center(),
+    };
+    launch::begin(face, kept.big);
+    *KEPT.lock().unwrap() = (Some(kept), Some(file));
+    let window = window.build()?;
+    launch::uncover();
+    let w = window.clone();
+    window.on_window_event(move |e| match e {
+        WindowEvent::Moved(_) => note(&w),
+        WindowEvent::Resized(_) => { note(&w); rest(&w, minimised(&w)) }
+        WindowEvent::Focused(false) | WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => write(),
+        _ => {}
+    });
+    Ok(())
+}
+
+fn minimised(w: &WebviewWindow) -> bool { w.hwnd().is_ok_and(|h| unsafe { IsIconic(HWND(h.0)) }.as_bool()) }
+
+fn note(w: &WebviewWindow) {
+    let Ok(hwnd) = w.hwnd() else { return };
+    if minimised(w) || w.is_fullscreen().unwrap_or(false) { return }
+    // Windows is asked directly: while it's being maximised, the library still says it isn't.
+    let big = unsafe { IsZoomed(HWND(hwnd.0)) }.as_bool();
+    if big { return change(|k| k.big = true) }
+    let (Ok(scale), Ok(at), Ok(size)) = (w.scale_factor(), w.outer_position(), w.inner_size()) else { return };
+    let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
+    change(|k| (k.place, k.big) = (Some(Place { x: at.x, y: at.y, w: size.width, h: size.height }), false));
+}
+
+/// The window before its page is there. It's a white sheet until its first coat of paint, which shows as a flash on a dark
+/// screen, so it's kept out of sight from the moment it exists until it's painted, a few milliseconds later.
+mod launch {
+    use super::*;
+    use windows::Win32::Graphics::Dwm::DWMWA_CLOAK;
+    use windows::Win32::Graphics::Gdi::{GetDC, RedrawWindow, ReleaseDC, GdiFlush, RDW_ERASE, RDW_ERASENOW, RDW_INVALIDATE};
+    use windows::Win32::Graphics::GdiPlus::{
+        FillModeAlternate, GdipAddPathArc, GdipClosePathFigure, GdipCreateFromHDC, GdipCreatePath, GdipCreateSolidFill, GdipDeleteBrush, GdipDeleteGraphics, GdipDeletePath,
+        GdipFillPath, GdipSetPixelOffsetMode, GdipSetSmoothingMode, GdiplusShutdown, GdiplusStartup, GdiplusStartupInput, PixelOffsetModeHalf, SmoothingModeAntiAlias,
+    };
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::HiDpi::GetDpiForWindow;
+
+    static WINDOW: AtomicIsize = AtomicIsize::new(0);
+    static HOOK: AtomicIsize = AtomicIsize::new(0);
+    static COVERED: AtomicBool = AtomicBool::new(false);
+    static BIG: AtomicBool = AtomicBool::new(false);
+    static PANEL: Mutex<Option<Panel>> = Mutex::new(None);
+
+    /// `big`: it opens at one size and is then maximised, so it isn't ready until that has happened too.
+    pub fn begin(face: Face, big: bool) {
+        BIG.store(big, Ordering::Relaxed);
+        *PANEL.lock().unwrap() = face.panel;
+        if let Ok(h) = unsafe { SetWindowsHookExW(WH_CALLWNDPROCRET, Some(watch), None, GetCurrentThreadId()) } { HOOK.store(h.0 as isize, Ordering::Relaxed) }
+    }
+    pub fn uncover() {
+        if COVERED.swap(false, Ordering::Relaxed) { cloak(HWND(WINDOW.load(Ordering::Relaxed) as _), false) }
+    }
+    /// The page is on screen and takes over.
+    pub fn end() {
+        let hook = HOOK.swap(0, Ordering::Relaxed);
+        if hook != 0 { let _ = unsafe { UnhookWindowsHookEx(HHOOK(hook as _)) }; }
+    }
+    fn cloak(window: HWND, hidden: bool) {
+        let v = windows::core::BOOL::from(hidden);
+        let _ = unsafe { DwmSetWindowAttribute(window, DWMWA_CLOAK, (&raw const v).cast(), 4) };
+    }
+    /// Sees every message just after the window has dealt with it.
+    unsafe extern "system" fn watch(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        if code >= 0 {
+            let m = unsafe { &*(lp.0 as *const CWPRETSTRUCT) };
+            let ours = WINDOW.load(Ordering::Relaxed);
+            if ours == 0 && m.message == WM_NCCREATE {
+                let mut name = [0u16; 32];
+                let n = unsafe { GetClassNameW(m.hwnd, &mut name) } as usize;
+                if String::from_utf16_lossy(&name[..n]) == "Tauri Window" {
+                    WINDOW.store(m.hwnd.0 as isize, Ordering::Relaxed);
+                    COVERED.store(true, Ordering::Relaxed);
+                    cloak(m.hwnd, true);
+                }
+            } else if ours != 0 && ours == m.hwnd.0 as isize {
+                let big = BIG.load(Ordering::Relaxed);
+                if m.message == WM_ERASEBKGND {
+                    unsafe { paint(m.hwnd) }
+                    if !big { uncover() }
+                } else if big && m.message == WM_SIZE && m.wParam.0 == SIZE_MAXIMIZED as usize {
+                    // This paints it at its new size, which comes back through here.
+                    let _ = unsafe { RedrawWindow(Some(m.hwnd), None, None, RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW) };
+                    uncover();
+                }
+            }
+        }
+        unsafe { CallNextHookEx(None, code, wp, lp) }
+    }
+    /// The panel, with smooth corners. The colour behind it is already there.
+    unsafe fn paint(window: HWND) {
+        let Some(p) = *PANEL.lock().unwrap() else { return };
+        let mut area = Default::default();
+        unsafe {
+            if GetClientRect(window, &mut area).is_err() { return }
+            let k = GetDpiForWindow(window) as f32 / 96.0;
+            let (x, y, w, h) = (p.x * k, p.y * k, p.w * k, area.bottom as f32 - (p.y + p.gap) * k);
+            if h < 40.0 { return }
+            let d = (p.round * 2.0 * k).clamp(0.1, w.min(h));
+            let mut token = 0;
+            if GdiplusStartup(&mut token, &GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() }, std::ptr::null_mut()).0 != 0 { return }
+            let dc = GetDC(Some(window));
+            let (mut g, mut path, mut brush) = (std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+            GdipCreateFromHDC(dc, &mut g);
+            GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
+            GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
+            GdipCreatePath(FillModeAlternate, &mut path);
+            for (cx, cy, from) in [(x, y, 180.0), (x + w - d, y, 270.0), (x + w - d, y + h - d, 0.0), (x, y + h - d, 90.0)] { GdipAddPathArc(path, cx, cy, d, d, from, 90.0); }
+            GdipClosePathFigure(path);
+            GdipCreateSolidFill(u32::from_be_bytes([255, p.colour[0], p.colour[1], p.colour[2]]), &mut brush);
+            GdipFillPath(g, brush.cast(), path);
+            GdipDeleteBrush(brush.cast());
+            GdipDeletePath(path);
+            GdipDeleteGraphics(g);
+            ReleaseDC(Some(window), dc);
+            GdiplusShutdown(token);
+            let _ = GdiFlush();
+        }
+    }
+}
+
+/// While nobody can see it, the page is told to live on as little memory as it can. Everything in it keeps working.
+fn rest(w: &WebviewWindow, out_of_sight: bool) {
+    static RESTING: AtomicBool = AtomicBool::new(false);
+    if RESTING.swap(out_of_sight, Ordering::Relaxed) == out_of_sight { return }
+    let level = if out_of_sight { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+    let _ = w.with_webview(move |v| unsafe {
+        // Older versions of Edge's engine don't know this, and that's fine.
+        if let Ok(v) = v.controller().CoreWebView2().and_then(|v| v.cast::<ICoreWebView2_19>()) { let _ = v.SetMemoryUsageTargetLevel(level); }
+    });
+}
+pub fn hide(w: &WebviewWindow) { let _ = w.hide(); rest(w, true); write(); }
+pub fn show(w: &WebviewWindow) {
+    rest(w, false);
+    let _ = w.show();
+    let _ = w.unminimize();
+    let _ = w.set_focus();
+}
+
+/// Rounds the window like any other on Windows 11, and gives its hairline edge a colour. Windows 10 ignores both.
+/// `faces` is how the page looks while Windows is light and while it's dark, for the next time it opens.
+pub fn dress(window: &WebviewWindow, line: Option<Rgb>, faces: [Face; 2]) -> Res {
+    launch::end();
+    let hwnd = HWND(window.hwnd().map_err(|e| e.to_string())?.0);
+    let edge = line.map_or(DWMWA_COLOR_DEFAULT, |[r, g, b]| u32::from_le_bytes([r, g, b, 0]));
+    let round = DWMWCP_ROUND;
+    unsafe {
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, (&raw const edge).cast(), 4);
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const round).cast(), 4);
+    }
+    let [r, g, b] = faces[usize::from(!windows_is_light())].back;
+    let _ = window.set_background_color(Some(Color(r, g, b, 255)));
+    change(|k| (k.light, k.dark) = (Some(faces[0]), Some(faces[1])));
+    write();
+    Ok(())
+}
+
+// ---------------------------------------------------------------- its maximise button
+//
+// Windows 11 shows its snap layouts over whatever answers "maximise button" when asked what's under the mouse.
+// The page can't answer that, so a small see-through window sits over the button, answers, and passes the mouse on.
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static COVER: AtomicIsize = AtomicIsize::new(0);
@@ -72,14 +293,15 @@ pub fn cover(window: &WebviewWindow, area: Option<[i32; 4]>) -> Res {
     }).map_err(|e| e.to_string())
 }
 
-/// Rounds the window like any other on Windows 11, and gives its hairline edge a colour. Windows 10 ignores both.
-pub fn edge(window: &WebviewWindow, colour: Option<[u8; 3]>) -> Res {
-    let hwnd = HWND(window.hwnd().map_err(|e| e.to_string())?.0);
-    let line = colour.map_or(DWMWA_COLOR_DEFAULT, |[r, g, b]| u32::from_le_bytes([r, g, b, 0]));
-    let round = DWMWCP_ROUND;
-    unsafe {
-        let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, (&raw const line).cast(), 4);
-        let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const round).cast(), 4);
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn what_is_kept_survives_older_and_newer_files() {
+        let read = |s: &str| serde_json::from_str::<Kept>(s).unwrap();
+        assert_eq!(read("{}"), Kept::default());
+        assert_eq!(read(r#"{"light":{"back":[1,2,3],"panel":null},"something_new":true}"#).light, Some(Face { back: [1, 2, 3], panel: None }));
+        let kept = Kept { place: Some(Place { x: -1200.5, y: 40.0, w: 1180.0, h: 780.0 }), big: true, light: Some(LIGHT), dark: Some(DARK) };
+        assert_eq!(read(&serde_json::to_string(&kept).unwrap()), kept);
     }
-    Ok(())
 }

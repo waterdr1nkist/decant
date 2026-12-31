@@ -79,8 +79,10 @@
 
 *, ::before, ::after { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
+/* See-through until there's something to show: behind it, the window has already painted the page's outline. See launch in frame.rs. */
+:root[data-mode] body { background: var(--bg); }
 body {
-  background: var(--bg); color: var(--ink); overflow: hidden; user-select: none; cursor: default;
+  color: var(--ink); overflow: hidden; user-select: none; cursor: default;
   font: 400 var(--text) / 1.45 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
 }
 h1, h2, h3, p { margin: 0; }

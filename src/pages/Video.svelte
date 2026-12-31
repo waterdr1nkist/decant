@@ -92,7 +92,7 @@
     const first = cut.all[0].name.replace(/\.[^.]+$/, '')
     const job = new Job('video', cut.all.length > 1 ? `${first} and ${cut.all.length - 1} more` : first, { duration: total })
     queue.add(job)
-    queue.start(job, { kind: 'video', gpu: settings.compress.gpu && !!app.about?.gpu,
+    queue.start(job, { kind: 'video', gpu: settings.compress.gpu,
       clips: cut.all.map((c) => ({ src: c.path, start: c.start, end: c.end, crop: c.crop })) }, settings.videoDir)
   }
   function keys(e: KeyboardEvent) {

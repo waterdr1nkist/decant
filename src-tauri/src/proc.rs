@@ -14,6 +14,7 @@ use std::time::Duration;
 pub type Res<T = ()> = Result<T, String>;
 pub const CANCELLED: &str = "cancelled";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const BELOW_NORMAL_PRIORITY: u32 = 0x0000_4000;
 
 static TOOLS: OnceLock<PathBuf> = OnceLock::new();
 
@@ -69,8 +70,10 @@ impl Ctx {
 
 /// Runs a tool to completion, feeding each stdout line to `on_line`.
 /// On failure the error is the last few lines the tool printed.
+/// It gives way to whatever else the PC is doing, so a long job never makes a game or a call stutter.
 pub fn run(cmd: &mut Command, ctx: &Ctx, mut on_line: impl FnMut(&str)) -> Res {
     ctx.check()?;
+    cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY);
     let name = Path::new(cmd.get_program()).file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let mut child = cmd
         .stdout(Stdio::piped())

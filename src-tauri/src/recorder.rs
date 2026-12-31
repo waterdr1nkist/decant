@@ -37,10 +37,7 @@ fn folder(app: &AppHandle, dir: Option<PathBuf>) -> Res<PathBuf> {
 }
 
 pub fn open(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("main") else { return };
-    let _ = w.show();
-    let _ = w.unminimize();
-    let _ = w.set_focus();
+    if let Some(w) = app.get_webview_window("main") { crate::frame::show(&w); }
 }
 
 /// After anything starts or stops: the shortcuts, the tray icon and the window all follow.
