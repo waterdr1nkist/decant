@@ -89,14 +89,14 @@ function luminance(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-export function applyLook(systemDark: boolean, systemSolid: boolean) {
+export function applyLook(systemDark: boolean, systemSolid: boolean, systemStill: boolean) {
   const root = document.documentElement
   const glass = GLASS[settings.glass]
   const pour = pourColour()
   const l = luminance(pour)
   const darkText = (l + 0.05) / 0.055 > 1.05 / (l + 0.05)
   root.dataset.mode = settings.mode === 'system' ? (systemDark ? 'dark' : 'light') : settings.mode
-  root.toggleAttribute('data-still', !settings.motion || matchMedia('(prefers-reduced-motion: reduce)').matches)
+  root.toggleAttribute('data-still', systemStill || !settings.motion)
   root.toggleAttribute('data-solid', systemSolid || !settings.effects)
   const vars = {
     '--h': glass.h, '--c': glass.c, '--pour': pour,

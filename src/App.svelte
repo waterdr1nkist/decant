@@ -31,9 +31,12 @@
   const plain = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)')
   let systemSolid = $state(plain.matches)
   plain.onchange = () => (systemSolid = plain.matches)
+  const calm = matchMedia('(prefers-reduced-motion: reduce)')
+  let systemStill = $state(calm.matches)
+  calm.onchange = () => (systemStill = calm.matches)
 
   $effect(() => {
-    applyLook(systemDark, systemSolid)
+    applyLook(systemDark, systemSolid, systemStill)
     // Keeps the native title bar in step with the app's own light or dark choice.
     getCurrentWindow().setTheme(settings.mode === 'system' ? null : settings.mode).catch(() => {})
   })

@@ -79,6 +79,16 @@ How it works, in `src/app.css` and `src/lib/glass.ts`:
 - Everything can be interrupted, and nothing waits for an animation to finish.
 - The Animation setting, or asking Windows for less motion, makes every change instant.
 
+## The liquid
+
+- A jar is drawn in layers: glass, a far wave, the near wave, bubbles, then light on the glass.
+- The gradient runs from a lit surface, through the plain pour, to `--deep`: darker, with the hue turned
+  20 degrees, the way real liquids look where they're deep. It's fitted to the level, so a nearly empty
+  jar still shows all of it.
+- The near and far waves travel in opposite directions. The shading belongs to the jar, so it stays put.
+- Bubbles rise only while a job is running, and the level is always the job's real progress.
+- The file type sits over the plain part of the gradient, with a thin edge of the same colour behind the letters.
+
 ## Type
 
 Familjen Grotesk for titles and the wordmark. Segoe UI Variable, the Windows 11 system font, for
