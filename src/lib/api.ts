@@ -26,6 +26,9 @@ export type Item =
 export type Doc = { path: string; name: string; pages: { key: number; w: number; h: number }[]; canUndo: boolean; canRedo: boolean; dirty: boolean }
 export type Edit = { op: string; [k: string]: unknown }
 
+/** Files opened from outside, and the tool chosen for them if there was one. */
+export type Opened = { tool: 'convert' | 'compress' | 'pdf' | null; paths: string[] }
+
 export const api = {
   startJob: (id: string, work: Work, outDir: string | null) => invoke('start_job', { id, work, outDir }),
   cancelJob: (id: string) => invoke('cancel_job', { id }),
@@ -34,7 +37,9 @@ export const api = {
   about: () => invoke<About>('about'),
   updateDownloader: () => invoke<string>('update_downloader'),
   reveal: (path: string) => invoke('reveal', { path }),
-  launchFiles: () => invoke<string[]>('launch_files'),
+  takeOpened: () => invoke<Opened[]>('take_opened'),
+  menuShown: () => invoke<boolean>('menu_shown'),
+  showMenu: (on: boolean) => invoke('show_menu', { on }),
   pdf: {
     open: (path: string, password: string | null = null) => invoke<Doc>('pdf_open', { path, password }),
     close: () => invoke('pdf_close'),

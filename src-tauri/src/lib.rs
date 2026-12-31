@@ -5,6 +5,7 @@ mod download;
 mod formats;
 mod images;
 mod media;
+mod menu;
 mod pdf;
 mod proc;
 mod sheets;
@@ -206,25 +207,60 @@ fn pdf_extract(pages: Vec<u16>, path: PathBuf) -> Res { pdf::with(|s| s.extract(
 #[tauri::command(async)]
 fn pdf_split(dir: PathBuf) -> Res<Vec<PathBuf>> { pdf::with(|s| s.split(&dir)) }
 
-/// Files passed on the command line, for "Open with > Decant".
-#[tauri::command]
-fn launch_files() -> Vec<PathBuf> { files_in(std::env::args().skip(1)) }
-fn files_in(args: impl Iterator<Item = String>) -> Vec<PathBuf> {
-    args.map(PathBuf::from).filter(|p| p.is_file()).collect()
+/// Files handed to Decant from outside, and the tool they're meant for if the person chose one.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+struct Opened { tool: Option<&'static str>, paths: Vec<PathBuf> }
+
+/// Reads a command line: "Open with > Decant", or an entry in the right-click menu.
+fn opened(args: impl Iterator<Item = String>) -> Opened {
+    let mut o = Opened { tool: None, paths: vec![] };
+    for a in args {
+        match a.as_str() {
+            "--convert" => o.tool = Some("convert"),
+            "--compress" => o.tool = Some("compress"),
+            "--pdf" => o.tool = Some("pdf"),
+            _ => o.paths.extend(Some(PathBuf::from(a)).filter(|p| p.is_file())),
+        }
+    }
+    o
 }
 
+/// Right-clicking ten files starts Decant ten times at once. The first one collects the files here,
+/// because its window may not be ready to hear about them yet.
+#[derive(Default)]
+struct Waiting(Mutex<Vec<Opened>>);
+
+#[tauri::command]
+fn take_opened(waiting: State<Waiting>) -> Vec<Opened> { std::mem::take(&mut waiting.0.lock().unwrap()) }
+
+#[tauri::command(async)]
+fn menu_shown() -> bool { menu::is_on() }
+#[tauri::command(async)]
+fn show_menu(on: bool) -> Res { menu::set(on) }
+
 pub fn run() {
+    // The installer runs these. They do one thing and leave, without opening a window.
+    let done = match std::env::args().nth(1).as_deref() {
+        Some("--menu-install") => Some(menu::install()),
+        Some("--menu-remove") => Some(menu::uninstall(false)),
+        Some("--menu-forget") => Some(menu::uninstall(true)),
+        _ => None,
+    };
+    if let Some(r) = done { std::process::exit(r.is_err().into()) }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
             }
-            let _ = app.emit("open-files", files_in(args.into_iter().skip(1)));
+            app.state::<Waiting>().0.lock().unwrap().push(opened(args.into_iter().skip(1)));
+            let _ = app.emit("open-files", ());
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Jobs::default())
+        .manage(Waiting(Mutex::new(vec![opened(std::env::args().skip(1))])))
         .setup(|app| {
             if !cfg!(debug_assertions) {
                 proc::set_tools_dir(&app.path().resource_dir()?.join("tools"));
@@ -233,7 +269,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            start_job, cancel_job, inspect, probe_media, look_up, about, update_downloader, reveal, launch_files,
+            start_job, cancel_job, inspect, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])
         .run(tauri::generate_context!())

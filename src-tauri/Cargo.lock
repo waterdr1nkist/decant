@@ -911,6 +911,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tempfile",
  "win32job",
+ "winreg",
 ]
 
 [[package]]

@@ -1,7 +1,7 @@
 //! Runs every feature on real files: each test makes its own inputs with the bundled tools.
 
 use crate::proc::{ext, quiet, tool, Ctx, CANCELLED};
-use crate::{download, formats, media, pdf, work, Done, Work};
+use crate::{download, formats, media, opened, pdf, work, Done, Opened, Work};
 use pdf::{Area, Edit, Item, Session, Style};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -448,4 +448,17 @@ fn youtube_lookup_and_downloads_work() {
     let a = get(Some("mp3"));
     assert_eq!(media::probe(&a).unwrap().audio, "mp3");
     no_leftovers(d.path());
+}
+
+// ---- being opened from Windows
+
+#[test]
+fn right_click_launches_name_their_tool_and_only_real_files() {
+    let d = dir();
+    let f = d.path().join("a b.mp4");
+    std::fs::write(&f, "x").unwrap();
+    let go = |a: &[&str]| opened(a.iter().map(|s| s.to_string()));
+    let path = f.to_str().unwrap();
+    assert_eq!(go(&["--compress", path]), Opened { tool: Some("compress"), paths: vec![f.clone()] });
+    assert_eq!(go(&[path, "nothing.txt", "--unknown"]), Opened { tool: None, paths: vec![f.clone()] });
 }

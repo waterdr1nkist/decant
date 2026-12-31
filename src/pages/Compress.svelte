@@ -22,7 +22,7 @@
     app.incoming = []
     api.inspect(paths).then((files) => {
       if (!files.length) return say('There were no videos in that folder.', true)
-      queue.add(...files.map((f) => {
+      queue.add(...files.filter((f) => !jobs.some((j) => j.detail.path === f.path && j.state === 'ready')).map((f) => {
         const job = new Job('compress', f.name, { path: f.path, size: f.size })
         if (f.kind !== 'video') { job.state = 'failed'; job.text = "This isn't a video. Compress only works on videos." }
         return job

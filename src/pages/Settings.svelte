@@ -11,6 +11,8 @@
   const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', pdf: 'Edit PDF' }
   const POURS = [['#f0a81e', 'Amber'], ['#ff8f66', 'Coral'], ['#e8638c', 'Rose'], ['#a98bf5', 'Violet'], ['#5b9dff', 'Blue'], ['#3fbfa3', 'Sea green'], ['#a3c94a', 'Lime']]
   let updating = $state(false)
+  let menu = $state(false)
+  api.menuShown().then((on) => (menu = on))
 
   function move(i: number, by: number) {
     const o = [...settings.order]
@@ -20,6 +22,11 @@
   function toggle(t: Tool, on: boolean) {
     settings.hidden = on ? settings.hidden.filter((x) => x !== t) : [...settings.hidden, t]
     if (!on && settings.start === t) settings.start = 'last'
+  }
+  async function setMenu(on: boolean) {
+    menu = on
+    await api.showMenu(on).catch((e) => say(String(e), true))
+    menu = await api.menuShown()
   }
   async function update() {
     updating = true
@@ -84,6 +91,7 @@
         <div class="line"><span>Downloaded</span><SaveTo bind:dir={settings.downloadDir} beside={false} /></div>
         <div class="line"><span>Compressed</span><SaveTo bind:dir={settings.compressDir} /></div>
         <label class="line"><span>Photo quality <b class="num">{settings.imageQuality}</b></span><input type="range" min="40" max="100" bind:value={settings.imageQuality} style="--at:{((settings.imageQuality - 40) / 60) * 100}%" /></label>
+        <label class="line"><span>Right-click menu<small class="soft">Convert or compress files straight from Windows. On Windows 11, look under Show more options.</small></span><input class="switch" type="checkbox" role="switch" checked={menu} onchange={(e) => setMenu(e.currentTarget.checked)} /></label>
         <label class="line"><span>Jobs at once</span><select bind:value={settings.parallel}>{#each [1, 2, 3, 4, 6] as n}<option value={n}>{n}</option>{/each}</select></label>
       </section>
       <section>

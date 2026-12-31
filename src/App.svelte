@@ -42,14 +42,20 @@
   function take(paths: string[]) {
     if (!paths.length) return
     if (app.view === 'settings' || app.view === 'download') go(paths.every((p) => /\.pdf$/i.test(p)) ? 'pdf' : 'convert')
-    app.incoming = paths
+    // Added to, not replaced: many files opened at once arrive one by one.
+    app.incoming = [...app.incoming, ...paths]
+  }
+  async function takeOpened() {
+    for (const { tool, paths } of await api.takeOpened()) {
+      if (tool && paths.length) go(tool)
+      take(paths)
+    }
   }
 
   onMount(() => {
     getCurrentWindow().show()
     api.about().then((a) => (app.about = a))
-    api.launchFiles().then(take)
-    listen<string[]>('open-files', (e) => take(e.payload))
+    listen('open-files', takeOpened).then(takeOpened)
     getCurrentWebview().onDragDropEvent(({ payload: p }) => {
       if (p.type === 'enter' || p.type === 'over') app.dragging = app.view !== 'settings' && app.view !== 'download'
       else {
