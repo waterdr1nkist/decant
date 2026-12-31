@@ -232,17 +232,22 @@
     const to = c.to > c.from ? c.to - 1 : c.to
     if (to !== c.from) ed.edit({ op: 'movePage', from: c.from, to }).then((ok) => { if (ok) ed.picked = [to] })
   }
+  // One page up or down glides. Anything further just appears, both the page and its marker.
+  let hop = $state(true)
+  let was = 0
+  $effect.pre(() => { hop = Math.abs(ed.current - was) <= 1; was = ed.current })
   function go(i: number) {
+    const far = Math.abs(i - ed.current) > 1
     ed.current = i
     const page = view?.querySelector(`[data-page="${i}"]`)
     if (!view || !page) return
-    // The browser's own smooth scrolling takes longer the further it goes. This jumps close, then eases in, so every page takes the same moment.
+    // Shorter than the browser's own smooth scrolling, and the same time for every page size: it jumps close, then eases in.
     cancelAnimationFrame(moving)
     const from = view.scrollTop
     page.scrollIntoView({ block: 'start', behavior: 'instant' })
     const to = view.scrollTop, start = to - Math.max(-160, Math.min(160, to - from))
     let began = 0
-    if (to === from || document.documentElement.hasAttribute('data-still')) { moving = 0; return }
+    if (far || to === from || document.documentElement.hasAttribute('data-still')) { moving = 0; return }
     const step = (now: number) => {
       began ||= now
       const t = Math.min(1, (now - began) / 130)
@@ -334,7 +339,7 @@
     {#if reading}<div class="notice" role="status"><span class="num">Reading page {Math.max(1, reading[0])} of {reading[1]}</span></div>{/if}
     <div class="work">
       <div class="side">
-        <div class="strip glide ring" bind:this={strip}>
+        <div class={['strip glide ring', { hop }]} bind:this={strip}>
           {#each doc.pages as p, i (p.key)}
             {#if carry?.on && carry.to === i}<div class="gap"></div>{/if}
             <button class={['thumb', { on: ed.current === i, picked: ed.picked.includes(i), carried: carry?.on && carry.from === i }]} aria-label="Page {i + 1}" aria-current={ed.current === i ? 'page' : undefined}
@@ -445,7 +450,7 @@
   .thumb { display: grid; justify-items: center; gap: 0.3em; padding: 0.5em; border: 0; border-radius: var(--round); background: none; font-size: 0.9em; color: var(--soft); touch-action: none; }
   .thumb:hover { background: var(--sunk); } .thumb.picked { background: var(--sunk); color: var(--ink); }
   .thumb.on .num { font-weight: 700; color: var(--ink); }
-  .mini { width: 6.2em; background: #fff; box-shadow: 0 0 0 1px #0002; } .strip::before { transition-duration: 0.09s; border-radius: 1px; outline: 2.5px solid var(--pour); outline-offset: 0; }
+  .mini { width: 6.2em; background: #fff; box-shadow: 0 0 0 1px #0002; } .strip:not(.hop)::before { transition: none; } .strip::before { transition-duration: 0.09s; border-radius: 1px; outline: 2.5px solid var(--pour); outline-offset: 0; }
   .mini img { width: 100%; height: 100%; display: block; } .mini img:not([src]) { visibility: hidden; }
   .carried { opacity: 0.35; } .gap { flex: none; height: 3px; border-radius: 3px; background: var(--pour); }
   .pageacts { display: flex; justify-content: center; gap: 0.2em; padding: 0.4em; border-top: 1px solid var(--line); }

@@ -199,7 +199,11 @@
     display: flex; align-items: center; gap: 0.75em; min-height: 2.75em; padding: 0 0.85em; border: 0; border-radius: var(--round);
     background: none; color: var(--on-glass-soft); font-weight: 500; text-align: left; transition: background-color 0.12s, color 0.1s, box-shadow 0.12s, scale 0.22s var(--spring);
   }
-  nav button:hover { background: oklch(0.95 0.04 var(--h) / 0.12); color: var(--on-glass); box-shadow: inset 0 1px 0 oklch(0.95 0.04 var(--h) / 0.16); }
+  /* Pressed into the glass: shaded under the top edge, with light catching the bottom one. */
+  nav button:hover {
+    background: oklch(0.1 0.03 var(--h) / 0.3); color: var(--on-glass);
+    box-shadow: inset 0 2px 5px oklch(0.08 0.03 var(--h) / 0.6), inset 0 0 0 1px oklch(0.08 0.03 var(--h) / 0.22), 0 1px 0 oklch(0.95 0.04 var(--h) / 0.2);
+  }
   nav button:active { scale: 0.97; }
   nav button.here { background: none; box-shadow: none; color: var(--on-pour); font-weight: 600; transition: color 0.08s 0.04s, scale 0.22s var(--spring); }
   /* Its leading edge sets off first, so it stretches like a drop of liquid and then gathers itself. */
@@ -211,7 +215,7 @@
   .near nav::before { transition-timing-function: var(--spring); }
   .leap nav::before { transition: none; }
   .frame { --from: 1; } .up { --from: -1; }
-  :global([data-solid]) nav { background: var(--glass); box-shadow: none; } :global([data-solid]) nav button { box-shadow: none; }
+  :global([data-solid]) nav { background: var(--glass); box-shadow: none; } :global([data-solid]) nav button:not(:hover) { box-shadow: none; }
   nav button:focus-visible { outline-color: var(--on-glass); }
   nav .last { margin-top: auto; }
   nav .new { margin-top: auto; border: 1px solid var(--pour); color: var(--on-glass); } nav .new + .last { margin-top: 3px; }

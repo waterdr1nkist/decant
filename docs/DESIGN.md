@@ -79,7 +79,8 @@ How it works, in `src/app.css` and `src/lib/glass.ts`:
 - Switching takes about a fifth of a second, and most of the distance is covered in the first tenth.
   People do it all day, so it should feel instant with a bit of life, never like waiting.
 - Long trips aren't travelled. To and from Settings, the highlight drops in from just beside its new place.
-  Going to a PDF page jumps close and eases in over 130 ms, however far away it is.
+  In a PDF, going one page up or down glides. Going further just appears, with no motion.
+- A tool under the mouse looks pressed into the sidebar's glass. Only the selected one is lit.
 - Everything can be interrupted, and nothing waits for an animation to finish.
 - The Animation setting, or asking Windows for less motion, makes every change instant.
 
