@@ -1,0 +1,15 @@
+# Third-party software
+
+Decant's own code is under the MIT licence (see `LICENSE`). It ships with the programs below, unchanged, and runs them as separate programs. Each keeps its own licence.
+
+| Program | Used for | Licence | Source code |
+|---|---|---|---|
+| FFmpeg 9.1 (essentials build by gyan.dev) | Video, audio, compressing | GPL-3.0 | [FFmpeg](https://github.com/FFmpeg/FFmpeg/tree/n9.1), [build](https://github.com/GyanD/codexffmpeg/releases/tag/9.1) |
+| pandoc 3.15 | Documents | GPL-2.0-or-later | [pandoc](https://github.com/jgm/pandoc/tree/3.15) |
+| yt-dlp 2026.12.12 | Downloading videos | Unlicense; the packaged `.exe` as a whole is GPL-3.0-or-later | [yt-dlp](https://github.com/yt-dlp/yt-dlp/tree/2026.12.12) |
+| Deno 2.9.10 | Runs scripts yt-dlp needs | MIT | [deno](https://github.com/denoland/deno/tree/v2.9.10) |
+| PDFium 8179 (build by bblanchon) | Showing and editing PDFs | BSD-3-Clause and Apache-2.0 | [PDFium](https://pdfium.googlesource.com/pdfium/+/refs/heads/chromium/8179), [build](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium%2F8179) |
+
+The `licenses` folder next to the installed app holds the full text of the GPL, PDFium's notices, and the licence of every library compiled into Decant, including the Familjen Grotesk font (SIL Open Font License) and the Lucide icons (ISC).
+
+PDFs made from documents are printed by the copy of Microsoft Edge that comes with Windows. Decant doesn't include it.

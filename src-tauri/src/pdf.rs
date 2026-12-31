@@ -1,0 +1,947 @@
+//! PDF reading and editing, on top of PDFium.
+//!
+//! The window works in fractions of the page as displayed: (0,0) is the top left corner and
+//! (1,1) the bottom right. `Space` turns those into PDF points and back, including for pages
+//! that are rotated or cropped.
+
+use crate::docs::escape;
+use crate::proc::{tool, unique, Ctx, Res};
+use image::DynamicImage;
+use pdfium_render::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+fn lib() -> Res<&'static Pdfium> {
+    static LIB: OnceLock<Result<Pdfium, String>> = OnceLock::new();
+    LIB.get_or_init(|| Pdfium::bind_to_library(tool("pdfium.dll")).map(Pdfium::new).map_err(|e| format!("The PDF engine didn't load: {e:?}")))
+        .as_ref().map_err(Clone::clone)
+}
+
+fn oops(e: PdfiumError) -> String {
+    match e {
+        PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => NEEDS_PASSWORD.into(),
+        PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::FormatError) => "This file is damaged or isn't a PDF.".into(),
+        PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::SecurityError) => "This PDF uses a kind of protection that can't be opened here.".into(),
+        e => format!("The PDF engine reported a problem: {e:?}"),
+    }
+}
+pub const NEEDS_PASSWORD: &str = "needs-password";
+
+fn open(path: &Path, password: Option<&str>) -> Res<PdfDocument<'static>> {
+    let bytes = std::fs::read(path).map_err(|e| format!("Couldn't open {}: {e}", path.display()))?;
+    lib()?.load_pdf_from_byte_vec(bytes, password).map_err(oops)
+}
+
+fn pt(v: f32) -> PdfPoints { PdfPoints::new(v) }
+fn rect(l: f32, b: f32, r: f32, t: f32) -> PdfRect { PdfRect::new(pt(b), pt(l), pt(t), pt(r)) }
+
+// ------------------------------------------------------------- conversions
+
+pub fn from_image(img: &DynamicImage, out: &Path) -> Res {
+    let mut doc = lib()?.create_new_pdf().map_err(oops)?;
+    // 150 pixels per inch, shrunk to fit A4 or grown to nothing: small images stay small.
+    let (w, h) = (img.width() as f32 * 72.0 / 150.0, img.height() as f32 * 72.0 / 150.0);
+    let (max_w, max_h) = if w > h { (842.0, 595.0) } else { (595.0, 842.0) };
+    let k = (max_w / w).min(max_h / h).min(1.0);
+    let (w, h) = ((w * k).max(3.0), (h * k).max(3.0));
+    let object = image_object(&doc, img, w, h)?;
+    let mut page = doc.pages_mut().create_page_at_end(PdfPagePaperSize::Custom(pt(w), pt(h))).map_err(oops)?;
+    page.objects_mut().add_image_object(object).map_err(oops)?;
+    drop(page);
+    std::fs::write(out, doc.save_to_bytes().map_err(oops)?).map_err(|e| e.to_string())
+}
+
+/// Photos go in as JPEG to keep files small; anything with transparency goes in as it is.
+fn image_object(doc: &PdfDocument<'static>, img: &DynamicImage, w: f32, h: f32) -> Res<PdfPageImageObject<'static>> {
+    let mut object = if img.color().has_alpha() {
+        PdfPageImageObject::new(doc, img)
+    } else {
+        let mut jpg = std::io::Cursor::new(vec![]);
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 90).encode_image(&img.to_rgb8()).map_err(|e| e.to_string())?;
+        jpg.set_position(0);
+        PdfPageImageObject::new_from_jpeg_reader(doc, jpg)
+    }.map_err(oops)?;
+    object.scale(w, h).map_err(oops)?;
+    Ok(object)
+}
+
+fn render(page: &PdfPage, width: u32) -> Res<DynamicImage> {
+    let config = PdfRenderConfig::new().set_target_width(width as Pixels).set_maximum_height(12000).render_form_data(true);
+    page.render_with_config(&config).and_then(|b| b.as_image()).map_err(oops)
+}
+
+pub fn to_images(src: &Path, target: &str, quality: u8, dir: &Path, name: &str, ctx: &Ctx) -> Res<Vec<PathBuf>> {
+    let doc = open(src, None).map_err(locked)?;
+    let n = doc.pages().len();
+    let digits = n.to_string().len();
+    let mut made = vec![];
+    for i in 0..n {
+        ctx.check()?;
+        ctx.progress(i as f32 / n as f32, &format!("Page {} of {n}", i + 1));
+        let page = doc.pages().get(i).map_err(oops)?;
+        let img = render(&page, (page.width().value * 200.0 / 72.0).clamp(32.0, 8000.0) as u32)?;
+        let out = dir.join(if n == 1 { format!("{name}.{target}") } else { format!("{name} - page {:0digits$}.{target}", i + 1) });
+        if target == "jpg" {
+            let f = std::fs::File::create(&out).map_err(|e| e.to_string())?;
+            image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(f), quality).encode_image(&img.to_rgb8())
+        } else {
+            img.to_rgb8().save(&out)
+        }.map_err(|e| e.to_string())?;
+        made.push(out);
+    }
+    Ok(made)
+}
+
+fn locked(e: String) -> String {
+    if e == NEEDS_PASSWORD { "This PDF has a password. Open it in the PDF editor first.".into() } else { e }
+}
+
+const NO_TEXT: &str = "This PDF has no text in it. It's probably a scan, which would need text recognition.";
+
+pub fn plain_text(src: &Path, ctx: &Ctx) -> Res<String> {
+    let doc = open(src, None).map_err(locked)?;
+    let mut all = String::new();
+    for page in doc.pages().iter() {
+        ctx.check()?;
+        all += page.text().map_err(oops)?.all().trim_end();
+        all += "\r\n\r\n";
+    }
+    if all.trim().is_empty() { Err(NO_TEXT.into()) } else { Ok(all) }
+}
+
+struct Line { text: String, size: f32, bold: bool, left: f32, right: f32, top: f32, bottom: f32 }
+
+fn lines_of(page: &PdfPage) -> Res<Vec<Line>> {
+    let text = page.text().map_err(oops)?;
+    let mut lines: Vec<Line> = vec![];
+    let mut fresh = true;
+    for c in text.chars().iter() {
+        let Some(ch) = c.unicode_char() else { continue };
+        if ch == '\n' || ch == '\r' { fresh = true; continue; }
+        if fresh {
+            lines.push(Line { text: String::new(), size: 0.0, bold: true, left: f32::MAX, right: 0.0, top: 0.0, bottom: f32::MAX });
+            fresh = false;
+        }
+        let line = lines.last_mut().unwrap();
+        // PDFium marks a word split across lines with this character.
+        line.text.push(if ch == '\u{2}' { '\u{ad}' } else { ch });
+        if ch.is_whitespace() { continue; }
+        line.size = line.size.max(c.scaled_font_size().value);
+        let heavy = matches!(c.font_weight(), Some(PdfFontWeight::Weight600 | PdfFontWeight::Weight700Bold | PdfFontWeight::Weight800 | PdfFontWeight::Weight900));
+        line.bold &= heavy || c.font_name().to_lowercase().contains("bold");
+        if let Ok(b) = c.loose_bounds() {
+            line.left = line.left.min(b.left().value);
+            line.right = line.right.max(b.right().value);
+            line.top = line.top.max(b.top().value);
+            line.bottom = line.bottom.min(b.bottom().value);
+        }
+    }
+    lines.retain(|l| !l.text.trim().is_empty());
+    Ok(lines)
+}
+
+/// Rebuilds headings, paragraphs and bullets from text positions. Layout and pictures are not kept.
+pub fn to_html(src: &Path, ctx: &Ctx) -> Res<String> {
+    let doc = open(src, None).map_err(locked)?;
+    let n = doc.pages().len();
+    let mut pages = vec![];
+    for (i, page) in doc.pages().iter().enumerate() {
+        ctx.check()?;
+        ctx.progress(i as f32 / n as f32, "Reading the PDF's text");
+        pages.push(lines_of(&page)?);
+    }
+    // Body size is whatever most characters use.
+    let mut counts: HashMap<i32, usize> = HashMap::new();
+    for l in pages.iter().flatten() { *counts.entry((l.size * 2.0).round() as i32).or_default() += l.text.len(); }
+    let body = counts.into_iter().max_by_key(|(_, n)| *n).ok_or(NO_TEXT)?.0 as f32 / 2.0;
+
+    let mut html = String::new();
+    for lines in &pages {
+        let widest = lines.iter().map(|l| l.right).fold(0.0, f32::max);
+        let mut i = 0;
+        while i < lines.len() {
+            let first = &lines[i];
+            let mut text = first.text.trim().to_string();
+            let mut last = first;
+            i += 1;
+            while let Some(next) = lines.get(i) {
+                let gap = last.bottom - next.top;
+                let same = (next.size - last.size).abs() < 0.6 && next.bold == last.bold && gap > -last.size && gap < last.size * 0.55;
+                // A line that stops well short of the margin ends its paragraph.
+                let ran_on = last.right > widest - (widest - last.left) * 0.2;
+                if !same || !ran_on || bullet(&next.text).is_some() { break; }
+                if text.ends_with('\u{ad}') { text.pop(); } else { text.push(' '); }
+                text += next.text.trim();
+                last = next;
+                i += 1;
+            }
+            let k = first.size / body;
+            let tag = if k > 1.7 { "h1" } else if k > 1.3 { "h2" } else if k > 1.12 || (first.bold && text.len() < 90) { "h3" } else { "p" };
+            html += &match bullet(&text) {
+                Some(rest) if tag == "p" => format!("<ul><li>{}</li></ul>", escape(rest)),
+                _ => format!("<{tag}>{}</{tag}>", escape(&text)),
+            };
+        }
+    }
+    Ok(html.replace("</ul><ul>", ""))
+}
+
+fn bullet(s: &str) -> Option<&str> {
+    let s = s.trim_start();
+    ["•", "◦", "▪", "●", "‣", "–", "·", "\u{f0b7}"].iter().find_map(|b| s.strip_prefix(b)).map(str::trim)
+}
+
+// ------------------------------------------------------------- page geometry
+
+#[derive(Clone, Copy, Debug)]
+struct Space { w: f32, h: f32, turn: u16, left: f32, bottom: f32 }
+
+#[derive(Deserialize, Serialize, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Area { pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
+
+impl Space {
+    fn of(page: &PdfPage) -> Self {
+        let turn = match page.rotation() { Ok(PdfPageRenderRotation::Degrees90) => 90, Ok(PdfPageRenderRotation::Degrees180) => 180, Ok(PdfPageRenderRotation::Degrees270) => 270, _ => 0 };
+        let b = page.boundaries().bounding().map(|b| b.bounds).unwrap_or(rect(0.0, 0.0, 0.0, 0.0));
+        Self { w: page.width().value, h: page.height().value, turn, left: b.left().value, bottom: b.bottom().value }
+    }
+    fn to_pdf(self, fx: f32, fy: f32) -> (f32, f32) {
+        let (x, y) = (fx * self.w, fy * self.h);
+        let (px, py) = match self.turn { 90 => (y, x), 180 => (self.w - x, y), 270 => (self.h - y, self.w - x), _ => (x, self.h - y) };
+        (px + self.left, py + self.bottom)
+    }
+    fn to_view(self, px: f32, py: f32) -> (f32, f32) {
+        let (x, y) = (px - self.left, py - self.bottom);
+        let (dx, dy) = match self.turn { 90 => (y, x), 180 => (self.w - x, y), 270 => (self.w - y, self.h - x), _ => (x, self.h - y) };
+        (dx / self.w, dy / self.h)
+    }
+    fn area_to_pdf(self, a: Area) -> PdfRect {
+        let (x1, y1) = self.to_pdf(a.x, a.y);
+        let (x2, y2) = self.to_pdf(a.x + a.w, a.y + a.h);
+        rect(x1.min(x2), y1.min(y2), x1.max(x2), y1.max(y2))
+    }
+    fn area_to_view(self, r: &PdfRect) -> Area {
+        let (x1, y1) = self.to_view(r.left().value, r.bottom().value);
+        let (x2, y2) = self.to_view(r.right().value, r.top().value);
+        Area { x: x1.min(x2), y: y1.min(y2), w: (x1 - x2).abs(), h: (y1 - y2).abs() }
+    }
+    /// Places something drawn upright at the origin so it looks upright at (x, y) on screen.
+    fn upright(self, x: f32, y: f32) -> PdfMatrix {
+        let (s, c) = match self.turn { 90 => (1.0, 0.0), 180 => (0.0, -1.0), 270 => (-1.0, 0.0), _ => (0.0, 1.0) };
+        PdfMatrix::new(c, s, -s, c, x, y)
+    }
+}
+
+// ------------------------------------------------------------- fonts
+
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Style { pub font: String, pub size: f32, pub color: String, pub bold: bool, pub italic: bool }
+
+/// (name, regular, bold, italic, bold italic) in the Windows font folder.
+const FONTS: &[(&str, [&str; 4])] = &[
+    ("Arial", ["arial", "arialbd", "ariali", "arialbi"]),
+    ("Times New Roman", ["times", "timesbd", "timesi", "timesbi"]),
+    ("Courier New", ["cour", "courbd", "couri", "courbi"]),
+    ("Calibri", ["calibri", "calibrib", "calibrii", "calibriz"]),
+    ("Segoe UI", ["segoeui", "segoeuib", "segoeuii", "segoeuiz"]),
+    ("Verdana", ["verdana", "verdanab", "verdanai", "verdanaz"]),
+    ("Georgia", ["georgia", "georgiab", "georgiai", "georgiaz"]),
+    ("Trebuchet MS", ["trebuc", "trebucbd", "trebucit", "trebucbi"]),
+    ("Tahoma", ["tahoma", "tahomabd", "tahoma", "tahomabd"]),
+    ("Consolas", ["consola", "consolab", "consolai", "consolaz"]),
+    ("Comic Sans MS", ["comic", "comicbd", "comici", "comicz"]),
+    ("Segoe Script", ["segoesc", "segoescb", "segoesc", "segoescb"]),
+    ("Ink Free", ["inkfree", "inkfree", "inkfree", "inkfree"]),
+];
+
+fn font_file(name: &str, bold: bool, italic: bool) -> Option<PathBuf> {
+    let set = FONTS.iter().find(|(n, _)| *n == name)?.1;
+    let dir = PathBuf::from(std::env::var_os("WINDIR")?).join("Fonts");
+    Some(dir.join(format!("{}.ttf", set[bold as usize + 2 * italic as usize]))).filter(|p| p.exists())
+}
+
+pub fn font_names() -> Vec<&'static str> {
+    FONTS.iter().map(|f| f.0).filter(|n| font_file(n, false, false).is_some()).collect()
+}
+
+/// The closest font this PC has to one named inside a PDF, such as "ABCDEF+Calibri-Bold".
+fn closest_font(name: &str, serif: bool, mono: bool) -> &'static str {
+    let bare: String = name.rsplit('+').next().unwrap_or(name).to_lowercase().chars().filter(char::is_ascii_alphanumeric).collect();
+    let known = FONTS.iter().map(|f| f.0).find(|f| {
+        let key: String = f.to_lowercase().trim_end_matches(" ms").trim_end_matches(" new roman").chars().filter(|c| *c != ' ').collect();
+        bare.contains(&key)
+    });
+    known.unwrap_or(if mono || bare.contains("courier") || bare.contains("mono") { "Courier New" } else if serif || bare.contains("roman") || bare.contains("serif") && !bare.contains("sans") { "Times New Roman" } else { "Arial" })
+}
+
+fn builtin(style: &Style) -> Option<PdfFontBuiltin> {
+    use PdfFontBuiltin::*;
+    let set = match style.font.as_str() {
+        "Arial" => [Helvetica, HelveticaBold, HelveticaOblique, HelveticaBoldOblique],
+        "Times New Roman" => [TimesRoman, TimesBold, TimesItalic, TimesBoldItalic],
+        "Courier New" => [Courier, CourierBold, CourierOblique, CourierBoldOblique],
+        _ => return None,
+    };
+    set.into_iter().nth(style.bold as usize + 2 * style.italic as usize)
+}
+
+fn color(hex: &str, alpha: u8) -> PdfColor {
+    let n = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0);
+    PdfColor::new((n >> 16) as u8, (n >> 8) as u8, n as u8, alpha)
+}
+fn hex(c: &PdfColor) -> String {
+    format!("#{:02x}{:02x}{:02x}", c.red(), c.green(), c.blue())
+}
+
+// ------------------------------------------------------------- forms
+
+enum Fill<'a> { Text(&'a str), Click, Choose(i32) }
+
+/// Fills in a form field the way a person would in Chrome: click it, type, click away. PDFium
+/// then updates the field wherever its value is kept, any radio buttons linked to it, and how it
+/// looks. The friendlier wrapper only sets a value on the box itself, which many forms ignore.
+fn use_form(pdf: &[u8], password: Option<&str>, page: u16, at: (f64, f64), fill: Fill) -> Res<Vec<u8>> {
+    use std::ffi::{c_int, c_ulong, c_void};
+    #[repr(C)]
+    struct Writer { version: c_int, write: unsafe extern "C" fn(*mut Writer, *const c_void, c_ulong) -> c_int, out: Vec<u8> }
+    unsafe extern "C" fn write(w: *mut Writer, data: *const c_void, len: c_ulong) -> c_int {
+        (*w).out.extend_from_slice(std::slice::from_raw_parts(data.cast(), len as usize));
+        1
+    }
+    let api = lib()?.bindings();
+    // FPDF_FORMFILLINFO: a version number, then callbacks we leave empty. It's about 35 pointers
+    // long, and PDFium reads it until the form environment is closed.
+    let mut info = [0u64; 64];
+    info[0] = 2;
+    let mut out = Writer { version: 1, write, out: vec![] };
+    // SAFETY: every handle is checked, used only here, and closed in reverse order. `pdf`, `info`
+    // and `out` outlive the calls that use them.
+    unsafe {
+        let doc = api.FPDF_LoadMemDocument64(pdf, password);
+        if doc.is_null() { return Err("The form couldn't be opened for filling in.".into()); }
+        let form = api.FPDFDOC_InitFormFillEnvironment(doc, info.as_mut_ptr().cast());
+        let page = api.FPDF_LoadPage(doc, page as c_int);
+        let ready = !form.is_null() && !page.is_null();
+        if ready {
+            let (x, y) = at;
+            api.FORM_OnAfterLoadPage(page, form);
+            api.FORM_OnMouseMove(form, page, 0, x, y);
+            match fill {
+                Fill::Click => {
+                    api.FORM_OnLButtonDown(form, page, 0, x, y);
+                    api.FORM_OnLButtonUp(form, page, 0, x, y);
+                }
+                Fill::Text(t) => {
+                    api.FORM_OnFocus(form, page, 0, x, y);
+                    api.FORM_SelectAllText(form, page);
+                    let wide: Vec<u16> = t.replace("\r\n", "\r").replace('\n', "\r").encode_utf16().chain([0]).collect();
+                    api.FORM_ReplaceSelection(form, page, wide.as_ptr().cast());
+                }
+                Fill::Choose(n) => {
+                    api.FORM_OnFocus(form, page, 0, x, y);
+                    api.FORM_SetIndexSelected(form, page, n, 1);
+                }
+            }
+            api.FORM_ForceToKillFocus(form);
+            api.FPDF_SaveAsCopy(doc, std::ptr::from_mut(&mut out).cast(), 0);
+            api.FORM_OnBeforeClosePage(page, form);
+        }
+        if !page.is_null() { api.FPDF_ClosePage(page); }
+        if !form.is_null() { api.FPDFDOC_ExitFormFillEnvironment(form); }
+        api.FPDF_CloseDocument(doc);
+    }
+    if out.out.is_empty() { Err("That box couldn't be filled in.".into()) } else { Ok(out.out) }
+}
+
+// ------------------------------------------------------------- the open document
+
+struct Snapshot { bytes: Vec<u8>, keys: Vec<u64> }
+
+pub struct Session {
+    doc: PdfDocument<'static>,
+    path: PathBuf,
+    password: Option<String>,
+    /// One per page, replaced whenever that page changes, so the window knows what to redraw.
+    keys: Vec<u64>,
+    undo: Vec<Snapshot>,
+    redo: Vec<Snapshot>,
+    dirty: bool,
+    fonts: HashMap<String, PdfFontToken>,
+}
+
+// SAFETY: only the font tokens (plain PDFium handles) stop this being automatic. PDFium calls
+// are serialised by pdfium-render, and a session is only ever used through `CURRENT`'s lock.
+unsafe impl Send for Session {}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PageInfo { pub key: u64, pub w: f32, pub h: f32 }
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct State { pub path: PathBuf, pub name: String, pub pages: Vec<PageInfo>, pub can_undo: bool, pub can_redo: bool, pub dirty: bool }
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase", tag = "type")]
+pub enum Item {
+    Text { ids: Vec<usize>, area: Area, text: String, style: Style },
+    Image { ids: Vec<usize>, area: Area },
+    Shape { ids: Vec<usize>, area: Area },
+    Field { id: usize, area: Area, value: String },
+    Check { id: usize, area: Area, checked: bool, radio: bool },
+    Choice { id: usize, area: Area, value: String, options: Vec<String> },
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "op")]
+pub enum Edit {
+    AddText { page: u16, x: f32, y: f32, text: String, style: Style },
+    SetText { page: u16, ids: Vec<usize>, text: String, style: Style },
+    Remove { page: u16, ids: Vec<usize> },
+    /// Moves by (dx, dy), then scales about the item's top left corner.
+    Place { page: u16, ids: Vec<usize>, dx: f32, dy: f32, scale: f32 },
+    Highlight { page: u16, area: Area, color: String },
+    Ink { page: u16, strokes: Vec<Vec<[f32; 2]>>, color: String, width: f32 },
+    Shape { page: u16, shape: String, from: [f32; 2], to: [f32; 2], color: String, width: f32, fill: bool },
+    AddImage { page: u16, area: Area, path: Option<PathBuf>, data: Option<String> },
+    Redact { page: u16, areas: Vec<Area> },
+    SetField { page: u16, id: usize, value: String },
+    /// Flips a tick box, or picks a radio button.
+    SetCheck { page: u16, id: usize },
+    SetChoice { page: u16, id: usize, index: i32 },
+    Rotate { pages: Vec<u16>, degrees: i32 },
+    DeletePages { pages: Vec<u16> },
+    MovePage { from: u16, to: u16 },
+    AddBlank { at: u16 },
+    AddPdf { at: u16, path: PathBuf, password: Option<String> },
+    PageNumbers { start: u32, position: String },
+    Watermark { text: String, color: String, opacity: f32 },
+}
+
+fn fresh() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+const UNDO_BYTES: usize = 400 * 1024 * 1024;
+
+impl Session {
+    pub fn open(path: &Path, password: Option<String>) -> Res<Self> {
+        let doc = open(path, password.as_deref())?;
+        let keys = doc.pages().as_range().map(|_| fresh()).collect();
+        Ok(Self { doc, path: path.into(), password, keys, undo: vec![], redo: vec![], dirty: false, fonts: HashMap::new() })
+    }
+
+    pub fn state(&self) -> Res<State> {
+        let pages = self.doc.pages();
+        let info = self.keys.iter().enumerate().map(|(i, key)| {
+            let p = pages.get(i as PdfPageIndex).map_err(oops)?;
+            Ok(PageInfo { key: *key, w: p.width().value, h: p.height().value })
+        }).collect::<Res<_>>()?;
+        Ok(State { path: self.path.clone(), name: self.path.file_name().unwrap_or_default().to_string_lossy().into(), pages: info,
+                   can_undo: !self.undo.is_empty(), can_redo: !self.redo.is_empty(), dirty: self.dirty })
+    }
+
+    fn page(&self, i: u16) -> Res<PdfPage<'static>> {
+        self.doc.pages().get(i as PdfPageIndex).map_err(oops)
+    }
+
+    pub fn render(&self, page: u16, width: u32) -> Res<Vec<u8>> {
+        let img = render(&self.page(page)?, width.clamp(16, 6000))?.to_rgb8();
+        let mut out = std::io::Cursor::new(vec![]);
+        let enc = image::codecs::png::PngEncoder::new_with_quality(&mut out, image::codecs::png::CompressionType::Fast, image::codecs::png::FilterType::Sub);
+        img.write_with_encoder(enc).map_err(|e| e.to_string())?;
+        Ok(out.into_inner())
+    }
+
+    fn snapshot(&self) -> Res<Snapshot> {
+        Ok(Snapshot { bytes: self.doc.save_to_bytes().map_err(oops)?, keys: self.keys.clone() })
+    }
+
+    fn restore(&mut self, s: Snapshot) -> Res {
+        self.fonts.clear(); // they belong to the document being replaced
+        self.doc = lib()?.load_pdf_from_byte_vec(s.bytes, self.password.as_deref()).map_err(oops)?;
+        self.keys = s.keys;
+        self.dirty = true;
+        Ok(())
+    }
+
+    pub fn undo(&mut self) -> Res {
+        let Some(s) = self.undo.pop() else { return Ok(()) };
+        self.redo.push(self.snapshot()?);
+        self.restore(s)
+    }
+
+    pub fn redo(&mut self) -> Res {
+        let Some(s) = self.redo.pop() else { return Ok(()) };
+        self.undo.push(self.snapshot()?);
+        self.restore(s)
+    }
+
+    /// Applies one edit. If it fails part way, the document goes back to how it was.
+    pub fn edit(&mut self, e: Edit) -> Res {
+        let before = self.snapshot()?;
+        let was_dirty = self.dirty;
+        if let Err(problem) = self.apply(e) {
+            self.restore(before)?;
+            self.dirty = was_dirty;
+            return Err(problem);
+        }
+        self.undo.push(before);
+        while self.undo.len() > 60 || (self.undo.len() > 1 && self.undo.iter().map(|s| s.bytes.len()).sum::<usize>() > UNDO_BYTES) {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+        self.dirty = true;
+        Ok(())
+    }
+
+    pub fn save(&mut self, to: &Path) -> Res {
+        let bytes = self.doc.save_to_bytes().map_err(oops)?;
+        write_whole(to, &bytes)?;
+        self.path = to.into();
+        self.dirty = false;
+        Ok(())
+    }
+
+    pub fn extract(&self, pages: &[u16], to: &Path) -> Res {
+        write_whole(to, &self.subset(pages)?)
+    }
+
+    pub fn split(&self, dir: &Path) -> Res<Vec<PathBuf>> {
+        let name = crate::proc::stem(&self.path);
+        let digits = self.keys.len().to_string().len();
+        (0..self.keys.len() as u16).map(|i| {
+            let out = unique(&dir.join(format!("{name} - page {:0digits$}.pdf", i + 1)));
+            self.extract(&[i], &out)?;
+            Ok(out)
+        }).collect()
+    }
+
+    fn subset(&self, pages: &[u16]) -> Res<Vec<u8>> {
+        let mut new = lib()?.create_new_pdf().map_err(oops)?;
+        for (at, p) in pages.iter().enumerate() {
+            new.pages_mut().copy_page_from_document(&self.doc, *p as PdfPageIndex, at as PdfPageIndex).map_err(oops)?;
+        }
+        new.save_to_bytes().map_err(oops)
+    }
+
+    // --- reading what's on a page
+
+    /// Everything that can be selected. Text is grouped into lines, because PDFs often store
+    /// a line as many little pieces.
+    pub fn items(&self, page: u16) -> Res<Vec<Item>> {
+        let page = self.page(page)?;
+        let space = Space::of(&page);
+        struct Run { ids: Vec<usize>, text: String, rect: PdfRect, m: PdfMatrix, style: Style }
+        let mut runs: Vec<Run> = vec![];
+        let mut out = vec![];
+        for (i, object) in page.objects().iter().enumerate() {
+            let Ok(quad) = object.bounds() else { continue };
+            let r = quad.to_rect();
+            match &object {
+                PdfPageObject::Text(t) => {
+                    let text = t.text();
+                    if text.trim().is_empty() && runs.is_empty() { continue; }
+                    let (Ok(m), style) = (t.matrix(), style_of(t)) else { continue };
+                    let joined = runs.last_mut().filter(|l| {
+                        let gap = r.left().value - l.rect.right().value;
+                        let upright = m.b().abs() < 0.01 && m.c().abs() < 0.01 && l.m.b().abs() < 0.01;
+                        upright && (l.m.f() - m.f()).abs() < 0.5 && gap > -style.size * 0.3 && gap < style.size * 0.9
+                            && l.style.font == style.font && l.style.bold == style.bold && l.style.color == style.color && (l.style.size - style.size).abs() < 0.3
+                    });
+                    match joined {
+                        Some(l) => {
+                            let gap = r.left().value - l.rect.right().value;
+                            if gap > style.size * 0.16 && !l.text.ends_with(' ') && !text.starts_with(' ') { l.text.push(' '); }
+                            l.text += &text;
+                            l.ids.push(i);
+                            l.rect = rect(l.rect.left().value.min(r.left().value), l.rect.bottom().value.min(r.bottom().value), l.rect.right().value.max(r.right().value), l.rect.top().value.max(r.top().value));
+                        }
+                        None if !text.trim().is_empty() => runs.push(Run { ids: vec![i], text, rect: r, m, style }),
+                        None => {}
+                    }
+                }
+                PdfPageObject::Image(_) => out.push(Item::Image { ids: vec![i], area: space.area_to_view(&r) }),
+                PdfPageObject::Path(_) => out.push(Item::Shape { ids: vec![i], area: space.area_to_view(&r) }),
+                _ => {}
+            }
+        }
+        out.extend(runs.into_iter().map(|l| Item::Text { ids: l.ids, area: space.area_to_view(&l.rect), text: l.text.trim_end().into(), style: l.style }));
+        for (id, a) in page.annotations().iter().enumerate() {
+            let (Some(field), Ok(b)) = (a.as_form_field(), a.bounds()) else { continue };
+            let area = space.area_to_view(&b);
+            match field {
+                PdfFormField::Text(t) => out.push(Item::Field { id, area, value: t.value().unwrap_or_default() }),
+                PdfFormField::Checkbox(c) => out.push(Item::Check { id, area, checked: c.is_checked().unwrap_or(false), radio: false }),
+                PdfFormField::RadioButton(c) => out.push(Item::Check { id, area, checked: c.is_checked().unwrap_or(false), radio: true }),
+                PdfFormField::ComboBox(c) => out.push(Item::Choice {
+                    id, area,
+                    value: c.value().unwrap_or_default(),
+                    options: c.options().iter().map(|o| o.label().cloned().unwrap_or_default()).collect(),
+                }),
+                _ => {}
+            }
+        }
+        Ok(out)
+    }
+
+    fn fill_in(&mut self, i: u16, id: usize, fill: Fill) -> Res {
+        let at = {
+            let p = self.page(i)?;
+            let a = p.annotations().get(id).map_err(oops)?;
+            let b = a.bounds().map_err(oops)?;
+            ((b.left().value + b.right().value) as f64 / 2.0, (b.bottom().value + b.top().value) as f64 / 2.0)
+        };
+        let bytes = use_form(&self.doc.save_to_bytes().map_err(oops)?, self.password.as_deref(), i, at, fill)?;
+        self.restore(Snapshot { bytes, keys: self.keys.clone() })?;
+        self.touch(i);
+        Ok(())
+    }
+
+    // --- making changes
+
+    fn font(&mut self, style: &Style, text: &str) -> Res<PdfFontToken> {
+        // The PDF standard's own fonts add nothing to the file, but only cover Western text.
+        let simple = text.chars().all(|c| matches!(c, ' '..='~' | '\u{a0}'..='\u{ff}'));
+        if let Some(b) = builtin(style).filter(|_| simple) {
+            return Ok(self.doc.fonts_mut().new_built_in(b));
+        }
+        let file = font_file(&style.font, style.bold, style.italic)
+            .or_else(|| font_file(&style.font, false, false))
+            .or_else(|| font_file("Segoe UI", style.bold, style.italic))
+            .ok_or_else(|| format!("{} isn't installed on this PC.", style.font))?;
+        let key = file.to_string_lossy().into_owned();
+        if let Some(t) = self.fonts.get(&key) { return Ok(*t); }
+        let t = self.doc.fonts_mut().load_true_type_from_file(&file, true).map_err(oops)?;
+        self.fonts.insert(key, t);
+        Ok(t)
+    }
+
+    /// `at` positions the first line's baseline; `size` is in the units of that matrix.
+    fn write_text(&mut self, page: &mut PdfPage<'static>, text: &str, style: &Style, size: f32, at: PdfMatrix, alpha: u8) -> Res {
+        let font = self.font(style, text)?;
+        for (n, line) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+            let mut t = PdfPageTextObject::new(&self.doc, line, font, pt(size)).map_err(oops)?;
+            t.set_fill_color(color(&style.color, alpha)).map_err(oops)?;
+            let drop = -(n as f32) * size * 1.25;
+            t.apply_matrix(PdfMatrix::new(at.a(), at.b(), at.c(), at.d(), at.e() + at.c() * drop, at.f() + at.d() * drop)).map_err(oops)?;
+            page.objects_mut().add_text_object(t).map_err(oops)?;
+        }
+        Ok(())
+    }
+
+    fn remove(page: &mut PdfPage<'static>, ids: &[usize]) -> Res {
+        let mut ids = ids.to_vec();
+        ids.sort_unstable();
+        ids.dedup();
+        for id in ids.into_iter().rev() { // from the end, so earlier positions stay valid
+            page.objects_mut().remove_object_at_index(id).map_err(oops)?;
+        }
+        Ok(())
+    }
+
+    fn touch(&mut self, page: u16) { self.keys[page as usize] = fresh(); }
+
+    /// Opens a page for a batch of changes; `finish` writes them all at once.
+    fn begin(&self, i: u16) -> Res<PdfPage<'static>> {
+        let mut p = self.page(i)?;
+        p.set_content_regeneration_strategy(PdfPageContentRegenerationStrategy::Manual);
+        Ok(p)
+    }
+    fn finish(&mut self, mut p: PdfPage<'static>, i: u16) -> Res {
+        p.regenerate_content().map_err(oops)?;
+        self.touch(i);
+        Ok(())
+    }
+
+    fn apply(&mut self, e: Edit) -> Res {
+        match e {
+            Edit::AddText { page: i, x, y, text, style } => {
+                if text.trim().is_empty() { return Err("Type some text first.".into()); }
+                let mut p = self.begin(i)?;
+                let s = Space::of(&p);
+                // The point is the top left of the text; the baseline sits about 0.9 em lower.
+                let (px, py) = s.to_pdf(x, y + style.size * 0.9 / s.h);
+                self.write_text(&mut p, &text, &style, style.size, s.upright(px, py), 255)?;
+                self.finish(p, i)
+            }
+            Edit::SetText { page: i, ids, text, style } => {
+                let first = *ids.iter().min().ok_or("Nothing is selected.")?;
+                let mut p = self.begin(i)?;
+                let (m, old_style, unscaled, scaled, font_name) = {
+                    let object = p.objects().get(first).map_err(oops)?;
+                    let old = object.as_text_object().ok_or("That isn't text.")?;
+                    let read = (old.matrix().map_err(oops)?, style_of(old), old.unscaled_font_size().value, old.scaled_font_size().value, old.font().name());
+                    read
+                };
+                let size = unscaled * style.size / scaled.max(0.01);
+                // An embedded font usually holds only the letters already used with it. When those
+                // cover the new text, keep it so the edit is invisible.
+                let have: HashSet<char> = p.objects().iter().filter_map(|o| o.as_text_object().filter(|t| t.font().name() == font_name).map(|t| t.text())).collect::<String>().chars().collect();
+                let same_look = Style { size: style.size, color: style.color.clone(), ..old_style.clone() } == style;
+                if same_look && !text.contains('\n') && text.chars().all(|c| have.contains(&c)) {
+                    let mut object = p.objects().get(first).map_err(oops)?;
+                    let t = object.as_text_object_mut().unwrap();
+                    t.set_text(&text).map_err(oops)?;
+                    if t.text().trim_end() == text.trim_end() {
+                        if (style.size - old_style.size).abs() > 0.05 { t.set_unscaled_font_size(pt(size)).map_err(oops)?; }
+                        if style.color != old_style.color { t.set_fill_color(color(&style.color, 255)).map_err(oops)?; }
+                        drop(object);
+                        Self::remove(&mut p, &ids.into_iter().filter(|x| *x != first).collect::<Vec<_>>())?;
+                        return self.finish(p, i);
+                    }
+                }
+                Self::remove(&mut p, &ids)?;
+                self.write_text(&mut p, &text, &style, size, m, 255)?;
+                self.finish(p, i)
+            }
+            Edit::Remove { page: i, ids } => {
+                let mut p = self.begin(i)?;
+                Self::remove(&mut p, &ids)?;
+                self.finish(p, i)
+            }
+            Edit::Place { page: i, ids, dx, dy, scale } => {
+                let p = self.begin(i)?;
+                let s = Space::of(&p);
+                let (ox, oy) = s.to_pdf(0.0, 0.0);
+                let (tx, ty) = s.to_pdf(dx, dy);
+                let mut objects = ids.iter().map(|id| p.objects().get(*id).map_err(oops)).collect::<Res<Vec<_>>>()?;
+                let (mut left, mut top) = (f32::MAX, f32::MAX);
+                for o in &objects {
+                    let a = s.area_to_view(&o.bounds().map_err(oops)?.to_rect());
+                    (left, top) = (left.min(a.x), top.min(a.y));
+                }
+                let (ax, ay) = s.to_pdf(left, top);
+                let k = scale.clamp(0.02, 50.0);
+                let m = PdfMatrix::new(k, 0.0, 0.0, k, ax * (1.0 - k) + tx - ox, ay * (1.0 - k) + ty - oy);
+                for o in &mut objects { o.apply_matrix(m).map_err(oops)?; }
+                drop(objects);
+                self.finish(p, i)
+            }
+            Edit::Highlight { page: i, area, color: c } => {
+                let mut p = self.begin(i)?;
+                let wanted = Space::of(&p).area_to_pdf(area);
+                for r in text_rects(&p, &wanted)? {
+                    let mut o = PdfPagePathObject::new_rect(&self.doc, r, None, None, Some(color(&c, 255))).map_err(oops)?;
+                    o.set_blend_mode(PdfPageObjectBlendMode::Multiply).map_err(oops)?;
+                    p.objects_mut().add_path_object(o).map_err(oops)?;
+                }
+                self.finish(p, i)
+            }
+            Edit::Ink { page: i, strokes, color: c, width } => {
+                let mut p = self.begin(i)?;
+                let s = Space::of(&p);
+                for stroke in strokes.iter().filter(|s| s.len() > 1) {
+                    let at = |q: [f32; 2]| { let (x, y) = s.to_pdf(q[0], q[1]); (pt(x), pt(y)) };
+                    let (x, y) = at(stroke[0]);
+                    let mut o = PdfPagePathObject::new(&self.doc, x, y, Some(color(&c, 255)), Some(pt(width)), None).map_err(oops)?;
+                    for q in &stroke[1..] { let (x, y) = at(*q); o.line_to(x, y).map_err(oops)?; }
+                    o.set_line_cap(PdfPageObjectLineCap::Round).map_err(oops)?;
+                    o.set_line_join(PdfPageObjectLineJoin::Round).map_err(oops)?;
+                    p.objects_mut().add_path_object(o).map_err(oops)?;
+                }
+                self.finish(p, i)
+            }
+            Edit::Shape { page: i, shape, from, to, color: c, width, fill } => {
+                let mut p = self.begin(i)?;
+                let s = Space::of(&p);
+                let ((x1, y1), (x2, y2)) = (s.to_pdf(from[0], from[1]), s.to_pdf(to[0], to[1]));
+                let r = rect(x1.min(x2), y1.min(y2), x1.max(x2), y1.max(y2));
+                let c = color(&c, 255);
+                let (stroke, line, inside) = if fill { (None, None, Some(c)) } else { (Some(c), Some(pt(width)), None) };
+                let o = match shape.as_str() {
+                    "line" => PdfPagePathObject::new_line(&self.doc, pt(x1), pt(y1), pt(x2), pt(y2), c, pt(width)),
+                    "ellipse" => PdfPagePathObject::new_ellipse(&self.doc, r, stroke, line, inside),
+                    _ => PdfPagePathObject::new_rect(&self.doc, r, stroke, line, inside),
+                }.map_err(oops)?;
+                p.objects_mut().add_path_object(o).map_err(oops)?;
+                self.finish(p, i)
+            }
+            Edit::AddImage { page: i, area, path, data } => {
+                let img = match (path, data) {
+                    (Some(f), _) => image::ImageReader::open(&f).and_then(|r| r.with_guessed_format()).map_err(|e| e.to_string())?.decode(),
+                    (None, Some(d)) => {
+                        use base64::Engine;
+                        let raw = base64::engine::general_purpose::STANDARD.decode(d.rsplit(',').next().unwrap_or("")).map_err(|_| "That picture couldn't be read.")?;
+                        image::load_from_memory(&raw)
+                    }
+                    _ => return Err("No picture was given.".into()),
+                }.map_err(|e| format!("Couldn't read that picture: {e}"))?;
+                let mut p = self.begin(i)?;
+                let s = Space::of(&p);
+                let mut o = image_object(&self.doc, &img, area.w * s.w, area.h * s.h)?;
+                let (x, y) = s.to_pdf(area.x, area.y + area.h); // images grow up from their bottom left
+                o.apply_matrix(s.upright(x, y)).map_err(oops)?;
+                p.objects_mut().add_image_object(o).map_err(oops)?;
+                self.finish(p, i)
+            }
+            Edit::Redact { page: i, areas } => {
+                // Covering text leaves it in the file, where it can be copied out. Replacing the
+                // page with a picture of itself is the only way to be sure it's gone.
+                let p = self.page(i)?;
+                let (w, h) = (p.width(), p.height());
+                let mut img = render(&p, (w.value * 200.0 / 72.0).clamp(200.0, 6000.0) as u32)?.to_rgb8();
+                drop(p);
+                let (iw, ih) = (img.width() as f32, img.height() as f32);
+                for a in &areas {
+                    let clip = |v: f32, max: f32| v.clamp(0.0, max) as u32;
+                    for y in clip((a.y * ih).floor(), ih)..clip(((a.y + a.h) * ih).ceil(), ih) {
+                        for x in clip((a.x * iw).floor(), iw)..clip(((a.x + a.w) * iw).ceil(), iw) {
+                            img.put_pixel(x, y, image::Rgb([0, 0, 0]));
+                        }
+                    }
+                }
+                let o = image_object(&self.doc, &DynamicImage::ImageRgb8(img), w.value, h.value)?;
+                let mut new = self.doc.pages_mut().create_page_at_index(PdfPagePaperSize::Custom(w, h), i as PdfPageIndex).map_err(oops)?;
+                new.objects_mut().add_image_object(o).map_err(oops)?;
+                drop(new);
+                self.page(i + 1)?.delete().map_err(oops)?;
+                self.touch(i);
+                Ok(())
+            }
+            Edit::SetField { page: i, id, value } => self.fill_in(i, id, Fill::Text(&value)),
+            Edit::SetCheck { page: i, id } => self.fill_in(i, id, Fill::Click),
+            Edit::SetChoice { page: i, id, index } => self.fill_in(i, id, Fill::Choose(index)),
+            Edit::Rotate { pages, degrees } => {
+                for i in pages {
+                    let mut p = self.page(i)?;
+                    let turn = (Space::of(&p).turn as i32 + degrees).rem_euclid(360);
+                    p.set_rotation(match turn { 90 => PdfPageRenderRotation::Degrees90, 180 => PdfPageRenderRotation::Degrees180, 270 => PdfPageRenderRotation::Degrees270, _ => PdfPageRenderRotation::None });
+                    self.touch(i);
+                }
+                Ok(())
+            }
+            Edit::DeletePages { mut pages } => {
+                pages.sort_unstable();
+                pages.dedup();
+                if pages.len() >= self.keys.len() { return Err("A PDF needs at least one page.".into()); }
+                for i in pages.into_iter().rev() {
+                    self.page(i)?.delete().map_err(oops)?;
+                    self.keys.remove(i as usize);
+                }
+                Ok(())
+            }
+            Edit::MovePage { from, to } => {
+                let to = to.min(self.keys.len() as u16 - 1);
+                if from == to { return Ok(()); }
+                let copy = lib()?.load_pdf_from_byte_vec(self.subset(&[from])?, None).map_err(oops)?;
+                self.page(from)?.delete().map_err(oops)?;
+                self.doc.pages_mut().copy_page_from_document(&copy, 0, to as PdfPageIndex).map_err(oops)?;
+                let key = self.keys.remove(from as usize);
+                self.keys.insert(to as usize, key);
+                Ok(())
+            }
+            Edit::AddBlank { at } => {
+                let near = self.page(at.saturating_sub(1).min(self.keys.len() as u16 - 1))?;
+                let size = PdfPagePaperSize::Custom(near.width(), near.height());
+                self.doc.pages_mut().create_page_at_index(size, at as PdfPageIndex).map_err(oops)?;
+                self.keys.insert(at as usize, fresh());
+                Ok(())
+            }
+            Edit::AddPdf { at, path, password } => {
+                let other = open(&path, password.as_deref())?;
+                let n = other.pages().len();
+                if n == 0 { return Err("That PDF has no pages.".into()); }
+                self.doc.pages_mut().copy_page_range_from_document(&other, 0..=n - 1, at as PdfPageIndex).map_err(oops)?;
+                for k in 0..n as usize { self.keys.insert(at as usize + k, fresh()); }
+                Ok(())
+            }
+            Edit::PageNumbers { start, position } => {
+                let style = Style { font: "Arial".into(), size: 10.0, color: "#333333".into(), bold: false, italic: false };
+                for i in 0..self.keys.len() as u16 {
+                    let text = (start + i as u32).to_string();
+                    let mut p = self.begin(i)?;
+                    let s = Space::of(&p);
+                    let half = text.len() as f32 * 2.8 / s.w; // half the width of Helvetica digits at 10 pt
+                    let x = match position.as_str() { "left" => 36.0 / s.w, "right" => 1.0 - 36.0 / s.w - 2.0 * half, _ => 0.5 - half };
+                    let (px, py) = s.to_pdf(x, 1.0 - 26.0 / s.h);
+                    self.write_text(&mut p, &text, &style, 10.0, s.upright(px, py), 255)?;
+                    self.finish(p, i)?;
+                }
+                Ok(())
+            }
+            Edit::Watermark { text, color: c, opacity } => {
+                let text = text.trim().replace('\n', " ");
+                if text.is_empty() { return Err("Type the watermark's text first.".into()); }
+                let style = Style { font: "Arial".into(), size: 100.0, color: c, bold: true, italic: false };
+                for i in 0..self.keys.len() as u16 {
+                    let mut p = self.begin(i)?;
+                    let s = Space::of(&p);
+                    let before = p.objects().len();
+                    let alpha = (opacity.clamp(0.02, 1.0) * 255.0) as u8;
+                    self.write_text(&mut p, &text, &style, 100.0, PdfMatrix::identity(), alpha)?;
+                    // Measure at 100 pt, then size it to 70% of the diagonal and centre it.
+                    let mut o = p.objects().get(before).map_err(oops)?;
+                    let b = o.bounds().map_err(oops)?.to_rect();
+                    let k = 0.7 * s.w.hypot(s.h) / b.width().value.max(1.0);
+                    let k = k.min(1.6);
+                    let slope = s.h.atan2(s.w) + (s.turn as f32).to_radians();
+                    let (sin, cos) = (slope.sin() * k, slope.cos() * k);
+                    let (mx, my) = ((b.left().value + b.right().value) / 2.0, (b.bottom().value + b.top().value) / 2.0);
+                    let (cx, cy) = s.to_pdf(0.5, 0.5);
+                    o.apply_matrix(PdfMatrix::new(cos, sin, -sin, cos, cx - (mx * cos - my * sin), cy - (mx * sin + my * cos))).map_err(oops)?;
+                    drop(o);
+                    self.finish(p, i)?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+fn style_of(t: &PdfPageTextObject) -> Style {
+    let f = t.font();
+    let name = f.name();
+    let low = name.to_lowercase();
+    let heavy = matches!(f.weight(), Ok(PdfFontWeight::Weight700Bold | PdfFontWeight::Weight800 | PdfFontWeight::Weight900));
+    Style {
+        font: closest_font(&name, f.is_serif(), f.is_fixed_pitch()).into(),
+        size: (t.scaled_font_size().value * 10.0).round() / 10.0,
+        color: t.fill_color().map(|c| hex(&c)).unwrap_or("#000000".into()),
+        bold: heavy || low.contains("bold"),
+        italic: f.is_italic() || low.contains("italic") || low.contains("oblique"),
+    }
+}
+
+/// Highlighting snaps to the lines of text it covers; over a picture it's just the box drawn.
+fn text_rects(page: &PdfPage, wanted: &PdfRect) -> Res<Vec<PdfRect>> {
+    let text = page.text().map_err(oops)?;
+    let mut lines: Vec<PdfRect> = vec![];
+    for c in text.chars().iter() {
+        let Ok(b) = c.loose_bounds() else { continue };
+        let (cx, cy) = ((b.left().value + b.right().value) / 2.0, (b.top().value + b.bottom().value) / 2.0);
+        if b.width().value <= 0.0 || !wanted.contains(pt(cx), pt(cy)) { continue; }
+        match lines.last_mut() {
+            Some(l) if (l.bottom().value - b.bottom().value).abs() < b.height().value * 0.4 => {
+                *l = rect(l.left().value.min(b.left().value), l.bottom().value.min(b.bottom().value), l.right().value.max(b.right().value), l.top().value.max(b.top().value));
+            }
+            _ => lines.push(b),
+        }
+    }
+    Ok(if lines.is_empty() { vec![*wanted] } else { lines })
+}
+
+/// Writes beside the target and swaps it in, so a crash can't leave half a PDF.
+fn write_whole(to: &Path, bytes: &[u8]) -> Res {
+    let dir = to.parent().ok_or("Choose a folder to save in.")?;
+    let blocked = |e: std::io::Error| format!("Couldn't save {}: {e}", to.display());
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(blocked)?;
+    std::io::Write::write_all(&mut tmp, bytes).map_err(blocked)?;
+    tmp.persist(to).map_err(|e| {
+        if e.error.kind() == std::io::ErrorKind::PermissionDenied { format!("{} is open in another program. Close it there, or save a copy.", to.display()) } else { blocked(e.error) }
+    })?;
+    Ok(())
+}
+
+pub static CURRENT: Mutex<Option<Session>> = Mutex::new(None);
+
+pub fn with<T>(f: impl FnOnce(&mut Session) -> Res<T>) -> Res<T> {
+    // A panic inside one edit shouldn't lock the editor for good.
+    let mut guard = CURRENT.lock().unwrap_or_else(|p| p.into_inner());
+    f(guard.as_mut().ok_or("No PDF is open.")?)
+}

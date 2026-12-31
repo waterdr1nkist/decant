@@ -1,0 +1,451 @@
+//! Runs every feature on real files: each test makes its own inputs with the bundled tools.
+
+use crate::proc::{ext, quiet, tool, Ctx, CANCELLED};
+use crate::{download, formats, media, pdf, work, Done, Work};
+use pdf::{Area, Edit, Item, Session, Style};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+fn dir() -> tempfile::TempDir { tempfile::Builder::new().prefix("decant test é ").tempdir().unwrap() }
+fn fixture(n: &str) -> PathBuf { Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(n) }
+
+fn ffmpeg(args: &str, out: &Path) {
+    let r = quiet(tool("ffmpeg.exe")).args(["-loglevel", "error", "-y"]).args(args.split(' ')).arg(out).output().unwrap();
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+}
+fn clip(d: &Path, name: &str, size: &str, seconds: u32) -> PathBuf {
+    let out = d.join(name);
+    ffmpeg(&format!("-f lavfi -i testsrc2=s={size}:r=30:d={seconds} -f lavfi -i sine=440:d={seconds} -pix_fmt yuv420p -c:v libx264 -preset ultrafast -crf 12 -c:a aac"), &out);
+    out
+}
+fn convert(src: &Path, target: &str) -> Result<Done, String> {
+    let out = src.parent().unwrap().join("out");
+    work(&Work::Convert { src: src.into(), target: target.into(), quality: 85 }, Some(&out), &Ctx::silent())
+}
+fn one(src: &Path, target: &str) -> PathBuf {
+    let d = convert(src, target).unwrap_or_else(|e| panic!("{} -> {target}: {e}", src.display()));
+    assert_eq!(ext(&d.outputs[0]), target);
+    assert!(std::fs::metadata(&d.outputs[0]).unwrap().len() > 0);
+    d.outputs[0].clone()
+}
+/// Nothing half-finished may be left behind.
+fn no_leftovers(out: &Path) {
+    for e in std::fs::read_dir(out).into_iter().flatten().flatten() {
+        assert!(!e.file_name().to_string_lossy().starts_with(".decant-"), "left {:?}", e.path());
+    }
+}
+
+// ---- images
+
+#[test]
+fn images_convert_to_every_format() {
+    let d = dir();
+    let mut img = image::RgbaImage::from_fn(640, 400, |x, y| image::Rgba([(x / 3) as u8, (y / 2) as u8, 90, 255]));
+    for x in 0..100 { for y in 0..100 { img.put_pixel(x, y, image::Rgba([255, 0, 0, 0])); } }
+    let png = d.path().join("my picture.png");
+    img.save(&png).unwrap();
+    for t in formats::targets(&png) {
+        let out = one(&png, t);
+        if t == "pdf" { assert!(std::fs::read(&out).unwrap().starts_with(b"%PDF")); continue; }
+        // Read each one back through the app itself.
+        let back = image::open(if t == "png" { out.clone() } else { one(&out, "png") }).unwrap();
+        let want = if t == "ico" { (256, 256) } else { (640, 400) };
+        assert_eq!((back.width(), back.height()), want, "{t}");
+        let p = back.to_rgba8().get_pixel(if t == "ico" { 20 } else { 50 }, if t == "ico" { 68 } else { 50 }).0;
+        match t {
+            "webp" | "avif" | "gif" | "tiff" | "ico" | "tga" | "qoi" => assert!(p[3] < 40, "{t} lost transparency: {p:?}"),
+            _ => assert!(p[0] > 240 && p[1] > 240 && p[2] > 240, "{t} should be white: {p:?}"),
+        }
+    }
+    no_leftovers(&d.path().join("out"));
+}
+
+#[test]
+fn iphone_photos_and_svgs_open() {
+    let d = dir();
+    let heic = d.path().join("IMG_1.heic");
+    std::fs::copy(fixture("photo.heic"), &heic).unwrap();
+    let out = image::open(one(&heic, "jpg")).unwrap().to_rgb8();
+    assert_eq!(out.dimensions(), (1200, 800));
+    let p = out.get_pixel(100, 100).0;
+    assert!(p[0] > 220 && p[2] < 70, "{p:?}");
+    let svg = d.path().join("a.svg");
+    std::fs::write(&svg, r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 12"><rect width="24" height="12" fill="#00f"/><text x="2" y="9" font-family="Arial" font-size="8" fill="#fff">Hi</text></svg>"##).unwrap();
+    let out = image::open(one(&svg, "png")).unwrap().to_rgb8();
+    assert_eq!(out.dimensions(), (1024, 512));
+    assert!(out.pixels().any(|p| p.0 == [255, 255, 255]), "text wasn't drawn");
+}
+
+// ---- audio, video, subtitles
+
+#[test]
+fn audio_converts_to_every_format() {
+    let d = dir();
+    let wav = d.path().join("tone.wav");
+    ffmpeg("-f lavfi -i sine=440:d=2", &wav);
+    for t in formats::targets(&wav) {
+        let i = media::probe(&one(&wav, t)).unwrap();
+        assert!((i.duration - 2.0).abs() < 0.3, "{t}: {}", i.duration);
+    }
+}
+
+#[test]
+fn video_converts_to_every_format() {
+    let d = dir();
+    let src = clip(d.path(), "clip.mp4", "321x241", 1).with_file_name("odd.avi");
+    ffmpeg("-f lavfi -i testsrc2=s=321x241:r=30:d=1 -f lavfi -i sine=440:d=1 -c:v mjpeg -c:a pcm_s16le", &src);
+    for t in formats::targets(&src).into_iter().chain(["avi"]).filter(|t| *t != "avi") {
+        let i = media::probe(&one(&src, t)).unwrap();
+        if ["mp4", "mkv", "mov", "webm", "wmv", "mpg", "gif"].contains(&t) { assert!(!i.video.is_empty(), "{t}"); }
+        if t != "gif" { assert!(!i.audio.is_empty(), "{t}"); }
+    }
+    let mkv = one(&d.path().join("clip.mp4"), "mkv");
+    assert_eq!(media::probe(&mkv).unwrap().video, "h264");
+    assert_eq!(ext(&one(&one(&mkv, "gif"), "mp4")), "mp4");
+}
+
+#[test]
+fn subtitles_convert() {
+    let d = dir();
+    let srt = d.path().join("s.srt");
+    std::fs::write(&srt, "1\n00:00:01,000 --> 00:00:02,000\nHello <i>there</i>\n\n2\n00:00:03,000 --> 00:00:04,000\nBye\n").unwrap();
+    assert!(std::fs::read_to_string(one(&srt, "vtt")).unwrap().contains("WEBVTT"));
+    one(&srt, "ass");
+    assert_eq!(std::fs::read_to_string(one(&srt, "txt")).unwrap(), "Hello there\r\nBye\r\n");
+}
+
+fn shrink(src: &Path, o: media::Compress) -> Done {
+    work(&Work::Compress { src: src.into(), options: o }, None, &Ctx::silent()).unwrap()
+}
+
+#[test]
+fn compression_hits_the_size_asked_for() {
+    let d = dir();
+    let src = clip(d.path(), "big.mp4", "1280x720", 6);
+    let before = std::fs::metadata(&src).unwrap().len();
+    assert!(before > 3 << 20, "{before}");
+    for hevc in [false, true] {
+        for gpu in [false, true] {
+            let r = shrink(&src, media::Compress { target_mb: Some(1.5), quality: 0, hevc, max_height: Some(480), gpu });
+            let size = std::fs::metadata(&r.outputs[0]).unwrap().len();
+            assert!(size <= 1_572_864 && size > 700_000, "hevc={hevc} gpu={gpu}: {size}");
+            let i = media::probe(&r.outputs[0]).unwrap();
+            assert_eq!((i.height, i.video.as_str()), (480, if hevc { "hevc" } else { "h264" }));
+            assert!((i.duration - 6.0).abs() < 0.2);
+        }
+    }
+    let r = shrink(&src, media::Compress { target_mb: Some(500.0), quality: 0, hevc: false, max_height: None, gpu: false });
+    assert!(r.outputs.is_empty() && r.note.contains("Already under"));
+    assert_eq!(std::fs::metadata(&src).unwrap().len(), before);
+}
+
+#[test]
+fn quality_works_and_portrait_is_capped_by_its_short_side() {
+    let d = dir();
+    let src = clip(d.path(), "phone.mp4", "720x1280", 3);
+    let go = |quality, hevc, gpu| shrink(&src, media::Compress { target_mb: None, quality, hevc, max_height: Some(480), gpu });
+    let (low, high) = (go(20, false, false), go(80, false, false));
+    let i = media::probe(&low.outputs[0]).unwrap();
+    assert_eq!(i.width, 480);
+    assert!(low.after < high.after);
+    assert!(!go(50, true, false).outputs.is_empty());
+    assert!(!go(50, true, true).outputs.is_empty());
+}
+
+#[test]
+fn impossible_sizes_are_explained() {
+    let i = media::Info { duration: 3600.0, audio: "aac".into(), ..Default::default() };
+    assert!(media::plan_bitrate(&i, 5.0).unwrap_err().contains("Try at least"));
+}
+
+#[test]
+fn cancelling_stops_quickly_and_cleans_up() {
+    let d = dir();
+    let src = clip(d.path(), "long.mp4", "1920x1080", 12);
+    let cancel = Arc::new(AtomicBool::new(false));
+    let ctx = Ctx::new(cancel.clone(), |_, _| {});
+    let out = d.path().join("out");
+    let job = std::thread::spawn({ let (src, out) = (src.clone(), out.clone()); move || work(&Work::Convert { src, target: "webm".into(), quality: 80 }, Some(&out), &ctx) });
+    std::thread::sleep(Duration::from_millis(1200));
+    cancel.store(true, Ordering::Relaxed);
+    let t = Instant::now();
+    assert_eq!(job.join().unwrap().unwrap_err(), CANCELLED);
+    assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+    no_leftovers(&out);
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+}
+
+#[test]
+fn files_are_never_overwritten_and_bad_ones_are_explained() {
+    let d = dir();
+    let p = d.path().join("a.png");
+    image::RgbImage::new(8, 8).save(&p).unwrap();
+    assert!(one(&p, "jpg").ends_with("a.jpg"));
+    assert!(one(&p, "jpg").ends_with("a (1).jpg"));
+    let bad = d.path().join("bad.mp4");
+    std::fs::write(&bad, b"not a video").unwrap();
+    assert!(convert(&bad, "mp3").unwrap_err().contains("no readable"));
+    assert!(convert(&d.path().join("gone.png"), "jpg").unwrap_err().contains("moved or deleted"));
+}
+
+// ---- tables and documents
+
+#[test]
+fn tables_survive_every_format() {
+    let d = dir();
+    let csv = d.path().join("t.csv");
+    std::fs::write(&csv, "name;zip;score\nZoë;02134;3.5\n\"a;b\";99999;-2\n").unwrap();
+    for t in formats::targets(&csv) { one(&csv, t); }
+    let back = one(&one(&csv, "xlsx"), "json");
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(back).unwrap()).unwrap();
+    assert_eq!(v[0], serde_json::json!({"name": "Zoë", "zip": "02134", "score": 3.5}));
+    assert_eq!(v[1]["name"], "a;b");
+    let json = d.path().join("book.json");
+    std::fs::write(&json, r#"{"One":[{"a":1,"b":true}],"Two":[{"c":"x"}]}"#).unwrap();
+    assert_eq!(convert(&one(&json, "xlsx"), "csv").unwrap().outputs.len(), 2);
+}
+
+const MD: &str = "# Big title\n\nA paragraph with **bold** text and é.\n\n- one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n## Second part\n\nMore words here.\n";
+
+#[test]
+fn documents_convert_to_every_format() {
+    let d = dir();
+    let md = d.path().join("notes.md");
+    std::fs::write(&md, MD).unwrap();
+    let jobs: Vec<_> = formats::targets(&md).into_iter().map(|t| { let md = md.clone(); std::thread::spawn(move || one(&md, t)) }).collect();
+    let made: Vec<PathBuf> = jobs.into_iter().map(|j| j.join().unwrap()).collect();
+    let get = |e: &str| made.iter().find(|p| ext(p) == e).unwrap().clone();
+    let text = pdf::plain_text(&get("pdf"), &Ctx::silent()).unwrap();
+    assert!(text.contains("Big title") && text.contains("bold text and é"), "{text}");
+    for e in ["docx", "odt", "rtf", "epub", "html"] {
+        let back = std::fs::read_to_string(one(&get(e), "md")).unwrap();
+        assert!(back.contains("Big title") && back.contains("**bold**"), "{e}: {back}");
+    }
+    let txt = d.path().join("plain.txt");
+    std::fs::write(&txt, "1. not * markdown_here_\r\nsecond line\r\n\r\nnew para").unwrap();
+    assert!(std::fs::read_to_string(one(&one(&txt, "docx"), "txt")).unwrap().contains("not * markdown_here_"));
+}
+
+#[test]
+fn pdfs_become_documents_and_pictures() {
+    let d = dir();
+    let md = d.path().join("notes.md");
+    std::fs::write(&md, MD).unwrap();
+    let p = one(&md, "pdf");
+    let back = std::fs::read_to_string(one(&p, "md")).unwrap();
+    assert!(back.contains("# Big title") && back.contains("## Second part"), "{back}");
+    one(&p, "docx");
+    let img = image::open(one(&p, "jpg")).unwrap();
+    assert!(img.width() > 1500);
+}
+
+#[test]
+fn web_pages_keep_their_pictures_but_not_their_scripts() {
+    let d = dir();
+    image::RgbImage::from_pixel(300, 200, image::Rgb([250, 0, 0])).save(d.path().join("pic one.png")).unwrap();
+    let page = d.path().join("page.html");
+    std::fs::write(&page, "<!DOCTYPE html><body style='margin:0'><img src='pic one.png'><p id=x>Safe words</p><script>x.textContent='Script ran'</script>").unwrap();
+    let p = one(&page, "pdf");
+    let text = pdf::plain_text(&p, &Ctx::silent()).unwrap();
+    assert!(text.contains("Safe words") && !text.contains("Script ran"), "{text}");
+    let img = image::open(one(&p, "png")).unwrap().to_rgb8();
+    assert!(img.pixels().any(|p| p[0] > 240 && p[1] < 20), "the picture is missing");
+}
+
+// ---- PDF editing
+
+fn style(size: f32) -> Style { Style { font: "Arial".into(), size, color: "#c02010".into(), bold: false, italic: false } }
+fn blank(d: &Path) -> Session {
+    let png = d.join("b.png");
+    image::RgbImage::from_pixel(1240, 1754, image::Rgb([255, 255, 255])).save(&png).unwrap();
+    Session::open(&one(&png, "pdf"), None).unwrap()
+}
+fn texts(s: &Session, page: u16) -> Vec<(String, Area, Vec<usize>, Style)> {
+    s.items(page).unwrap().into_iter().filter_map(|i| match i { Item::Text { ids, area, text, style } => Some((text, area, ids, style)), _ => None }).collect()
+}
+fn reopened(s: &mut Session, d: &Path) -> Session {
+    let p = d.join("saved.pdf");
+    s.save(&p).unwrap();
+    Session::open(&p, None).unwrap()
+}
+/// Average colour of an area of the rendered page.
+fn look(s: &Session, page: u16, a: Area) -> [f32; 3] {
+    let img = image::load_from_memory(&s.render(page, 800).unwrap()).unwrap().to_rgb8();
+    let (w, h) = (img.width() as f32, img.height() as f32);
+    let (mut sum, mut n) = ([0.0; 3], 0.0);
+    for y in (a.y * h) as u32..((a.y + a.h) * h) as u32 { for x in (a.x * w) as u32..((a.x + a.w) * w) as u32 {
+        for c in 0..3 { sum[c] += img.get_pixel(x, y)[c] as f32; }
+        n += 1.0;
+    } }
+    sum.map(|v| v / n)
+}
+
+#[test]
+fn text_can_be_added_changed_moved_and_undone() {
+    let d = dir();
+    let mut s = blank(d.path());
+    s.edit(Edit::AddText { page: 0, x: 0.2, y: 0.3, text: "Hello world".into(), style: style(20.0) }).unwrap();
+    let (t, a, ids, st) = texts(&s, 0).remove(0);
+    assert_eq!((t.as_str(), st.size, st.color.as_str(), st.font.as_str()), ("Hello world", 20.0, "#c02010", "Arial"));
+    assert!((a.x - 0.2).abs() < 0.01 && (a.y - 0.3).abs() < 0.015, "{a:?}");
+    s.edit(Edit::SetText { page: 0, ids, text: "Zażółć 你".into(), style: Style { font: "Segoe UI".into(), size: 30.0, ..style(30.0) } }).unwrap();
+    let (t, b, ids, st) = texts(&reopened(&mut s, d.path()), 0).remove(0);
+    assert!(t.starts_with("Zażółć"), "{t}");
+    assert!((st.size - 30.0).abs() < 0.2 && (b.x - a.x).abs() < 0.01);
+    s.edit(Edit::Place { page: 0, ids: ids.clone(), dx: 0.1, dy: 0.25, scale: 2.0 }).unwrap();
+    let (_, c, ..) = texts(&s, 0).remove(0);
+    assert!((c.x - b.x - 0.1).abs() < 0.01 && (c.y - b.y - 0.25).abs() < 0.01 && (c.w / b.w - 2.0).abs() < 0.05, "{b:?} {c:?}");
+    s.edit(Edit::Remove { page: 0, ids }).unwrap();
+    assert!(texts(&s, 0).is_empty());
+    for _ in 0..4 { s.undo().unwrap(); }
+    assert!(texts(&s, 0).is_empty() && !s.state().unwrap().can_undo);
+    s.redo().unwrap();
+    assert_eq!(texts(&s, 0)[0].0, "Hello world");
+}
+
+#[test]
+fn existing_text_in_a_real_document_can_be_edited() {
+    let d = dir();
+    let md = d.path().join("n.md");
+    std::fs::write(&md, MD).unwrap();
+    let mut s = Session::open(&one(&md, "pdf"), None).unwrap();
+    let before = texts(&s, 0);
+    let (_, a, ids, st) = before.iter().find(|t| t.0.contains("More words")).unwrap_or_else(|| panic!("{:?}", before.iter().map(|t| &t.0).collect::<Vec<_>>())).clone();
+    s.edit(Edit::SetText { page: 0, ids, text: "Changed: QXZ 789!".into(), style: st }).unwrap();
+    let after = texts(&reopened(&mut s, d.path()), 0);
+    let new = after.iter().find(|t| t.0.contains("Changed: QXZ 789!")).unwrap_or_else(|| panic!("{:?}", after.iter().map(|t| &t.0).collect::<Vec<_>>()));
+    assert!((new.1.x - a.x).abs() < 0.01 && (new.1.y - a.y).abs() < 0.02, "{a:?} {:?}", new.1);
+    assert_eq!(after.len(), before.len());
+    assert!(after.iter().any(|t| t.0.contains("Big title")));
+}
+
+#[test]
+fn drawing_lands_where_it_was_drawn_even_on_rotated_pages() {
+    let d = dir();
+    for turn in [0, 90, 180, 270] {
+        let mut s = blank(d.path());
+        s.edit(Edit::Rotate { pages: vec![0], degrees: turn }).unwrap();
+        s.edit(Edit::Shape { page: 0, shape: "rect".into(), from: [0.1, 0.1], to: [0.3, 0.2], color: "#ff0000".into(), width: 1.0, fill: true }).unwrap();
+        assert!(look(&s, 0, Area { x: 0.12, y: 0.12, w: 0.16, h: 0.06 })[1] < 5.0, "{turn}");
+        assert!(look(&s, 0, Area { x: 0.32, y: 0.1, w: 0.1, h: 0.1 })[1] > 250.0, "{turn}");
+        let png = d.path().join("green.png");
+        image::RgbImage::from_fn(40, 20, |_, y| image::Rgb(if y < 10 { [0, 200, 0] } else { [0, 0, 200] })).save(&png).unwrap();
+        s.edit(Edit::AddImage { page: 0, area: Area { x: 0.5, y: 0.5, w: 0.2, h: 0.2 }, path: Some(png), data: None }).unwrap();
+        let (top, low) = (look(&s, 0, Area { x: 0.55, y: 0.52, w: 0.1, h: 0.05 }), look(&s, 0, Area { x: 0.55, y: 0.63, w: 0.1, h: 0.05 }));
+        assert!(top[1] > 150.0 && low[2] > 150.0, "{turn}: {top:?} {low:?}");
+        s.edit(Edit::AddText { page: 0, x: 0.2, y: 0.8, text: "Upright words".into(), style: style(18.0) }).unwrap();
+        let a = texts(&s, 0).remove(0).1;
+        let st = s.state().unwrap();
+        assert!(a.w * st.pages[0].w > a.h * st.pages[0].h * 3.0 && (a.x - 0.2).abs() < 0.02 && (a.y - 0.8).abs() < 0.03, "{turn}: {a:?}");
+        s.edit(Edit::Ink { page: 0, strokes: vec![vec![[0.8, 0.1], [0.9, 0.1], [0.9, 0.2]]], color: "#000000".into(), width: 6.0 }).unwrap();
+        assert!(look(&s, 0, Area { x: 0.82, y: 0.098, w: 0.06, h: 0.004 })[0] < 60.0, "{turn}");
+        s.edit(Edit::Watermark { text: "DRAFT".into(), color: "#808080".into(), opacity: 0.3 }).unwrap();
+        s.edit(Edit::PageNumbers { start: 7, position: "center".into() }).unwrap();
+        assert!(texts(&s, 0).iter().any(|t| t.0 == "7" && t.1.y > 0.9 && (t.1.x - 0.5).abs() < 0.03), "{turn}");
+    }
+}
+
+#[test]
+fn highlight_snaps_to_text() {
+    let d = dir();
+    let mut s = blank(d.path());
+    s.edit(Edit::AddText { page: 0, x: 0.1, y: 0.1, text: "Mark these words".into(), style: style(24.0) }).unwrap();
+    s.edit(Edit::Highlight { page: 0, area: Area { x: 0.0, y: 0.08, w: 0.9, h: 0.08 }, color: "#ffee00".into() }).unwrap();
+    let shape = s.items(0).unwrap().into_iter().find_map(|i| match i { Item::Shape { area, .. } => Some(area), _ => None }).unwrap();
+    let text = texts(&s, 0).remove(0).1;
+    assert!((shape.x - text.x).abs() < 0.01 && (shape.w - text.w).abs() < 0.03, "{shape:?} {text:?}");
+}
+
+#[test]
+fn redaction_really_removes_the_text() {
+    let d = dir();
+    let mut s = blank(d.path());
+    s.edit(Edit::AddText { page: 0, x: 0.1, y: 0.1, text: "Secret 12345".into(), style: style(24.0) }).unwrap();
+    s.edit(Edit::AddText { page: 0, x: 0.1, y: 0.5, text: "Public".into(), style: style(24.0) }).unwrap();
+    s.edit(Edit::AddBlank { at: 1 }).unwrap();
+    s.edit(Edit::Redact { page: 0, areas: vec![Area { x: 0.08, y: 0.08, w: 0.4, h: 0.06 }] }).unwrap();
+    assert_eq!(s.state().unwrap().pages.len(), 2);
+    assert!(look(&s, 0, Area { x: 0.1, y: 0.09, w: 0.3, h: 0.04 })[0] < 10.0);
+    assert!(look(&s, 0, Area { x: 0.1, y: 0.5, w: 0.1, h: 0.03 })[1] < 250.0, "the rest of the page should still show");
+    let p = std::env::var_os("DECANT_KEEP").map(PathBuf::from).unwrap_or(d.path().into()).join("redacted.pdf");
+    s.save(&p).unwrap();
+    assert!(pdf::plain_text(&p, &Ctx::silent()).is_err());
+}
+
+#[test]
+fn pages_can_be_arranged() {
+    let d = dir();
+    let mut s = blank(d.path());
+    s.edit(Edit::AddText { page: 0, x: 0.1, y: 0.1, text: "A".into(), style: style(24.0) }).unwrap();
+    let a = d.path().join("a.pdf");
+    s.save(&a).unwrap();
+    s.edit(Edit::AddPdf { at: 1, path: a.clone(), password: None }).unwrap();
+    s.edit(Edit::AddPdf { at: 2, path: a, password: None }).unwrap();
+    for (p, t) in [(1, "B"), (2, "C")] { let ids = texts(&s, p)[0].2.clone(); s.edit(Edit::SetText { page: p, ids, text: t.into(), style: style(24.0) }).unwrap(); }
+    let order = |s: &Session| (0..s.state().unwrap().pages.len()).map(|i| texts(s, i as u16)[0].0.clone()).collect::<String>();
+    assert_eq!(order(&s), "ABC");
+    let keys: Vec<u64> = s.state().unwrap().pages.iter().map(|p| p.key).collect();
+    s.edit(Edit::MovePage { from: 0, to: 2 }).unwrap();
+    assert_eq!(order(&s), "BCA");
+    assert_eq!(s.state().unwrap().pages.iter().map(|p| p.key).collect::<Vec<_>>(), [keys[1], keys[2], keys[0]]);
+    s.edit(Edit::MovePage { from: 2, to: 0 }).unwrap();
+    assert_eq!(order(&s), "ABC");
+    s.edit(Edit::DeletePages { pages: vec![1] }).unwrap();
+    assert_eq!(order(&reopened(&mut s, d.path())), "AC");
+    assert!(s.edit(Edit::DeletePages { pages: vec![0, 1] }).is_err());
+    assert_eq!(order(&s), "AC");
+    assert_eq!(s.split(d.path()).unwrap().len(), 2);
+    let e = d.path().join("e.pdf");
+    s.extract(&[1], &e).unwrap();
+    assert_eq!(order(&Session::open(&e, None).unwrap()), "C");
+}
+
+#[test]
+fn forms_can_be_filled_in() {
+    let d = dir();
+    let mut s = Session::open(&fixture("form.pdf"), None).unwrap();
+    for i in s.items(0).unwrap() {
+        match i {
+            Item::Field { id, .. } => s.edit(Edit::SetField { page: 0, id, value: "Ada Lovelace".into() }).unwrap(),
+            Item::Check { id, checked, .. } => { assert!(!checked); s.edit(Edit::SetCheck { page: 0, id }).unwrap() }
+            Item::Choice { id, ref options, .. } => {
+                assert_eq!(options, &["Red", "Green"]);
+                s.edit(Edit::SetChoice { page: 0, id, index: 1 }).unwrap()
+            }
+            _ => {}
+        }
+    }
+    let items = reopened(&mut s, d.path()).items(0).unwrap();
+    assert!(items.iter().any(|i| matches!(i, Item::Field { value, .. } if value == "Ada Lovelace")), "{items:?}");
+    assert!(items.iter().any(|i| matches!(i, Item::Check { checked: true, .. })), "{items:?}");
+    assert!(items.iter().any(|i| matches!(i, Item::Choice { value, .. } if value == "Green")), "{items:?}");
+    assert!(look(&s, 0, Area { x: 0.1, y: 0.125, w: 0.25, h: 0.035 })[0] < 252.0, "the typed name should be visible");
+}
+
+// ---- downloads (these need the internet, so they only run when asked for)
+
+#[test]
+fn only_links_are_accepted() {
+    for bad in ["", "hello", "--exec calc", "file:///c:/x", "https://a b"] { assert!(download::lookup(bad, false, &Ctx::silent()).is_err(), "{bad}"); }
+}
+
+const VIDEO: &str = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"; // Big Buck Bunny, Creative Commons
+
+#[test]
+#[ignore = "uses the internet"]
+fn youtube_lookup_and_downloads_work() {
+    let d = dir();
+    let f = download::lookup(VIDEO, false, &Ctx::silent()).unwrap();
+    assert!(f.title.contains("Big Buck Bunny") && !f.playlist && f.heights.contains(&1080), "{f:?}");
+    let get = |audio: Option<&str>| {
+        let o = download::Download { url: VIDEO.into(), audio: audio.map(Into::into), max_height: Some(144), subtitles: false };
+        work(&Work::Download { options: o }, Some(d.path()), &Ctx::silent()).unwrap().outputs.remove(0)
+    };
+    let v = media::probe(&get(None)).unwrap();
+    assert!(v.height <= 144 && !v.audio.is_empty() && v.duration > 600.0, "{v:?}");
+    let a = get(Some("mp3"));
+    assert_eq!(media::probe(&a).unwrap().audio, "mp3");
+    no_leftovers(d.path());
+}

@@ -1,0 +1,40 @@
+[package]
+name = "decant"
+version = "0.1.0"
+description = "Convert, download, compress and edit files on your own PC"
+license = "MIT"
+edition = "2021"
+rust-version = "1.85"
+
+[lib]
+name = "decant_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+image = "0.25"
+resvg = "0.51"
+pdfium-render = "0.9.8"
+calamine = "0.41"
+rust_xlsxwriter = "0.108"
+csv = "1"
+win32job = "2"
+tempfile = "3"
+regex = "1"
+base64 = "0.22"
+
+[profile.release]
+strip = true
+lto = "thin"
+
+# Image and PDF code is unusably slow without optimisation, even while developing.
+[profile.dev.package."*"]
+opt-level = 2

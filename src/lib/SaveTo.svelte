@@ -1,0 +1,24 @@
+<script lang="ts">
+  import { open } from '@tauri-apps/plugin-dialog'
+  import { folderName } from './api'
+  import { app } from './app.svelte'
+  /** `beside` tools save next to the original by default; downloads go to the Downloads folder. */
+  let { dir = $bindable(), beside = true }: { dir: string | null; beside?: boolean } = $props()
+  const shown = $derived(dir ? folderName(dir) : beside ? 'Same folder as the original' : 'Downloads')
+  async function pick() {
+    const picked = await open({ directory: true, defaultPath: dir ?? app.about?.downloads ?? undefined })
+    if (picked) dir = picked
+  }
+</script>
+
+<div class="to">
+  <span class="soft">Save to</span>
+  <button class="link clip" title={dir ?? shown} onclick={pick}>{shown}</button>
+  {#if dir}<button class="link soft reset" onclick={() => (dir = null)}>Reset</button>{/if}
+</div>
+
+<style>
+  .to { display: flex; gap: 0.5em; align-items: baseline; min-width: 0; flex: 1; }
+  .link { font-weight: 600; max-width: 26em; }
+  .reset { font-weight: 400; }
+</style>

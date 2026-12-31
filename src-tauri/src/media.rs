@@ -1,0 +1,306 @@
+//! Audio, video and subtitles, through ffmpeg.
+
+use crate::proc::{ext, quiet, run, stem, tool, Ctx, Res, Staging, CANCELLED};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
+
+#[derive(Default, Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Info {
+    pub duration: f64,
+    pub width: u32,
+    pub height: u32,
+    pub fps: f64,
+    pub video: String,
+    pub audio: String,
+    pub audio_kbps: u32,
+}
+
+fn capture(re: &str, text: &str) -> Option<String> {
+    Regex::new(re).unwrap().captures(text).map(|c| c[1].to_string())
+}
+
+pub fn probe(path: &Path) -> Res<Info> {
+    let out = quiet(tool("ffmpeg.exe")).args(["-hide_banner", "-i"]).arg(path).output()
+        .map_err(|e| format!("Couldn't start ffmpeg: {e}"))?;
+    let text = String::from_utf8_lossy(&out.stderr);
+    let mut info = Info::default();
+    if let Some(c) = Regex::new(r"Duration: (\d+):(\d+):([\d.]+)").unwrap().captures(&text) {
+        let n = |i: usize| c[i].parse::<f64>().unwrap_or(0.0);
+        info.duration = n(1) * 3600.0 + n(2) * 60.0 + n(3);
+    }
+    for line in text.lines() {
+        if line.contains("Video:") && !line.contains("attached pic") && info.video.is_empty() {
+            info.video = capture(r"Video: (\w+)", line).unwrap_or_default();
+            if let Some(c) = Regex::new(r"\b(\d{2,5})x(\d{2,5})\b").unwrap().captures(line) {
+                info.width = c[1].parse().unwrap_or(0);
+                info.height = c[2].parse().unwrap_or(0);
+            }
+            info.fps = capture(r"([\d.]+) fps", line).and_then(|f| f.parse().ok()).unwrap_or(0.0);
+        } else if line.contains("Audio:") && info.audio.is_empty() {
+            info.audio = capture(r"Audio: (\w+)", line).unwrap_or_default();
+            info.audio_kbps = capture(r"(\d+) kb/s", line).and_then(|f| f.parse().ok()).unwrap_or(0);
+        } else if let Some(turn) = capture(r"rotation of (-?[\d.]+)", line).and_then(|t| t.parse::<f64>().ok()) {
+            if (turn.abs().round() as i64) % 180 == 90 {
+                std::mem::swap(&mut info.width, &mut info.height);
+            }
+        }
+    }
+    if info.video.is_empty() && info.audio.is_empty() {
+        return Err("This file has no readable audio or video.".into());
+    }
+    Ok(info)
+}
+
+/// Collects ffmpeg arguments that mix strings and paths.
+#[derive(Clone, Default)]
+struct Args(Vec<OsString>);
+impl Args {
+    fn s(mut self, line: &str) -> Self {
+        self.0.extend(line.split_whitespace().map(OsString::from));
+        self
+    }
+    /// One argument, kept whole even if it has spaces.
+    fn one(mut self, v: impl Into<OsString>) -> Self {
+        self.0.push(v.into());
+        self
+    }
+    fn input(self, p: &Path) -> Self {
+        self.s("-i").one(p)
+    }
+}
+
+/// Runs ffmpeg; its progress fills the `from..to` part of the bar.
+fn ffmpeg(args: Args, seconds: f64, ctx: &Ctx, label: &str, from: f32, to: f32) -> Res {
+    let mut cmd = quiet(tool("ffmpeg.exe"));
+    cmd.args("-hide_banner -nostdin -y -loglevel error -progress pipe:1 -nostats".split(' ')).args(args.0);
+    let (mut at, mut speed) = (0.0, String::new());
+    run(&mut cmd, ctx, |line| match line.split_once('=') {
+        Some(("out_time_us", v)) => at = v.trim().parse::<f64>().unwrap_or(at * 1e6).max(0.0) / 1e6,
+        Some(("speed", v)) => speed = v.trim().to_string(),
+        Some(("progress", _)) => {
+            let part = (seconds > 0.0).then(|| from + (to - from) * (at / seconds).min(1.0) as f32);
+            let text = if speed.is_empty() || speed == "N/A" { label.to_string() } else { format!("{label} · {speed}") };
+            ctx.progress(part, &text);
+        }
+        _ => {}
+    })
+    .map_err(|e| if e == CANCELLED { e } else { format!("ffmpeg couldn't process this file.\n{e}") })
+}
+
+fn audio_args(target: &str) -> Option<&'static str> {
+    Some(match target {
+        "mp3" => "-c:a libmp3lame -q:a 2",
+        "wav" => "-c:a pcm_s16le",
+        "flac" => "-c:a flac",
+        "m4a" | "aac" => "-c:a aac -b:a 192k",
+        "ogg" => "-c:a libvorbis -q:a 6",
+        "opus" => "-c:a libopus -b:a 160k",
+        "wma" => "-c:a wmav2 -b:a 192k",
+        "aiff" => "-c:a pcm_s16be",
+        _ => return None,
+    })
+}
+
+/// Most codecs need even dimensions.
+const EVEN: &str = "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+
+pub fn convert(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
+    let info = probe(src)?;
+    let out = st.path(format!("{}.{target}", stem(src)));
+    let input = Args::default().input(src);
+    if let Some(codec) = audio_args(target) {
+        if info.audio.is_empty() {
+            return Err("This file has no sound to extract.".into());
+        }
+        ffmpeg(input.s("-map 0:a:0 -vn -map_metadata 0").s(codec).one(&out), info.duration, ctx, "Converting audio", 0.0, 1.0)?;
+        return Ok(out);
+    }
+    if info.video.is_empty() {
+        return Err("This file has no picture, so it can't become a video.".into());
+    }
+    if target == "gif" {
+        let graph = "fps=15,scale='min(640,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4";
+        ffmpeg(input.s("-an -filter_complex").one(graph).s("-loop 0").one(&out), info.duration, ctx, "Making GIF", 0.0, 1.0)?;
+        return Ok(out);
+    }
+    let input = input.s("-map 0:v:0 -map 0:a?");
+    let mp4ish = target == "mp4" || target == "mov";
+    let faststart = if mp4ish { "-movflags +faststart" } else { "" };
+    if (mp4ish || target == "mkv") && ext(src) != "gif" {
+        // If the streams already fit the new container, moving them over is instant and lossless.
+        let fits = target == "mkv"
+            || (["h264", "hevc", "av1"].contains(&info.video.as_str())
+                && ["", "aac", "mp3", "ac3", "eac3", "alac"].contains(&info.audio.as_str()));
+        if fits {
+            let tag = if info.video == "hevc" && mp4ish { "-tag:v hvc1" } else { "" };
+            match ffmpeg(input.clone().s("-c copy").s(tag).s(faststart).one(&out), info.duration, ctx, "Repackaging, no quality loss", 0.0, 1.0) {
+                Err(e) if e != CANCELLED => {} // e.g. broken timestamps; the full encode copes
+                done => return done.map(|_| out),
+            }
+        }
+    }
+    let codecs = match target {
+        "webm" => "-c:v libvpx-vp9 -crf 31 -b:v 0 -row-mt 1 -cpu-used 4 -c:a libopus -b:a 128k",
+        "avi" => "-c:v mpeg4 -q:v 3 -c:a libmp3lame -q:a 3",
+        "wmv" => "-c:v wmv2 -b:v 6M -c:a wmav2 -b:a 192k",
+        "mpg" => "-c:v mpeg2video -q:v 3 -c:a mp2 -b:a 192k",
+        _ => "-c:v libx264 -crf 20 -preset medium -c:a aac -b:a 192k",
+    };
+    // MPEG-1/2 only allows a fixed list of frame rates.
+    let rate = if target == "mpg" { "-r 30" } else { "" };
+    ffmpeg(input.s("-vf").one(EVEN).s("-pix_fmt yuv420p").s(rate).s(codecs).s(faststart).one(&out), info.duration, ctx, "Converting video", 0.0, 1.0)?;
+    Ok(out)
+}
+
+pub fn convert_subtitle(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
+    let out = st.path(format!("{}.{target}", stem(src)));
+    let made = if target == "txt" { st.path("cues.srt") } else { out.clone() };
+    ffmpeg(Args::default().input(src).one(&made), 0.0, ctx, "Converting subtitles", 0.0, 1.0)?;
+    if target == "txt" {
+        let srt = std::fs::read_to_string(&made).map_err(|e| e.to_string())?.replace("\r\n", "\n");
+        let tags = Regex::new(r"<[^>]+>|\{[^}]+\}").unwrap();
+        let text: Vec<String> = srt.split("\n\n")
+            .flat_map(|cue| cue.trim().lines().skip(2).map(|l| tags.replace_all(l, "").into_owned()).collect::<Vec<_>>())
+            .collect();
+        std::fs::write(&out, text.join("\r\n") + "\r\n").map_err(|e| e.to_string())?;
+    }
+    Ok(out)
+}
+
+/// Stills that the Rust image library can't read or write go through ffmpeg.
+pub fn still(src: &Path, out: &Path, args: &str, ctx: &Ctx) -> Res {
+    ffmpeg(Args::default().input(src).s(args).one(out), 0.0, ctx, "Converting image", 0.0, 1.0)
+}
+
+// ---------------------------------------------------------------- compression
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Compress {
+    /// Aim for this size instead of a quality level.
+    pub target_mb: Option<f64>,
+    /// 0 (smallest) to 100 (best looking).
+    pub quality: u32,
+    pub hevc: bool,
+    /// Cap on the short side, so portrait clips are treated like landscape ones.
+    pub max_height: Option<u32>,
+    pub gpu: bool,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct Shrunk { pub output: Option<PathBuf>, pub before: u64, pub after: u64, pub note: String }
+
+/// An encoder being compiled in doesn't mean this PC's driver supports it, so try it once.
+pub fn encoder_works(name: &str) -> bool {
+    static KNOWN: LazyLock<Mutex<HashMap<String, bool>>> = LazyLock::new(Mutex::default);
+    if let Some(&known) = KNOWN.lock().unwrap().get(name) {
+        return known;
+    }
+    let ok = quiet(tool("ffmpeg.exe"))
+        .args("-hide_banner -loglevel error -f lavfi -i color=black:s=320x240:d=0.2 -c:v".split(' '))
+        .args([name, "-f", "null", "-"]).output().is_ok_and(|o| o.status.success());
+    KNOWN.lock().unwrap().insert(name.into(), ok);
+    ok
+}
+
+/// (video, audio) kbit/s that land just under `mb`.
+pub fn plan_bitrate(info: &Info, mb: f64) -> Res<(u32, u32)> {
+    if info.duration <= 0.0 {
+        return Err("Can't tell how long this video is, so a target size won't work. Use quality instead.".into());
+    }
+    let total = mb * 1_048_576.0 * 8.0 * 0.97 / info.duration / 1000.0;
+    let mut audio = 0.0;
+    if !info.audio.is_empty() {
+        let source = if info.audio_kbps > 0 { info.audio_kbps as f64 } else { 128.0 };
+        audio = (total * 0.12).min(128.0).min(source).max(32.0);
+    }
+    if total - audio < 60.0 {
+        let floor = (60.0 + audio) * 1000.0 * info.duration / 8.0 / 0.97 / 1_048_576.0;
+        return Err(format!("{mb} MB is too small for a video this long. Try at least {} MB.", floor.ceil().max(1.0)));
+    }
+    Ok(((total - audio) as u32, audio as u32))
+}
+
+pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shrunk> {
+    let before = std::fs::metadata(src).map_err(|e| e.to_string())?.len();
+    let info = probe(src)?;
+    if info.video.is_empty() {
+        return Err("This file has no video in it.".into());
+    }
+    let kept = |note: String| Shrunk { output: None, before, after: before, note };
+    let limit = opt.target_mb.map(|mb| (mb * 1_048_576.0) as u64);
+    if limit.is_some_and(|l| before <= l) {
+        return Ok(kept(format!("Already under {} MB, so nothing was changed", opt.target_mb.unwrap())));
+    }
+    let (hardware, software) = if opt.hevc { ("hevc_nvenc", "libx265") } else { ("h264_nvenc", "libx264") };
+    let gpu = opt.gpu && encoder_works(hardware);
+    let out = st.path(format!("{} (smaller).mp4", stem(src)));
+
+    let short = info.width.min(info.height);
+    let scale = match opt.max_height {
+        Some(h) if short > h && info.height <= info.width => format!("scale=-2:{h}:flags=lanczos"),
+        Some(h) if short > h => format!("scale={h}:-2:flags=lanczos"),
+        _ => EVEN.into(),
+    };
+    let base = Args::default().input(src).s("-map 0:v:0 -map 0:a:0? -vf").one(scale)
+        .s("-pix_fmt yuv420p -c:v").s(if gpu { hardware } else { software });
+    let finish = |a: Args| a.s(if opt.hevc { "-tag:v hvc1" } else { "" }).s("-movflags +faststart").one(&out);
+    let size = || std::fs::metadata(&out).map(|m| m.len()).map_err(|e| e.to_string());
+
+    if let Some(limit) = limit {
+        let (mut video, audio) = plan_bitrate(&info, opt.target_mb.unwrap())?;
+        let sound = if audio > 0 { format!("-c:a aac -b:a {audio}k") } else { "-an".into() };
+        let mut tries = 0;
+        loop {
+            if gpu {
+                let a = base.clone().s(&format!("-preset p6 -rc vbr -multipass fullres -b:v {video}k -maxrate {}k -bufsize {}k {sound}", video * 13 / 10, video * 2));
+                ffmpeg(finish(a), info.duration, ctx, "Compressing on your graphics card", 0.0, 1.0)?;
+            } else {
+                let log = st.path("pass");
+                let pass = |n: u8| {
+                    let a = base.clone().s(&format!("-preset medium -b:v {video}k"));
+                    if opt.hevc {
+                        // x265 splits options on ':', which Windows paths contain, so escape it.
+                        let stats = log.to_string_lossy().replace('\\', "/").replace(':', "\\:");
+                        a.s("-x265-params").one(format!("log-level=error:pass={n}:stats={stats}"))
+                    } else {
+                        a.s(&format!("-pass {n} -passlogfile")).one(&log)
+                    }
+                };
+                ffmpeg(pass(1).s("-an -f null NUL"), info.duration, ctx, "Pass 1 of 2, analysing", 0.0, 0.4)?;
+                ffmpeg(finish(pass(2).s(&sound)), info.duration, ctx, "Pass 2 of 2, compressing", 0.4, 1.0)?;
+            }
+            let now = size()?;
+            if now <= limit { break; }
+            tries += 1;
+            video = (video as f64 * limit as f64 / now as f64 * 0.95) as u32;
+            if tries == 3 || video < 40 {
+                return Err(format!("Couldn't fit this video into {} MB. Try a lower resolution or a larger size.", opt.target_mb.unwrap()));
+            }
+        }
+    } else {
+        // Quality 0..100 maps to CRF 36..18; x265 looks the same about 3 steps higher.
+        let crf = 36 - (opt.quality.min(100) * 18 + 50) / 100 + if opt.hevc { 3 } else { 0 };
+        let rate = if gpu {
+            format!("-preset p6 -rc vbr -cq {} -b:v 0", crf + 2)
+        } else if opt.hevc {
+            format!("-preset medium -crf {crf} -x265-params log-level=error")
+        } else {
+            format!("-preset medium -crf {crf}")
+        };
+        let sound = if info.audio.is_empty() { "" } else { "-c:a aac -b:a 128k" };
+        let label = if gpu { "Compressing on your graphics card" } else { "Compressing" };
+        ffmpeg(finish(base.s(&rate).s(sound)), info.duration, ctx, label, 0.0, 1.0)?;
+    }
+    let after = size()?;
+    if after >= before {
+        return Ok(kept("Already compact. Compressing made it bigger, so the original stays".into()));
+    }
+    let note = format!("{}% smaller", (100.0 * (1.0 - after as f64 / before as f64)).round());
+    Ok(Shrunk { output: Some(st.commit(&out)?), before, after, note })
+}

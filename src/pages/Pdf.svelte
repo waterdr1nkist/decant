@@ -1,0 +1,389 @@
+<script lang="ts">
+  import { Bold, Circle, EyeOff, FilePlus2, Highlighter, ImagePlus, Italic, Minus, MousePointer2, Pencil, Plus, Redo2, RotateCw, Save, Signature, Square, Trash2, Type, Undo2, Slash, X } from '@lucide/svelte'
+  import { getCurrentWindow } from '@tauri-apps/api/window'
+  import { open, save as saveAs } from '@tauri-apps/plugin-dialog'
+  import { onMount } from 'svelte'
+  import { api, type Edit } from '../lib/api'
+  import { app, say } from '../lib/app.svelte'
+  import Ask from '../lib/Ask.svelte'
+  import Drop from '../lib/Drop.svelte'
+  import Page from '../lib/Page.svelte'
+  import { settings } from '../lib/settings.svelte'
+  import { Editor, type Mode } from '../pdf/editor.svelte'
+  import Sheet from '../pdf/Sheet.svelte'
+
+  const ed = new Editor()
+  const doc = $derived(ed.doc)
+  let view = $state<HTMLDivElement>()
+  let room = $state(700)
+  const width = $derived(Math.max(200, Math.min(room - 56, 900)) * ed.zoom)
+
+  // --- opening and saving
+  let password = $state('')
+  let wrong = $state(false)
+  let askPassword = $state<Ask>(), askLeave = $state<Ask>(), askMark = $state<Ask>(), askNumbers = $state<Ask>(), askSign = $state<Ask>()
+
+  async function withPassword<T>(go: (p: string | null) => Promise<T>): Promise<T | null> {
+    let p: string | null = null
+    wrong = false
+    for (;;) {
+      try { return await go(p) } catch (e) {
+        if (String(e) !== 'needs-password') { say(String(e), true); return null }
+        wrong = p !== null
+        password = ''
+        if ((await askPassword!.ask()) !== 'ok') return null
+        p = password
+      }
+    }
+  }
+  /** False if the person decided to stay with unsaved work. */
+  async function mayLeave() {
+    if (ed.busy) await ed.idle()
+    if (!doc?.dirty) return true
+    const a = await askLeave!.ask()
+    if (a === 'ok') return await save()
+    return a === 'discard'
+  }
+  async function load(path: string) {
+    if (!(await mayLeave())) return
+    const d = await withPassword((p) => api.pdf.open(path, p))
+    if (!d) return
+    ed.show(null)
+    ed.show(d)
+    ed.zoom = 1
+    ed.setMode('select')
+    view?.scrollTo(0, 0)
+  }
+  async function save(): Promise<boolean> { return doc ? ed.save(doc.path).then((ok) => { if (ok) say('Saved'); return ok }) : false }
+  async function saveCopy() {
+    const path = await saveAs({ defaultPath: doc!.path.replace(/(\.pdf)?$/i, ' (edited).pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+    if (path && (await ed.save(path))) say('Saved')
+  }
+  async function close() { if (await mayLeave()) { await api.pdf.close(); ed.show(null) } }
+
+  $effect(() => {
+    if (app.view !== 'pdf' || !app.incoming.length) return
+    const paths = app.incoming
+    app.incoming = []
+    const pdfs = paths.filter((p) => /\.pdf$/i.test(p)), pics = paths.filter((p) => /\.(png|jpe?g|webp|bmp|gif)$/i.test(p))
+    if (doc && pics.length && !pdfs.length) place(pics[0])
+    else if (pdfs.length) load(pdfs[0])
+    else say('Only PDFs open here. Use Convert to turn other files into a PDF first.', true)
+  })
+  onMount(() => {
+    getCurrentWindow().onCloseRequested(async (e) => {
+      if (!doc?.dirty) return
+      e.preventDefault()
+      app.view = 'pdf'
+      if (await mayLeave()) getCurrentWindow().destroy()
+    })
+  })
+
+  // --- things that go on a page
+  async function place(path: string | null, data: string | null = null) {
+    const url = data ?? null
+    const p = doc!.pages[ed.current]
+    let ratio = 1
+    if (url) {
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      ratio = img.naturalWidth / img.naturalHeight
+    } else ratio = await probeRatio(path!)
+    let w = data ? 0.3 : 0.5, h = (w * p.w) / ratio / p.h
+    if (h > 0.6) { w *= 0.6 / h; h = 0.6 }
+    const page = ed.current
+    if (await ed.edit({ op: 'addImage', page, area: { x: 0.5 - w / 2, y: 0.5 - h / 2, w, h }, path, data })) {
+      ed.setMode('select')
+      const item = (await ed.items(page)).findLast((i) => i.type === 'image')
+      if (item) ed.selection = { page, item: item as never }
+      say('Drag it into place. Use the corner to resize.')
+    }
+  }
+  const probeRatio = (path: string) => import('@tauri-apps/api/core').then(({ invoke }) => invoke<{ width: number; height: number }>('probe_media', { path })).then((i) => i.width / i.height || 1).catch(() => 1)
+  async function pickImage() {
+    const p = await open({ filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }] })
+    if (p) place(p)
+  }
+
+  // --- signature pad
+  let pad = $state<HTMLCanvasElement>()
+  let inked = $state(false)
+  let pen: [number, number] | null = null
+  function sign(e: PointerEvent) {
+    const c = pad!.getContext('2d')!, r = pad!.getBoundingClientRect()
+    const p: [number, number] = [((e.clientX - r.left) * pad!.width) / r.width, ((e.clientY - r.top) * pad!.height) / r.height]
+    if (e.type === 'pointerdown') { pad!.setPointerCapture(e.pointerId); pen = p }
+    if (!pen || !(e.buttons & 1)) { pen = null; return }
+    c.lineWidth = 6; c.lineCap = 'round'; c.strokeStyle = '#14213d'
+    c.beginPath(); c.moveTo(...pen); c.lineTo(...p); c.stroke()
+    pen = p
+    inked = true
+  }
+  const wipe = () => { pad!.getContext('2d')!.clearRect(0, 0, pad!.width, pad!.height); inked = false }
+  /** Cuts off the empty space around the signature. */
+  function trimmed() {
+    const { width: w, height: h } = pad!, px = pad!.getContext('2d')!.getImageData(0, 0, w, h).data
+    let l = w, t = h, r = 0, b = 0
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3]) { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y) }
+    const out = document.createElement('canvas')
+    out.width = r - l + 1; out.height = b - t + 1
+    out.getContext('2d')!.drawImage(pad!, -l, -t)
+    return out.toDataURL('image/png')
+  }
+  async function signature() {
+    if (pad) wipe()
+    const a = await askSign!.ask()
+    if (a === 'saved') place(null, settings.signature)
+    else if (a === 'ok' && inked) { settings.signature = trimmed(); place(null, settings.signature) }
+  }
+
+  // --- pages
+  const target = $derived(ed.picked.length ? [...ed.picked].sort((a, b) => a - b) : [ed.current])
+  let menu = $state<HTMLElement>()
+  let mark = $state({ text: 'DRAFT', color: '#808080', opacity: 25 })
+  let numbers = $state({ start: 1, position: 'center' })
+  const act = (f: () => unknown) => () => { menu?.hidePopover(); f() }
+  async function addPdf() {
+    const picked = await open({ multiple: true, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+    let at = Math.max(...target) + 1
+    for (const path of picked ?? []) {
+      const before = doc!.pages.length
+      const added = await withPassword(async (password) => { const d = await api.pdf.edit({ op: 'addPdf', at, path, password } as Edit); ed.show(d); return d })
+      if (added) at += added.pages.length - before
+    }
+  }
+  async function extract() {
+    const pages = target
+    const path = await saveAs({ defaultPath: doc!.path.replace(/(\.pdf)?$/i, pages.length === 1 ? ` (page ${pages[0] + 1}).pdf` : ' (pages).pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+    if (path) api.pdf.extract(pages, path).then(() => say(`Saved ${pages.length === 1 ? 'the page' : `${pages.length} pages`} to a new PDF`), (e) => say(String(e), true))
+  }
+  async function split() {
+    const dir = await open({ directory: true, title: 'Choose where to put the pages' })
+    if (dir) api.pdf.split(dir).then((f) => { say(`Saved ${f.length} PDFs`); api.reveal(f[0]) }, (e) => say(String(e), true))
+  }
+  const remove = () => ed.edit({ op: 'deletePages', pages: target }).then((ok) => { if (ok) ed.picked = [] })
+  async function redact() {
+    const by = Map.groupBy($state.snapshot(ed.redactions), (r) => r.page)
+    for (const [page, rs] of by) if (!(await ed.edit({ op: 'redact', page, areas: rs.map((r) => r.area) }))) return
+    ed.redactions = []
+    ed.setMode('select')
+  }
+
+  // Thumbnails: click to go, Ctrl or Shift to pick several, drag to reorder.
+  let carry = $state<{ from: number; y: number; to: number; on: boolean } | null>(null)
+  let strip = $state<HTMLElement>()
+  function press(e: PointerEvent, i: number) {
+    if (e.button) return
+    if (e.ctrlKey) { ed.picked = ed.picked.includes(i) ? ed.picked.filter((p) => p !== i) : [...ed.picked, i]; return }
+    if (e.shiftKey) { const [a, b] = [Math.min(ed.current, i), Math.max(ed.current, i)]; ed.picked = Array.from({ length: b - a + 1 }, (_, n) => a + n); return }
+    carry = { from: i, y: e.clientY, to: i, on: false }
+    ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+  }
+  function carryTo(e: PointerEvent) {
+    if (!carry || (!carry.on && Math.abs(e.clientY - carry.y) < 6)) return
+    carry.on = true
+    const tops = [...strip!.querySelectorAll('.thumb')].map((t) => { const r = t.getBoundingClientRect(); return r.top + r.height / 2 })
+    carry.to = tops.filter((t) => t < e.clientY).length
+  }
+  function release(i: number) {
+    const c = carry
+    carry = null
+    if (!c) return
+    if (!c.on) { ed.picked = [i]; go(i); return }
+    const to = c.to > c.from ? c.to - 1 : c.to
+    if (to !== c.from) ed.edit({ op: 'movePage', from: c.from, to }).then((ok) => { if (ok) ed.picked = [to] })
+  }
+  function go(i: number) {
+    ed.current = i
+    view?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'start', behavior: settings.motion ? 'smooth' : 'auto' })
+  }
+  function scrolled() {
+    const mid = view!.getBoundingClientRect().top + view!.clientHeight / 3
+    const at = [...view!.querySelectorAll<HTMLElement>('[data-page]')].findLast((p) => p.getBoundingClientRect().top <= mid)
+    if (at) ed.current = Number(at.dataset.page)
+  }
+  function thumb(node: HTMLElement, i: number) {
+    const o = new IntersectionObserver(([e]) => { if (e.isIntersecting && ed.doc?.pages[i]) ed.pictures.get(ed.doc.pages[i].key, i, 200).then((u) => { (node.firstElementChild as HTMLImageElement).src = u }, () => {}) }, { root: strip, rootMargin: '400px' })
+    o.observe(node)
+    return () => o.disconnect()
+  }
+
+  const zoomBy = (k: number) => (ed.zoom = Math.min(4, Math.max(0.25, Math.round(ed.zoom * k * 20) / 20)))
+  function keys(e: KeyboardEvent) {
+    if (app.view !== 'pdf' || !doc || document.querySelector('dialog[open]')) return
+    const typing = (e.target as Element).closest('input, textarea, select')
+    const k = e.key.toLowerCase()
+    if (e.ctrlKey) {
+      if (k === 's') { e.preventDefault(); if (e.shiftKey) saveCopy(); else if (doc.dirty || ed.busy) save() }
+      if (typing) return
+      if (k === 'z') { e.preventDefault(); if (e.shiftKey) ed.redo(); else ed.undo() }
+      if (k === 'y') { e.preventDefault(); ed.redo() }
+      if (k === '=' || k === '+') { e.preventDefault(); zoomBy(1.25) }
+      if (k === '-') { e.preventDefault(); zoomBy(0.8) }
+      if (k === '0') { e.preventDefault(); ed.zoom = 1 }
+      return
+    }
+    if (typing) return
+    if (k === 'delete' || k === 'backspace') { if (ed.selection) ed.remove() }
+    else if (k === 'escape') ed.setMode('select')
+    else { const t = MODES.find((m) => m[3].toLowerCase() === k); if (t && !e.altKey) ed.setMode(t[0]) }
+  }
+  function wheel(e: WheelEvent) { if (e.ctrlKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1) } }
+  $effect(() => { const v = view; v?.addEventListener('wheel', wheel, { passive: false }); return () => v?.removeEventListener('wheel', wheel) })
+
+  const MODES: [Mode, string, typeof Type, string][] = [
+    ['select', 'Select and edit', MousePointer2, 'V'], ['text', 'Add text', Type, 'T'], ['highlight', 'Highlight', Highlighter, 'H'], ['ink', 'Draw', Pencil, 'D'],
+    ['rect', 'Rectangle', Square, 'R'], ['ellipse', 'Oval', Circle, 'O'], ['line', 'Line', Slash, 'L'], ['redact', 'Black out', EyeOff, 'B'],
+  ]
+  const showText = $derived(ed.mode === 'text' || ed.selection?.item.type === 'text')
+  const showInk = $derived(['ink', 'rect', 'ellipse', 'line'].includes(ed.mode))
+</script>
+
+<svelte:window onkeydown={keys} />
+
+{#if !doc}
+  <Page title="Edit PDF">
+    <Drop title="Drop a PDF to edit" hint="Change text, add pictures and signatures, highlight, fill in forms, black things out, and rearrange pages." button="Choose a PDF" extensions={['pdf']} multiple={false} />
+  </Page>
+{:else}
+  <div class="editor">
+    <div class="bar top">
+      <h2 class="clip" title={doc.path}>{doc.name}{#if doc.dirty}<span class="dot" title="Not saved yet"></span>{/if}</h2>
+      <button class="btn bare icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!doc.canUndo} onclick={() => ed.undo()}><Undo2 size={18} /></button>
+      <button class="btn bare icon" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!doc.canRedo} onclick={() => ed.redo()}><Redo2 size={18} /></button>
+      <button class="btn" popovertarget="pages-menu">Pages</button>
+      <div id="pages-menu" popover bind:this={menu}>
+        <button onclick={act(addPdf)}>Add pages from another PDF…</button>
+        <button onclick={act(() => ed.edit({ op: 'addBlank', at: Math.max(...target) + 1 }))}>Add a blank page</button>
+        <button onclick={act(() => askNumbers!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'pageNumbers', ...$state.snapshot(numbers) }) }))}>Add page numbers…</button>
+        <button onclick={act(() => askMark!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'watermark', text: mark.text, color: mark.color, opacity: mark.opacity / 100 }) }))}>Add a watermark…</button>
+        <hr />
+        <button onclick={act(extract)}>Save {target.length > 1 ? `${target.length} selected pages` : 'this page'} as a new PDF…</button>
+        <button disabled={doc.pages.length < 2} onclick={act(split)}>Split into single pages…</button>
+      </div>
+      <button class="btn" onclick={saveCopy}>Save a copy</button>
+      <button class="btn pour" disabled={!doc.dirty && !ed.typing && !ed.busy} onclick={save}><Save size={16} />Save</button>
+      <button class="btn bare icon" title="Close this PDF" aria-label="Close this PDF" onclick={close}><X size={18} /></button>
+    </div>
+    <div class="bar tools" role="toolbar" aria-label="Editing tools">
+      {#each MODES as [m, name, Icon, key]}
+        <button class="btn bare icon" aria-label={name} title="{name} ({key})" aria-pressed={ed.mode === m} onclick={() => ed.setMode(m)}><Icon size={18} /></button>
+      {/each}
+      <button class="btn bare icon" aria-label="Add a picture" title="Add a picture" onclick={pickImage}><ImagePlus size={18} /></button>
+      <button class="btn bare icon" aria-label="Sign" title="Sign" onclick={signature}><Signature size={18} /></button>
+      <div class="styles">
+        {#if showText}
+          <select aria-label="Font" value={ed.style.font} onchange={(e) => ed.restyle({ font: e.currentTarget.value })}>{#each app.about?.fonts ?? ['Arial'] as f}<option value={f} style="font-family:'{f}'">{f}</option>{/each}</select>
+          <input class="input num size" type="number" min="4" max="300" step="1" aria-label="Text size" value={ed.style.size} onchange={(e) => ed.restyle({ size: Math.min(300, Math.max(4, Number(e.currentTarget.value) || 12)) })} />
+          <button class="btn bare icon" aria-label="Bold" aria-pressed={ed.style.bold} onclick={() => ed.restyle({ bold: !ed.style.bold })}><Bold size={17} /></button>
+          <button class="btn bare icon" aria-label="Italic" aria-pressed={ed.style.italic} onclick={() => ed.restyle({ italic: !ed.style.italic })}><Italic size={17} /></button>
+          <input type="color" aria-label="Text colour" value={ed.style.color} onchange={(e) => ed.restyle({ color: e.currentTarget.value })} />
+        {:else if showInk}
+          <input type="color" aria-label="Line colour" bind:value={ed.ink} />
+          <input class="thick" type="range" min="0.5" max="14" step="0.5" aria-label="Thickness" bind:value={ed.width} style="--at:{(ed.width / 14) * 100}%" />
+          {#if ed.mode === 'rect' || ed.mode === 'ellipse'}<label class="fill"><input class="switch" type="checkbox" role="switch" bind:checked={ed.fill} />Filled in</label>{/if}
+        {:else if ed.mode === 'highlight'}
+          {#each ['#ffe45c', '#a8ec8c', '#9fdcff', '#ffb8d9'] as c}<button class="swatch" style="background:{c}" aria-label="Highlighter colour" aria-pressed={ed.marker === c} onclick={() => (ed.marker = c)}></button>{/each}
+        {:else if ed.mode === 'select' && !ed.selection}
+          <span class="soft clip">Click to move things. Double-click text to change it.</span>
+        {/if}
+        {#if ed.selection}<button class="btn bare" onclick={() => ed.remove()}><Trash2 size={16} />Delete</button>{/if}
+      </div>
+    </div>
+    {#if ed.mode === 'redact' || ed.redactions.length}
+      <div class="notice" role="status">
+        <span>Draw over anything you want gone. Those pages become pictures, so the hidden text can't be copied or recovered.</span>
+        <button class="btn" onclick={() => { ed.redactions = []; ed.setMode('select') }}>Cancel</button>
+        <button class="btn pour" disabled={!ed.redactions.length || ed.busy} onclick={redact}>Black out {ed.redactions.length || ''}</button>
+      </div>
+    {/if}
+    <div class="work">
+      <div class="side">
+        <div class="strip" bind:this={strip}>
+          {#each doc.pages as p, i (p.key)}
+            {#if carry?.on && carry.to === i}<div class="gap"></div>{/if}
+            <button class={['thumb', { on: ed.current === i, picked: ed.picked.includes(i), carried: carry?.on && carry.from === i }]} aria-label="Page {i + 1}" aria-current={ed.current === i ? 'page' : undefined}
+              onpointerdown={(e) => press(e, i)} onpointermove={carryTo} onpointerup={() => release(i)} onpointercancel={() => (carry = null)}
+              onkeydown={(e) => { if (e.key === 'Enter') { ed.picked = [i]; go(i) } }}>
+              <span class="mini" style="aspect-ratio:{p.w}/{p.h}" {@attach (n) => thumb(n, i)}><img alt="" draggable="false" /></span><span class="num">{i + 1}</span>
+            </button>
+          {/each}
+          {#if carry?.on && carry.to === doc.pages.length}<div class="gap"></div>{/if}
+        </div>
+        <div class="pageacts">
+          <button class="btn bare icon" title="Turn {target.length > 1 ? `${target.length} pages` : 'page'}" aria-label="Turn page" onclick={() => ed.edit({ op: 'rotate', pages: target, degrees: 90 })}><RotateCw size={17} /></button>
+          <button class="btn bare icon" title="Add pages from another PDF" aria-label="Add pages from another PDF" onclick={addPdf}><FilePlus2 size={17} /></button>
+          <button class="btn bare icon" title="Delete {target.length > 1 ? `${target.length} pages` : 'page'}" aria-label="Delete page" disabled={target.length >= doc.pages.length} onclick={remove}><Trash2 size={17} /></button>
+        </div>
+      </div>
+      <div class="view" bind:this={view} bind:clientWidth={room} onscroll={scrolled}>
+        <div class="sheets">{#each doc.pages as _, i}<Sheet {ed} index={i} {width} />{/each}</div>
+      </div>
+      <div class="zoom">
+        <button class="btn bare icon" aria-label="Zoom out" onclick={() => zoomBy(0.8)}><Minus size={16} /></button>
+        <button class="btn bare num" title="Fit the page" onclick={() => (ed.zoom = 1)}>{Math.round(ed.zoom * 100)}%</button>
+        <button class="btn bare icon" aria-label="Zoom in" onclick={() => zoomBy(1.25)}><Plus size={16} /></button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<Ask bind:this={askPassword} title="This PDF has a password" ok="Open">
+  <input class="input" type="password" aria-label="Password" bind:value={password} />
+  {#if wrong}<p class="bad">That password didn't work.</p>{/if}
+</Ask>
+<Ask bind:this={askLeave} title="Save your changes?" ok="Save">
+  <p>{doc?.name} has changes that aren't saved yet.</p>
+  {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('discard')}>Don't save</button>{/snippet}
+</Ask>
+<Ask bind:this={askMark} title="Add a watermark" ok="Add to every page">
+  <input class="input" aria-label="Watermark text" bind:value={mark.text} />
+  <label class="opt"><span>Colour</span><input type="color" bind:value={mark.color} /></label>
+  <label class="opt"><span>Strength</span><input type="range" min="5" max="100" step="5" bind:value={mark.opacity} style="--at:{mark.opacity}%" /></label>
+</Ask>
+<Ask bind:this={askNumbers} title="Add page numbers" ok="Add to every page">
+  <label class="opt"><span>Start at</span><input class="input num size" type="number" min="0" bind:value={numbers.start} /></label>
+  <label class="opt"><span>Position</span><select bind:value={numbers.position}><option value="left">Bottom left</option><option value="center">Bottom middle</option><option value="right">Bottom right</option></select></label>
+</Ask>
+<Ask bind:this={askSign} title="Sign with your mouse, pen or finger" ok="Use this signature">
+  <canvas bind:this={pad} width="1000" height="380" aria-label="Signature pad" onpointerdown={sign} onpointermove={sign} onpointerup={sign}></canvas>
+  <p class="soft">It's kept on this PC only, so you can use it again.</p>
+  {#snippet extra(close)}
+    <button type="button" class="btn bare" onclick={wipe}>Clear</button>
+    {#if settings.signature}<button type="button" class="btn" onclick={() => close('saved')}>Use my last one</button>{/if}
+  {/snippet}
+</Ask>
+
+<style>
+  .editor { height: 100%; display: flex; flex-direction: column; }
+  .bar { display: flex; align-items: center; gap: 0.35em; padding: 0.7em 1em 0.3em 1.3em; background: var(--surface); }
+  .tools { padding: 0.2em 1em 0.6em 1em; border-bottom: 1px solid var(--line); gap: 2px; min-height: 3.4em; }
+  .top h2 { flex: 1; } .top .btn:not(.icon) { margin-left: 0.2em; }
+  .dot { display: inline-block; width: 0.45em; height: 0.45em; margin-left: 0.4em; border-radius: 50%; background: var(--pour); vertical-align: middle; }
+  .styles { display: flex; align-items: center; gap: 0.4em; margin-left: 0.7em; padding-left: 0.9em; border-left: 1px solid var(--line); min-width: 0; }
+  .size { width: 4.6em; } .thick { width: 9em; } .fill { display: flex; align-items: center; gap: 0.5em; margin-left: 0.5em; }
+  input[type='color'] { appearance: none; width: 2em; height: 2em; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; overflow: hidden; }
+  input[type='color']::-webkit-color-swatch-wrapper { padding: 0; } input[type='color']::-webkit-color-swatch { border: 0; }
+  .swatch { width: 1.9em; height: 1.9em; border-radius: 50%; border: 1px solid #0003; padding: 0; } .swatch[aria-pressed='true'] { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .notice { display: flex; align-items: center; gap: 0.6em; padding: 0.6em 1em 0.6em 1.3em; background: var(--sunk); } .notice span { flex: 1; }
+  .work { flex: 1; min-height: 0; display: flex; position: relative; }
+  .side { width: 9.5em; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--surface); }
+  .strip { flex: 1; min-height: 0; overflow: auto; padding: 0.9em 0.6em; display: flex; flex-direction: column; gap: 0.5em; }
+  .thumb { display: grid; justify-items: center; gap: 0.3em; padding: 0.5em; border: 0; border-radius: var(--round); background: none; font-size: 0.9em; color: var(--soft); touch-action: none; }
+  .thumb:hover { background: var(--sunk); } .thumb.picked { background: var(--sunk); color: var(--ink); }
+  .thumb.on .num { font-weight: 700; color: var(--ink); }
+  .mini { width: 6.2em; background: #fff; box-shadow: 0 0 0 1px #0002; } .thumb.on .mini { box-shadow: 0 0 0 2.5px var(--pour); }
+  .mini img { width: 100%; height: 100%; display: block; } .mini img:not([src]) { visibility: hidden; }
+  .carried { opacity: 0.35; } .gap { flex: none; height: 3px; border-radius: 3px; background: var(--pour); }
+  .pageacts { display: flex; justify-content: center; gap: 0.2em; padding: 0.4em; border-top: 1px solid var(--line); }
+  .view { flex: 1; min-width: 0; overflow: auto scroll; overflow-anchor: none; background: var(--sunk); }
+  .sheets { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 26px 28px 80px; width: max-content; min-width: 100%; }
+  .zoom { position: absolute; right: 1.6em; bottom: 1.1em; display: flex; align-items: center; padding: 3px; border-radius: calc(var(--round) + 3px); background: var(--surface); box-shadow: var(--shadow); } .zoom .num { min-width: 4.2em; padding: 0; }
+  [popover] { margin: 0; inset: auto; position-area: bottom span-left; margin-top: 5px; padding: 5px; border: 1px solid var(--line); border-radius: var(--round); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+  [popover] button { display: block; width: 100%; padding: 0.5em 0.9em; border: 0; border-radius: calc(var(--round) * 0.6); background: none; text-align: left; }
+  [popover] button:hover:not(:disabled) { background: var(--sunk); } [popover] button:disabled { opacity: 0.45; } hr { border: 0; border-top: 1px solid var(--line); margin: 4px; }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 1.5em; font-weight: 500; } .opt input[type='range'] { max-width: 65%; }
+  .bad { color: var(--bad); }
+  canvas { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: var(--round); touch-action: none; cursor: crosshair; }
+</style>
