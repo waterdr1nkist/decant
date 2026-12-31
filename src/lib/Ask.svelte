@@ -12,7 +12,7 @@
   const close = (v: string) => el!.close(v)
 </script>
 
-<dialog bind:this={el} onclose={() => answer(el!.returnValue)}>
+<dialog class="lg-thick" bind:this={el} onclose={() => answer(el!.returnValue)}>
   <form method="dialog">
     <h2>{title}</h2>
     {@render children?.()}
@@ -21,8 +21,10 @@
 </dialog>
 
 <style>
-  dialog { border: 1px solid var(--line); border-radius: calc(var(--round) * 1.6); background: var(--surface); color: var(--ink); padding: 1.5em; width: min(29em, 90vw); box-shadow: var(--shadow); outline: none; }
-  dialog::backdrop { background: #0006; }
+  dialog { border-radius: calc(var(--round) * 0.8 + 1.2em); padding: 1.5em; width: min(29em, 90vw); outline: none; animation: open 0.35s var(--spring); }
+  dialog::backdrop { background: oklch(0.2 0.02 var(--h) / 0.42); backdrop-filter: blur(5px); }
+  :global([data-solid]) dialog::backdrop { backdrop-filter: none; background: #0008; }
+  @keyframes open { from { opacity: 0; scale: 0.96; } }
   form { display: flex; flex-direction: column; gap: 1em; }
   .row { display: flex; gap: 0.5em; margin-top: 0.4em; } .row span { flex: 1; }
 </style>

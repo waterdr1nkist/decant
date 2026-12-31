@@ -5,6 +5,7 @@
   import { open, save as saveAs } from '@tauri-apps/plugin-dialog'
   import { onMount } from 'svelte'
   import { api, type Edit } from '../lib/api'
+  import { lens } from '../lib/glass'
   import { app, say } from '../lib/app.svelte'
   import Ask from '../lib/Ask.svelte'
   import Drop from '../lib/Drop.svelte'
@@ -17,6 +18,8 @@
   const doc = $derived(ed.doc)
   let view = $state<HTMLDivElement>()
   let room = $state(700)
+  /** Height of the floating tools, which take two rows in a narrow window. */
+  let bar = $state(42)
   const width = $derived(Math.max(200, Math.min(room - 56, 900)) * ed.zoom)
 
   // --- opening and saving
@@ -283,7 +286,7 @@
       <button class="btn bare icon" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!doc.canRedo} onclick={() => ed.redo()}><Redo2 size={18} /></button>
       <button class="btn bare icon" title={doc.locked ? 'Change or remove the password' : 'Add a password'} aria-label={doc.locked ? 'Change or remove the password' : 'Add a password'} onclick={lock}>{#if doc.locked}<Lock size={17} />{:else}<LockOpen size={17} />{/if}</button>
       <button class="btn" popovertarget="pages-menu">Pages</button>
-      <div id="pages-menu" popover bind:this={menu}>
+      <div id="pages-menu" class="lg-thick" popover bind:this={menu}>
         <button onclick={act(addPdf)}>Add pages from another PDF…</button>
         <button onclick={act(() => ed.edit({ op: 'addBlank', at: Math.max(...target) + 1 }))}>Add a blank page</button>
         <button onclick={act(() => askNumbers!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'pageNumbers', ...$state.snapshot(numbers) }) }))}>Add page numbers…</button>
@@ -296,31 +299,6 @@
       <button class="btn" onclick={saveCopy}>Save a copy</button>
       <button class="btn pour" disabled={!doc.dirty && !ed.typing && !ed.busy} onclick={save}><Save size={16} />Save</button>
       <button class="btn bare icon" title="Close this PDF" aria-label="Close this PDF" onclick={close}><X size={18} /></button>
-    </div>
-    <div class="bar tools" role="toolbar" aria-label="Editing tools">
-      {#each MODES as [m, name, Icon, key]}
-        <button class="btn bare icon" aria-label={name} title="{name} ({key})" aria-pressed={ed.mode === m} onclick={() => ed.setMode(m)}><Icon size={18} /></button>
-      {/each}
-      <button class="btn bare icon" aria-label="Add a picture" title="Add a picture" onclick={pickImage}><ImagePlus size={18} /></button>
-      <button class="btn bare icon" aria-label="Sign" title="Sign" onclick={signature}><Signature size={18} /></button>
-      <div class="styles">
-        {#if showText}
-          <select aria-label="Font" value={ed.style.font} onchange={(e) => ed.restyle({ font: e.currentTarget.value })}>{#each app.about?.fonts ?? ['Arial'] as f}<option value={f} style="font-family:'{f}'">{f}</option>{/each}</select>
-          <input class="input num size" type="number" min="4" max="300" step="1" aria-label="Text size" value={ed.style.size} onchange={(e) => ed.restyle({ size: Math.min(300, Math.max(4, Number(e.currentTarget.value) || 12)) })} />
-          <button class="btn bare icon" aria-label="Bold" aria-pressed={ed.style.bold} onclick={() => ed.restyle({ bold: !ed.style.bold })}><Bold size={17} /></button>
-          <button class="btn bare icon" aria-label="Italic" aria-pressed={ed.style.italic} onclick={() => ed.restyle({ italic: !ed.style.italic })}><Italic size={17} /></button>
-          <input type="color" aria-label="Text colour" value={ed.style.color} onchange={(e) => ed.restyle({ color: e.currentTarget.value })} />
-        {:else if showInk}
-          <input type="color" aria-label="Line colour" bind:value={ed.ink} />
-          <input class="thick" type="range" min="0.5" max="14" step="0.5" aria-label="Thickness" bind:value={ed.width} style="--at:{(ed.width / 14) * 100}%" />
-          {#if ed.mode === 'rect' || ed.mode === 'ellipse'}<label class="fill"><input class="switch" type="checkbox" role="switch" bind:checked={ed.fill} />Filled in</label>{/if}
-        {:else if ed.mode === 'highlight'}
-          {#each ['#ffe45c', '#a8ec8c', '#9fdcff', '#ffb8d9'] as c}<button class="swatch" style="background:{c}" aria-label="Highlighter colour" aria-pressed={ed.marker === c} onclick={() => (ed.marker = c)}></button>{/each}
-        {:else if ed.mode === 'select' && !ed.selection}
-          <span class="soft clip">Click to move things. Double-click text to change it.</span>
-        {/if}
-        {#if ed.selection}<button class="btn bare" onclick={() => ed.remove()}><Trash2 size={16} />Delete</button>{/if}
-      </div>
     </div>
     {#if ed.mode === 'redact' || ed.redactions.length}
       <div class="notice" role="status">
@@ -349,13 +327,40 @@
           <button class="btn bare icon" title="Delete {target.length > 1 ? `${target.length} pages` : 'page'}" aria-label="Delete page" disabled={target.length >= doc.pages.length} onclick={remove}><Trash2 size={17} /></button>
         </div>
       </div>
-      <div class="view" bind:this={view} bind:clientWidth={room} onscroll={scrolled}>
-        <div class="sheets">{#each doc.pages as _, i}<Sheet {ed} index={i} {width} />{/each}</div>
-      </div>
-      <div class="zoom">
-        <button class="btn bare icon" aria-label="Zoom out" onclick={() => zoomBy(0.8)}><Minus size={16} /></button>
-        <button class="btn bare num" title="Fit the page" onclick={() => (ed.zoom = 1)}>{Math.round(ed.zoom * 100)}%</button>
-        <button class="btn bare icon" aria-label="Zoom in" onclick={() => zoomBy(1.25)}><Plus size={16} /></button>
+      <div class="desk" style:--bars="{bar + 26}px">
+        <div class="tools lg" role="toolbar" aria-label="Editing tools" bind:offsetHeight={bar} {@attach lens}>
+          {#each MODES as [m, name, Icon, key]}
+            <button class="btn bare icon" aria-label={name} title="{name} ({key})" aria-pressed={ed.mode === m} onclick={() => ed.setMode(m)}><Icon size={18} /></button>
+          {/each}
+          <button class="btn bare icon" aria-label="Add a picture" title="Add a picture" onclick={pickImage}><ImagePlus size={18} /></button>
+          <button class="btn bare icon" aria-label="Sign" title="Sign" onclick={signature}><Signature size={18} /></button>
+          <div class="styles">
+            {#if showText}
+              <select aria-label="Font" value={ed.style.font} onchange={(e) => ed.restyle({ font: e.currentTarget.value })}>{#each app.about?.fonts ?? ['Arial'] as f}<option value={f} style="font-family:'{f}'">{f}</option>{/each}</select>
+              <input class="input num size" type="number" min="4" max="300" step="1" aria-label="Text size" value={ed.style.size} onchange={(e) => ed.restyle({ size: Math.min(300, Math.max(4, Number(e.currentTarget.value) || 12)) })} />
+              <button class="btn bare icon" aria-label="Bold" aria-pressed={ed.style.bold} onclick={() => ed.restyle({ bold: !ed.style.bold })}><Bold size={17} /></button>
+              <button class="btn bare icon" aria-label="Italic" aria-pressed={ed.style.italic} onclick={() => ed.restyle({ italic: !ed.style.italic })}><Italic size={17} /></button>
+              <input type="color" aria-label="Text colour" value={ed.style.color} onchange={(e) => ed.restyle({ color: e.currentTarget.value })} />
+            {:else if showInk}
+              <input type="color" aria-label="Line colour" bind:value={ed.ink} />
+              <input class="thick" type="range" min="0.5" max="14" step="0.5" aria-label="Thickness" bind:value={ed.width} style="--at:{(ed.width / 14) * 100}%" />
+              {#if ed.mode === 'rect' || ed.mode === 'ellipse'}<label class="fill"><input class="switch" type="checkbox" role="switch" bind:checked={ed.fill} />Filled in</label>{/if}
+            {:else if ed.mode === 'highlight'}
+              {#each ['#ffe45c', '#a8ec8c', '#9fdcff', '#ffb8d9'] as c}<button class="swatch" style="background:{c}" aria-label="Highlighter colour" aria-pressed={ed.marker === c} onclick={() => (ed.marker = c)}></button>{/each}
+            {:else if ed.mode === 'select' && !ed.selection}
+              <span class="soft clip">Click to move things. Double-click text to change it.</span>
+            {/if}
+            {#if ed.selection}<button class="btn bare" onclick={() => ed.remove()}><Trash2 size={16} />Delete</button>{/if}
+          </div>
+        </div>
+        <div class="view" bind:this={view} bind:clientWidth={room} onscroll={scrolled}>
+          <div class="sheets">{#each doc.pages as _, i}<Sheet {ed} index={i} {width} />{/each}</div>
+        </div>
+        <div class="zoom lg" {@attach lens}>
+          <button class="btn bare icon" aria-label="Zoom out" onclick={() => zoomBy(0.8)}><Minus size={16} /></button>
+          <button class="btn bare num" title="Fit the page" onclick={() => (ed.zoom = 1)}>{Math.round(ed.zoom * 100)}%</button>
+          <button class="btn bare icon" aria-label="Zoom in" onclick={() => zoomBy(1.25)}><Plus size={16} /></button>
+        </div>
       </div>
     </div>
   </div>
@@ -397,10 +402,14 @@
 <style>
   .editor { height: 100%; display: flex; flex-direction: column; }
   .bar { display: flex; align-items: center; gap: 0.35em; padding: 0.7em 1em 0.3em 1.3em; background: var(--surface); }
-  .tools { padding: 0.2em 1em 0.6em 1em; border-bottom: 1px solid var(--line); gap: 2px; min-height: 3.4em; }
+  .top { padding-bottom: 0.6em; border-bottom: 1px solid var(--line); }
+  .desk { flex: 1; min-width: 0; position: relative; container-type: inline-size; }
+  .tools, .zoom { --in: 4px; position: absolute; z-index: 5; display: flex; align-items: center; padding: var(--in); border-radius: calc(var(--round) * 0.8 + var(--in)); }
+  .tools { top: 12px; left: 14px; max-width: calc(100% - 40px); flex-wrap: wrap; gap: 2px; }
   .top h2 { flex: 1; } .top .btn:not(.icon) { margin-left: 0.2em; }
   .dot { display: inline-block; width: 0.45em; height: 0.45em; margin-left: 0.4em; border-radius: 50%; background: var(--pour); vertical-align: middle; }
-  .styles { display: flex; align-items: center; gap: 0.4em; margin-left: 0.7em; padding-left: 0.9em; border-left: 1px solid var(--line); min-width: 0; }
+  .styles { display: flex; align-items: center; gap: 0.4em; margin-left: 0.4em; padding: 0 0.5em 0 0.8em; border-left: 1px solid color-mix(in oklch, var(--ink) 22%, transparent); min-width: 0; min-height: 2.4em; } .styles:empty { display: none; }
+  @container (max-width: 46em) { .styles { margin-left: 0; padding-left: 0.4em; border: 0; } }
   .size { width: 4.6em; } .thick { width: 9em; } .fill { display: flex; align-items: center; gap: 0.5em; margin-left: 0.5em; }
   input[type='color'] { appearance: none; width: 2em; height: 2em; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; overflow: hidden; }
   input[type='color']::-webkit-color-swatch-wrapper { padding: 0; } input[type='color']::-webkit-color-swatch { border: 0; }
@@ -416,12 +425,12 @@
   .mini img { width: 100%; height: 100%; display: block; } .mini img:not([src]) { visibility: hidden; }
   .carried { opacity: 0.35; } .gap { flex: none; height: 3px; border-radius: 3px; background: var(--pour); }
   .pageacts { display: flex; justify-content: center; gap: 0.2em; padding: 0.4em; border-top: 1px solid var(--line); }
-  .view { flex: 1; min-width: 0; overflow: auto scroll; overflow-anchor: none; background: var(--sunk); }
-  .sheets { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 26px 28px 80px; width: max-content; min-width: 100%; }
-  .zoom { position: absolute; right: 1.6em; bottom: 1.1em; display: flex; align-items: center; padding: 3px; border-radius: calc(var(--round) + 3px); background: var(--surface); box-shadow: var(--shadow); } .zoom .num { min-width: 4.2em; padding: 0; }
-  [popover] { margin: 0; inset: auto; position-area: bottom span-left; margin-top: 5px; padding: 5px; border: 1px solid var(--line); border-radius: var(--round); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+  .view { height: 100%; scroll-padding-top: calc(var(--bars) - 10px); overflow: auto scroll; overflow-anchor: none; background: var(--sunk); }
+  .sheets { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: var(--bars) 28px 80px; width: max-content; min-width: 100%; }
+  .zoom { right: 1.6em; bottom: 1.1em; } .zoom .num { min-width: 4.2em; padding: 0; }
+  [popover] { margin: 0; inset: auto; position-area: bottom span-left; margin-top: 5px; padding: 5px; border-radius: calc(var(--round) * 0.6 + 5px); }
   [popover] button { display: block; width: 100%; padding: 0.5em 0.9em; border: 0; border-radius: calc(var(--round) * 0.6); background: none; text-align: left; }
-  [popover] button:hover:not(:disabled) { background: var(--sunk); } [popover] button:disabled { opacity: 0.45; } hr { border: 0; border-top: 1px solid var(--line); margin: 4px; }
+  [popover] button:hover:not(:disabled) { background: color-mix(in oklch, var(--ink) 9%, transparent); } [popover] button:disabled { opacity: 0.45; } hr { border: 0; border-top: 1px solid var(--line); margin: 4px; }
   .opt { display: flex; align-items: center; justify-content: space-between; gap: 1.5em; font-weight: 500; } .opt input[type='range'] { max-width: 65%; }
   .bad { color: var(--bad); }
   canvas { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: var(--round); touch-action: none; cursor: crosshair; }

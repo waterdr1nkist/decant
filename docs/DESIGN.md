@@ -15,14 +15,14 @@ level is the real progress. Everything else stays quiet so the jars are what you
 | PDF | Click something on the page and change it |
 
 Every tool has the same shape: a title, the work in the middle, and one main button at the bottom
-right next to where files will be saved. The PDF editor swaps the bottom bar for a toolbar.
+right next to where files will be saved. The PDF editor swaps the bottom bar for a floating toolbar.
 
 ## Colour
 
 Colours come from two choices, so any combination holds together.
 
 - **Glass** is a hue that tints the sidebar and, very faintly, every grey in the app.
-- **Pour** is the accent. It fills jars, the main button and the selected tool, and nothing else.
+- **Pour** is the accent. It fills jars, the main button, switches and whatever is selected, and nothing else.
 
 | Preset | Glass | Pour |
 |---|---|---|
@@ -35,6 +35,38 @@ Colours come from two choices, so any combination holds together.
 Greys are defined in OKLCH, which keeps contrast the same when the hue changes. Text on the pour
 colour switches between dark and light by measured contrast. The pour is never used for body text.
 
+## Liquid Glass
+
+Bars that float over the work are made of Decant's own coloured glass, so the page shows through and
+bends at their edges. The work itself is never glass. That keeps the jars, files and pages the
+clearest things in the window.
+
+| Surface | Material |
+|---|---|
+| PDF tools, zoom, the bottom bar | `.lg` with the `lens` attachment: see-through, blurred, bent at the edge |
+| Menus, dropdowns, dialogs, messages | `.lg-thick`: nearly solid and frosted, never bent, because they're for reading |
+| Sidebar | A solid vessel of coloured glass. Nothing scrolls behind it, so there's nothing to blur |
+| Selected tool, main button, switches | A sheen (`--gloss`) and a lit top edge (`--shine`) |
+| Slider knobs | Turn to glass only while they're held |
+| File rows, drop zones, jars, settings, PDF pages | Solid |
+
+How it works, in `src/app.css` and `src/lib/glass.ts`:
+
+- The bend is real refraction. Snell's law on a rounded bevel gives a displacement map the exact size
+  of the bar, which `backdrop-filter: url(#...)` applies. It's redrawn only when the bar changes size,
+  and it's plain blur while that happens.
+- Never put glass on glass. Buttons on a bar have no material of their own.
+- Text on a bar uses `--ink`, not `--soft`, because anything could be behind it. The fills are the
+  lowest that look right while keeping 4.5:1 over black, white and vivid colours for all five
+  glasses. Don't go under 54% in light mode or 69% in dark mode.
+- The sheen moves away from the text colour, so it can only add contrast, even on a custom pour.
+- Corners are concentric. A bar's radius is the radius of the button in it plus the gap between them,
+  so everything still follows the Corners setting.
+- Turning off Glass effects, turning off transparency in Windows, or using a contrast theme sets
+  `data-solid`, which makes the same shapes solid.
+- The window itself stays opaque. Mica only takes a tint from the wallpaper, Acrylic isn't meant for
+  large backgrounds, and page glass can't bend what's behind the window.
+
 ## Type
 
 Familjen Grotesk for titles and the wordmark. Segoe UI Variable, the Windows 11 system font, for
@@ -43,8 +75,8 @@ times use tabular figures so they don't jiggle while they count.
 
 ## What can be customised
 
-Light, dark or matching Windows. Glass and pour, including any custom pour colour. Corner
-roundness, spacing, text size, motion, a slim or full sidebar, the order of the tools and which ones
+Light, dark or matching Windows. Glass and pour, including any custom pour colour. Glass effects,
+corner roundness, spacing, text size, motion, a slim or full sidebar, the order of the tools and which ones
 show, the tool Decant opens with, where each tool saves, and how many jobs run at once.
 
 ## Rules
@@ -62,6 +94,15 @@ show, the tool Decant opens with, where each tool saves, and how many jobs run a
 
 ## References
 
+- Apple's [materials guidance](https://developer.apple.com/design/human-interface-guidelines/materials),
+  [Adopting Liquid Glass](https://developer.apple.com/documentation/TechnologyOverviews/adopting-liquid-glass)
+  and [Get to know the new design system](https://developer.apple.com/videos/play/wwdc2025/356): glass
+  is for controls and navigation, not content, and shapes nest around a shared centre.
+- [Liquid Glass with CSS and SVG](https://kube.io/blog/liquid-glass-css-svg/), for the refraction, and
+  [CSS-Tricks on Liquid Glass](https://css-tricks.com/getting-clarity-on-apples-liquid-glass/), for where it
+  goes wrong for people who need contrast.
+- Microsoft on [Mica](https://learn.microsoft.com/windows/apps/design/style/mica) and
+  [Acrylic](https://learn.microsoft.com/windows/apps/design/style/acrylic).
 - [Windows 11 design principles](https://learn.microsoft.com/windows/apps/design/design-principles):
   calm, familiar, and quiet long-lived surfaces.
 - [Windows title bar guidance](https://learn.microsoft.com/windows/apps/design/basics/titlebar-design)

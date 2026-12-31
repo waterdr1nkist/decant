@@ -22,6 +22,7 @@ const defaults = {
   spacing: 'cosy' as 'cosy' | 'compact',
   text: 14,
   motion: true,
+  effects: true,
   slim: false,
   order: [...TOOLS] as Tool[],
   hidden: [] as Tool[],
@@ -70,8 +71,8 @@ export const settings = $state<Settings>(load())
 export const save = () => localStorage.setItem(KEY, JSON.stringify(settings))
 
 export function resetLook() {
-  const { mode, glass, pour, round, spacing, text, motion, slim } = structuredClone(defaults)
-  Object.assign(settings, { mode, glass, pour, round, spacing, text, motion, slim })
+  const { mode, glass, pour, round, spacing, text, motion, effects, slim } = structuredClone(defaults)
+  Object.assign(settings, { mode, glass, pour, round, spacing, text, motion, effects, slim })
 }
 
 export const compressWith = (p: Omit<Preset, 'name'>, gpu: boolean) =>
@@ -88,16 +89,20 @@ function luminance(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-export function applyLook(systemDark: boolean) {
+export function applyLook(systemDark: boolean, systemSolid: boolean) {
   const root = document.documentElement
   const glass = GLASS[settings.glass]
   const pour = pourColour()
   const l = luminance(pour)
+  const darkText = (l + 0.05) / 0.055 > 1.05 / (l + 0.05)
   root.dataset.mode = settings.mode === 'system' ? (systemDark ? 'dark' : 'light') : settings.mode
   root.toggleAttribute('data-still', !settings.motion || matchMedia('(prefers-reduced-motion: reduce)').matches)
+  root.toggleAttribute('data-solid', systemSolid || !settings.effects)
   const vars = {
     '--h': glass.h, '--c': glass.c, '--pour': pour,
-    '--on-pour': (l + 0.05) / 0.055 > 1.05 / (l + 0.05) ? '#17120a' : '#ffffff',
+    '--on-pour': darkText ? '#17120a' : '#ffffff',
+    // The sheen always moves away from the text colour, so it can only add contrast.
+    '--gloss': darkText ? 'linear-gradient(oklch(1 0 0 / 0.3), transparent 60%)' : 'linear-gradient(transparent 40%, oklch(0 0 0 / 0.16))',
     '--round': `${settings.round}px`, '--gap': settings.spacing === 'compact' ? 0.65 : 1, '--text': `${settings.text}px`,
   }
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, String(v))

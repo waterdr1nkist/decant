@@ -27,9 +27,13 @@
   const dark = matchMedia('(prefers-color-scheme: dark)')
   let systemDark = $state(dark.matches)
   dark.onchange = () => (systemDark = dark.matches)
+  // Windows' transparency effects switched off, or a contrast theme in use.
+  const plain = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)')
+  let systemSolid = $state(plain.matches)
+  plain.onchange = () => (systemSolid = plain.matches)
 
   $effect(() => {
-    applyLook(systemDark)
+    applyLook(systemDark, systemSolid)
     // Keeps the native title bar in step with the app's own light or dark choice.
     getCurrentWindow().setTheme(settings.mode === 'system' ? null : settings.mode).catch(() => {})
   })
@@ -140,7 +144,7 @@
 </div>
 
 {#if app.toast}
-  <div class={['toast', { bad: app.toast.bad }]} role={app.toast.bad ? 'alert' : 'status'}>
+  <div class={['toast lg-thick', { bad: app.toast.bad }]} role={app.toast.bad ? 'alert' : 'status'}>
     <span>{app.toast.text}</span>
     {#if app.toast.action}<button class="do" onclick={() => { const a = app.toast!.action!; app.toast = null; a.go() }}>{app.toast.action.label}</button>{/if}
     <button aria-label="Dismiss" onclick={() => (app.toast = null)}><X size={16} /></button>
@@ -148,17 +152,25 @@
 {/if}
 
 <style>
-  .frame { height: 100%; display: grid; grid-template-columns: 15em 1fr; }
-  .slim { grid-template-columns: 4.6em 1fr; }
-  nav { background: var(--glass); color: var(--on-glass); padding: 1em 0.75em; display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: auto; }
+  .frame { height: 100%; display: grid; grid-template-columns: calc(15em + 20px) 1fr; }
+  .slim { grid-template-columns: calc(4.6em + 20px) 1fr; }
+  /* A solid vessel of coloured glass, lit from the top left. Nothing scrolls behind it, so there's nothing to blur. */
+  nav {
+    /* Any brighter and the tool names drop under 4.5:1. */
+    --lit: oklch(from var(--glass) 0.4 calc(c * 1.25) h);
+    margin: 10px; border-radius: calc(var(--round) + 0.75em); color: var(--on-glass); padding: 1em 0.75em;
+    background: radial-gradient(22em 15em at 10% -5%, var(--lit), transparent 75%), radial-gradient(16em 12em at 95% 105%, oklch(from var(--lit) calc(l - 0.05) c h), transparent 75%), var(--glass);
+    box-shadow: inset 1px 1px 0.5px -0.2px oklch(0.95 0.04 var(--h) / 0.55), inset -1px -1px 1px -0.3px oklch(0.95 0.04 var(--h) / 0.2), 0 0 0 1px #0003, 0 2px 5px #0002, 0 8px 22px oklch(0.2 0.03 var(--h) / 0.18);
+    display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: auto; }
   .brand { display: flex; align-items: center; gap: 0.65em; padding: 0.2em 0.6em 1.3em; font: 700 1.45em/1 var(--display); letter-spacing: -0.03em; }
   .brand img { border-radius: 8px; }
   nav button {
     display: flex; align-items: center; gap: 0.75em; min-height: 2.75em; padding: 0 0.85em; border: 0; border-radius: var(--round);
-    background: none; color: var(--on-glass-soft); font-weight: 500; text-align: left; transition: background 0.12s, color 0.12s;
+    background: none; color: var(--on-glass-soft); font-weight: 500; text-align: left; transition: background-color 0.12s, color 0.12s, box-shadow 0.2s;
   }
-  nav button:hover { background: var(--glass-2); color: var(--on-glass); }
-  nav button.on { background: var(--pour); color: var(--on-pour); font-weight: 600; }
+  nav button:hover { background: oklch(0.95 0.04 var(--h) / 0.12); color: var(--on-glass); box-shadow: inset 0 1px 0 oklch(0.95 0.04 var(--h) / 0.16); }
+  nav button.on { background: var(--gloss), var(--pour); color: var(--on-pour); font-weight: 600; box-shadow: var(--shine), 0 2px 10px color-mix(in oklch, var(--pour) 30%, transparent); }
+  :global([data-solid]) nav { background: var(--glass); box-shadow: none; } :global([data-solid]) nav button { box-shadow: none; }
   nav button:focus-visible { outline-color: var(--on-glass); }
   nav .last { margin-top: auto; }
   nav .new { margin-top: auto; border: 1px solid var(--pour); color: var(--on-glass); } nav .new + .last { margin-top: 3px; }
@@ -172,11 +184,11 @@
   .keep { height: 100%; }
   .toast {
     position: fixed; z-index: 50; left: 50%; bottom: 5.5em; translate: -50% 0; display: flex; align-items: center; gap: 0.8em; max-width: min(36em, 80vw);
-    padding: 0.7em 0.7em 0.7em 1.1em; border-radius: var(--round); background: var(--ink); color: var(--bg); box-shadow: var(--shadow); animation: rise 0.2s var(--ease);
+    padding: 0.7em 0.7em 0.7em 1.1em; border-radius: calc(var(--round) * 0.7 + 0.5em); animation: rise 0.35s var(--spring);
   }
   .toast span { white-space: pre-line; user-select: text; }
-  .toast.bad { background: var(--bad-bg); color: var(--bad); }
+  .toast.bad { background: color-mix(in oklch, var(--bad-bg) 94%, transparent); color: var(--bad); }
   .toast button { display: grid; place-items: center; border: 0; background: none; padding: 4px; }
-  .toast .do { padding: 0.35em 0.9em; border-radius: calc(var(--round) * 0.7); background: var(--pour); color: var(--on-pour); font-weight: 600; }
+  .toast .do { padding: 0.35em 0.9em; border-radius: calc(var(--round) * 0.7); background: var(--gloss), var(--pour); box-shadow: var(--shine); color: var(--on-pour); font-weight: 600; }
   @keyframes rise { from { opacity: 0; translate: -50% 8px; } }
 </style>

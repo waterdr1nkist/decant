@@ -89,6 +89,7 @@
       <div class="line"><span>Spacing</span><Seg label="Spacing" bind:value={settings.spacing} options={[['cosy', 'Cosy'], ['compact', 'Compact']]} /></div>
       <label class="line"><span>Slim sidebar</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.slim} /></label>
       <label class="line"><span>Animation</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.motion} /></label>
+      <label class="line"><span>Glass effects<small class="soft">See-through bars and menus. Follows Windows' transparency setting too.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.effects} /></label>
     </section>
     <div class="right">
       <section>
@@ -151,7 +152,9 @@
   fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } legend { padding: 0 0 0.5em; font-weight: 500; }
   .glasses { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5em; }
   .glass { display: grid; gap: 0.4em; justify-items: center; padding: 0 0 0.4em; border: 0; background: none; font-size: 0.93em; }
-  .pane { width: 100%; display: grid; place-items: center; padding: 0.8em 0; border-radius: var(--round); background: oklch(0.33 calc(0.056 * var(--c)) var(--h)); --sunk: oklch(0.9 0.02 var(--h)); --soft: oklch(0.85 0.02 var(--h)); }
+  .pane { width: 100%; display: grid; place-items: center; padding: 0.8em 0; border-radius: var(--round); background: linear-gradient(118deg, transparent 22%, oklch(1 0 0 / 0.13) 23% 34%, transparent 35% 40%, oklch(1 0 0 / 0.08) 41% 45%, transparent 46%), radial-gradient(90% 80% at 20% 0, oklch(0.52 calc(0.085 * var(--c)) var(--h)), transparent 80%), radial-gradient(80% 60% at 90% 110%, oklch(0.46 calc(0.08 * var(--c)) var(--h)), transparent 80%), oklch(0.33 calc(0.056 * var(--c)) var(--h)); box-shadow: inset 1px 1px 0.5px oklch(0.95 0.04 var(--h) / 0.6), inset -1px -1px 1px oklch(0.95 0.04 var(--h) / 0.2), 0 2px 6px #0003; transition: translate 0.35s var(--spring); --sunk: oklch(0.9 0.02 var(--h)); --soft: oklch(0.85 0.02 var(--h)); }
+  .glass:hover .pane { translate: 0 -2px; }
+  :global([data-solid]) .pane { background: oklch(0.33 calc(0.056 * var(--c)) var(--h)); box-shadow: none; }
   .glass.on { font-weight: 600; } .glass.on .pane { outline: 2.5px solid var(--focus); outline-offset: 2px; }
   .pours { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; }
   .dot { width: 2.1em; height: 2.1em; padding: 0; border-radius: 50%; border: 0; display: grid; place-items: center; }

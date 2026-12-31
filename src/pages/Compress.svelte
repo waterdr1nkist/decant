@@ -110,11 +110,12 @@
 </Page>
 
 <style>
-  .split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 18.5em; gap: 1.4em; }
-  .list { min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+  /* The list runs on under the floating bar. The settings stop above it. */
+  .split { flex: 1; margin-bottom: calc(-1 * var(--under)); min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 18.5em; gap: 1.4em; }
+  .list { min-height: 0; overflow: auto; padding-bottom: var(--under); display: flex; flex-direction: column; }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(0.55em * var(--gap)); }
   .empty { flex: 1; display: flex; min-height: 0; } .hide { display: none; }
-  aside { display: flex; flex-direction: column; gap: 1.25em; overflow: auto; padding: 1.2em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); align-self: start; max-height: 100%; }
+  aside { display: flex; flex-direction: column; gap: 1.25em; overflow: auto; padding: 1.2em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); align-self: start; max-height: calc(100% - var(--under)); }
   .target { display: flex; align-items: baseline; gap: 0.35em; font: 600 1.25em/1 var(--display); white-space: nowrap; }
   .target input { width: 3.1ch; field-sizing: content; min-width: 1.4ch; max-width: 6ch; border: 0; border-bottom: 2px solid var(--pour); background: none; padding: 0; font: 700 2.6em/1.05 var(--display); letter-spacing: -0.03em; user-select: text; }
   .target input::-webkit-inner-spin-button { appearance: none; }

@@ -1,4 +1,5 @@
-/* Colour comes from two choices: glass (--h hue, --c strength) and pour (--pour). See docs/DESIGN.md. */
+/* Colour comes from two choices: glass (--h hue, --c strength) and pour (--pour). The Liquid Glass
+   surfaces (--lg...) are for things that float over the work, never the work itself. See docs/DESIGN.md. */
 :root {
   --h: 162; --c: 1; --pour: #f0a81e; --on-pour: #1c1300;
   --round: 10px; --gap: 1; --text: 14px;
@@ -9,13 +10,20 @@
   --ink: oklch(0.24 calc(0.022 * var(--c)) var(--h));
   --soft: oklch(0.47 calc(0.022 * var(--c)) var(--h));
   --glass: oklch(0.312 calc(0.056 * var(--c)) var(--h));
-  --glass-2: oklch(0.385 calc(0.06 * var(--c)) var(--h));
   --on-glass: oklch(0.96 calc(0.012 * var(--c)) var(--h));
   --on-glass-soft: oklch(0.8 calc(0.03 * var(--c)) var(--h));
   --focus: oklch(0.45 calc(0.09 * var(--c) + 0.02) var(--h));
   --bad: #b3261e; --bad-bg: #fbe9e7; --good: #1d6b3f;
   --shadow: 0 1px 2px oklch(0.2 0.02 var(--h) / 0.06), 0 8px 28px oklch(0.2 0.02 var(--h) / 0.14);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --spring: linear(0, 0.32 12%, 0.75 26%, 1.02 40%, 1.06 50%, 1.02 66%, 0.995 82%, 1);
+  /* Contrast was measured over black, white and vivid backdrops: don't go under 54% here or 69% in dark mode. */
+  --lg: oklch(0.985 calc(0.016 * var(--c)) var(--h) / 0.68);
+  --lg-thick: oklch(0.99 calc(0.01 * var(--c)) var(--h) / 0.9);
+  --lg-rim: oklch(1 0 0 / 0.95); --lg-low: oklch(0.3 0.04 var(--h) / 0.1); --lg-edge: oklch(0.3 calc(0.04 * var(--c)) var(--h) / 0.17);
+  --lg-light: inset 1px 1px 0.5px -0.2px var(--lg-rim), inset -1px -1px 1px -0.3px var(--lg-low), 0 0 0 1px var(--lg-edge);
+  --lg-frost: blur(18px) saturate(1.6);
+  --shine: inset 0 1px 0 oklch(1 0 0 / 0.5), inset 0 -1px 0 oklch(0 0 0 / 0.12);
   --display: 'Familjen Grotesk Variable', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
   color-scheme: light;
 }
@@ -27,11 +35,19 @@
   --ink: oklch(0.945 calc(0.008 * var(--c)) var(--h));
   --soft: oklch(0.735 calc(0.018 * var(--c)) var(--h));
   --glass: oklch(0.258 calc(0.045 * var(--c)) var(--h));
-  --glass-2: oklch(0.335 calc(0.052 * var(--c)) var(--h));
   --focus: oklch(0.82 calc(0.09 * var(--c) + 0.02) var(--h));
   --bad: #ff9d92; --bad-bg: #43211e; --good: #7fd6a2;
   --shadow: 0 1px 2px #0005, 0 10px 32px #0007;
+  --lg: oklch(0.27 calc(0.036 * var(--c)) var(--h) / 0.76);
+  --lg-thick: oklch(0.262 calc(0.022 * var(--c)) var(--h) / 0.92);
+  --lg-rim: oklch(0.95 calc(0.03 * var(--c)) var(--h) / 0.4); --lg-low: oklch(0.9 0.03 var(--h) / 0.1); --lg-edge: #0008;
   color-scheme: dark;
+}
+
+/* Glass effects switched off here or in Windows: the same shapes, solid. Set by applyLook. */
+:root[data-solid] {
+  --lg: var(--surface); --lg-thick: var(--surface); --lg-rim: transparent; --lg-low: transparent; --lg-edge: var(--line);
+  --lg-frost: none; --shine: 0 0 #0000; --gloss: none !important;
 }
 
 *, ::before, ::after { box-sizing: border-box; }
@@ -51,21 +67,34 @@ svg.lucide { flex: none; }
 .soft { color: var(--soft); }
 .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
+/* A bar that floats over scrolling content. The attachment in lib/glass.ts adds --lens, which bends its edge.
+   Backgrounds vary behind it, so everything on it uses the main text colour. */
+.lg { background: var(--lg); box-shadow: var(--lg-light), var(--shadow); backdrop-filter: var(--lens, blur(8px)) saturate(1.5); --soft: var(--ink); }
+.lg :focus-visible { outline-color: var(--ink); }
+:root[data-solid] .lg { backdrop-filter: none; }
+.lg .btn.bare:hover:not(:disabled, [aria-pressed='true']) { background: color-mix(in oklch, var(--ink) 11%, transparent); }
+/* Something that pops up to be read: thicker, and never bent. */
+.lg-thick { border: 0; background: var(--lg-thick); color: var(--ink); box-shadow: var(--lg-light), var(--shadow); backdrop-filter: var(--lg-frost); }
+
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5em; white-space: nowrap;
   min-height: 2.4em; padding: 0 1em; border: 1px solid var(--line); border-radius: calc(var(--round) * 0.8);
-  background: var(--surface); font-weight: 500; transition: background 0.12s, border-color 0.12s;
+  background: var(--surface); font-weight: 500; transition: background-color 0.12s, border-color 0.12s, box-shadow 0.2s, translate 0.35s var(--spring);
 }
 .btn:hover:not(:disabled) { background: var(--sunk); }
 .btn:active:not(:disabled) { translate: 0 1px; }
 .btn:disabled { opacity: 0.45; }
-.btn.pour { background: var(--pour); border-color: transparent; color: var(--on-pour); font-weight: 600; }
-.btn.pour:hover:not(:disabled) { background: color-mix(in oklch, var(--pour), var(--on-pour) 9%); }
+.btn.pour { font-weight: 600; box-shadow: var(--shine); }
+.btn.pour:hover:not(:disabled) { translate: 0 -1px; box-shadow: var(--shine), 0 4px 12px color-mix(in oklch, var(--pour) 38%, transparent); }
+.btn.pour:active:not(:disabled) { translate: 0 1px; box-shadow: var(--shine); }
 .btn.big { min-height: 2.9em; padding: 0 1.5em; }
 .btn.bare { border-color: transparent; background: transparent; }
 .btn.bare:hover:not(:disabled) { background: var(--sunk); }
 .btn.icon { padding: 0; width: 2.4em; }
-.btn[aria-pressed='true'] { background: var(--pour); color: var(--on-pour); border-color: transparent; }
+.btn.pour, .btn.pour:hover:not(:disabled), .btn[aria-pressed='true'], .btn[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--gloss) border-box, var(--pour); border-color: transparent; color: var(--on-pour);
+}
+.btn[aria-pressed='true'], .btn.pour:disabled { box-shadow: var(--shine); }
 .link { border: 0; background: none; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--soft); }
 .link:hover { text-decoration-color: currentColor; }
 
@@ -81,11 +110,11 @@ select { display: inline-flex; align-items: center; gap: 0.5em; font-weight: 500
 select:hover { background: var(--sunk); }
 select::picker-icon { content: ''; width: 0.45em; height: 0.45em; margin-left: auto; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -0.12em; }
 ::picker(select) {
-  border: 1px solid var(--line); border-radius: var(--round); background: var(--surface); color: var(--ink);
-  box-shadow: var(--shadow); padding: 4px; margin: 4px 0; max-height: 320px;
+  border: 0; border-radius: calc(var(--round) * 0.6 + 5px); background: var(--lg-thick); color: var(--ink); backdrop-filter: var(--lg-frost);
+  box-shadow: var(--lg-light), var(--shadow); padding: 5px; margin: 5px 0; max-height: 320px; scrollbar-width: thin; scrollbar-color: color-mix(in oklch, var(--ink) 30%, transparent) transparent;
 }
 option { padding: 0.4em 0.7em; border-radius: calc(var(--round) * 0.6); font-weight: 400; }
-option:hover, option:focus-visible { background: var(--sunk); outline: 0; }
+option:hover, option:focus-visible { background: color-mix(in oklch, var(--ink) 9%, transparent); outline: 0; }
 option:checked { font-weight: 600; }
 option::checkmark { order: 1; margin-left: auto; }
 
@@ -96,11 +125,15 @@ input[type='range']::-webkit-slider-runnable-track {
 }
 input[type='range']::-webkit-slider-thumb {
   appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%;
-  background: var(--surface); border: 5px solid var(--pour); box-shadow: 0 1px 3px #0004;
+  background: var(--surface); border: 5px solid var(--pour); box-shadow: 0 1px 3px #0004; transition: scale 0.35s var(--spring), border-width 0.15s, background 0.15s;
 }
+/* Knobs turn to glass while they're held, so the colour under them shows through. */
+input[type='range']:active::-webkit-slider-thumb { scale: 1.45; border-width: 1px; border-color: var(--lg-edge); background: linear-gradient(oklch(1 0 0 / 0.75), oklch(1 0 0 / 0.3)); box-shadow: inset 0 1px 1px #fff, 0 3px 8px #0005; }
+:root[data-solid] input[type='range']:active::-webkit-slider-thumb { border: 5px solid var(--pour); background: var(--surface); }
 .switch { appearance: none; flex: none; width: 40px; height: 22px; margin: 0; border-radius: 22px; background: var(--line); position: relative; transition: background 0.15s; }
-.switch::after { content: ''; position: absolute; inset: 3px auto 3px 3px; width: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0005; transition: translate 0.15s var(--ease); }
-.switch:checked { background: var(--pour); }
+.switch::after { content: ''; position: absolute; inset: 3px auto 3px 3px; width: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0005; transition: translate 0.35s var(--spring), scale 0.2s var(--ease); }
+.switch:active:not(:disabled)::after { scale: 1.2 1.1; }
+.switch:checked { background: var(--gloss), var(--pour); box-shadow: var(--shine); }
 .switch:checked::after { translate: 18px 0; background: var(--on-pour); }
 .switch:disabled { opacity: 0.45; }
 
