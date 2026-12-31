@@ -16,12 +16,14 @@ const CHOICE: &str = "RightClickMenu";
 struct Verb { key: &'static str, label: &'static str, flag: &'static str, many: bool }
 const CONVERT: Verb = Verb { key: "Decant.1Convert", label: "Convert with Decant", flag: "--convert", many: true };
 const COMPRESS: Verb = Verb { key: "Decant.2Compress", label: "Compress with Decant", flag: "--compress", many: true };
+const TRIM: Verb = Verb { key: "Decant.3Video", label: "Edit video with Decant", flag: "--video", many: true };
 const EDIT: Verb = Verb { key: "Decant.3Edit", label: "Edit PDF with Decant", flag: "--pdf", many: false };
 
 /// The entry names and file types they belong to.
 fn entries() -> Vec<(&'static str, &'static Verb)> {
     let mut all: Vec<_> = formats::accepted().into_iter().map(|e| (e, &CONVERT)).collect();
-    all.extend(formats::video_inputs().into_iter().map(|e| (e, &COMPRESS)));
+    all.extend(formats::shrinkable().into_iter().map(|e| (e, &COMPRESS)));
+    all.extend(formats::video_inputs().into_iter().map(|e| (e, &TRIM)));
     all.push(("pdf", &EDIT));
     all
 }
@@ -118,7 +120,9 @@ mod tests {
         let read = |path: &str| root.open_subkey(format!(r"{TYPES}\{path}")).and_then(|k| k.get_value::<String, _>(""));
         assert_eq!(read(r".mp4\shell\Decant.2Compress\command").unwrap(), r#""C:\My Apps\decant.exe" --compress "%1""#);
         assert!(read(r".jpg\shell\Decant.1Convert\command").is_ok());
-        assert!(read(r".jpg\shell\Decant.2Compress\command").is_err());
+        assert!(read(r".jpg\shell\Decant.2Compress\command").is_ok());
+        assert!(read(r".mp3\shell\Decant.2Compress\command").is_err());
+        assert!(read(r".mp4\shell\Decant.3Video\command").is_ok());
         assert!(read(r".pdf\shell\Decant.3Edit\command").is_ok());
 
         remove(&root).unwrap();

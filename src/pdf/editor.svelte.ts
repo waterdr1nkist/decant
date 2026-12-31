@@ -82,6 +82,8 @@ export class Editor {
   edit(e: Edit) { return this.#do(() => api.pdf.edit(e)) }
   undo() { return this.doc?.canUndo ? this.#do(api.pdf.undo) : null }
   redo() { return this.doc?.canRedo ? this.#do(api.pdf.redo) : null }
+  lock(password: string | null) { return this.#do(() => api.pdf.lock(password)) }
+  readScans() { return this.#do(api.pdf.readScans) }
   save(path: string) { return this.#do(() => api.pdf.save(path)) }
 
   setMode(m: Mode) { this.mode = m; this.selection = null }

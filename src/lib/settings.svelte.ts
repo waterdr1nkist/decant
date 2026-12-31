@@ -1,5 +1,8 @@
-export type Tool = 'convert' | 'download' | 'compress' | 'pdf'
-export const TOOLS: Tool[] = ['convert', 'download', 'compress', 'pdf']
+export type Tool = 'convert' | 'download' | 'compress' | 'video' | 'pdf'
+export const TOOLS: Tool[] = ['convert', 'download', 'compress', 'video', 'pdf']
+
+export type Preset = { name: string; mode: 'size' | 'quality'; mb: number; quality: number; maxHeight: number; hevc: boolean }
+const preset = (name: string, p: Partial<Preset>): Preset => ({ name, mode: 'size', mb: 25, quality: 50, maxHeight: 0, hevc: false, ...p })
 
 export const GLASS = {
   bottle: { name: 'Bottle', h: 162, c: 1, pour: '#f0a81e' },
@@ -27,6 +30,7 @@ const defaults = {
   /** null saves next to the original. */
   convertDir: null as string | null,
   compressDir: null as string | null,
+  videoDir: null as string | null,
   /** null is the Windows Downloads folder. */
   downloadDir: null as string | null,
   parallel: 2,
@@ -34,6 +38,15 @@ const defaults = {
   targets: {} as Record<string, string>,
   download: { type: 'video' as 'video' | 'mp3' | 'm4a', height: 1080, subtitles: false },
   compress: { mode: 'size' as 'size' | 'quality', mb: 25, quality: 50, hevc: false, maxHeight: 0, gpu: true },
+  presets: [
+    preset('Discord clip', { mb: 10 }), preset('WhatsApp', { mb: 16 }), preset('Email', { mb: 25 }),
+    preset('Website photo', { mode: 'quality', quality: 60, maxHeight: 1080 }),
+  ],
+  speech: 'fast' as 'fast' | 'accurate',
+  /** `then` is a format to convert to, or "preset:" and a preset's name. */
+  watch: { on: false, dir: null as string | null, then: 'jpg' },
+  clipboard: false,
+  checkUpdates: true,
   signature: null as string | null,
 }
 export type Settings = typeof defaults
@@ -43,7 +56,7 @@ function load(): Settings {
   const fresh = structuredClone(defaults)
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    const s: Settings = { ...fresh, ...saved, download: { ...fresh.download, ...saved.download }, compress: { ...fresh.compress, ...saved.compress } }
+    const s: Settings = { ...fresh, ...saved, download: { ...fresh.download, ...saved.download }, compress: { ...fresh.compress, ...saved.compress }, watch: { ...fresh.watch, ...saved.watch } }
     // Tools added in a later version still have to show up for people with saved settings.
     s.order = [...s.order.filter((t) => TOOLS.includes(t)), ...TOOLS.filter((t) => !s.order.includes(t))]
     if (!(s.glass in GLASS)) s.glass = 'bottle'
@@ -60,6 +73,9 @@ export function resetLook() {
   const { mode, glass, pour, round, spacing, text, motion, slim } = structuredClone(defaults)
   Object.assign(settings, { mode, glass, pour, round, spacing, text, motion, slim })
 }
+
+export const compressWith = (p: Omit<Preset, 'name'>, gpu: boolean) =>
+  ({ targetMb: p.mode === 'size' ? p.mb : null, quality: p.quality, hevc: p.hevc, maxHeight: p.maxHeight || null, gpu })
 
 export const pourColour = () => settings.pour ?? GLASS[settings.glass].pour
 

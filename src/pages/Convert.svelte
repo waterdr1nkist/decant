@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Plus } from '@lucide/svelte'
-  import { api, type Kind } from '../lib/api'
+  import { Images, Plus } from '@lucide/svelte'
+  import { api, type Kind, type SpeechModel } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
@@ -14,6 +14,12 @@
   const finished = $derived(jobs.some((j) => !j.busy && j.state !== 'ready'))
   /** Formats every waiting file can become, for changing them all at once. */
   const shared = $derived(ready.length > 1 ? ready[0].detail.targets!.filter((t) => ready.every((j) => j.detail.targets!.includes(t))) : [])
+  const photos = $derived(ready.filter((j) => j.detail.kind === 'image'))
+  const talk = (j: Job) => ['audio', 'video'].includes(j.detail.kind!) && ['srt', 'txt'].includes(j.target)
+  let models = $state<SpeechModel[]>([])
+  // Looked up again after each job, because the first one fetches a model.
+  $effect(() => { void jobs.filter((j) => j.state === 'done').length; api.speechModels().then((m) => (models = m)) })
+  const wait = (m: SpeechModel) => (m.ready ? '' : `, ${m.mb} MB to get once`)
   let drop = $state<Drop>()
 
   $effect(() => {
@@ -34,11 +40,20 @@
   })
 
   const ext = (name: string) => name.split('.').pop() ?? ''
+  const name = (t: string, job: Job) => (t === 'srt' && ['audio', 'video'].includes(job.detail.kind!) ? 'Subtitles' : t === 'txt' && ['audio', 'video', 'image'].includes(job.detail.kind!) ? 'Text' : t.toUpperCase())
   function choose(job: Job, t: string) {
     job.target = t
     settings.targets[job.detail.kind!] = t
   }
-  const run = (job: Job) => queue.start(job, { kind: 'convert', src: job.detail.path!, target: job.target, quality: settings.imageQuality }, settings.convertDir)
+  const run = (job: Job) => queue.start(job, { kind: 'convert', src: job.detail.path!, target: job.target, quality: settings.imageQuality, model: settings.speech }, settings.convertDir)
+  function combine() {
+    const srcs = photos.map((j) => j.detail.path!)
+    const job = new Job('convert', `${srcs.length} photos in one PDF`)
+    job.target = 'pdf'
+    photos.forEach((j) => queue.remove(j))
+    queue.add(job)
+    queue.start(job, { kind: 'album', srcs }, settings.convertDir)
+  }
 </script>
 
 <Page title="Convert">
@@ -48,23 +63,29 @@
       <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add files</button>
     {/if}
   {/snippet}
-  {#if shared.length}
-    <label class="all">
+  {#if shared.length || photos.length > 1 || ready.some(talk)}<div class="all">
+    {#if ready.some(talk)}
+      <label><span class="soft">Listening</span>
+        <select bind:value={settings.speech}>{#each models as m}<option value={m.id}>{m.id === 'fast' ? 'Quick' : 'More accurate'}{wait(m)}</option>{/each}</select>
+      </label>
+    {/if}
+    {#if photos.length > 1}<button class="btn" onclick={combine}><Images size={16} />Put {photos.length} photos in one PDF</button>{/if}
+    {#if shared.length}<label>
       <span class="soft">Turn all {ready.length} into</span>
       <select value="" onchange={(e) => { ready.forEach((j) => choose(j, e.currentTarget.value)); e.currentTarget.value = '' }}>
         <option value="" hidden>Choose format</option>
-        {#each shared as t}<option value={t}>{t.toUpperCase()}</option>{/each}
+        {#each shared as t}<option value={t}>{name(t, ready[0])}</option>{/each}
       </select>
-    </label>
-  {/if}
+    </label>{/if}
+  </div>{/if}
   {#if jobs.length}
     <ul>
       {#each jobs as job (job.id)}
-        <Row {job} label={job.state === 'done' ? job.target : ext(job.name)} retry={job.target ? () => run(job) : undefined}>
+        <Row {job} label={job.state === 'done' ? job.target : ext(job.name)} retry={job.target ? () => (job.detail.path ? run(job) : queue.again(job)) : undefined}>
           {#if job.target}
             <span class="soft">to</span>
             <select aria-label="Format for {job.name}" value={job.target} onchange={(e) => choose(job, e.currentTarget.value)}>
-              {#each job.detail.targets! as t}<option value={t}>{t.toUpperCase()}</option>{/each}
+              {#each job.detail.targets! as t}<option value={t}>{name(t, job)}</option>{/each}
             </select>
           {/if}
         </Row>
@@ -84,7 +105,7 @@
 
 <style>
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(0.55em * var(--gap)); }
-  .all { display: flex; align-items: center; justify-content: flex-end; gap: 0.6em; padding-bottom: 0.2em; }
+  .all { display: flex; align-items: center; justify-content: flex-end; gap: 0.6em 1.2em; flex-wrap: wrap; padding-bottom: 0.2em; } .all label { display: flex; align-items: center; gap: 0.6em; }
   .empty { flex: 1; display: flex; min-height: 0; }
   .hide { display: none; }
 </style>

@@ -1,16 +1,37 @@
 <script lang="ts">
   import { ArrowDown, ArrowUp, Check } from '@lucide/svelte'
-  import { api } from '../lib/api'
+  import { open } from '@tauri-apps/plugin-dialog'
+  import { api, folderName, type SpeechModel } from '../lib/api'
   import { app, say } from '../lib/app.svelte'
   import Jar from '../lib/Jar.svelte'
   import Page from '../lib/Page.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
   import Seg from '../lib/Seg.svelte'
+  import { check, update as newer } from '../lib/updates.svelte'
   import { GLASS, pourColour, resetLook, settings, type Glass, type Tool } from '../lib/settings.svelte'
 
-  const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', pdf: 'Edit PDF' }
+  const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', video: 'Edit video', pdf: 'Edit PDF' }
   const POURS = [['#f0a81e', 'Amber'], ['#ff8f66', 'Coral'], ['#e8638c', 'Rose'], ['#a98bf5', 'Violet'], ['#5b9dff', 'Blue'], ['#3fbfa3', 'Sea green'], ['#a3c94a', 'Lime']]
+  const THEN = [['jpg', 'Convert to JPG'], ['png', 'Convert to PNG'], ['webp', 'Convert to WebP'], ['pdf', 'Convert to PDF'], ['docx', 'Convert to Word'], ['mp4', 'Convert to MP4'], ['mp3', 'Convert to MP3'], ['srt', 'Make subtitles']]
   let updating = $state(false)
+  let looking = $state(false)
+  let models = $state<SpeechModel[]>([])
+  const readModels = () => api.speechModels().then((m) => (models = m))
+  readModels()
+  async function setWatch(on: boolean) {
+    if (on && !settings.watch.dir) {
+      const dir = await open({ directory: true, title: 'Choose a folder to watch' })
+      if (!dir) { settings.watch.on = true; queueMicrotask(() => (settings.watch.on = false)); return } // flips the switch back
+      settings.watch.dir = dir
+    }
+    settings.watch.on = on
+  }
+  async function pickWatch() { settings.watch.dir = (await open({ directory: true, defaultPath: settings.watch.dir ?? undefined })) ?? settings.watch.dir }
+  async function lookForUpdate() {
+    looking = true
+    try { say((await check()) ? `Decant ${newer.version} is out. Get it from the button in the sidebar.` : 'You have the newest version.') }
+    catch (e) { say(String(e), true) } finally { looking = false }
+  }
   let menu = $state(false)
   api.menuShown().then((on) => (menu = on))
 
@@ -75,9 +96,9 @@
         <ul>
           {#each settings.order as t, i (t)}
             <li>
-              <label><input class="switch" type="checkbox" role="switch" checked={!settings.hidden.includes(t)} disabled={!settings.hidden.includes(t) && settings.hidden.length === 3} onchange={(e) => toggle(t, e.currentTarget.checked)} />{NAMES[t]}</label>
+              <label><input class="switch" type="checkbox" role="switch" checked={!settings.hidden.includes(t)} disabled={!settings.hidden.includes(t) && settings.hidden.length === settings.order.length - 1} onchange={(e) => toggle(t, e.currentTarget.checked)} />{NAMES[t]}</label>
               <button class="btn bare icon" aria-label="Move {NAMES[t]} up" disabled={i === 0} onclick={() => move(i, -1)}><ArrowUp size={16} /></button>
-              <button class="btn bare icon" aria-label="Move {NAMES[t]} down" disabled={i === 3} onclick={() => move(i, 1)}><ArrowDown size={16} /></button>
+              <button class="btn bare icon" aria-label="Move {NAMES[t]} down" disabled={i === settings.order.length - 1} onclick={() => move(i, 1)}><ArrowDown size={16} /></button>
             </li>
           {/each}
         </ul>
@@ -90,13 +111,32 @@
         <div class="line"><span>Converted</span><SaveTo bind:dir={settings.convertDir} /></div>
         <div class="line"><span>Downloaded</span><SaveTo bind:dir={settings.downloadDir} beside={false} /></div>
         <div class="line"><span>Compressed</span><SaveTo bind:dir={settings.compressDir} /></div>
+        <div class="line"><span>Edited videos</span><SaveTo bind:dir={settings.videoDir} /></div>
         <label class="line"><span>Photo quality <b class="num">{settings.imageQuality}</b></span><input type="range" min="40" max="100" bind:value={settings.imageQuality} style="--at:{((settings.imageQuality - 40) / 60) * 100}%" /></label>
-        <label class="line"><span>Right-click menu<small class="soft">Convert or compress files straight from Windows. On Windows 11, look under Show more options.</small></span><input class="switch" type="checkbox" role="switch" checked={menu} onchange={(e) => setMenu(e.currentTarget.checked)} /></label>
+        <label class="line"><span>Right-click menu<small class="soft">Convert, compress or edit files straight from Windows. On Windows 11, look under Show more options.</small></span><input class="switch" type="checkbox" role="switch" checked={menu} onchange={(e) => setMenu(e.currentTarget.checked)} /></label>
         <label class="line"><span>Jobs at once</span><select bind:value={settings.parallel}>{#each [1, 2, 3, 4, 6] as n}<option value={n}>{n}</option>{/each}</select></label>
+        {#each models.filter((m) => m.ready) as m}
+          <div class="line"><span>{m.id === 'fast' ? 'Quick' : 'More accurate'} speech model<small class="soft num">{m.mb} MB. It's fetched again if you need it.</small></span><button class="btn" onclick={() => api.forgetSpeechModel(m.id).then(readModels, (e) => say(String(e), true))}>Remove</button></div>
+        {/each}
+      </section>
+      <section>
+        <h2>By itself</h2>
+        <label class="line"><span>Watch a folder<small class="soft">New files put there are handled for you while Decant is open. Results go in a Decant folder inside it.</small></span><input class="switch" type="checkbox" role="switch" checked={settings.watch.on} onchange={(e) => setWatch(e.currentTarget.checked)} /></label>
+        {#if settings.watch.on}
+          <div class="line"><button class="link clip" title={settings.watch.dir} onclick={pickWatch}>{folderName(settings.watch.dir ?? '')}</button>
+            <select aria-label="What to do with new files" bind:value={settings.watch.then}>
+              {#each THEN as [v, t]}<option value={v}>{t}</option>{/each}
+              {#each settings.presets as p}<option value="preset:{p.name}">Compress: {p.name}</option>{/each}
+            </select></div>
+        {/if}
+        <label class="line"><span>Notice copied links<small class="soft">Copy a YouTube link anywhere and Decant offers to download it.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.clipboard} /></label>
+        <label class="line"><span>Look for new versions<small class="soft">Asks GitHub when Decant opens.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.checkUpdates} /></label>
       </section>
       <section>
         <h2>About</h2>
         <p class="soft">Decant {app.about?.version ?? ''} is free and open source. Files never leave this PC.</p>
+        <div class="line"><span>New versions<small class="soft"><button class="link soft" onclick={() => api.openPage('/releases').catch((e) => say(String(e), true))}>See what changed</button></small></span>
+          <button class="btn" disabled={looking} onclick={lookForUpdate}>{looking ? 'Checking' : 'Check now'}</button></div>
         <div class="line"><span>Video downloader<small class="soft num">Version {app.about?.downloader ?? ''}. Update it if downloads stop working.</small></span>
           <button class="btn" disabled={updating} onclick={update}>{updating ? 'Updating' : 'Update'}</button></div>
       </section>

@@ -1,6 +1,6 @@
 [package]
 name = "decant"
-version = "0.1.0"
+version = "0.2.0"
 description = "Convert, download, compress and edit files on your own PC"
 license = "MIT"
 edition = "2021"
@@ -14,7 +14,7 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
@@ -31,6 +31,8 @@ tempfile = "3"
 regex = "1"
 base64 = "0.22"
 winreg = "0.56"
+sha2 = "0.11"
+windows = { version = "0.62", features = ["Foundation_Collections", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory"] }
 
 [profile.release]
 strip = true

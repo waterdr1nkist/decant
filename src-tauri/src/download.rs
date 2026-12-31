@@ -128,6 +128,9 @@ pub struct Download {
     pub audio: Option<String>,
     pub max_height: Option<u32>,
     pub subtitles: bool,
+    /// Only this part: from and to, in seconds.
+    #[serde(default)]
+    pub part: Option<(f64, f64)>,
 }
 
 pub fn download(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
@@ -135,7 +138,7 @@ pub fn download(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
     ctx.progress(None, "Getting the video's details");
     let mut cmd = command()?;
     cmd.args(["--no-playlist", "--newline", "--progress", "--no-simulate", "--windows-filenames", "--embed-metadata",
-              "--retries", "5", "--concurrent-fragments", "4", "-o", "%(title).150B.%(ext)s",
+              "--retries", "5", "--concurrent-fragments", "4", "-o", if opt.part.is_some() { "%(title).150B (part).%(ext)s" } else { "%(title).150B.%(ext)s" },
               "--progress-template", "download:DL|%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s|%(progress._speed_str)s|%(progress._eta_str)s",
               "--progress-template", "postprocess:PP|%(info.id)s",
               "--print", "after_move:FILE|%(filepath)s", "-P"]).arg(st.dir());
@@ -154,6 +157,13 @@ pub fn download(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
             false
         }
     };
+    if let Some((from, to)) = opt.part {
+        if !(from >= 0.0 && to > from) { return Err("The end has to come after the start.".into()); }
+        // Cutting exactly at these times, not at the nearest easy spot.
+        cmd.args(["--download-sections", &format!("*{from}-{to}"), "--force-keyframes-at-cuts"]);
+        // ffmpeg does the fetching here and doesn't report how far it is.
+        ctx.progress(None, "Downloading the part you chose");
+    }
     cmd.args(["--", url]);
 
     let mut files = vec![];

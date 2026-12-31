@@ -58,24 +58,24 @@ pub fn probe(path: &Path) -> Res<Info> {
 
 /// Collects ffmpeg arguments that mix strings and paths.
 #[derive(Clone, Default)]
-struct Args(Vec<OsString>);
+pub struct Args(pub Vec<OsString>);
 impl Args {
-    fn s(mut self, line: &str) -> Self {
+    pub fn s(mut self, line: &str) -> Self {
         self.0.extend(line.split_whitespace().map(OsString::from));
         self
     }
     /// One argument, kept whole even if it has spaces.
-    fn one(mut self, v: impl Into<OsString>) -> Self {
+    pub fn one(mut self, v: impl Into<OsString>) -> Self {
         self.0.push(v.into());
         self
     }
-    fn input(self, p: &Path) -> Self {
+    pub fn input(self, p: &Path) -> Self {
         self.s("-i").one(p)
     }
 }
 
 /// Runs ffmpeg; its progress fills the `from..to` part of the bar.
-fn ffmpeg(args: Args, seconds: f64, ctx: &Ctx, label: &str, from: f32, to: f32) -> Res {
+pub fn ffmpeg(args: Args, seconds: f64, ctx: &Ctx, label: &str, from: f32, to: f32) -> Res {
     let mut cmd = quiet(tool("ffmpeg.exe"));
     cmd.args("-hide_banner -nostdin -y -loglevel error -progress pipe:1 -nostats".split(' ')).args(args.0);
     let (mut at, mut speed) = (0.0, String::new());
@@ -170,6 +170,11 @@ pub fn convert_subtitle(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Re
         std::fs::write(&out, text.join("\r\n") + "\r\n").map_err(|e| e.to_string())?;
     }
     Ok(out)
+}
+
+/// The plain mono sound that speech recognition expects.
+pub fn voice(src: &Path, out: &Path, seconds: f64, ctx: &Ctx) -> Res {
+    ffmpeg(Args::default().input(src).s("-map 0:a:0 -vn -ac 1 -ar 16000 -c:a pcm_s16le").one(out), seconds, ctx, "Reading the sound", 0.0, 0.05)
 }
 
 /// Stills that the Rust image library can't read or write go through ffmpeg.

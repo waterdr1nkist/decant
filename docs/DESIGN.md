@@ -10,7 +10,8 @@ level is the real progress. Everything else stays quiet so the jars are what you
 |---|---|
 | Convert | Drop files, pick what they should become, go |
 | Download | Paste a link, pick video or sound, go |
-| Compress | Say how small, see how much was saved |
+| Compress | Say how small, or press a preset, and see how much was saved |
+| Edit video | Drag two handles, keep that part |
 | PDF | Click something on the page and change it |
 
 Every tool has the same shape: a title, the work in the middle, and one main button at the bottom
@@ -53,6 +54,9 @@ show, the tool Decant opens with, where each tool saves, and how many jobs run a
 - Dragging always has a button that does the same thing.
 - Originals are never changed or overwritten. Only the PDF editor's Save replaces a file.
 - Buttons say what will happen: "Convert 4 files", not "Start".
+- Anything that acts by itself is off until it's switched on, says what it did in the same list as
+  everything else, and never touches the files it was given. The exceptions are the right-click menu
+  and looking for new versions, which are on and can be switched off.
 - Everything works from the keyboard, with a visible focus ring.
 - Motion only shows progress or a change of state, and it stops when Windows asks for less motion.
 

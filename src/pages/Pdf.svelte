@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Bold, Circle, EyeOff, FilePlus2, Highlighter, ImagePlus, Italic, Minus, MousePointer2, Pencil, Plus, Redo2, RotateCw, Save, Signature, Square, Trash2, Type, Undo2, Slash, X } from '@lucide/svelte'
+  import { Bold, Circle, EyeOff, FilePlus2, Highlighter, ImagePlus, Italic, Lock, LockOpen, Minus, MousePointer2, Pencil, Plus, Redo2, RotateCw, Save, Signature, Square, Trash2, Type, Undo2, Slash, X } from '@lucide/svelte'
+  import { listen } from '@tauri-apps/api/event'
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import { open, save as saveAs } from '@tauri-apps/plugin-dialog'
   import { onMount } from 'svelte'
@@ -70,7 +71,35 @@
     else if (pdfs.length) load(pdfs[0])
     else say('Only PDFs open here. Use Convert to turn other files into a PDF first.', true)
   })
+  $effect(() => { app.unsaved = !!doc?.dirty })
+
+  // --- passwords and scans
+  let askLock = $state<Ask>()
+  let secret = $state({ first: '', again: '' })
+  let mismatch = $state(false)
+  async function lock() {
+    mismatch = false
+    for (;;) {
+      secret = { first: '', again: '' }
+      const a = await askLock!.ask()
+      if (a === 'off') { if (await ed.lock(null)) say('The password comes off when you save.'); return }
+      if (a !== 'ok') return
+      mismatch = secret.first !== secret.again
+      if (mismatch) continue
+      if (await ed.lock(secret.first)) say('The password starts working when you save.')
+      return
+    }
+  }
+  let reading = $state<[number, number] | null>(null)
+  async function readScans() {
+    reading = [0, doc!.pages.length]
+    const ok = await ed.readScans()
+    reading = null
+    if (ok) say('Done. The scanned text can now be searched and copied. Save to keep it.')
+  }
+
   onMount(() => {
+    listen<[number, number]>('reading', (e) => { if (reading) reading = e.payload })
     getCurrentWindow().onCloseRequested(async (e) => {
       if (!doc?.dirty) return
       e.preventDefault()
@@ -252,12 +281,14 @@
       <h2 class="clip" title={doc.path}>{doc.name}{#if doc.dirty}<span class="dot" title="Not saved yet"></span>{/if}</h2>
       <button class="btn bare icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!doc.canUndo} onclick={() => ed.undo()}><Undo2 size={18} /></button>
       <button class="btn bare icon" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!doc.canRedo} onclick={() => ed.redo()}><Redo2 size={18} /></button>
+      <button class="btn bare icon" title={doc.locked ? 'Change or remove the password' : 'Add a password'} aria-label={doc.locked ? 'Change or remove the password' : 'Add a password'} onclick={lock}>{#if doc.locked}<Lock size={17} />{:else}<LockOpen size={17} />{/if}</button>
       <button class="btn" popovertarget="pages-menu">Pages</button>
       <div id="pages-menu" popover bind:this={menu}>
         <button onclick={act(addPdf)}>Add pages from another PDF…</button>
         <button onclick={act(() => ed.edit({ op: 'addBlank', at: Math.max(...target) + 1 }))}>Add a blank page</button>
         <button onclick={act(() => askNumbers!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'pageNumbers', ...$state.snapshot(numbers) }) }))}>Add page numbers…</button>
         <button onclick={act(() => askMark!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'watermark', text: mark.text, color: mark.color, opacity: mark.opacity / 100 }) }))}>Add a watermark…</button>
+        <button onclick={act(readScans)}>Make scanned pages searchable</button>
         <hr />
         <button onclick={act(extract)}>Save {target.length > 1 ? `${target.length} selected pages` : 'this page'} as a new PDF…</button>
         <button disabled={doc.pages.length < 2} onclick={act(split)}>Split into single pages…</button>
@@ -298,6 +329,7 @@
         <button class="btn pour" disabled={!ed.redactions.length || ed.busy} onclick={redact}>Black out {ed.redactions.length || ''}</button>
       </div>
     {/if}
+    {#if reading}<div class="notice" role="status"><span class="num">Reading page {Math.max(1, reading[0])} of {reading[1]}</span></div>{/if}
     <div class="work">
       <div class="side">
         <div class="strip" bind:this={strip}>
@@ -332,6 +364,13 @@
 <Ask bind:this={askPassword} title="This PDF has a password" ok="Open">
   <input class="input" type="password" aria-label="Password" bind:value={password} />
   {#if wrong}<p class="bad">That password didn't work.</p>{/if}
+</Ask>
+<Ask bind:this={askLock} title={doc?.locked ? 'Change the password' : 'Add a password'} ok={doc?.locked ? 'Change it' : 'Add it'}>
+  <p class="soft">Anyone opening this PDF will need it. Keep it somewhere safe, because a forgotten password can't be recovered.</p>
+  <input class="input" type="password" autocomplete="new-password" placeholder="Password" aria-label="Password" bind:value={secret.first} />
+  <input class="input" type="password" autocomplete="new-password" placeholder="Type it again" aria-label="Type it again" bind:value={secret.again} />
+  {#if mismatch}<p class="bad">Those two didn't match.</p>{/if}
+  {#snippet extra(close)}{#if doc?.locked}<button type="button" class="btn" onclick={() => close('off')}>Take it off</button>{/if}{/snippet}
 </Ask>
 <Ask bind:this={askLeave} title="Save your changes?" ok="Save">
   <p>{doc?.name} has changes that aren't saved yet.</p>

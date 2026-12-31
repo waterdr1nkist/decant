@@ -9,15 +9,20 @@ export const app = $state({
   dragging: false,
   /** Files dropped or opened, waiting for the current tool to take them. */
   incoming: [] as string[],
-  toast: null as { text: string; bad: boolean } | null,
+  /** A link to look up as soon as Download is shown. */
+  link: '',
+  /** The open PDF has changes that aren't saved. */
+  unsaved: false,
+  toast: null as { text: string; bad: boolean; action?: Action } | null,
 })
 
+type Action = { label: string; go: () => void }
 let timer: ReturnType<typeof setTimeout>
 /** For things that aren't about one particular file. Those go on the file's row. */
-export function say(text: string, bad = false) {
-  app.toast = { text, bad }
+export function say(text: string, bad = false, action?: Action) {
+  app.toast = { text, bad, action }
   clearTimeout(timer)
-  timer = setTimeout(() => (app.toast = null), bad ? 9000 : 4000)
+  timer = setTimeout(() => (app.toast = null), action ? 15000 : bad ? 9000 : 4000)
 }
 
 export type JobState = 'ready' | 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'
@@ -30,6 +35,8 @@ export class Job {
   text = $state('')
   target = $state('')
   outputs = $state<string[]>([])
+  /** For downloading only part of a video, as typed. */
+  part = $state<{ from: string; to: string } | null>(null)
   before = $state<number | null>(null)
   after = $state<number | null>(null)
   constructor(
@@ -56,6 +63,8 @@ class Queue {
     Object.assign(job, { state: 'waiting', progress: 0, text: 'Waiting', outputs: [], before: null, after: null })
     this.#pump()
   }
+  /** Runs a job again exactly as it was. */
+  again(job: Job) { const p = this.#plans.get(job.id); if (p) this.start(job, p.work, p.dir) }
   cancel(job: Job) {
     if (job.state === 'waiting') job.state = 'cancelled'
     else if (job.state === 'running') { job.text = 'Stopping'; api.cancelJob(job.id) }

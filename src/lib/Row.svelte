@@ -4,7 +4,7 @@
   import { api, clock, size } from './api'
   import { queue, say, type Job } from './app.svelte'
   import Jar from './Jar.svelte'
-  let { job, label, children, retry }: { job: Job; label: string; children?: Snippet; retry?: () => void } = $props()
+  let { job, label, children, more, retry }: { job: Job; label: string; children?: Snippet; more?: Snippet; retry?: () => void } = $props()
   const d = $derived(job.detail)
   const percent = $derived(job.state === 'running' && job.progress !== null ? `${Math.round(job.progress * 100)}%` : '')
 </script>
@@ -25,6 +25,7 @@
   {#if !job.busy && job.state !== 'done'}<div class="extra">{@render children?.()}</div>{/if}
   <div class="act">
     {#if job.outputs.length}
+      {@render more?.()}
       <button class="btn" onclick={() => api.reveal(job.outputs[0]).catch((e) => say(String(e), true))}><FolderOpen size={16} />Show</button>
     {/if}
     {#if (job.state === 'failed' || job.state === 'cancelled') && retry}

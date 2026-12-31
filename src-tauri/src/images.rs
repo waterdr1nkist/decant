@@ -1,7 +1,8 @@
 //! Still images.
 
 use crate::proc::{ext, stem, Ctx, Res, Staging};
-use crate::{media, pdf};
+use crate::media::{Compress, Shrunk};
+use crate::{media, ocr, pdf};
 use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, RgbImage};
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
@@ -126,7 +127,11 @@ pub fn convert(src: &Path, target: &str, quality: u8, st: &Staging, ctx: &Ctx) -
             image::imageops::overlay(&mut square, &small.to_rgba8(), ((side - small.width()) / 2) as i64, ((side - small.height()) / 2) as i64);
             square.save_with_format(&out, ImageFormat::Ico).map_err(fail)?;
         }
-        "pdf" => pdf::from_image(&img, &out)?,
+        "pdf" => pdf::from_images([Ok(img)], &out)?,
+        "txt" => {
+            ctx.progress(None, "Reading the text");
+            std::fs::write(&out, ocr::text(&img)?).map_err(|e| e.to_string())?;
+        }
         "bmp" | "tga" | "gif" | "tiff" | "qoi" => {
             let format = ImageFormat::from_extension(target).unwrap();
             let eight_bit = if see_through(&img) && target != "bmp" { DynamicImage::ImageRgba8(img.to_rgba8()) } else { DynamicImage::ImageRgb8(on_white(&img)) };
@@ -135,4 +140,75 @@ pub fn convert(src: &Path, target: &str, quality: u8, st: &Staging, ctx: &Ctx) -
         _ => return Err(format!("Can't turn an image into {target}.")),
     }
     Ok(out)
+}
+
+/// Several photos as one PDF, a page each, in the order given.
+pub fn album(srcs: &[PathBuf], st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
+    let first = srcs.first().ok_or("Add some photos first.")?;
+    let out = st.path(format!("{} and {} more.pdf", stem(first), srcs.len() - 1));
+    pdf::from_images(srcs.iter().enumerate().map(|(i, src)| {
+        ctx.check()?;
+        ctx.progress(i as f32 / srcs.len() as f32, &format!("Photo {} of {}", i + 1, srcs.len()));
+        load(src, st, ctx).map(|p| p.image).map_err(|e| format!("{}: {e}", src.file_name().unwrap_or_default().to_string_lossy()))
+    }), &out)?;
+    Ok(out)
+}
+
+/// Makes a photo smaller. JPG and WebP stay what they are. Others become JPG, or WebP when they
+/// have see-through parts.
+pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shrunk> {
+    let before = std::fs::metadata(src).map_err(|e| e.to_string())?.len();
+    let kept = |note: String| Ok(Shrunk { output: None, before, after: before, note });
+    let limit = opt.target_mb.map(|mb| (mb * 1_048_576.0) as u64);
+    if limit.is_some_and(|l| before <= l) {
+        return kept(format!("Already under {} MB, so nothing was changed", opt.target_mb.unwrap()));
+    }
+    ctx.progress(None, "Reading image");
+    let Picture { image: mut img, icc } = load(src, st, ctx)?;
+    if let Some(cap) = opt.max_height {
+        let short = img.width().min(img.height());
+        if short > cap {
+            let k = cap as f64 / short as f64;
+            img = img.resize_exact((img.width() as f64 * k).round() as u32, (img.height() as f64 * k).round() as u32, image::imageops::FilterType::Lanczos3);
+        }
+    }
+    let webp = ext(src) == "webp" || see_through(&img);
+    let out = st.path(format!("{} (smaller).{}", stem(src), if webp { "webp" } else { "jpg" }));
+    let png = st.path("source.png");
+    let write = |img: &DynamicImage, quality: u8| -> Res<u64> {
+        ctx.check()?;
+        if webp {
+            img.save_with_format(&png, ImageFormat::Png).map_err(|e| e.to_string())?;
+            media::still(&png, &out, &format!("-c:v libwebp -quality {quality}"), ctx)?;
+        } else {
+            let rgb = on_white(img);
+            let file = std::fs::File::create(&out).map(BufWriter::new).map_err(|e| e.to_string())?;
+            let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(file, quality);
+            if let Some(p) = &icc { let _ = enc.set_icc_profile(p.clone()); }
+            enc.write_image(&rgb, rgb.width(), rgb.height(), image::ExtendedColorType::Rgb8).map_err(|e| e.to_string())?;
+        }
+        std::fs::metadata(&out).map(|m| m.len()).map_err(|e| e.to_string())
+    };
+    ctx.progress(None, "Compressing");
+    let after = match limit {
+        None => write(&img, 40 + (opt.quality.min(100) / 2) as u8)?,
+        Some(limit) => loop {
+            // The best quality that fits. If even a rough picture is too big, use fewer pixels.
+            let rough = write(&img, 45)?;
+            if rough <= limit {
+                let (mut low, mut high) = (45u8, 93u8);
+                while high - low > 2 {
+                    let mid = (low + high) / 2;
+                    if write(&img, mid)? <= limit { low = mid } else { high = mid }
+                }
+                break write(&img, low)?;
+            }
+            let k = ((limit as f64 / rough as f64).sqrt() * 1.05).clamp(0.3, 0.85);
+            if img.width().min(img.height()) < 80 { return Err("Couldn't make this photo that small. Try a larger size.".into()); }
+            img = img.resize((img.width() as f64 * k) as u32, (img.height() as f64 * k) as u32, image::imageops::FilterType::Lanczos3);
+        },
+    };
+    if after >= before { return kept("Already compact. Compressing made it bigger, so the original stays".into()); }
+    let note = format!("{}% smaller", (100.0 * (1.0 - after as f64 / before as f64)).round());
+    Ok(Shrunk { output: Some(st.commit(&out)?), before, after, note })
 }

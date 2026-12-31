@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { ClipboardPaste, LoaderCircle, Search } from '@lucide/svelte'
-  import { api, clock, type Entry } from '../lib/api'
-  import { app, Job, queue } from '../lib/app.svelte'
+  import { ClipboardPaste, LoaderCircle, Scissors, Search } from '@lucide/svelte'
+  import { api, clock, parseTime, type Entry } from '../lib/api'
+  import { app, Job, queue, say } from '../lib/app.svelte'
   import Jar from '../lib/Jar.svelte'
   import Page from '../lib/Page.svelte'
   import Row from '../lib/Row.svelte'
@@ -48,9 +48,23 @@
     links = (await navigator.clipboard.readText().catch(() => '')).trim()
     submit()
   }
-  const run = (job: Job) => queue.start(job, { kind: 'download', options: {
-    url: job.detail.url!, audio: o.type === 'video' ? null : o.type, maxHeight: o.height || null, subtitles: o.subtitles,
-  } }, settings.downloadDir ?? app.about?.downloads ?? null)
+  $effect(() => {
+    if (!app.link) return
+    links = app.link
+    app.link = ''
+    submit()
+  })
+  const run = (job: Job) => {
+    let part: [number, number] | null = null
+    if (job.part) {
+      const from = parseTime(job.part.from), to = parseTime(job.part.to)
+      if (from === null || to === null || to <= from) return say('Write the times like 1:30, with the end after the start.', true)
+      part = [from, to]
+    }
+    queue.start(job, { kind: 'download', options: {
+      url: job.detail.url!, audio: o.type === 'video' ? null : o.type, maxHeight: o.height || null, subtitles: o.subtitles, part,
+    } }, settings.downloadDir ?? app.about?.downloads ?? null)
+  }
 </script>
 
 <Page title="Download">
@@ -82,6 +96,12 @@
     <ul>
       {#each jobs as job (job.id)}
         <Row {job} label={o.type === 'video' ? 'mp4' : o.type} retry={() => run(job)}>
+          {#if job.part}
+            <input class="input num time" aria-label="Start of {job.name}" bind:value={job.part.from} /><span class="soft">to</span><input class="input num time" aria-label="End of {job.name}" bind:value={job.part.to} />
+            <button class="btn bare" onclick={() => (job.part = null)}>Whole video</button>
+          {:else}
+            <button class="btn bare" onclick={() => (job.part = { from: '0:00', to: clock(job.detail.duration ?? 60) })}><Scissors size={15} />Only part</button>
+          {/if}
           {#if job.detail.thumbnail}<img src={job.detail.thumbnail} alt="" loading="lazy" onerror={(e) => (e.currentTarget as HTMLElement).remove()} />{/if}
         </Row>
       {/each}
@@ -104,6 +124,7 @@
   textarea { flex: 1; font-size: 1.08em; min-height: 2.7em; padding: 0.65em 0.9em; field-sizing: content; max-height: 9em; }
   .opts { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8em 1.1em; padding: 0.3em 0 0.5em; }
   .subs { display: flex; align-items: center; gap: 0.6em; }
+  .time { width: 5.2em; }
   .problem { padding: 0.7em 1em; border-radius: var(--round); background: var(--bad-bg); color: var(--bad); user-select: text; }
   .offer { display: flex; align-items: center; gap: 0.6em; padding: 0.4em 0.5em 0.4em 1em; border-radius: var(--round); background: var(--sunk); }
   .offer .btn:first-of-type { margin-left: auto; }

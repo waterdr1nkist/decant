@@ -1,7 +1,7 @@
 // Collects the licence text of every library compiled into Decant,
 // so the installer can carry the notices those licences ask for.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -35,6 +35,8 @@ for (const name of ['svelte', '@lucide/svelte', '@fontsource-variable/familjen-g
 
 const out = join(root, 'src-tauri/tools/licenses')
 mkdirSync(out, { recursive: true })
+// Programs whose download doesn't include the full text of their licence.
+for (const f of readdirSync(join(root, 'scripts/notices'))) copyFileSync(join(root, 'scripts/notices', f), join(out, f))
 const parts = [...texts].map(([text, who]) => `${who.join('\n')}\n\n${text}`)
 if (missing.length) parts.push(`These libraries name their licence but ship no copy of its text:\n\n${missing.join('\n')}`)
 writeFileSync(join(out, 'Libraries.txt'), parts.join(`\n\n${'='.repeat(78)}\n\n`))

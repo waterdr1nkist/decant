@@ -6,11 +6,17 @@ mod formats;
 mod images;
 mod media;
 mod menu;
+mod net;
+mod ocr;
 mod pdf;
 mod proc;
 mod sheets;
+mod speech;
 #[cfg(test)]
 mod tests;
+mod updates;
+mod video;
+mod watch;
 
 use formats::Kind;
 use proc::{Ctx, Res, Staging, CANCELLED};
@@ -25,9 +31,15 @@ use tauri_plugin_opener::OpenerExt;
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "kind")]
 enum Work {
-    Convert { src: PathBuf, target: String, quality: u8 },
+    Convert { src: PathBuf, target: String, quality: u8, #[serde(default)] model: String },
     Compress { src: PathBuf, options: media::Compress },
     Download { options: download::Download },
+    /// Several photos into one PDF.
+    Album { srcs: Vec<PathBuf> },
+    /// Trimming, cropping and joining.
+    Video { clips: Vec<video::Clip>, gpu: bool },
+    /// Fetching a newer Decant.
+    Update,
 }
 
 #[derive(Serialize, Clone, Default, Debug)]
@@ -38,7 +50,7 @@ fn work(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
         out_dir.map(Into::into).or_else(|| src.parent().map(Into::into)).ok_or_else(|| "Choose a folder to save in.".into())
     };
     match w {
-        Work::Convert { src, target, quality } => {
+        Work::Convert { src, target, quality, model } => {
             if !src.exists() { return Err("This file was moved or deleted.".into()); }
             let kind = formats::kind_of(src).ok_or_else(|| formats::why_not(src))?;
             if !formats::targets(src).contains(&target.as_str()) {
@@ -47,6 +59,7 @@ fn work(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             let st = Staging::new(&beside(src)?)?;
             let made = match kind {
                 Kind::Image => vec![images::convert(src, target, *quality, &st, ctx)?],
+                Kind::Audio | Kind::Video if target == "srt" || target == "txt" => vec![speech::write_down(src, target, model, &st, ctx)?],
                 Kind::Audio | Kind::Video => vec![media::convert(src, target, &st, ctx)?],
                 Kind::Subtitle => vec![media::convert_subtitle(src, target, &st, ctx)?],
                 Kind::Sheet => sheets::convert(src, target, &st, ctx)?,
@@ -60,13 +73,30 @@ fn work(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
         }
         Work::Compress { src, options } => {
             if !src.exists() { return Err("This file was moved or deleted.".into()); }
-            let r = media::compress(src, options, &Staging::new(&beside(src)?)?, ctx)?;
+            let st = Staging::new(&beside(src)?)?;
+            let r = match formats::kind_of(src) {
+                Some(Kind::Video) => media::compress(src, options, &st, ctx)?,
+                Some(Kind::Image) if formats::shrinkable().contains(&proc::ext(src).as_str()) => images::compress(src, options, &st, ctx)?,
+                Some(Kind::Pdf) => pdf::compress(src, options, &st, ctx)?,
+                _ => return Err("Compress works on videos, photos and PDFs.".into()),
+            };
             Ok(Done { outputs: r.output.into_iter().collect(), note: r.note, before: Some(r.before), after: Some(r.after) })
         }
         Work::Download { options } => {
             let dir = out_dir.ok_or("Choose a folder to save in.")?;
             Ok(Done { outputs: download::download(options, &Staging::new(dir)?, ctx)?, ..Default::default() })
         }
+        Work::Album { srcs } => {
+            let st = Staging::new(&beside(srcs.first().ok_or("Add some photos first.")?)?)?;
+            let made = images::album(srcs, &st, ctx)?;
+            Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
+        }
+        Work::Video { clips, gpu } => {
+            let st = Staging::new(&beside(&clips.first().ok_or("Add a video first.")?.src)?)?;
+            let made = video::make(clips, *gpu, &st, ctx)?;
+            Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
+        }
+        Work::Update => updates::fetch(ctx).map(|()| Done::default()),
     }
 }
 
@@ -158,7 +188,7 @@ fn look_up(app: AppHandle, jobs: State<Jobs>, id: String, url: String, whole_pla
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct About { version: String, downloader: String, gpu: bool, downloads: Option<PathBuf>, inputs: Vec<&'static str>, videos: Vec<&'static str>, fonts: Vec<&'static str> }
+struct About { version: String, downloader: String, gpu: bool, downloads: Option<PathBuf>, inputs: Vec<&'static str>, videos: Vec<&'static str>, shrinkable: Vec<&'static str>, fonts: Vec<&'static str> }
 
 #[tauri::command(async)]
 fn about(app: AppHandle) -> About {
@@ -167,7 +197,7 @@ fn about(app: AppHandle) -> About {
         downloader: download::version().unwrap_or_default(),
         gpu: media::encoder_works("h264_nvenc"),
         downloads: app.path().download_dir().ok(),
-        inputs: formats::accepted(), videos: formats::video_inputs(), fonts: pdf::font_names(),
+        inputs: formats::accepted(), videos: formats::video_inputs(), shrinkable: formats::shrinkable(), fonts: pdf::font_names(),
     }
 }
 
@@ -202,6 +232,13 @@ fn pdf_undo() -> Res<pdf::State> { pdf::with(|s| { s.undo()?; s.state() }) }
 fn pdf_redo() -> Res<pdf::State> { pdf::with(|s| { s.redo()?; s.state() }) }
 #[tauri::command(async)]
 fn pdf_save(path: PathBuf) -> Res<pdf::State> { pdf::with(|s| { s.save(&path)?; s.state() }) }
+/// None takes the password off.
+#[tauri::command(async)]
+fn pdf_lock(password: Option<String>) -> Res<pdf::State> { pdf::with(|s| { s.set_lock(password)?; s.state() }) }
+#[tauri::command(async)]
+fn pdf_read_scans(app: AppHandle) -> Res<pdf::State> {
+    pdf::with(|s| { s.read_scans(|page, of| { let _ = app.emit("reading", (page, of)); })?; s.state() })
+}
 #[tauri::command(async)]
 fn pdf_extract(pages: Vec<u16>, path: PathBuf) -> Res { pdf::with(|s| s.extract(&pages, &path)) }
 #[tauri::command(async)]
@@ -218,6 +255,7 @@ fn opened(args: impl Iterator<Item = String>) -> Opened {
         match a.as_str() {
             "--convert" => o.tool = Some("convert"),
             "--compress" => o.tool = Some("compress"),
+            "--video" => o.tool = Some("video"),
             "--pdf" => o.tool = Some("pdf"),
             _ => o.paths.extend(Some(PathBuf::from(a)).filter(|p| p.is_file())),
         }
@@ -232,6 +270,34 @@ struct Waiting(Mutex<Vec<Opened>>);
 
 #[tauri::command]
 fn take_opened(waiting: State<Waiting>) -> Vec<Opened> { std::mem::take(&mut waiting.0.lock().unwrap()) }
+
+#[tauri::command(async)]
+fn speech_models() -> Vec<speech::ModelInfo> { speech::models() }
+#[tauri::command(async)]
+fn forget_speech_model(id: String) -> Res { speech::forget(&id) }
+
+/// Lets the window play this one file.
+#[tauri::command]
+fn allow_preview(app: AppHandle, path: PathBuf) -> Res { app.asset_protocol_scope().allow_file(path).map_err(|e| e.to_string()) }
+#[tauri::command(async)]
+fn video_frame(path: PathBuf, at: f64) -> Res<tauri::ipc::Response> { video::frame(&path, at).map(tauri::ipc::Response::new) }
+#[tauri::command(async)]
+fn video_strip(path: PathBuf, seconds: f64) -> Res<tauri::ipc::Response> { video::strip(&path, seconds).map(tauri::ipc::Response::new) }
+
+#[tauri::command]
+fn watch_folder(app: AppHandle, dir: Option<PathBuf>) { watch::folder(dir, move |p| { let _ = app.emit("watched-file", p); }) }
+#[tauri::command]
+fn watch_clipboard(app: AppHandle, on: bool) { watch::clipboard(on, move |link| { let _ = app.emit("copied-link", link); }) }
+
+#[tauri::command(async)]
+fn check_update(app: AppHandle) -> Res<Option<updates::Update>> { updates::check(&app.package_info().version.to_string()) }
+#[tauri::command(async)]
+fn install_update(app: AppHandle) -> Res { updates::install()?; app.exit(0); Ok(()) }
+#[tauri::command(async)]
+fn open_page(app: AppHandle, path: &str) -> Res {
+    // Only Decant's own pages; the window can't ask for just any address.
+    app.opener().open_url(format!("https://github.com/waterdr1nkist/decant{path}"), None::<&str>).map_err(|e| e.to_string())
+}
 
 #[tauri::command(async)]
 fn menu_shown() -> bool { menu::is_on() }
@@ -266,10 +332,12 @@ pub fn run() {
                 proc::set_tools_dir(&app.path().resource_dir()?.join("tools"));
             }
             download::set_home(app.path().app_local_data_dir()?.join("downloader"));
+            speech::set_home(app.path().app_local_data_dir()?.join("speech"));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            start_job, cancel_job, inspect, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu,
+            start_job, cancel_job, inspect, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
+            check_update, install_update, open_page, pdf_lock, pdf_read_scans,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])
         .run(tauri::generate_context!())

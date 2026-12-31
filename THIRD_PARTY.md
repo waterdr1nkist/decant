@@ -9,7 +9,13 @@ Decant's own code is under the MIT licence (see `LICENSE`). It ships with the pr
 | yt-dlp 2026.12.12 | Downloading videos | Unlicense; the packaged `.exe` as a whole is GPL-3.0-or-later | [yt-dlp](https://github.com/yt-dlp/yt-dlp/tree/2026.12.12) |
 | Deno 2.9.10 | Runs scripts yt-dlp needs | MIT | [deno](https://github.com/denoland/deno/tree/v2.9.10) |
 | PDFium 8179 (build by bblanchon) | Showing and editing PDFs | BSD-3-Clause and Apache-2.0 | [PDFium](https://pdfium.googlesource.com/pdfium/+/refs/heads/chromium/8179), [build](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium%2F8179) |
+| qpdf 12.4.4 | Passwords on PDFs, making them smaller | Apache-2.0 | [qpdf](https://github.com/qpdf/qpdf/tree/v12.4.4) |
+| whisper.cpp 1.9.2 | Turning speech into subtitles | MIT | [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/v1.9.2) |
 
-The `licenses` folder next to the installed app holds the full text of the GPL, PDFium's notices, and the licence of every library compiled into Decant, including the Familjen Grotesk font (SIL Open Font License) and the Lucide icons (ISC).
+The Microsoft Visual C++ runtime files that qpdf and whisper.cpp need come from qpdf's own release.
+
+Speech models aren't included. The first time you make subtitles, Decant downloads the one you chose, converted from OpenAI's Whisper (MIT), from [Hugging Face](https://huggingface.co/ggerganov/whisper.cpp).
+
+The `licenses` folder next to the installed app holds the full text of the GPL, the licences of qpdf and whisper.cpp, PDFium's notices, and the licence of every library compiled into Decant, including the Familjen Grotesk font (SIL Open Font License) and the Lucide icons (ISC).
 
 PDFs made from documents are printed by the copy of Microsoft Edge that comes with Windows. Decant doesn't include it.

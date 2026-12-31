@@ -5,12 +5,17 @@
 //! that are rotated or cropped.
 
 use crate::docs::escape;
-use crate::proc::{tool, unique, Ctx, Res};
+use crate::media::{Compress, Shrunk};
+use crate::ocr;
+use crate::proc::{quiet, tool, unique, Ctx, Res, Staging};
 use image::DynamicImage;
 use pdfium_render::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::ffi::{c_int, c_ulong, c_void};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
@@ -40,18 +45,22 @@ fn rect(l: f32, b: f32, r: f32, t: f32) -> PdfRect { PdfRect::new(pt(b), pt(l), 
 
 // ------------------------------------------------------------- conversions
 
-pub fn from_image(img: &DynamicImage, out: &Path) -> Res {
+pub fn from_images(images: impl IntoIterator<Item = Res<DynamicImage>>, out: &Path) -> Res {
     let mut doc = lib()?.create_new_pdf().map_err(oops)?;
+    for img in images { add_photo(&mut doc, &img?)?; }
+    std::fs::write(out, doc.save_to_bytes().map_err(oops)?).map_err(|e| e.to_string())
+}
+
+fn add_photo(doc: &mut PdfDocument<'static>, img: &DynamicImage) -> Res {
     // 150 pixels per inch, shrunk to fit A4 or grown to nothing: small images stay small.
     let (w, h) = (img.width() as f32 * 72.0 / 150.0, img.height() as f32 * 72.0 / 150.0);
     let (max_w, max_h) = if w > h { (842.0, 595.0) } else { (595.0, 842.0) };
     let k = (max_w / w).min(max_h / h).min(1.0);
     let (w, h) = ((w * k).max(3.0), (h * k).max(3.0));
-    let object = image_object(&doc, img, w, h)?;
+    let object = image_object(doc, img, w, h)?;
     let mut page = doc.pages_mut().create_page_at_end(PdfPagePaperSize::Custom(pt(w), pt(h))).map_err(oops)?;
     page.objects_mut().add_image_object(object).map_err(oops)?;
-    drop(page);
-    std::fs::write(out, doc.save_to_bytes().map_err(oops)?).map_err(|e| e.to_string())
+    Ok(())
 }
 
 /// Photos go in as JPEG to keep files small; anything with transparency goes in as it is.
@@ -99,14 +108,20 @@ fn locked(e: String) -> String {
     if e == NEEDS_PASSWORD { "This PDF has a password. Open it in the PDF editor first.".into() } else { e }
 }
 
-const NO_TEXT: &str = "This PDF has no text in it. It's probably a scan, which would need text recognition.";
+const NO_TEXT: &str = "No text was found in this PDF, not even by reading its pictures.";
 
 pub fn plain_text(src: &Path, ctx: &Ctx) -> Res<String> {
     let doc = open(src, None).map_err(locked)?;
     let mut all = String::new();
     for page in doc.pages().iter() {
         ctx.check()?;
-        all += page.text().map_err(oops)?.all().trim_end();
+        let text = page.text().map_err(oops)?.all();
+        if text.trim().is_empty() {
+            ctx.progress(None, "Reading the text in the pictures");
+            for l in ocr::read(&scan(&page)?)? { all += &l.text; all += "\r\n"; }
+        } else {
+            all += text.trim_end();
+        }
         all += "\r\n\r\n";
     }
     if all.trim().is_empty() { Err(NO_TEXT.into()) } else { Ok(all) }
@@ -143,6 +158,25 @@ fn lines_of(page: &PdfPage) -> Res<Vec<Line>> {
     Ok(lines)
 }
 
+/// A page as a picture sharp enough to read small print in.
+fn scan(page: &PdfPage) -> Res<DynamicImage> {
+    render(page, (page.width().value * 300.0 / 72.0).clamp(600.0, 5000.0) as u32)
+}
+
+fn scanned_lines(page: &PdfPage) -> Res<Vec<Line>> {
+    let found = ocr::read(&scan(page)?)?;
+    let (w, h) = (page.width().value, page.height().value);
+    let mut heights: Vec<f32> = found.iter().map(|l| l.h * h).collect();
+    heights.sort_by(f32::total_cmp);
+    let usual = heights.get(heights.len() / 2).copied().unwrap_or(10.0);
+    Ok(found.into_iter().map(|l| {
+        // Heights vary with the letters in a line, so only clearly bigger ones count as headings.
+        let size = if l.h * h > usual * 1.5 { l.h * h } else { usual };
+        let mid = h * (1.0 - l.y - l.h / 2.0);
+        Line { text: l.text, size, bold: false, left: l.x * w, right: (l.x + l.w) * w, top: mid + size / 2.0, bottom: mid - size / 2.0 }
+    }).collect())
+}
+
 /// Rebuilds headings, paragraphs and bullets from text positions. Layout and pictures are not kept.
 pub fn to_html(src: &Path, ctx: &Ctx) -> Res<String> {
     let doc = open(src, None).map_err(locked)?;
@@ -151,7 +185,12 @@ pub fn to_html(src: &Path, ctx: &Ctx) -> Res<String> {
     for (i, page) in doc.pages().iter().enumerate() {
         ctx.check()?;
         ctx.progress(i as f32 / n as f32, "Reading the PDF's text");
-        pages.push(lines_of(&page)?);
+        let mut lines = lines_of(&page)?;
+        if lines.is_empty() {
+            ctx.progress(i as f32 / n as f32, "Reading the text in the pictures");
+            lines = scanned_lines(&page)?;
+        }
+        pages.push(lines);
     }
     // Body size is whatever most characters use.
     let mut counts: HashMap<i32, usize> = HashMap::new();
@@ -299,29 +338,33 @@ fn hex(c: &PdfColor) -> String {
 
 // ------------------------------------------------------------- forms
 
+/// Collects what PDFium saves. It sees the first two fields as its own FPDF_FILEWRITE.
+#[repr(C)]
+struct Writer { version: c_int, write: unsafe extern "C" fn(*mut Writer, *const c_void, c_ulong) -> c_int, out: Vec<u8> }
+impl Writer {
+    fn new() -> Self { Self { version: 1, write: Self::write, out: vec![] } }
+    unsafe extern "C" fn write(w: *mut Writer, data: *const c_void, len: c_ulong) -> c_int {
+        (*w).out.extend_from_slice(std::slice::from_raw_parts(data.cast(), len as usize));
+        1
+    }
+}
+
 enum Fill<'a> { Text(&'a str), Click, Choose(i32) }
 
 /// Fills in a form field the way a person would in Chrome: click it, type, click away. PDFium
 /// then updates the field wherever its value is kept, any radio buttons linked to it, and how it
 /// looks. The friendlier wrapper only sets a value on the box itself, which many forms ignore.
-fn use_form(pdf: &[u8], password: Option<&str>, page: u16, at: (f64, f64), fill: Fill) -> Res<Vec<u8>> {
-    use std::ffi::{c_int, c_ulong, c_void};
-    #[repr(C)]
-    struct Writer { version: c_int, write: unsafe extern "C" fn(*mut Writer, *const c_void, c_ulong) -> c_int, out: Vec<u8> }
-    unsafe extern "C" fn write(w: *mut Writer, data: *const c_void, len: c_ulong) -> c_int {
-        (*w).out.extend_from_slice(std::slice::from_raw_parts(data.cast(), len as usize));
-        1
-    }
+fn use_form(pdf: &[u8], page: u16, at: (f64, f64), fill: Fill) -> Res<Vec<u8>> {
     let api = lib()?.bindings();
     // FPDF_FORMFILLINFO: a version number, then callbacks we leave empty. It's about 35 pointers
     // long, and PDFium reads it until the form environment is closed.
     let mut info = [0u64; 64];
     info[0] = 2;
-    let mut out = Writer { version: 1, write, out: vec![] };
+    let mut out = Writer::new();
     // SAFETY: every handle is checked, used only here, and closed in reverse order. `pdf`, `info`
     // and `out` outlive the calls that use them.
     unsafe {
-        let doc = api.FPDF_LoadMemDocument64(pdf, password);
+        let doc = api.FPDF_LoadMemDocument64(pdf, None);
         if doc.is_null() { return Err("The form couldn't be opened for filling in.".into()); }
         let form = api.FPDFDOC_InitFormFillEnvironment(doc, info.as_mut_ptr().cast());
         let page = api.FPDF_LoadPage(doc, page as c_int);
@@ -364,7 +407,8 @@ struct Snapshot { bytes: Vec<u8>, keys: Vec<u64> }
 pub struct Session {
     doc: PdfDocument<'static>,
     path: PathBuf,
-    password: Option<String>,
+    /// Asked for when the saved file is opened. In here the document is never locked.
+    lock: Option<String>,
     /// One per page, replaced whenever that page changes, so the window knows what to redraw.
     keys: Vec<u64>,
     undo: Vec<Snapshot>,
@@ -383,7 +427,7 @@ pub struct PageInfo { pub key: u64, pub w: f32, pub h: f32 }
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct State { pub path: PathBuf, pub name: String, pub pages: Vec<PageInfo>, pub can_undo: bool, pub can_redo: bool, pub dirty: bool }
+pub struct State { pub path: PathBuf, pub name: String, pub pages: Vec<PageInfo>, pub can_undo: bool, pub can_redo: bool, pub dirty: bool, pub locked: bool }
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase", tag = "type")]
@@ -431,9 +475,13 @@ const UNDO_BYTES: usize = 400 * 1024 * 1024;
 
 impl Session {
     pub fn open(path: &Path, password: Option<String>) -> Res<Self> {
-        let doc = open(path, password.as_deref())?;
+        let mut doc = open(path, password.as_deref())?;
+        if let Some(p) = &password {
+            let bytes = qpdf(&std::fs::read(path).map_err(|e| e.to_string())?, &["--decrypt".into(), format!("--password={p}")])?;
+            doc = lib()?.load_pdf_from_byte_vec(bytes, None).map_err(oops)?;
+        }
         let keys = doc.pages().as_range().map(|_| fresh()).collect();
-        Ok(Self { doc, path: path.into(), password, keys, undo: vec![], redo: vec![], dirty: false, fonts: HashMap::new() })
+        Ok(Self { doc, path: path.into(), lock: password, keys, undo: vec![], redo: vec![], dirty: false, fonts: HashMap::new() })
     }
 
     pub fn state(&self) -> Res<State> {
@@ -443,7 +491,7 @@ impl Session {
             Ok(PageInfo { key: *key, w: p.width().value, h: p.height().value })
         }).collect::<Res<_>>()?;
         Ok(State { path: self.path.clone(), name: self.path.file_name().unwrap_or_default().to_string_lossy().into(), pages: info,
-                   can_undo: !self.undo.is_empty(), can_redo: !self.redo.is_empty(), dirty: self.dirty })
+                   can_undo: !self.undo.is_empty(), can_redo: !self.redo.is_empty(), dirty: self.dirty, locked: self.lock.is_some() })
     }
 
     fn page(&self, i: u16) -> Res<PdfPage<'static>> {
@@ -464,7 +512,7 @@ impl Session {
 
     fn restore(&mut self, s: Snapshot) -> Res {
         self.fonts.clear(); // they belong to the document being replaced
-        self.doc = lib()?.load_pdf_from_byte_vec(s.bytes, self.password.as_deref()).map_err(oops)?;
+        self.doc = lib()?.load_pdf_from_byte_vec(s.bytes, None).map_err(oops)?;
         self.keys = s.keys;
         self.dirty = true;
         Ok(())
@@ -483,10 +531,12 @@ impl Session {
     }
 
     /// Applies one edit. If it fails part way, the document goes back to how it was.
-    pub fn edit(&mut self, e: Edit) -> Res {
+    pub fn edit(&mut self, e: Edit) -> Res { self.change(|s| s.apply(e)) }
+
+    fn change(&mut self, f: impl FnOnce(&mut Self) -> Res) -> Res {
         let before = self.snapshot()?;
         let was_dirty = self.dirty;
-        if let Err(problem) = self.apply(e) {
+        if let Err(problem) = f(self) {
             self.restore(before)?;
             self.dirty = was_dirty;
             return Err(problem);
@@ -501,11 +551,54 @@ impl Session {
     }
 
     pub fn save(&mut self, to: &Path) -> Res {
-        let bytes = self.doc.save_to_bytes().map_err(oops)?;
+        let mut bytes = self.doc.save_to_bytes().map_err(oops)?;
+        if let Some(p) = &self.lock {
+            bytes = qpdf(&bytes, &["--encrypt".into(), format!("--user-password={p}"), format!("--owner-password={p}"), "--bits=256".into(), "--".into()])?;
+        }
         write_whole(to, &bytes)?;
         self.path = to.into();
         self.dirty = false;
         Ok(())
+    }
+
+    /// The password takes effect when the PDF is saved.
+    pub fn set_lock(&mut self, password: Option<String>) -> Res {
+        if password.as_ref().is_some_and(|p| p.is_empty() || p.contains(['\n', '\r'])) { return Err("Type a password first.".into()); }
+        self.dirty |= password != self.lock;
+        self.lock = password;
+        Ok(())
+    }
+
+    /// Reads scanned pages and lays invisible text over them, so they can be searched and copied.
+    pub fn read_scans(&mut self, report: impl Fn(usize, usize)) -> Res<usize> {
+        let mut read = 0;
+        self.change(|s| {
+            let n = s.keys.len();
+            for i in 0..n as u16 {
+                report(i as usize + 1, n);
+                let mut p = s.begin(i)?;
+                if !p.text().map_err(oops)?.all().trim().is_empty() { continue; }
+                let found = ocr::read(&scan(&p)?)?;
+                if found.is_empty() { continue; }
+                let space = Space::of(&p);
+                let style = Style { font: "Arial".into(), size: 10.0, color: "#000000".into(), bold: false, italic: false };
+                for l in &found {
+                    let font = s.font(&style, &l.text)?;
+                    let mut t = PdfPageTextObject::new(&s.doc, &l.text, font, pt(10.0)).map_err(oops)?;
+                    let natural = t.bounds().map_err(oops)?.to_rect().width().value.max(0.1);
+                    let (kx, ky) = (l.w * space.w / natural, l.h * space.h / 10.0);
+                    let (x, y) = space.to_pdf(l.x, l.y + l.h * 0.8);
+                    let up = space.upright(x, y);
+                    t.apply_matrix(PdfMatrix::new(up.a() * kx, up.b() * kx, up.c() * ky, up.d() * ky, up.e(), up.f())).map_err(oops)?;
+                    t.set_render_mode(PdfPageTextRenderMode::Invisible).map_err(oops)?;
+                    p.objects_mut().add_text_object(t).map_err(oops)?;
+                }
+                s.finish(p, i)?;
+                read += 1;
+            }
+            if read == 0 { Err("There are no scanned pages with text here. Text that's already in the PDF can be searched as it is.".into()) } else { Ok(()) }
+        })?;
+        Ok(read)
     }
 
     pub fn extract(&self, pages: &[u16], to: &Path) -> Res {
@@ -544,6 +637,8 @@ impl Session {
             let Ok(quad) = object.bounds() else { continue };
             let r = quad.to_rect();
             match &object {
+                // Text read from a scan sits invisibly over the picture. It isn't something to click on.
+                PdfPageObject::Text(t) if t.render_mode() == PdfPageTextRenderMode::Invisible => {}
                 PdfPageObject::Text(t) => {
                     let text = t.text();
                     if text.trim().is_empty() && runs.is_empty() { continue; }
@@ -597,7 +692,7 @@ impl Session {
             let b = a.bounds().map_err(oops)?;
             ((b.left().value + b.right().value) as f64 / 2.0, (b.bottom().value + b.top().value) as f64 / 2.0)
         };
-        let bytes = use_form(&self.doc.save_to_bytes().map_err(oops)?, self.password.as_deref(), i, at, fill)?;
+        let bytes = use_form(&self.doc.save_to_bytes().map_err(oops)?, i, at, fill)?;
         self.restore(Snapshot { bytes, keys: self.keys.clone() })?;
         self.touch(i);
         Ok(())
@@ -924,6 +1019,139 @@ fn text_rects(page: &PdfPage, wanted: &PdfRect) -> Res<Vec<PdfRect>> {
         }
     }
     Ok(if lines.is_empty() { vec![*wanted] } else { lines })
+}
+
+/// Runs a PDF through qpdf. The options go in through a pipe, because other programs can see
+/// what's on a command line and these include passwords.
+fn qpdf(pdf: &[u8], options: &[String]) -> Res<Vec<u8>> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let (from, to) = (dir.path().join("in.pdf"), dir.path().join("out.pdf"));
+    std::fs::write(&from, pdf).map_err(|e| e.to_string())?;
+    let mut lines = vec!["--warning-exit-0".to_string()];
+    lines.extend_from_slice(options);
+    lines.extend([from.display().to_string(), to.display().to_string()]);
+    let mut child = quiet(tool("qpdf.exe")).arg("@-").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()
+        .map_err(|e| format!("Couldn't start qpdf: {e}"))?;
+    let sent = child.stdin.take().unwrap().write_all(lines.join("\n").as_bytes());
+    let done = child.wait_with_output().map_err(|e| e.to_string())?;
+    match std::fs::read(&to) {
+        Ok(bytes) if done.status.success() && sent.is_ok() => Ok(bytes),
+        _ => Err(format!("This PDF couldn't be processed. {}", String::from_utf8_lossy(&done.stderr).lines().last().unwrap_or(""))),
+    }
+}
+
+// ------------------------------------------------------------- making it smaller
+
+/// Redraws the pictures in a PDF at `dpi` as JPEGs of this quality. Text and drawings stay sharp.
+fn lighter(pdf: &[u8], dpi: f32, quality: u8, ctx: &Ctx) -> Res<Vec<u8>> {
+    const IMAGE: c_int = 3;
+    let api = lib()?.bindings();
+    let mut out = Writer::new();
+    // SAFETY: handles are checked and closed before `pdf` goes away. Pixels are copied out of each
+    // bitmap using the size and row length PDFium reports for it.
+    unsafe {
+        let doc = api.FPDF_LoadMemDocument64(pdf, None);
+        if doc.is_null() { return Err("This PDF couldn't be opened.".into()); }
+        let pages = api.FPDF_GetPageCount(doc);
+        let mut result = Ok(());
+        for n in 0..pages {
+            result = ctx.check();
+            if result.is_err() { break; }
+            ctx.progress(n as f32 / pages as f32, &format!("Page {} of {pages}", n + 1));
+            let mut page = api.FPDF_LoadPage(doc, n);
+            if page.is_null() { continue; }
+            let mut changed = false;
+            for k in 0..api.FPDFPage_CountObjects(page) {
+                let object = api.FPDFPage_GetObject(page, k);
+                if api.FPDFPageObj_GetType(object) != IMAGE || api.FPDFPageObj_HasTransparency(object) != 0 { continue; }
+                let old = api.FPDFImageObj_GetImageDataRaw(object, std::ptr::null_mut(), 0) as usize;
+                if old < 20_000 { continue; } // too small to matter
+                let Some(img) = pixels(api, object) else { continue };
+                let (mut l, mut b, mut r, mut t) = (0f32, 0f32, 0f32, 0f32);
+                api.FPDFPageObj_GetBounds(object, &mut l, &mut b, &mut r, &mut t);
+                let need = (r - l).max(t - b) / 72.0 * dpi;
+                let k = need / img.width().max(img.height()) as f32;
+                let img = if k < 0.9 { img.resize((img.width() as f32 * k).max(8.0) as u32, (img.height() as f32 * k).max(8.0) as u32, image::imageops::FilterType::Triangle) } else { img };
+                let mut jpg = vec![];
+                if image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, quality).encode_image(&img).is_err() || jpg.len() * 10 > old * 9 { continue; }
+                changed |= put_jpeg(api, &mut page, object, &jpg);
+            }
+            if changed { api.FPDFPage_GenerateContent(page); }
+            api.FPDF_ClosePage(page);
+        }
+        const NOT_INCREMENTAL: c_ulong = 2;
+        if result.is_ok() { api.FPDF_SaveAsCopy(doc, std::ptr::from_mut(&mut out).cast(), NOT_INCREMENTAL); }
+        api.FPDF_CloseDocument(doc);
+        result?;
+    }
+    // Leaves out the old pictures, which nothing points at any more, and packs the rest.
+    qpdf(&out.out, &["--object-streams=generate".into(), "--recompress-flate".into(), "--compression-level=9".into()])
+}
+
+type Api = dyn PdfiumLibraryBindings;
+
+/// SAFETY: `object` must be an image on an open page.
+unsafe fn pixels(api: &Api, object: FPDF_PAGEOBJECT) -> Option<DynamicImage> {
+    let map = api.FPDFImageObj_GetBitmap(object);
+    if map.is_null() { return None; }
+    let (w, h, row) = (api.FPDFBitmap_GetWidth(map) as usize, api.FPDFBitmap_GetHeight(map) as usize, api.FPDFBitmap_GetStride(map) as usize);
+    let start = api.FPDFBitmap_GetBuffer(map) as *const u8;
+    let step = match api.FPDFBitmap_GetFormat(map) { 1 => 1, 2 => 3, 3 => 4, _ => 0 };
+    let img = (!start.is_null() && step > 0 && row >= w * step).then(|| {
+        let all = std::slice::from_raw_parts(start, row * h);
+        let rows = all.chunks_exact(row).flat_map(|r| r[..w * step].chunks_exact(step));
+        if step == 1 {
+            image::GrayImage::from_raw(w as u32, h as u32, rows.map(|p| p[0]).collect()).map(DynamicImage::ImageLuma8)
+        } else {
+            image::RgbImage::from_raw(w as u32, h as u32, rows.flat_map(|p| [p[2], p[1], p[0]]).collect()).map(DynamicImage::ImageRgb8)
+        }
+    }).flatten();
+    api.FPDFBitmap_Destroy(map);
+    img
+}
+
+/// SAFETY: `object` must be an image on `page`.
+unsafe fn put_jpeg(api: &Api, page: &mut FPDF_PAGE, object: FPDF_PAGEOBJECT, jpg: &[u8]) -> bool {
+    unsafe extern "C" fn block(data: *mut c_void, at: c_ulong, to: *mut u8, len: c_ulong) -> c_int {
+        let jpg = &*(data as *const &[u8]);
+        let Some(part) = jpg.get(at as usize..at as usize + len as usize) else { return 0 };
+        std::ptr::copy_nonoverlapping(part.as_ptr(), to, part.len());
+        1
+    }
+    let mut access = FPDF_FILEACCESS { m_FileLen: jpg.len() as c_ulong, m_GetBlock: Some(block), m_Param: std::ptr::from_ref(&jpg) as *mut c_void };
+    // "Inline" means PDFium copies the file now, so it needn't outlive this call.
+    api.FPDFImageObj_LoadJpegFileInline(page, 1, object, &mut access) != 0
+}
+
+pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shrunk> {
+    let pdf = std::fs::read(src).map_err(|e| e.to_string())?;
+    let before = pdf.len() as u64;
+    let kept = |note: String| Ok(Shrunk { output: None, before, after: before, note });
+    drop(open(src, None).map_err(locked)?);
+    let made = match opt.target_mb {
+        None => {
+            let q = opt.quality.min(100) as f32 / 100.0;
+            lighter(&pdf, 80.0 + 120.0 * q, (38.0 + 45.0 * q) as u8, ctx)?
+        }
+        Some(mb) => {
+            let limit = (mb * 1_048_576.0) as usize;
+            if pdf.len() <= limit { return kept(format!("Already under {mb} MB, so nothing was changed")); }
+            let mut best = None;
+            let mut smallest = pdf.len();
+            for (dpi, quality) in [(200.0, 82), (150.0, 72), (120.0, 60), (96.0, 48), (72.0, 36)] {
+                let made = lighter(&pdf, dpi, quality, ctx)?;
+                smallest = smallest.min(made.len());
+                if made.len() <= limit { best = Some(made); break; }
+            }
+            best.ok_or_else(|| format!("The smallest this PDF can go is {:.1} MB.", smallest as f64 / 1_048_576.0 + 0.05))?
+        }
+    };
+    let after = made.len() as u64;
+    if after * 100 >= before * 98 { return kept("Already compact, so the original stays".into()); }
+    let out = st.path(format!("{} (smaller).pdf", crate::proc::stem(src)));
+    std::fs::write(&out, made).map_err(|e| e.to_string())?;
+    let note = format!("{}% smaller", (100.0 * (1.0 - after as f64 / before as f64)).round());
+    Ok(Shrunk { output: Some(st.commit(&out)?), before, after, note })
 }
 
 /// Writes beside the target and swaps it in, so a crash can't leave half a PDF.

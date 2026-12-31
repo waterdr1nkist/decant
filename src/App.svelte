@@ -1,23 +1,26 @@
 <script lang="ts">
-  import { FileText, Download, Minimize2, Repeat, Settings2, X } from '@lucide/svelte'
+  import { FileText, Download, Minimize2, ArrowUpCircle, Repeat, Scissors, Settings2, X } from '@lucide/svelte'
   import { listen } from '@tauri-apps/api/event'
   import { getCurrentWebview } from '@tauri-apps/api/webview'
-  import { getCurrentWindow } from '@tauri-apps/api/window'
+  import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
   import { onMount } from 'svelte'
   import logo from './assets/logo.svg'
   import { api } from './lib/api'
-  import { app, queue } from './lib/app.svelte'
-  import { applyLook, save, settings, type Tool } from './lib/settings.svelte'
+  import { app, Job, queue, say } from './lib/app.svelte'
+  import { applyLook, compressWith, save, settings, type Tool } from './lib/settings.svelte'
+  import { check, next, update } from './lib/updates.svelte'
   import Compress from './pages/Compress.svelte'
   import Convert from './pages/Convert.svelte'
   import DownloadPage from './pages/Download.svelte'
   import Pdf from './pages/Pdf.svelte'
   import Settings from './pages/Settings.svelte'
+  import Video from './pages/Video.svelte'
 
   const TOOL = {
     convert: { name: 'Convert', icon: Repeat },
     download: { name: 'Download', icon: Download },
     compress: { name: 'Compress', icon: Minimize2 },
+    video: { name: 'Edit video', icon: Scissors },
     pdf: { name: 'Edit PDF', icon: FileText },
   }
   const shown = $derived(settings.order.filter((t) => !settings.hidden.includes(t)))
@@ -52,9 +55,38 @@
     }
   }
 
+  // --- things that can happen by themselves, when switched on in Settings
+  $effect(() => { api.watchFolder(settings.watch.on ? settings.watch.dir : null) })
+  $effect(() => { api.watchClipboard(settings.clipboard) })
+  function copied(link: string) {
+    if (app.view === 'download' && document.hasFocus()) return // they're already here to paste it
+    say('You copied a video link.', false, { label: 'Download it', go: () => { go('download'); app.link = link } })
+    getCurrentWindow().requestUserAttention(UserAttentionType.Informational).catch(() => {})
+  }
+  async function arrived(path: string) {
+    const { dir, then } = settings.watch
+    const [f] = await api.inspect([path])
+    if (!f || !dir) return
+    const out = `${dir}\\Decant`
+    const p = settings.presets.find((p) => `preset:${p.name}` === then)
+    if (p && f.kind && app.about?.shrinkable.includes(f.name.split('.').pop()!.toLowerCase())) {
+      const job = new Job('compress', f.name, { path, size: f.size, kind: f.kind })
+      queue.add(job)
+      queue.start(job, { kind: 'compress', src: path, options: compressWith(p, settings.compress.gpu && !!app.about?.gpu) }, out)
+    } else if (!p && f.targets.includes(then)) {
+      const job = new Job('convert', f.name, { path, size: f.size, kind: f.kind!, targets: f.targets })
+      job.target = then
+      queue.add(job)
+      queue.start(job, { kind: 'convert', src: path, target: then, quality: settings.imageQuality, model: settings.speech }, out)
+    }
+  }
+
   onMount(() => {
     getCurrentWindow().show()
     api.about().then((a) => (app.about = a))
+    listen<string>('copied-link', (e) => copied(e.payload))
+    listen<string>('watched-file', (e) => arrived(e.payload))
+    if (settings.checkUpdates) setTimeout(() => check().catch(() => {}), 3000)
     listen('open-files', takeOpened).then(takeOpened)
     getCurrentWebview().onDragDropEvent(({ payload: p }) => {
       if (p.type === 'enter' || p.type === 'over') app.dragging = app.view !== 'settings' && app.view !== 'download'
@@ -88,6 +120,11 @@
         {#if busy}<i class="num" aria-label="{busy} running">{busy}</i>{/if}
       </button>
     {/each}
+    {#if update.version}
+      <button class="new" disabled={update.state === 'getting'} title="Decant {update.version} is out" aria-label={update.state === 'ready' ? 'Restart to update' : `Update to ${update.version}`} onclick={next}>
+        <ArrowUpCircle size={19} strokeWidth={1.9} /><span class="num">{update.state === 'found' ? `Update to ${update.version}` : update.state === 'getting' ? `Getting it, ${Math.round(update.progress * 100)}%` : 'Restart to update'}</span>
+      </button>
+    {/if}
     <button class={['last', { on: app.view === 'settings' }]} title={settings.slim ? 'Settings' : undefined} aria-label="Settings" onclick={() => go('settings')}>
       <Settings2 size={19} strokeWidth={1.9} /><span>Settings</span>
     </button>
@@ -96,6 +133,7 @@
     {#if app.view === 'convert'}<Convert />
     {:else if app.view === 'download'}<DownloadPage />
     {:else if app.view === 'compress'}<Compress />
+    {:else if app.view === 'video'}<Video />
     {:else if app.view === 'settings'}<Settings />{/if}
     <!-- Stays alive so an open document isn't lost when switching tools. -->
     <div class="keep" hidden={app.view !== 'pdf'}><Pdf /></div>
@@ -105,6 +143,7 @@
 {#if app.toast}
   <div class={['toast', { bad: app.toast.bad }]} role={app.toast.bad ? 'alert' : 'status'}>
     <span>{app.toast.text}</span>
+    {#if app.toast.action}<button class="do" onclick={() => { const a = app.toast!.action!; app.toast = null; a.go() }}>{app.toast.action.label}</button>{/if}
     <button aria-label="Dismiss" onclick={() => (app.toast = null)}><X size={16} /></button>
   </div>
 {/if}
@@ -123,6 +162,7 @@
   nav button.on { background: var(--pour); color: var(--on-pour); font-weight: 600; }
   nav button:focus-visible { outline-color: var(--on-glass); }
   nav .last { margin-top: auto; }
+  nav .new { margin-top: auto; border: 1px solid var(--pour); color: var(--on-glass); } nav .new + .last { margin-top: 3px; }
   nav i { margin-left: auto; min-width: 1.6em; padding: 0 0.4em; border-radius: 1em; background: color-mix(in oklch, currentColor 18%, transparent); font-style: normal; font-size: 0.86em; text-align: center; }
   .slim nav { align-items: center; }
   .slim .brand { padding-inline: 0; }
@@ -138,5 +178,6 @@
   .toast span { white-space: pre-line; user-select: text; }
   .toast.bad { background: var(--bad-bg); color: var(--bad); }
   .toast button { display: grid; place-items: center; border: 0; background: none; padding: 4px; }
+  .toast .do { padding: 0.35em 0.9em; border-radius: calc(var(--round) * 0.7); background: var(--pour); color: var(--on-pour); font-weight: 600; }
   @keyframes rise { from { opacity: 0; translate: -50% 8px; } }
 </style>

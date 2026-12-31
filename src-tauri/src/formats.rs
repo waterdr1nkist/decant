@@ -15,8 +15,10 @@ const SHEET: &[&str] = &["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "js
 const SUBTITLE: &[&str] = &["srt", "vtt", "ass", "ssa"];
 const DOCUMENT: &[&str] = &["docx", "odt", "rtf", "md", "markdown", "html", "htm", "txt", "epub", "fb2", "tex", "rst", "org", "ipynb", "typ"];
 
-const TO_IMAGE: &[&str] = &["jpg", "png", "webp", "avif", "gif", "bmp", "tiff", "ico", "tga", "qoi", "pdf"];
+const TO_IMAGE: &[&str] = &["jpg", "png", "webp", "avif", "gif", "bmp", "tiff", "ico", "tga", "qoi", "pdf", "txt"];
 const TO_AUDIO: &[&str] = &["mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "wma", "aiff"];
+/// Speech, written down.
+const TO_WORDS: &[&str] = &["srt", "txt"];
 const TO_VIDEO: &[&str] = &["mp4", "mkv", "mov", "webm", "avi", "wmv", "mpg", "gif"];
 const TO_SHEET: &[&str] = &["xlsx", "csv", "tsv", "json", "html", "pdf"];
 const TO_SUBTITLE: &[&str] = &["srt", "vtt", "ass", "txt"];
@@ -57,8 +59,8 @@ pub fn targets(path: &Path) -> Vec<&'static str> {
         None => return vec![],
         Some(Kind::Image) if own == "gif" => [&["mp4", "webm"][..], TO_IMAGE].concat(),
         Some(Kind::Image) => TO_IMAGE.to_vec(),
-        Some(Kind::Audio) => TO_AUDIO.to_vec(),
-        Some(Kind::Video) => [TO_VIDEO, TO_AUDIO].concat(),
+        Some(Kind::Audio) => [TO_AUDIO, TO_WORDS].concat(),
+        Some(Kind::Video) => [TO_VIDEO, TO_AUDIO, TO_WORDS].concat(),
         Some(Kind::Sheet) => TO_SHEET.to_vec(),
         Some(Kind::Subtitle) => TO_SUBTITLE.to_vec(),
         Some(Kind::Document) => TO_DOCUMENT.to_vec(),
@@ -82,6 +84,11 @@ pub fn why_not(path: &Path) -> String {
 
 pub fn accepted() -> Vec<&'static str> {
     [IMAGE, AUDIO, VIDEO, SHEET, SUBTITLE, DOCUMENT, &["pptx", "pdf"]].concat()
+}
+/// What Compress takes: videos, photos and PDFs.
+pub fn shrinkable() -> Vec<&'static str> {
+    let photos = IMAGE.iter().filter(|e| !["svg", "gif", "ico"].contains(e)).copied();
+    VIDEO.iter().copied().chain(photos).chain(["pdf"]).collect()
 }
 pub fn video_inputs() -> Vec<&'static str> {
     VIDEO.to_vec()

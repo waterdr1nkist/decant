@@ -1,7 +1,7 @@
 //! Runs every feature on real files: each test makes its own inputs with the bundled tools.
 
 use crate::proc::{ext, quiet, tool, Ctx, CANCELLED};
-use crate::{download, formats, media, opened, pdf, work, Done, Opened, Work};
+use crate::{download, formats, media, ocr, opened, pdf, video, work, Done, Opened, Work};
 use pdf::{Area, Edit, Item, Session, Style};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,7 +22,7 @@ fn clip(d: &Path, name: &str, size: &str, seconds: u32) -> PathBuf {
 }
 fn convert(src: &Path, target: &str) -> Result<Done, String> {
     let out = src.parent().unwrap().join("out");
-    work(&Work::Convert { src: src.into(), target: target.into(), quality: 85 }, Some(&out), &Ctx::silent())
+    work(&Work::Convert { src: src.into(), target: target.into(), quality: 85, model: "fast".into() }, Some(&out), &Ctx::silent())
 }
 fn one(src: &Path, target: &str) -> PathBuf {
     let d = convert(src, target).unwrap_or_else(|e| panic!("{} -> {target}: {e}", src.display()));
@@ -46,7 +46,7 @@ fn images_convert_to_every_format() {
     for x in 0..100 { for y in 0..100 { img.put_pixel(x, y, image::Rgba([255, 0, 0, 0])); } }
     let png = d.path().join("my picture.png");
     img.save(&png).unwrap();
-    for t in formats::targets(&png) {
+    for t in formats::targets(&png).into_iter().filter(|t| *t != "txt") {
         let out = one(&png, t);
         if t == "pdf" { assert!(std::fs::read(&out).unwrap().starts_with(b"%PDF")); continue; }
         // Read each one back through the app itself.
@@ -85,7 +85,7 @@ fn audio_converts_to_every_format() {
     let d = dir();
     let wav = d.path().join("tone.wav");
     ffmpeg("-f lavfi -i sine=440:d=2", &wav);
-    for t in formats::targets(&wav) {
+    for t in formats::targets(&wav).into_iter().filter(|t| !["srt", "txt"].contains(t)) {
         let i = media::probe(&one(&wav, t)).unwrap();
         assert!((i.duration - 2.0).abs() < 0.3, "{t}: {}", i.duration);
     }
@@ -96,7 +96,7 @@ fn video_converts_to_every_format() {
     let d = dir();
     let src = clip(d.path(), "clip.mp4", "321x241", 1).with_file_name("odd.avi");
     ffmpeg("-f lavfi -i testsrc2=s=321x241:r=30:d=1 -f lavfi -i sine=440:d=1 -c:v mjpeg -c:a pcm_s16le", &src);
-    for t in formats::targets(&src).into_iter().chain(["avi"]).filter(|t| *t != "avi") {
+    for t in formats::targets(&src).into_iter().chain(["avi"]).filter(|t| !["avi", "srt", "txt"].contains(t)) {
         let i = media::probe(&one(&src, t)).unwrap();
         if ["mp4", "mkv", "mov", "webm", "wmv", "mpg", "gif"].contains(&t) { assert!(!i.video.is_empty(), "{t}"); }
         if t != "gif" { assert!(!i.audio.is_empty(), "{t}"); }
@@ -167,7 +167,7 @@ fn cancelling_stops_quickly_and_cleans_up() {
     let cancel = Arc::new(AtomicBool::new(false));
     let ctx = Ctx::new(cancel.clone(), |_, _| {});
     let out = d.path().join("out");
-    let job = std::thread::spawn({ let (src, out) = (src.clone(), out.clone()); move || work(&Work::Convert { src, target: "webm".into(), quality: 80 }, Some(&out), &ctx) });
+    let job = std::thread::spawn({ let (src, out) = (src.clone(), out.clone()); move || work(&Work::Convert { src, target: "webm".into(), quality: 80, model: String::new() }, Some(&out), &ctx) });
     std::thread::sleep(Duration::from_millis(1200));
     cancel.store(true, Ordering::Relaxed);
     let t = Instant::now();
@@ -371,7 +371,10 @@ fn redaction_really_removes_the_text() {
     assert!(look(&s, 0, Area { x: 0.1, y: 0.5, w: 0.1, h: 0.03 })[1] < 250.0, "the rest of the page should still show");
     let p = std::env::var_os("DECANT_KEEP").map(PathBuf::from).unwrap_or(d.path().into()).join("redacted.pdf");
     s.save(&p).unwrap();
-    assert!(pdf::plain_text(&p, &Ctx::silent()).is_err());
+    // Reading the page the way a person would still finds the rest, but nothing under the black.
+    let read = pdf::plain_text(&p, &Ctx::silent()).unwrap().to_lowercase();
+    assert!(read.contains("public") && !read.contains("secret") && !read.contains("123"), "{read}");
+    assert!(texts(&Session::open(&p, None).unwrap(), 0).is_empty(), "no text may be left in the file");
 }
 
 #[test]
@@ -440,13 +443,18 @@ fn youtube_lookup_and_downloads_work() {
     let f = download::lookup(VIDEO, false, &Ctx::silent()).unwrap();
     assert!(f.title.contains("Big Buck Bunny") && !f.playlist && f.heights.contains(&1080), "{f:?}");
     let get = |audio: Option<&str>| {
-        let o = download::Download { url: VIDEO.into(), audio: audio.map(Into::into), max_height: Some(144), subtitles: false };
+        let o = download::Download { url: VIDEO.into(), audio: audio.map(Into::into), max_height: Some(144), subtitles: false, part: None };
         work(&Work::Download { options: o }, Some(d.path()), &Ctx::silent()).unwrap().outputs.remove(0)
     };
     let v = media::probe(&get(None)).unwrap();
     assert!(v.height <= 144 && !v.audio.is_empty() && v.duration > 600.0, "{v:?}");
     let a = get(Some("mp3"));
     assert_eq!(media::probe(&a).unwrap().audio, "mp3");
+    for (audio, name) in [(None, "video"), (Some("mp3"), "audio")] {
+        let o = download::Download { url: VIDEO.into(), audio: audio.map(Into::into), max_height: Some(144), subtitles: false, part: Some((60.5, 68.0)) };
+        let part = media::probe(&work(&Work::Download { options: o }, Some(d.path()), &Ctx::silent()).unwrap().outputs[0]).unwrap();
+        assert!((part.duration - 7.5).abs() < 0.4, "{name}: {}", part.duration);
+    }
     no_leftovers(d.path());
 }
 
@@ -460,5 +468,179 @@ fn right_click_launches_name_their_tool_and_only_real_files() {
     let go = |a: &[&str]| opened(a.iter().map(|s| s.to_string()));
     let path = f.to_str().unwrap();
     assert_eq!(go(&["--compress", path]), Opened { tool: Some("compress"), paths: vec![f.clone()] });
+    assert_eq!(go(&["--video", path]).tool, Some("video"));
     assert_eq!(go(&[path, "nothing.txt", "--unknown"]), Opened { tool: None, paths: vec![f.clone()] });
+}
+
+// ---- photos and PDFs in Compress, and albums
+
+fn photo(d: &Path, name: &str, size: &str) -> PathBuf {
+    let out = d.join(name);
+    ffmpeg(&format!("-f lavfi -i testsrc2=s={size}:d=1,noise=alls=12 -frames:v 1"), &out);
+    out
+}
+fn small(mb: Option<f64>, max_height: Option<u32>) -> media::Compress { media::Compress { target_mb: mb, quality: 60, hevc: false, max_height, gpu: false } }
+fn size(p: &Path) -> u64 { std::fs::metadata(p).unwrap().len() }
+
+#[test]
+fn photos_get_smaller() {
+    let d = dir();
+    let png = photo(d.path(), "photo.png", "2400x1600");
+    let q = shrink(&png, small(None, None));
+    assert!(ext(&q.outputs[0]) == "jpg" && q.after.unwrap() * 3 < q.before.unwrap());
+    for limit in [0.5, 0.05] {
+        let r = shrink(&png, small(Some(limit), None));
+        assert!(size(&r.outputs[0]) as f64 <= limit * 1_048_576.0, "{limit}: {:?}", r.after);
+        assert!(size(&r.outputs[0]) as f64 > limit * 1_048_576.0 * 0.4, "{limit} wasted: {:?}", r.after);
+    }
+    assert_eq!(image::image_dimensions(&shrink(&png, small(None, Some(800))).outputs[0]).unwrap(), (1200, 800));
+    assert!(shrink(&png, small(Some(500.0), None)).outputs.is_empty());
+    let mut glass = image::open(&png).unwrap().to_rgba8();
+    for x in 0..300 { for y in 0..300 { glass.put_pixel(x, y, image::Rgba([0, 0, 0, 0])); } }
+    let see = d.path().join("glass.png");
+    glass.save(&see).unwrap();
+    let r = shrink(&see, small(None, None));
+    assert_eq!(ext(&r.outputs[0]), "webp");
+    assert!(image::open(&r.outputs[0]).unwrap().to_rgba8().get_pixel(100, 100)[3] < 20);
+    no_leftovers(d.path());
+}
+
+#[test]
+fn pdfs_get_smaller_and_keep_their_text() {
+    let d = dir();
+    let png = photo(d.path(), "p.png", "3000x2000");
+    let mut s = blank(d.path());
+    s.edit(Edit::AddImage { page: 0, area: Area { x: 0.1, y: 0.3, w: 0.8, h: 0.4 }, path: Some(png), data: None }).unwrap();
+    s.edit(Edit::AddText { page: 0, x: 0.1, y: 0.1, text: "Still here".into(), style: style(20.0) }).unwrap();
+    let p = d.path().join("big.pdf");
+    s.save(&p).unwrap();
+    let was = look(&s, 0, Area { x: 0.1, y: 0.3, w: 0.8, h: 0.4 });
+    let r = shrink(&p, small(None, None));
+    assert!(r.after.unwrap() * 3 < r.before.unwrap(), "{:?} -> {:?}", r.before, r.after);
+    let after = Session::open(&r.outputs[0], None).unwrap();
+    assert_eq!(texts(&after, 0)[0].0, "Still here");
+    let now = look(&after, 0, Area { x: 0.1, y: 0.3, w: 0.8, h: 0.4 });
+    assert!((0..3).all(|i| (was[i] - now[i]).abs() < 6.0), "{was:?} {now:?}");
+    let r = shrink(&p, small(Some(0.2), None));
+    assert!(size(&r.outputs[0]) <= 209_715, "{:?}", r.after);
+    let e = work(&Work::Compress { src: p.clone(), options: small(Some(0.001), None) }, None, &Ctx::silent()).unwrap_err();
+    assert!(e.contains("smallest"), "{e}");
+}
+
+#[test]
+fn photos_combine_into_one_pdf_in_order() {
+    let d = dir();
+    let srcs: Vec<_> = [("red.png", [250, 0, 0]), ("a blue.png", [0, 0, 250])].iter().map(|(n, c)| {
+        let p = d.path().join(n);
+        image::RgbImage::from_pixel(600, 400, image::Rgb(*c)).save(&p).unwrap();
+        p
+    }).collect();
+    let r = work(&Work::Album { srcs }, None, &Ctx::silent()).unwrap();
+    let s = Session::open(&r.outputs[0], None).unwrap();
+    assert_eq!(s.state().unwrap().pages.len(), 2);
+    let all = Area { x: 0.2, y: 0.2, w: 0.6, h: 0.6 };
+    assert!(look(&s, 0, all)[0] > 230.0 && look(&s, 1, all)[2] > 230.0);
+}
+
+// ---- video editing
+
+fn cutting(src: &Path, start: f64, end: f64, crop: Option<Area>) -> video::Clip { video::Clip { src: src.into(), start, end, crop } }
+
+#[test]
+fn clips_are_trimmed_cropped_and_joined() {
+    let d = dir();
+    let a = clip(d.path(), "a.mp4", "640x360", 6);
+    let b = d.path().join("quiet.mp4");
+    ffmpeg("-f lavfi -i color=red:s=360x640:r=25:d=3 -pix_fmt yuv420p", &b);
+    let go = |clips: Vec<video::Clip>, gpu| {
+        let r = work(&Work::Video { clips, gpu }, None, &Ctx::silent()).unwrap();
+        (media::probe(&r.outputs[0]).unwrap(), r.outputs[0].clone())
+    };
+    let (i, _) = go(vec![cutting(&a, 1.25, 3.5, None)], false);
+    assert!((i.duration - 2.25).abs() < 0.12 && (i.width, i.height) == (640, 360) && !i.audio.is_empty(), "{i:?}");
+    let half = Area { x: 0.5, y: 0.0, w: 0.5, h: 1.0 };
+    let (i, _) = go(vec![cutting(&a, 0.0, 1.0, Some(half))], true);
+    assert_eq!((i.width, i.height), (320, 360));
+    let (i, out) = go(vec![cutting(&a, 0.0, 2.0, None), cutting(&b, 1.0, 2.5, None), cutting(&a, 4.0, 5.0, None)], false);
+    assert!((i.duration - 4.5).abs() < 0.15 && (i.width, i.height) == (640, 360), "{i:?}");
+    // The upright clip sits in the middle, red, with black either side.
+    let f = image::load_from_memory(&video::frame(&out, 2.7).unwrap()).unwrap().to_rgb8();
+    assert!(f.get_pixel(f.width() / 2, f.height() / 2)[0] > 200 && f.get_pixel(10, 100)[0] < 30);
+    let strip = image::load_from_memory(&video::strip(&a, 6.0).unwrap()).unwrap();
+    assert_eq!((strip.width(), strip.height()), (1600, 90));
+    assert!(work(&Work::Video { clips: vec![cutting(&a, 2.0, 2.0, None)], gpu: false }, None, &Ctx::silent()).is_err());
+    no_leftovers(d.path());
+}
+
+// ---- passwords and scans
+
+#[test]
+fn passwords_can_be_added_and_taken_off() {
+    let d = dir();
+    let mut s = blank(d.path());
+    s.edit(Edit::AddText { page: 0, x: 0.1, y: 0.1, text: "Secret plan".into(), style: style(20.0) }).unwrap();
+    let p = d.path().join("locked é.pdf");
+    let word = "pass wörd --x";
+    s.set_lock(Some(word.into())).unwrap();
+    s.save(&p).unwrap();
+    assert!(Session::open(&p, None).is_err() && Session::open(&p, Some("nope".into())).is_err());
+    let mut again = Session::open(&p, Some(word.into())).unwrap();
+    assert!(again.state().unwrap().locked);
+    assert_eq!(texts(&again, 0)[0].0, "Secret plan");
+    // Editing, undoing and saving all keep working, and it stays locked until told otherwise.
+    again.edit(Edit::AddBlank { at: 1 }).unwrap();
+    again.undo().unwrap();
+    again.save(&p).unwrap();
+    assert!(Session::open(&p, None).is_err());
+    again.set_lock(None).unwrap();
+    again.save(&p).unwrap();
+    assert_eq!(texts(&Session::open(&p, None).unwrap(), 0)[0].0, "Secret plan");
+    assert!(s.set_lock(Some(String::new())).is_err() && s.set_lock(Some("a\n--decrypt".into())).is_err());
+}
+
+#[test]
+fn scans_can_be_read_searched_and_converted() {
+    let d = dir();
+    let mut s = blank(d.path());
+    s.edit(Edit::AddText { page: 0, x: 0.1, y: 0.2, text: "The invoice total is 482 dollars".into(), style: style(18.0) }).unwrap();
+    let typed = d.path().join("typed.pdf");
+    s.save(&typed).unwrap();
+    let real = texts(&s, 0).remove(0).1;
+    let png = d.path().join("scan.png");
+    std::fs::write(&png, s.render(0, 2480).unwrap()).unwrap();
+    assert!(ocr::text(&image::open(&png).unwrap()).unwrap().contains("invoice total is 482"));
+    assert!(std::fs::read_to_string(one(&png, "txt")).unwrap().contains("invoice"));
+    let scan = one(&png, "pdf");
+    assert!(std::fs::read_to_string(one(&scan, "txt")).unwrap().contains("invoice total"));
+    assert!(std::fs::read_to_string(one(&scan, "md")).unwrap().contains("invoice total"));
+
+    let mut s = Session::open(&scan, None).unwrap();
+    let all = Area { x: 0.05, y: 0.1, w: 0.9, h: 0.3 };
+    let before = look(&s, 0, all);
+    assert_eq!(s.read_scans(|_, _| {}).unwrap(), 1);
+    assert_eq!(look(&s, 0, all), before, "the added text must be invisible");
+    let mut back = reopened(&mut s, d.path());
+    assert!(pdf::plain_text(&d.path().join("saved.pdf"), &Ctx::silent()).unwrap().contains("invoice total is 482"));
+    assert!(texts(&back, 0).is_empty(), "invisible text shouldn't get in the way of clicking");
+    // Highlighting snaps to text, so where it lands shows the hidden text is in the right place.
+    back.edit(Edit::Highlight { page: 0, area: Area { x: 0.02, y: 0.1, w: 0.96, h: 0.3 }, color: "#ff0000".into() }).unwrap();
+    let blue = |x: f32| look(&back, 0, Area { x, y: real.y + real.h * 0.3, w: 0.01, h: real.h * 0.3 })[2];
+    assert!(blue(real.x + 0.02) < 120.0 && blue(real.x + real.w - 0.03) < 120.0, "not highlighted");
+    assert!(blue(real.x - 0.05) > 250.0 && blue(real.x + real.w + 0.04) > 250.0, "highlighted too far");
+    assert!(s.read_scans(|_, _| {}).is_err(), "nothing left to read");
+}
+
+#[test]
+#[ignore = "downloads the speech model"]
+fn speech_becomes_subtitles() {
+    let d = dir();
+    let wav = d.path().join("talk.wav");
+    let say = format!("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('{}'); $s.Speak('Welcome to the garden show. Today we are planting tomatoes and carrots.'); $s.Dispose()", wav.display());
+    assert!(quiet("powershell.exe").args(["-NoProfile", "-Command", &say]).status().unwrap().success());
+    let srt = std::fs::read_to_string(one(&wav, "srt")).unwrap();
+    assert!(srt.starts_with("1\r\n00:00:0") && srt.contains(" --> ") && srt.to_lowercase().contains("tomatoes"), "{srt}");
+    assert!(std::fs::read_to_string(one(&wav, "txt")).unwrap().to_lowercase().contains("carrots"));
+    let hush = d.path().join("hush.wav");
+    ffmpeg("-f lavfi -i anullsrc -t 3", &hush);
+    assert!(convert(&hush, "srt").unwrap_err().contains("No speech"));
 }

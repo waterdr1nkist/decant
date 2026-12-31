@@ -7,13 +7,24 @@
   import Row from '../lib/Row.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
   import Seg from '../lib/Seg.svelte'
-  import { settings } from '../lib/settings.svelte'
+  import { compressWith, settings, type Preset } from '../lib/settings.svelte'
 
   const o = $derived(settings.compress)
   const jobs = $derived(queue.of('compress'))
   const ready = $derived(jobs.filter((j) => j.state === 'ready'))
   const saved = $derived(jobs.reduce((a, j) => a + (j.before !== null && j.after !== null ? j.before - j.after : 0), 0))
-  const SIZES = [[10, 'Discord'], [16, 'WhatsApp'], [25, 'Email'], [100, 'Larger']] as const
+  const same = (p: Preset) => o.mode === p.mode && (p.mode === 'size' ? o.mb === p.mb : o.quality === p.quality) && o.maxHeight === p.maxHeight && o.hevc === p.hevc
+  const chosen = $derived(settings.presets.find(same))
+  /** Some choices only mean something for videos. */
+  const videos = $derived(!jobs.length || jobs.some((j) => j.detail.kind === 'video'))
+  let naming = $state<string | null>(null)
+  function keep() {
+    const name = naming?.trim()
+    naming = null
+    if (!name) return
+    const { mode, mb, quality, maxHeight, hevc } = $state.snapshot(o)
+    settings.presets = [...settings.presets.filter((p) => p.name !== name), { name, mode, mb, quality, maxHeight, hevc }]
+  }
   let drop = $state<Drop>()
 
   $effect(() => {
@@ -21,25 +32,23 @@
     const paths = app.incoming
     app.incoming = []
     api.inspect(paths).then((files) => {
-      if (!files.length) return say('There were no videos in that folder.', true)
+      if (!files.length) return say('There was nothing to compress in that folder.', true)
       queue.add(...files.filter((f) => !jobs.some((j) => j.detail.path === f.path && j.state === 'ready')).map((f) => {
-        const job = new Job('compress', f.name, { path: f.path, size: f.size })
-        if (f.kind !== 'video') { job.state = 'failed'; job.text = "This isn't a video. Compress only works on videos." }
+        const job = new Job('compress', f.name, { path: f.path, size: f.size, kind: f.kind ?? '' })
+        if (!app.about?.shrinkable.includes(f.name.split('.').pop()!.toLowerCase())) { job.state = 'failed'; job.text = "This can't be compressed. Try a video, a photo or a PDF." }
         return job
       }))
     })
   })
 
-  const run = (job: Job) => queue.start(job, { kind: 'compress', src: job.detail.path!, options: {
-    targetMb: o.mode === 'size' ? o.mb : null, quality: o.quality, hevc: o.hevc, maxHeight: o.maxHeight || null, gpu: o.gpu && !!app.about?.gpu,
-  } }, settings.compressDir)
+  const run = (job: Job) => queue.start(job, { kind: 'compress', src: job.detail.path!, options: compressWith(o, o.gpu && !!app.about?.gpu) }, settings.compressDir)
 </script>
 
 <Page title="Compress">
   {#snippet actions()}
     {#if jobs.length}
       {#if jobs.some((j) => !j.busy && j.state !== 'ready')}<button class="btn bare" onclick={() => queue.clear('compress')}>Clear list</button>{/if}
-      <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add videos</button>
+      <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add files</button>
     {/if}
   {/snippet}
   <div class="split">
@@ -47,24 +56,32 @@
       {#if jobs.length}
         <ul>
           {#each jobs as job (job.id)}
-            <Row {job} label={job.name.split('.').pop() ?? ''} retry={job.detail.size !== undefined && !job.text.startsWith("This isn't") ? () => run(job) : undefined} />
+            <Row {job} label={job.name.split('.').pop() ?? ''} retry={job.detail.size !== undefined && !job.text.startsWith("This can't") ? () => run(job) : undefined} />
           {/each}
         </ul>
       {/if}
       <div class={['empty', { hide: jobs.length > 0 }]}>
-        <Drop bind:this={drop} title="Drop videos to shrink" hint="The original is always kept. You get a smaller MP4 next to it." button="Choose videos" extensions={app.about?.videos ?? ['mp4']} />
+        <Drop bind:this={drop} title="Drop videos, photos or PDFs to shrink" hint="The original is always kept. You get a smaller copy next to it." extensions={app.about?.shrinkable ?? ['mp4']} />
       </div>
     </div>
     <aside>
+      <div class="presets">
+        {#each settings.presets as p (p.name)}
+          <button class="btn" aria-pressed={chosen === p} onclick={() => { const { name, ...rest } = $state.snapshot(p); Object.assign(o, rest) }}><span class="clip">{p.name}</span><small class="num">{p.mode === 'size' ? `${p.mb} MB` : `Quality ${p.quality}`}</small></button>
+        {/each}
+        {#if naming !== null}
+          <form onsubmit={(e) => { e.preventDefault(); keep() }}>
+            <!-- svelte-ignore a11y_autofocus -->
+            <input class="input" autofocus maxlength="24" placeholder="Name this preset" aria-label="Preset name" bind:value={naming} onkeydown={(e) => { if (e.key === 'Escape') naming = null }} />
+            <button class="btn">Save</button>
+          </form>
+        {:else if chosen}<button class="link soft" onclick={() => (settings.presets = settings.presets.filter((p) => p !== chosen))}>Remove this preset</button>
+        {:else}<button class="link" onclick={() => (naming = '')}>Save these as a preset</button>{/if}
+      </div>
       <Seg label="Compress by" bind:value={o.mode} options={[['size', 'To a size'], ['quality', 'By quality']]} />
       {#if o.mode === 'size'}
         <div class="target num"><input class="num" type="number" min="1" max="20000" aria-label="Largest size in megabytes" value={o.mb}
           onchange={(e) => { o.mb = Math.min(20000, Math.max(1, Number(e.currentTarget.value) || 25)); e.currentTarget.value = String(o.mb) }} /> MB or less</div>
-        <div class="sizes">
-          {#each SIZES as [mb, name]}
-            <button class="btn" aria-pressed={o.mb === mb} onclick={() => (o.mb = mb)}><b class="num">{mb} MB</b><small>{name}</small></button>
-          {/each}
-        </div>
       {:else}
         <div>
           <input type="range" min="0" max="100" step="5" aria-label="Quality" bind:value={o.quality} style="--at:{o.quality}%" />
@@ -77,10 +94,10 @@
           {#each [2160, 1440, 1080, 720, 480] as h}<option value={h}>{h === 2160 ? '4K' : `${h}p`} at most</option>{/each}
         </select>
       </label>
-      <label><span>Plays on</span>
+      {#if videos}<label><span>Plays on</span>
         <select bind:value={o.hevc}><option value={false}>Everything</option><option value={true}>Newer devices, better quality</option></select>
-      </label>
-      {#if app.about?.gpu}
+      </label>{/if}
+      {#if videos && app.about?.gpu}
         <label class="row"><span>Use graphics card<small class="soft">Much faster, slightly lower quality</small></span><input class="switch" type="checkbox" role="switch" bind:checked={o.gpu} /></label>
       {/if}
     </aside>
@@ -88,7 +105,7 @@
   {#snippet foot()}
     <SaveTo bind:dir={settings.compressDir} />
     {#if saved > 1048576}<span class="soft num">{(saved / 1048576).toFixed(0)} MB saved so far</span>{/if}
-    <button class="btn pour big" disabled={!ready.length} onclick={() => ready.forEach(run)}>{ready.length > 1 ? `Compress ${ready.length} videos` : 'Compress'}</button>
+    <button class="btn pour big" disabled={!ready.length} onclick={() => ready.forEach(run)}>{ready.length > 1 ? `Compress ${ready.length} files` : 'Compress'}</button>
   {/snippet}
 </Page>
 
@@ -101,8 +118,9 @@
   .target { display: flex; align-items: baseline; gap: 0.35em; font: 600 1.25em/1 var(--display); white-space: nowrap; }
   .target input { width: 3.1ch; field-sizing: content; min-width: 1.4ch; max-width: 6ch; border: 0; border-bottom: 2px solid var(--pour); background: none; padding: 0; font: 700 2.6em/1.05 var(--display); letter-spacing: -0.03em; user-select: text; }
   .target input::-webkit-inner-spin-button { appearance: none; }
-  .sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45em; }
-  .sizes .btn { flex-direction: column; gap: 0; padding: 0.4em; }
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45em; }
+  .presets > .btn { flex-direction: column; gap: 0; padding: 0.4em; min-width: 0; } .presets > .btn span { max-width: 100%; }
+  .presets .link, .presets form { grid-column: 1 / -1; justify-self: start; margin-top: 0.2em; } .presets form { display: flex; gap: 0.4em; } .presets .input { flex: 1; }
   small { font-weight: 400; font-size: 0.86em; opacity: 0.85; display: block; }
   .ends { display: flex; justify-content: space-between; font-size: 0.9em; }
   label { display: flex; flex-direction: column; gap: 0.35em; font-weight: 500; }
