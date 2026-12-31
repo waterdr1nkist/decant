@@ -1,9 +1,10 @@
 <script lang="ts">
   import { open } from '@tauri-apps/plugin-dialog'
+  import type { Snippet } from 'svelte'
   import { app } from './app.svelte'
   import Scene, { type Set } from './Scene.svelte'
-  let { set, title, hint, button = 'Choose files', extensions, multiple = true }:
-    { set: Set; title: string; hint: string; button?: string; extensions: string[]; multiple?: boolean } = $props()
+  let { set, title, hint, button = 'Choose files', extensions, multiple = true, children }:
+    { set: Set; title: string; hint: string; button?: string; extensions: string[]; multiple?: boolean; children?: Snippet } = $props()
 
   export async function browse() {
     const picked = await open({ multiple, filters: [{ name: 'Supported files', extensions }] })
@@ -15,7 +16,7 @@
   <Scene {set} live={app.dragging} />
   <h2>{title}</h2>
   <p class="soft">{hint}</p>
-  <button class="btn pour big" onclick={browse}>{button}</button>
+  <div class="go"><button class="btn pour big" onclick={browse}>{button}</button>{@render children?.()}</div>
 </div>
 
 <style>
@@ -25,6 +26,7 @@
     transition: background 0.2s, border-color 0.2s;
   }
   .over { background: color-mix(in oklch, var(--pour) 12%, transparent); border-color: var(--pour); border-style: solid; }
+  .go { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.7em; }
   h2 { font-size: 1.7em; margin-top: 0.8em; }
   p { max-width: 44ch; margin: 0.5em 0 1.5em; text-wrap: balance; }
 </style>

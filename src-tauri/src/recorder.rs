@@ -1,0 +1,241 @@
+//! What the window, the tray icon and the shortcuts can do with the recorder.
+
+use crate::proc::Res;
+use crate::record::{self, keys, Options, Source};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager};
+
+const SAVE: i32 = 1;
+const RECORD: i32 = 2;
+const TRAY: &str = "decant";
+
+/// The shortcuts as last chosen, and whether the window went out of the way for a recording.
+#[derive(Default)]
+pub struct Chosen(Mutex<(String, String, bool)>);
+impl Chosen {
+    fn read(&self) -> (String, String, bool) { self.0.lock().unwrap().clone() }
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Plan { options: Options, seconds: u32, on_disk: bool, games_only: bool }
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Now { recording: Option<f64>, clips: Option<u32> }
+
+fn now() -> Now { Now { recording: record::recording(), clips: record::clips_on() } }
+
+/// Where recordings go unless another folder was chosen.
+fn folder(app: &AppHandle, dir: Option<PathBuf>) -> Res<PathBuf> {
+    dir.or_else(|| app.path().video_dir().ok().map(|v| v.join("Decant"))).ok_or_else(|| "Choose a folder to save in.".into())
+}
+
+pub fn open(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let _ = w.show();
+    let _ = w.unminimize();
+    let _ = w.set_focus();
+}
+
+/// After anything starts or stops: the shortcuts, the tray icon and the window all follow.
+fn changed(app: &AppHandle) {
+    let (n, (_, record, _)) = (now(), app.state::<Chosen>().read());
+    if let Err(e) = keys::set(RECORD, if n.recording.is_some() || n.clips.is_some() { &record } else { "" }) { trouble(app, &e); }
+    let _ = app.emit("recorder", &n);
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || { let _ = tray(&a, &n); });
+}
+fn trouble(app: &AppHandle, text: &str) { let _ = app.emit("recorder-problem", text); }
+
+/// Problems found while it's running. A window that was closed simply ends its recording.
+fn reporter(app: &AppHandle, taping: bool) -> impl Fn(&str, &str) + Send + Sync + Clone + 'static {
+    let app = app.clone();
+    move |part, text| {
+        let ends = taping && (text == record::GONE || part == "file");
+        if text != record::GONE {
+            trouble(&app, &match part {
+                "picture" => format!("Windows isn't handing over the picture. {text}"),
+                "microphone" => format!("The microphone can't be heard. {text}"),
+                "file" => format!("The recording stopped because it couldn't be written. {text}"),
+                _ => text.to_string(),
+            });
+        }
+        if ends { let app = app.clone(); std::thread::spawn(move || finish(&app)); }
+    }
+}
+
+fn finish(app: &AppHandle) {
+    if record::recording().is_none() { return }
+    let made = record::stop();
+    let hid = std::mem::take(&mut app.state::<Chosen>().0.lock().unwrap().2);
+    if hid { open(app); }
+    changed(app);
+    match made {
+        Ok(files) if files.is_empty() => {}
+        Ok(files) => {
+            if !hid { record::tell(&format!("Recording saved|{}", files[0].file_stem().unwrap_or_default().to_string_lossy()), Some(files[0].clone())); }
+            let _ = app.emit("recorded", files);
+        }
+        Err(e) => trouble(app, &e),
+    }
+}
+fn save(app: &AppHandle) {
+    match record::save_clip() {
+        Ok(p) => { let _ = app.emit("clipped", p); }
+        Err(e) => trouble(app, &e),
+    }
+}
+
+fn tray(app: &AppHandle, n: &Now) -> tauri::Result<()> {
+    if n.recording.is_none() && n.clips.is_none() {
+        app.remove_tray_by_id(TRAY);
+        // Never leave it running with nothing to show for it.
+        if app.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(true)) { open(app); }
+        return Ok(());
+    }
+    let (save, record, _) = app.state::<Chosen>().read();
+    let menu = Menu::new(app)?;
+    let item = |id: &str, text: String| MenuItem::with_id(app, id, text, true, None::<&str>);
+    menu.append(&item("open", "Open Decant".into())?)?;
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    if let Some(s) = n.clips { menu.append(&item("save", format!("Save the last {}\t{save}", if s < 120 { format!("{s} seconds") } else { format!("{} minutes", s / 60) }))?)?; }
+    menu.append(&item("record", format!("{}\t{record}", if n.recording.is_some() { "Stop recording" } else { "Record the screen" }))?)?;
+    if n.clips.is_some() { menu.append(&item("off", "Switch clips off".into())?)?; }
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&item("quit", "Quit Decant".into())?)?;
+    let icon = drop_icon(if n.recording.is_some() { 0xE5_3935 } else { record::colour() });
+    let tip = if n.recording.is_some() { "Decant is recording" } else { "Decant is keeping the last moments ready" };
+    if let Some(t) = app.tray_by_id(TRAY) {
+        t.set_menu(Some(menu))?;
+        t.set_icon(Some(icon))?;
+        return t.set_tooltip(Some(tip));
+    }
+    TrayIconBuilder::with_id(TRAY).icon(icon).tooltip(tip).menu(&menu).show_menu_on_left_click(false)
+        .on_tray_icon_event(|t, e| if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e { open(t.app_handle()) })
+        .on_menu_event(|app, e| {
+            let (app, id) = (app.clone(), e.id().0.clone());
+            // Saving takes a moment, and this is the thread that draws.
+            std::thread::spawn(move || match id.as_str() {
+                "open" => open(&app),
+                "save" => self::save(&app),
+                "record" => pressed(&app, RECORD),
+                "off" => { let _ = app.emit("clips-off", ()); }
+                "quit" => { let _ = app.emit("quit", ()); }
+                _ => {}
+            });
+        })
+        .build(app)?;
+    Ok(())
+}
+
+/// A drop, 32 pixels across, in the given colour with a dark edge so it shows on any taskbar.
+fn drop_icon(colour: u32) -> Image<'static> {
+    const N: i32 = 32;
+    // How far a point is outside the drop: a circle with a tip on top.
+    let out = |x: f32, y: f32| {
+        let (dx, dy) = (x - 16.0, y - 19.5);
+        let circle = dx.hypot(dy) - 10.0;
+        let tip = if y < 19.5 { dx.abs() * 0.88 - (y - 1.0) * 0.47 } else { 99.0 };
+        circle.min(tip.max(y - 19.5))
+    };
+    let mut px = Vec::with_capacity((N * N * 4) as usize);
+    for y in 0..N { for x in 0..N {
+        let d = out(x as f32 + 0.5, y as f32 + 0.5);
+        let (inside, edge) = ((0.5 - d - 1.2).clamp(0.0, 1.0), (0.5 - d + 0.6).clamp(0.0, 1.0));
+        for shift in [16, 8, 0] { px.push((((colour >> shift) & 255) as f32 * inside + 24.0 * (1.0 - inside)) as u8); }
+        px.push((edge * 255.0) as u8);
+    } }
+    Image::new_owned(px, N as u32, N as u32)
+}
+
+fn pressed(app: &AppHandle, key: i32) {
+    if key == SAVE { save(app) }
+    else if record::recording().is_some() { finish(app) }
+    else { let _ = app.emit("record-key", ()); }
+}
+pub fn listen(app: &AppHandle) {
+    let app = app.clone();
+    keys::listen(move |key| { let app = app.clone(); std::thread::spawn(move || pressed(&app, key)); });
+}
+/// Finishes the file when Decant closes for whatever reason.
+pub fn leave() { let _ = record::stop(); record::stop_clips(); }
+
+#[tauri::command(async)]
+pub fn record_sources() -> record::Sources { record::sources() }
+#[tauri::command(async)]
+pub fn record_shot(source: Source) -> Res<tauri::ipc::Response> { record::shot(&source).map(tauri::ipc::Response::new) }
+#[tauri::command(async)]
+pub fn recorder_now() -> Now { now() }
+/// The shortcuts and the colour of messages on the screen.
+#[tauri::command(async)]
+pub fn recorder_look(app: AppHandle, save: String, record: String, colour: u32) -> Res {
+    record::set_colour(colour);
+    let (old_save, old_record) = {
+        let state = app.state::<Chosen>();
+        let mut c = state.0.lock().unwrap();
+        (std::mem::replace(&mut c.0, save.clone()), std::mem::replace(&mut c.1, record.clone()))
+    };
+    let n = now();
+    if n.recording.is_none() && n.clips.is_none() { return Ok(()) }
+    if n.clips.is_some() && old_save != save { keys::set(SAVE, &save)?; }
+    if old_record != record { keys::set(RECORD, &record)?; }
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || { let _ = tray(&a, &n); });
+    Ok(())
+}
+#[tauri::command(async)]
+pub fn start_recording(app: AppHandle, options: Options, dir: Option<PathBuf>, hide: bool) -> Res {
+    let to: PathBuf = folder(&app, dir)?;
+    // Out of the way first, so it isn't the first thing you see.
+    let w = app.get_webview_window("main").filter(|w| hide && w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true));
+    if let Some(w) = &w { let _ = w.minimize(); std::thread::sleep(std::time::Duration::from_millis(260)); }
+    if let Err(e) = record::start(options, &to, reporter(&app, true)) {
+        if w.is_some() { open(&app); }
+        return Err(e);
+    }
+    let state = app.state::<Chosen>();
+    state.0.lock().unwrap().2 = w.is_some();
+    changed(&app);
+    let key = state.read().1;
+    record::tell(&format!("Recording|{key} stops it"), None);
+    Ok(())
+}
+#[tauri::command(async)]
+pub fn stop_recording(app: AppHandle) { finish(&app) }
+/// None switches clips off.
+#[tauri::command(async)]
+pub fn set_clips(app: AppHandle, plan: Option<Plan>, dir: Option<PathBuf>) -> Res {
+    let was = record::clips_on().is_some();
+    let Some(p) = plan else {
+        record::stop_clips();
+        let _ = keys::set(SAVE, "");
+        if was { changed(&app); }
+        return Ok(());
+    };
+    // A clip nobody can save is no use, so the shortcut comes first.
+    if let Err(e) = keys::set(SAVE, &app.state::<Chosen>().read().0) { record::stop_clips(); changed(&app); return Err(e); }
+    let made = folder(&app, dir).and_then(|to| record::start_clips(p.options, p.seconds, to, p.on_disk, p.games_only, reporter(&app, false)));
+    changed(&app);
+    made
+}
+#[tauri::command(async)]
+pub fn save_clip(app: AppHandle) { save(&app) }
+#[tauri::command(async)]
+pub fn recordings_folder(app: AppHandle, dir: Option<PathBuf>) -> Res<PathBuf> {
+    let to = folder(&app, dir)?;
+    std::fs::create_dir_all(&to).map_err(|e| e.to_string())?;
+    Ok(to)
+}
+#[tauri::command(async)]
+pub fn open_folder(app: AppHandle, dir: PathBuf) -> Res {
+    use tauri_plugin_opener::OpenerExt;
+    let dir: &Path = &dir;
+    if !dir.is_dir() { return Err("This folder was moved or deleted.".into()); }
+    app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}

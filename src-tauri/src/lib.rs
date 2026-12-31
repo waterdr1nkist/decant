@@ -1,5 +1,6 @@
 //! Decant's backend: commands the window can call, and the jobs it runs.
 
+mod clean;
 mod docs;
 mod download;
 mod formats;
@@ -10,8 +11,13 @@ mod menu;
 mod net;
 mod ocr;
 mod pdf;
+mod photos;
 mod proc;
+mod record;
+mod recorder;
+mod rename;
 mod sheets;
+mod sound;
 mod speech;
 #[cfg(test)]
 mod tests;
@@ -39,6 +45,10 @@ enum Work {
     Album { srcs: Vec<PathBuf> },
     /// Trimming, cropping and joining.
     Video { clips: Vec<video::Clip>, gpu: bool },
+    Photo { src: PathBuf, edit: photos::Edit },
+    Sound { mix: sound::Mix },
+    /// Taking hidden details out.
+    Clean { src: PathBuf },
     /// Fetching a newer Decant.
     Update,
 }
@@ -96,6 +106,25 @@ fn work(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             let st = Staging::new(&beside(&clips.first().ok_or("Add a video first.")?.src)?)?;
             let made = video::make(clips, *gpu, &st, ctx)?;
             Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
+        }
+        Work::Photo { src, edit } => {
+            if !src.exists() { return Err("This photo was moved or deleted.".into()); }
+            let st = Staging::new(&beside(src)?)?;
+            let made = photos::make(src, edit, &st, ctx)?;
+            Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
+        }
+        Work::Sound { mix } => {
+            let st = Staging::new(&beside(&mix.pieces.first().ok_or("Add a sound first.")?.src)?)?;
+            let made = sound::make(mix, &st, ctx)?;
+            Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
+        }
+        Work::Clean { src } => {
+            if !src.exists() { return Err("This file was moved or deleted.".into()); }
+            let st = Staging::new(&beside(src)?)?;
+            Ok(match clean::make(src, &st, ctx)? {
+                Some((made, note)) => Done { outputs: vec![st.commit(&made)?], note, ..Default::default() },
+                None => Done { note: "Nothing hidden was found, so this file is fine as it is".into(), ..Default::default() },
+            })
         }
         Work::Update => updates::fetch(ctx).map(|()| Done::default()),
     }
@@ -189,7 +218,7 @@ fn look_up(app: AppHandle, jobs: State<Jobs>, id: String, url: String, whole_pla
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct About { version: String, downloader: String, gpu: bool, downloads: Option<PathBuf>, inputs: Vec<&'static str>, videos: Vec<&'static str>, shrinkable: Vec<&'static str>, fonts: Vec<&'static str> }
+struct About { version: String, downloader: String, gpu: bool, downloads: Option<PathBuf>, inputs: Vec<&'static str>, videos: Vec<&'static str>, shrinkable: Vec<&'static str>, photos: Vec<&'static str>, sounds: Vec<&'static str>, cleanable: Vec<&'static str>, fonts: Vec<&'static str> }
 
 #[tauri::command(async)]
 fn about(app: AppHandle) -> About {
@@ -198,7 +227,7 @@ fn about(app: AppHandle) -> About {
         downloader: download::version().unwrap_or_default(),
         gpu: media::encoder_works("h264_nvenc"),
         downloads: app.path().download_dir().ok(),
-        inputs: formats::accepted(), videos: formats::video_inputs(), shrinkable: formats::shrinkable(), fonts: pdf::font_names(),
+        inputs: formats::accepted(), videos: formats::video_inputs(), shrinkable: formats::shrinkable(), photos: formats::photos(), sounds: formats::sounds(), cleanable: clean::accepted(), fonts: pdf::font_names(),
     }
 }
 
@@ -245,6 +274,42 @@ fn pdf_extract(pages: Vec<u16>, path: PathBuf) -> Res { pdf::with(|s| s.extract(
 #[tauri::command(async)]
 fn pdf_split(dir: PathBuf) -> Res<Vec<PathBuf>> { pdf::with(|s| s.split(&dir)) }
 
+/// `id` is what progress is reported under, for the first time, when the background remover has to be fetched.
+#[tauri::command(async)]
+fn photo_preview(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, cut: bool) -> Res<tauri::ipc::Response> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    jobs.0.lock().unwrap().insert(id.clone(), cancel.clone());
+    let made = photos::preview(&path, cut, &context(&app, &id, cancel));
+    jobs.0.lock().unwrap().remove(&id);
+    made.map(tauri::ipc::Response::new)
+}
+#[tauri::command(async)]
+fn remover_ready() -> bool { photos::model_ready() }
+#[tauri::command(async)]
+fn forget_remover() -> Res { photos::forget_model() }
+#[tauri::command(async)]
+fn sound_wave(path: PathBuf, seconds: f64) -> Res<tauri::ipc::Response> { sound::wave(&path, seconds).map(tauri::ipc::Response::new) }
+#[tauri::command(async)]
+fn hidden_details(path: PathBuf) -> Res<Vec<clean::Detail>> { clean::find(&path) }
+#[tauri::command(async)]
+fn plan_names(files: Vec<PathBuf>, rule: rename::Rule) -> Vec<rename::Row> { rename::plan(&files, &rule) }
+#[tauri::command(async)]
+fn rename_files(pairs: Vec<(PathBuf, PathBuf)>) -> Res { rename::apply(&pairs) }
+/// Every file directly inside the folders, and the files themselves. Hidden ones stay out of it.
+#[tauri::command(async)]
+fn files_in(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    use std::os::windows::fs::MetadataExt;
+    paths.into_iter().flat_map(|p| {
+        if !p.is_dir() { return vec![p]; }
+        let mut inside: Vec<_> = std::fs::read_dir(&p).into_iter().flatten().flatten().map(|e| e.path())
+            .filter(|f| std::fs::metadata(f).is_ok_and(|m| m.is_file() && m.file_attributes() & 6 == 0)).collect();
+        inside.sort_by_key(|p| p.to_string_lossy().to_lowercase());
+        inside
+    }).collect()
+}
+#[tauri::command(async)]
+fn still_there(paths: Vec<PathBuf>) -> Vec<bool> { paths.iter().map(|p| p.exists()).collect() }
+
 /// Files handed to Decant from outside, and the tool they're meant for if the person chose one.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 struct Opened { tool: Option<&'static str>, paths: Vec<PathBuf> }
@@ -258,6 +323,9 @@ fn opened(args: impl Iterator<Item = String>) -> Opened {
             "--compress" => o.tool = Some("compress"),
             "--video" => o.tool = Some("video"),
             "--pdf" => o.tool = Some("pdf"),
+            "--photo" => o.tool = Some("photo"),
+            "--sound" => o.tool = Some("sound"),
+            "--clean" => o.tool = Some("clean"),
             _ => o.paths.extend(Some(PathBuf::from(a)).filter(|p| p.is_file())),
         }
     }
@@ -337,16 +405,14 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
+            recorder::open(app);
             app.state::<Waiting>().0.lock().unwrap().push(opened(args.into_iter().skip(1)));
             let _ = app.emit("open-files", ());
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Jobs::default())
+        .manage(recorder::Chosen::default())
         .manage(Waiting(Mutex::new(vec![opened(std::env::args().skip(1))])))
         .setup(|app| {
             if !cfg!(debug_assertions) {
@@ -354,13 +420,18 @@ pub fn run() {
             }
             download::set_home(app.path().app_local_data_dir()?.join("downloader"));
             speech::set_home(app.path().app_local_data_dir()?.join("speech"));
+            photos::set_home(app.path().app_local_data_dir()?.join("photos"));
+            recorder::listen(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, inspect, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
             check_update, install_update, open_page, window_edge, cover_maximise, thumbnail, open_file, copied_files, pdf_lock, pdf_read_scans,
+            photo_preview, remover_ready, forget_remover, sound_wave, hidden_details, plan_names, rename_files, files_in, still_there,
+            recorder::record_sources, recorder::record_shot, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])
-        .run(tauri::generate_context!())
-        .expect("Decant couldn't start");
+        .build(tauri::generate_context!())
+        .expect("Decant couldn't start")
+        .run(|_, e| if matches!(e, tauri::RunEvent::Exit) { recorder::leave() });
 }

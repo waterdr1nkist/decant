@@ -12,7 +12,14 @@ level is the real progress. Everything else stays quiet so the jars are what you
 | Download | Paste a link, pick video or sound, go |
 | Compress | Say how small, or press a preset, and see how much was saved |
 | Edit video | Drag two handles, keep that part |
-| PDF | Click something on the page and change it |
+| Edit sound | Drag two handles on the wave, keep that part |
+| Edit photos | See the photo as it will be saved, and do the same to all of them |
+| Edit PDF | Click something on the page and change it |
+| Record | Choose what to record on a picture of the screen, press one button |
+| Record, Clips | Save what just happened with one key, without leaving the game |
+| Clean files | See what a file says about you before you share it |
+| Rename files | See every new name before anything changes |
+| History | Find the thing you made yesterday |
 
 Every tool has the same shape: a title, the work in the middle, and one main button at the bottom
 right next to where files will be saved. The PDF editor swaps the bottom bar for a floating toolbar.
@@ -64,6 +71,9 @@ colour switches between dark and light by measured contrast. The pour is never u
 
 - The page's own title row is the title bar. Minimise, maximise and close sit at its right end, so nothing is
   added above the page. `--top` is the row's height and `--keys` is the room those buttons take.
+- The three buttons are small glass wells with liquid in them, not the system's icons. Minimise is a wave settling,
+  maximise is an open jar, restore is one jar pouring into another, and close is two curved strokes that cross. The liquid rises
+  on hover, red for Close. Their size, order and place stay the Windows ones, so nobody has to look for them.
 - Any empty part of that row, or of the sidebar, moves the window. Double-clicking it maximises.
 - Each button reaches the very top of the window, and Close reaches the corner, so they're easy to hit.
 - The page can't offer Windows 11's snap layouts by itself. A small see-through native window sits over the
@@ -167,7 +177,8 @@ The model is an old tape deck: keys in a slot, one of them held down.
 ## Empty pages
 
 Each tool's empty page shows what it does, told with jars: a shelf for Convert, a tap for Download, a funnel for
-Compress, a cut strip of film for Edit video, a page and ink for Edit PDF. They move once as they arrive, then
+Compress, a cut strip of film for Edit video, a wave with its middle kept for Edit sound, a framed photo for Edit photos,
+a page and ink for Edit PDF, a sieve for Clean files, three numbered jars for Rename files, and a row of emptying jars for History. They move once as they arrive, then
 stay still until files are held over them.
 
 ## Files in a list
@@ -176,6 +187,14 @@ stay still until files are held over them.
   rows on screen, so they don't slow the real work down.
 - A compressed file shows a tube that drains from its old size to its new one. The bottom bar adds them all up as two jars.
 - Taking files off a list can be undone. When files finish while you're on another page, a message takes you back.
+
+## Recording
+
+- Recording, clips and the microphone are off until they're switched on, and it's never a secret that they're on: a dot on the
+  sidebar, a drop by the clock, and a red taskbar button while a recording runs.
+- One key works in every program, and only while there's something for it to do, so Decant doesn't take keys from other programs.
+- The message that a clip is saved comes out of the edge of the screen, never takes the keyboard, and isn't in the recording.
+- Closing the window asks whether to stop or carry on out of sight. It never just throws a recording away.
 
 ## Type
 
@@ -194,7 +213,7 @@ show, the tool Decant opens with, where each tool saves, and how many jobs run a
 - Files are checked the moment they're added, and a problem is shown on that file's own row with
   what to do about it.
 - Dragging always has a button that does the same thing. Resting on a tool in the sidebar while dragging opens it.
-- Originals are never changed or overwritten. Only the PDF editor's Save replaces a file.
+- Originals are never changed or overwritten. Only the PDF editor's Save replaces a file, and Rename changes only names and can be undone.
 - Buttons say what will happen: "Convert 4 files", not "Start".
 - Anything that acts by itself is off until it's switched on, says what it did in the same list as
   everything else, and never touches the files it was given. The exceptions are the right-click menu

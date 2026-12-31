@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type Set = 'convert' | 'download' | 'compress' | 'video' | 'pdf'
+  export type Set = 'convert' | 'download' | 'compress' | 'video' | 'pdf' | 'sound' | 'photo' | 'clean' | 'rename' | 'history'
 </script>
 
 <script lang="ts">
@@ -34,6 +34,25 @@
       <g class="cut a"><rect x="49" width="6" height="84" rx="3" /></g><g class="cut b"><rect x="196" width="6" height="84" rx="3" /></g>
     </svg>
     <div class="over"><Jar size={76} level={live ? 0.85 : 0.5} state={mood} label="MP4" /></div>
+  {:else if set === 'sound'}
+    <svg class="wavy" viewBox="0 0 250 92" width="250" height="92" aria-hidden="true">
+      {#each [18, 34, 26, 52, 70, 44, 62, 88, 74, 50, 80, 58, 36, 64, 42, 24, 38, 20] as h, n}<rect class={{ kept: n > 2 && n < 15 }} x={4 + n * 13.700} y={46 - h / 2} width="8" height={h} rx="4" style="animation-delay:{n * 14}ms" />{/each}
+    </svg>
+    <div class="over"><Jar size={76} level={live ? 0.85 : 0.5} state={mood} label="MP3" /></div>
+  {:else if set === 'photo'}
+    <svg class="snap" viewBox="0 0 150 122" width="150" height="122" aria-hidden="true">
+      <rect class="paper" x="2" y="2" width="146" height="118" rx="7" /><rect class="sky" x="12" y="12" width="126" height="84" rx="3" /><circle class="sun" cx="104" cy="36" r="11" />
+      <path class="hill" d="M12 96V74l30-26 26 24 18-14 52 34v4z" /><path class="frame" d="M34 40V26h16M116 26h0M34 70v14h16" />
+    </svg>
+    <Jar size={78} level={live ? 0.85 : 0.55} state={mood} label="JPG" />
+  {:else if set === 'clean'}
+    <Jar size={84} level={live ? 0.5 : 0.75} state={mood} label="GPS" />
+    <svg class="sieve" viewBox="0 0 74 66" width="74" height="66" aria-hidden="true"><path class="cup" d="M5 12h52a26 26 0 0 1-52 0z" /><path class="cup" d="M57 14l14-7" />{#each [[18, 21], [28, 19], [38, 21], [23, 29], [33, 30], [43, 27]] as [x, y]}<circle cx={x} cy={y} r="1.900" />{/each}<path class="drops" d="M25 48v6M37 46v9M31 56v6" /></svg>
+    <Jar size={100} level={live ? 0.9 : 0.6} state={mood} label="JPG" />
+  {:else if set === 'rename'}
+    {#each ['001', '002', '003'] as n, i}<Jar size={[78, 94, 78][i]} level={live ? 0.85 : [0.4, 0.55, 0.7][i]} state={mood} label={n} />{/each}
+  {:else if set === 'history'}
+    {#each [0.9, 0.62, 0.34, 0.12] as l}<Jar size={58} level={l} />{/each}
   {:else}
     <svg class="page" viewBox="0 0 96 122" width="96" height="122" aria-hidden="true">
       <path class="paper" d="M6 2h60l24 24v92a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3z" /><path class="fold" d="M66 2v21a3 3 0 0 0 3 3h21" />
@@ -58,7 +77,10 @@
   .live .fall { animation-iteration-count: infinite; }
   @keyframes drip { from { opacity: 1; scale: 0.3; translate: 0 -4px; } 35% { opacity: 1; scale: 1; translate: 0; } to { opacity: 1; translate: 0 52px; } }
   .funnel { margin-bottom: 38px; rotate: -8deg; } .cup { fill: var(--sunk); stroke: var(--soft); stroke-width: 1.8; stroke-linejoin: round; } .fill { fill: var(--pour); }
-  .video { align-items: center; } .strip { fill: color-mix(in oklch, var(--ink), var(--glass) 40%); } :global([data-mode='dark']) .strip { fill: color-mix(in oklch, var(--line), var(--surface) 20%); }
+  .video, .sound { align-items: center; }
+  .wavy rect { fill: color-mix(in oklch, var(--soft) 45%, transparent); transform-box: fill-box; transform-origin: center; animation: swell 0.36s var(--spring) backwards; } .wavy .kept { fill: color-mix(in srgb, var(--pour), var(--surface) 12%); } @keyframes swell { from { transform: scaleY(0.1); } }
+  .sky { fill: color-mix(in oklch, var(--glass), var(--surface) 62%); } .hill { fill: color-mix(in oklch, var(--glass), var(--surface) 22%); } .sun { fill: var(--pour); } .frame { fill: none; stroke: var(--pour); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .sieve { margin-bottom: 26px; } .sieve circle { fill: var(--soft); } .drops { fill: none; stroke: var(--pour); stroke-width: 4; stroke-linecap: round; } .strip { fill: color-mix(in oklch, var(--ink), var(--glass) 40%); } :global([data-mode='dark']) .strip { fill: color-mix(in oklch, var(--line), var(--surface) 20%); }
   .cell { fill: color-mix(in oklch, var(--soft) 45%, transparent); } .kept { fill: color-mix(in srgb, var(--pour), var(--surface) 22%); } .hole { fill: var(--bg); opacity: 0.8; }
   .cut rect { fill: var(--pour); stroke: var(--surface); stroke-width: 2; } .cut { animation: trim 0.5s 0.15s var(--settle) backwards; } .a { --go: -47px; } .b { --go: 47px; }
   @keyframes trim { from { translate: var(--go) 0; } }

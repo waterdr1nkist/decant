@@ -11,7 +11,8 @@
   import { check, update as newer } from '../lib/updates.svelte'
   import { GLASS, OLED, pourColour, theme, resetLook, settings, type Glass, type Tool } from '../lib/settings.svelte'
 
-  const SHORTCUTS = [['Ctrl 1–5', 'Switch tool'], ['Ctrl O', 'Choose files'], ['Ctrl V', 'Paste copied files or a link'], ['Ctrl S', 'Save the open PDF'], ['Ctrl ,', 'Settings'], ['F11', 'Full screen']]
+  const SHORTCUTS = [['Ctrl 1–9', 'Switch tool'], ['Ctrl O', 'Choose files'], ['Ctrl V', 'Paste copied files or a link'], ['Ctrl S', 'Save the open PDF'], ['Ctrl ,', 'Settings'], ['F11', 'Full screen']]
+  const shortcuts = $derived([...SHORTCUTS, [settings.keys.record.replaceAll('+', ' '), 'Stop a recording, from any program'], [settings.keys.save.replaceAll('+', ' '), 'Save a clip, while clips are on']])
   const POURS = [['#f0a81e', 'Amber'], ['#ff8f66', 'Coral'], ['#e8638c', 'Rose'], ['#a98bf5', 'Violet'], ['#5b9dff', 'Blue'], ['#3fbfa3', 'Sea green'], ['#a3c94a', 'Lime']]
   const THEN = [['jpg', 'Convert to JPG'], ['png', 'Convert to PNG'], ['webp', 'Convert to WebP'], ['pdf', 'Convert to PDF'], ['docx', 'Convert to Word'], ['mp4', 'Convert to MP4'], ['mp3', 'Convert to MP3'], ['srt', 'Make subtitles']]
   type Theme = { name: string; h: number; h2: number; c: number; pour: string }
@@ -22,6 +23,9 @@
   let models = $state<SpeechModel[]>([])
   const readModels = () => api.speechModels().then((m) => (models = m))
   readModels()
+  let remover = $state(false)
+  const readRemover = () => api.removerReady().then((r) => (remover = r))
+  readRemover()
   async function setWatch(on: boolean) {
     if (on && !settings.watch.dir) {
       const dir = await open({ directory: true, title: 'Choose a folder to watch' })
@@ -66,6 +70,7 @@
 <Page title="Settings">
   {#snippet actions()}<button class="btn bare" onclick={() => spread(resetLook)}>Reset appearance</button>{/snippet}
   <div class="cols">
+    <div class="col">
     <section>
       <h2>Appearance</h2>
       <Seg label="Mode" bind:value={() => settings.mode, (m) => spread(() => (settings.mode = m))} options={[['system', 'Auto'], ['light', 'Light'], ['slate', 'Slate'], ['dark', 'Dark'], ['oled', 'OLED']]} />
@@ -102,7 +107,14 @@
       <label class="line"><span>File previews<small class="soft">A small picture beside each photo, video and PDF.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.previews} /></label>
       <label class="line"><span>Sounds<small class="soft">Soft clicks on buttons, and a drop when a file is done.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.sounds, (on) => { settings.sounds = on; if (on) sound('done') }} /></label>
     </section>
-    <div class="right">
+      <section>
+        <h2>Shortcuts</h2>
+        <dl>
+          {#each shortcuts as [keys, what]}<div class="line"><dt>{what}</dt><dd>{#each keys.split(' ') as k}<kbd>{k}</kbd>{/each}</dd></div>{/each}
+        </dl>
+      </section>
+    </div>
+    <div class="col">
       <section>
         <h2>Tools</h2>
         <ul>
@@ -124,12 +136,18 @@
         <div class="line"><span>Downloaded</span><SaveTo bind:dir={settings.downloadDir} beside={false} /></div>
         <div class="line"><span>Compressed</span><SaveTo bind:dir={settings.compressDir} /></div>
         <div class="line"><span>Edited videos</span><SaveTo bind:dir={settings.videoDir} /></div>
+        <div class="line"><span>Edited sound</span><SaveTo bind:dir={settings.soundDir} /></div>
+        <div class="line"><span>Edited photos</span><SaveTo bind:dir={settings.photoDir} /></div>
+        <div class="line"><span>Cleaned files</span><SaveTo bind:dir={settings.cleanDir} /></div>
+        <div class="line"><span>Recordings</span><SaveTo bind:dir={settings.recordDir} fallback="Videos, in Decant" /></div>
         <label class="line"><span>Photo quality <b class="num">{settings.imageQuality}</b></span><input type="range" min="40" max="100" bind:value={settings.imageQuality} style="--at:{((settings.imageQuality - 40) / 60) * 100}%" /></label>
         <label class="line"><span>Right-click menu<small class="soft">Convert, compress or edit files straight from Windows. On Windows 11, look under Show more options.</small></span><input class="switch" type="checkbox" role="switch" checked={menu} onchange={(e) => setMenu(e.currentTarget.checked)} /></label>
+        <label class="line"><span>Remember what I made<small class="soft">Fills the History page. The list stays on this PC.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.remember} /></label>
         <label class="line"><span>Jobs at once</span><select bind:value={settings.parallel}>{#each [1, 2, 3, 4, 6] as n}<option value={n}>{n}</option>{/each}</select></label>
         {#each models.filter((m) => m.ready) as m}
           <div class="line"><span>{m.id === 'fast' ? 'Quick' : 'More accurate'} speech model<small class="soft num">{m.mb} MB. It's fetched again if you need it.</small></span><button class="btn" onclick={() => api.forgetSpeechModel(m.id).then(readModels, (e) => say(String(e), true))}>Remove</button></div>
         {/each}
+        {#if remover}<div class="line"><span>Background remover<small class="soft num">44 MB. It's fetched again if you need it.</small></span><button class="btn" onclick={() => api.forgetRemover().then(readRemover, (e) => say(String(e), true))}>Remove</button></div>{/if}
       </section>
       <section>
         <h2>By itself</h2>
@@ -145,12 +163,6 @@
         <label class="line"><span>Look for new versions<small class="soft">Asks GitHub when Decant opens.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.checkUpdates} /></label>
       </section>
       <section>
-        <h2>Shortcuts</h2>
-        <dl>
-          {#each SHORTCUTS as [keys, what]}<div class="line"><dt>{what}</dt><dd>{#each keys.split(' ') as k}<kbd>{k}</kbd>{/each}</dd></div>{/each}
-        </dl>
-      </section>
-      <section>
         <h2>About</h2>
         <p class="soft">Decant {app.about?.version ?? ''} is free and open source. Files never leave this PC.</p>
         <div class="line"><span>New versions<small class="soft"><button class="link soft" onclick={() => api.openPage('/releases').catch((e) => say(String(e), true))}>See what changed</button></small></span>
@@ -164,7 +176,7 @@
 
 <style>
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2em; align-items: start; }
-  .right { display: grid; gap: 1.2em; }
+  .col { display: grid; gap: 1.2em; }
   /* Five modes have to fit at the largest text size. They share the full width anyway. */
   section > :global(.seg > label) { padding-inline: 0.3em; }
   section { display: flex; flex-direction: column; align-items: stretch; gap: calc(1em * var(--gap)); padding: 1.3em 1.4em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); min-width: 0; }

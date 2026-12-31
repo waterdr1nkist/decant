@@ -1,5 +1,7 @@
-export type Tool = 'convert' | 'download' | 'compress' | 'video' | 'pdf'
-export const TOOLS: Tool[] = ['convert', 'download', 'compress', 'video', 'pdf']
+import type { Capture, Rule } from './api'
+
+export type Tool = 'convert' | 'download' | 'compress' | 'video' | 'sound' | 'photo' | 'pdf' | 'record' | 'clean' | 'rename' | 'history'
+export const TOOLS: Tool[] = ['convert', 'download', 'compress', 'video', 'sound', 'photo', 'pdf', 'record', 'clean', 'rename', 'history']
 
 export type Preset = { name: string; mode: 'size' | 'quality'; mb: number; quality: number; maxHeight: number; hevc: boolean }
 const preset = (name: string, p: Partial<Preset>): Preset => ({ name, mode: 'size', mb: 25, quality: 50, maxHeight: 0, hevc: false, ...p })
@@ -52,6 +54,11 @@ const defaults = {
   convertDir: null as string | null,
   compressDir: null as string | null,
   videoDir: null as string | null,
+  soundDir: null as string | null,
+  photoDir: null as string | null,
+  cleanDir: null as string | null,
+  /** null is Decant in the Videos folder. */
+  recordDir: null as string | null,
   /** null is the Windows Downloads folder. */
   downloadDir: null as string | null,
   parallel: 2,
@@ -63,6 +70,20 @@ const defaults = {
     preset('Discord clip', { mb: 20 }), preset('WhatsApp', { mb: 16 }), preset('Email', { mb: 25 }),
     preset('Website photo', { mode: 'quality', quality: 60, maxHeight: 1080 }),
   ],
+  photo: { longest: 0, marked: false, mark: { text: '', place: 'br', size: 5, strength: 70 }, back: 'keep' as 'keep' | 'clear' | 'colour' | 'blur', colour: '#ffffff', target: 'same' },
+  sound: { fadeIn: 0, fadeOut: 0, even: false, target: 'mp3' },
+  rename: { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0 } as Rule,
+  record: {
+    source: { kind: 'screen', id: '' }, area: null, fps: 60, maxHeight: 0, quality: 1, hevc: false, cursor: true, sound: true, gameOnly: false,
+    mic: false, micDevice: '', micVolume: 100,
+  } as Capture,
+  /** Minimises Decant while it records. */
+  recordHide: true,
+  /** `then` is a preset's name: a small copy is made of every clip. */
+  clips: { on: false, screen: '', seconds: 30, onDisk: false, gamesOnly: false, gameSound: false, then: '' },
+  keys: { save: 'Ctrl+F10', record: 'Ctrl+F9' },
+  /** Keeps a list of what Decant has made, on this PC only. */
+  remember: true,
   speech: 'fast' as 'fast' | 'accurate',
   /** `then` is a format to convert to, or "preset:" and a preset's name. */
   watch: { on: false, dir: null as string | null, then: 'jpg' },
@@ -77,9 +98,14 @@ function load(): Settings {
   const fresh = structuredClone(defaults)
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    const s: Settings = { ...fresh, ...saved, download: { ...fresh.download, ...saved.download }, compress: { ...fresh.compress, ...saved.compress }, watch: { ...fresh.watch, ...saved.watch } }
+    const s: Settings = { ...fresh, ...saved }
+    for (const k of ['download', 'compress', 'watch', 'photo', 'sound', 'rename', 'record', 'clips', 'keys'] as const) Object.assign(s, { [k]: { ...fresh[k], ...saved[k] } })
+    // A window from last time is long gone, and so is what an area was drawn on.
+    if (s.record.source.kind === 'window') Object.assign(s.record, { source: fresh.record.source, area: null })
     // Tools added in a later version still have to show up for people with saved settings.
-    s.order = [...s.order.filter((t) => TOOLS.includes(t)), ...TOOLS.filter((t) => !s.order.includes(t))]
+    const kept = s.order.filter((t) => TOOLS.includes(t))
+    const moved = kept.some((t, i) => i > 0 && TOOLS.indexOf(t) < TOOLS.indexOf(kept[i - 1]))
+    s.order = moved ? [...kept, ...TOOLS.filter((t) => !kept.includes(t))] : [...TOOLS]
     // Discord raised its free limit from 10 to 20 MB in August 2026.
     if (!saved.rev) {
       const old = s.presets.find((p) => p.name === 'Discord clip' && p.mode === 'size' && p.mb === 10)

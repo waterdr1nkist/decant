@@ -1,0 +1,175 @@
+//! Keeps the video of the replay in files on the drive instead of in memory.
+
+// From Crust, https://github.com/kleo6647/Crust, changed to fit Decant.
+// MIT License, Copyright (c) 2026 kleo6647. The full licence is in THIRD_PARTY.md.
+
+use super::buffer::{Packet, SECOND, Shared};
+use std::fs::{File, OpenOptions};
+use std::io::Result;
+use std::os::windows::fs::{FileExt, OpenOptionsExt};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_FLAG_DELETE_ON_CLOSE};
+
+/// Seconds of video in one file. A file is deleted when the replay needs nothing in it anymore.
+const FILE_SECONDS: i64 = 10;
+const PREFIX: &str = "decant-clips-";
+
+/// A piece of a file.
+#[derive(Clone)]
+pub struct Place {
+    file: Arc<File>,
+    start: u64,
+    length: usize,
+}
+
+impl Place {
+    pub fn read(&self) -> Result<Arc<[u8]>> {
+        let mut data = vec![0; self.length];
+        let mut done = 0;
+        while done < data.len() {
+            match self.file.seek_read(&mut data[done..], self.start + done as u64)? {
+                0 => return Err(std::io::ErrorKind::UnexpectedEof.into()),
+                n => done += n,
+            }
+        }
+        Ok(data.into())
+    }
+}
+
+struct Writer<'a> {
+    folder: &'a Path,
+    files: Vec<Arc<File>>,
+    /// Time of the first frame in the newest file, and the size of that file.
+    begin: i64,
+    size: u64,
+}
+
+impl<'a> Writer<'a> {
+    fn new(folder: &'a Path) -> Result<Self> {
+        std::fs::create_dir_all(folder)?;
+        // Windows deletes these files when the app ends or crashes, but not when the power goes out.
+        for entry in std::fs::read_dir(folder)?.flatten() {
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with(PREFIX) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+        Ok(Writer { folder, files: Vec::new(), begin: 0, size: 0 })
+    }
+
+    fn write(&mut self, p: &Packet) -> Result<Place> {
+        if self.files.is_empty() || p.pts - self.begin >= FILE_SECONDS * SECOND {
+            let path = self.folder.join(format!("{PREFIX}{}-{}.tmp", std::process::id(), p.pts));
+            let file = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create_new(true)
+                // Nobody else can open it, and Windows deletes it once this app lets go of it.
+                .share_mode(0)
+                // As a system file it stays out of sight even for people who let Explorer show hidden files.
+                .attributes(FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0)
+                .custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0)
+                .open(path)?;
+            self.files.push(Arc::new(file));
+            (self.begin, self.size) = (p.pts, 0);
+        }
+        let file = self.files.last().unwrap().clone();
+        let start = self.size;
+        let mut done = 0;
+        while done < p.data.len() {
+            done += file.seek_write(&p.data[done..], start + done as u64)?;
+        }
+        self.size += p.data.len() as u64;
+        Ok(Place { file, start, length: p.data.len() })
+    }
+
+    fn pass(&mut self, shared: &Shared) -> Result<()> {
+        // The drive may be slow, so nobody has to wait for it: new frames stay in memory until they are written.
+        let waiting = shared.lock().unwrap().in_memory();
+        let mut written = Vec::with_capacity(waiting.len());
+        for p in waiting {
+            written.push((p.pts, self.write(&p)?));
+        }
+        shared.lock().unwrap().moved(written);
+        // Closed here and not where the last frame is dropped, because deleting takes time too.
+        let newest = self.files.len().saturating_sub(1);
+        let mut n = 0;
+        self.files.retain(|f| {
+            n += 1;
+            n > newest || Arc::strong_count(f) > 1
+        });
+        Ok(())
+    }
+}
+
+/// Moves new frames to the drive twice a second. After an error the replay goes on in memory.
+pub fn run(shared: &Shared, folder: &Path, stop: &AtomicBool, report: impl Fn(&str)) {
+    let work = || -> Result<()> {
+        let mut writer = Writer::new(folder)?;
+        for n in 1u64.. {
+            std::thread::sleep(Duration::from_millis(100));
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            if n % 5 == 0 {
+                writer.pass(shared)?;
+            }
+        }
+        Ok(())
+    };
+    if let Err(e) = work() {
+        report(&format!("Keeping it in RAM instead. {e}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::buffer::{Buffer, VideoFormat};
+    use std::sync::Mutex;
+
+    #[test]
+    fn replay_reads_back_the_same_and_files_go_away() {
+        let folder = std::env::temp_dir().join(format!("decant-clips-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(format!("{PREFIX}old.tmp")), "left by a power cut").unwrap();
+        std::fs::write(folder.join("my clip.mp4"), "keep").unwrap();
+        let files = || std::fs::read_dir(&folder).unwrap().count() - 1;
+
+        let shared: Shared = Arc::new(Mutex::new(Buffer::new(20, false)));
+        shared.lock().unwrap().set_format(VideoFormat { width: 2, height: 2, fps: 10, bitrate: 1, hevc: false, header: vec![] });
+        let mut writer = Writer::new(&folder).unwrap();
+        assert_eq!(files(), 0, "old file removed");
+        let data = |i: i64| -> Arc<[u8]> { vec![i as u8; 1 + i as usize % 7].into() };
+        let mut early = None;
+        for i in 0..1000 {
+            shared.lock().unwrap().push_video(Packet { pts: i * SECOND / 10, key: i % 10 == 0, data: data(i) });
+            if i % 5 == 0 {
+                writer.pass(&shared).unwrap();
+                // The snapshot below holds on to its own files.
+                assert!(early.is_some() || files() <= 4, "{} files for 20 seconds", files());
+            }
+            if i == 300 {
+                early = shared.lock().unwrap().snapshot();
+            }
+        }
+        let same = |s: &super::super::buffer::Snapshot| {
+            for v in &s.video {
+                assert_eq!(v.load().unwrap().data, data(v.pts * 10 / SECOND));
+            }
+        };
+        // A snapshot stays readable while the replay moves on.
+        same(&early.take().unwrap());
+        writer.pass(&shared).unwrap();
+        assert!(files() <= 4, "{} files for 20 seconds", files());
+        let last = shared.lock().unwrap().snapshot().unwrap();
+        assert!(last.video.len() >= 200);
+        same(&last);
+        drop((last, writer, shared));
+        assert_eq!(files(), 0, "nothing is left behind");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+}

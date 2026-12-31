@@ -1,0 +1,71 @@
+// The screen recorder as the page sees it. The work happens in src-tauri/src/record.
+import { listen } from '@tauri-apps/api/event'
+import { api, fileName, type Recorder } from './api'
+import { app, Job, queue, say, show } from './app.svelte'
+import { past } from './history.svelte'
+import { compressWith, pourColour, settings } from './settings.svelte'
+
+export const rec = $state({ on: false, clips: null as number | null, since: 0, starting: false, stopping: false })
+function follow(r: Recorder) {
+  Object.assign(rec, { on: r.recording !== null, clips: r.clips, since: performance.now() - (r.recording ?? 0) * 1000, starting: false, stopping: false })
+  app.taping = rec.on
+  queue.taskbar()
+}
+api.record.now().then(follow)
+listen<Recorder>('recorder', (e) => follow(e.payload))
+listen<string>('recorder-problem', (e) => { rec.stopping = false; say(e.payload, true) })
+listen('clips-off', () => { settings.clips.on = false })
+listen('record-key', () => start())
+
+function made(path: string, clip: boolean) {
+  const job = new Job('record', fileName(path), { path, kind: 'video' })
+  Object.assign(job, { state: 'done', outputs: [path], text: clip ? 'Clip' : 'Recording' })
+  queue.add(job)
+  past.add({ tool: 'record', name: job.name, outputs: [path], note: job.text })
+  return job
+}
+listen<string[]>('recorded', ({ payload }) => {
+  payload.forEach((p) => made(p, false))
+  if (app.view !== 'record') say('Your recording is ready.', false, { label: 'Show', go: () => show('record') })
+})
+listen<string>('clipped', ({ payload: path }) => {
+  made(path, true)
+  const p = settings.presets.find((p) => p.name === settings.clips.then)
+  if (!p) return
+  const small = new Job('compress', fileName(path), { path, kind: 'video' })
+  queue.add(small)
+  queue.start(small, { kind: 'compress', src: path, options: compressWith(p, settings.compress.gpu && !!app.about?.gpu) }, null)
+})
+
+export async function start() {
+  if (rec.on || rec.starting) return
+  rec.starting = true
+  try { await api.record.start($state.snapshot(settings.record), settings.recordDir, settings.recordHide) }
+  catch (e) { say(String(e), true) } finally { rec.starting = false }
+}
+export function stop() { rec.stopping = true; return api.record.stop() }
+
+/** Keeps the recorder in step with the settings. Call it inside an effect. */
+let timer: ReturnType<typeof setTimeout>
+export function keepUp() {
+  const { save, record } = settings.keys
+  const colour = parseInt(pourColour().slice(1), 16)
+  const c = $state.snapshot(settings.clips), r = $state.snapshot(settings.record), dir = settings.recordDir
+  const { on, seconds, onDisk, gamesOnly } = c
+  const plan = on ? { seconds, onDisk, gamesOnly, options: { ...r, source: { kind: 'screen' as const, id: c.screen }, area: null, gameOnly: c.gameSound } } : null
+  const now = JSON.stringify([plan, dir])
+  clearTimeout(timer)
+  // Dragging a slider shouldn't start over at every step.
+  timer = setTimeout(async () => {
+    try {
+      await api.record.look(save, record, colour)
+      if (now === last) return
+      last = now
+      await api.record.clips(plan, dir)
+    } catch (e) {
+      say(String(e), true)
+      if (plan && !(await api.record.now()).clips) settings.clips.on = false
+    }
+  }, 350)
+}
+let last = ''

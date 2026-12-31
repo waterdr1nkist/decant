@@ -8,7 +8,21 @@ export type Work =
   | { kind: 'download'; options: { url: string; audio: string | null; maxHeight: number | null; subtitles: boolean; part: [number, number] | null } }
   | { kind: 'album'; srcs: string[] }
   | { kind: 'video'; clips: { src: string; start: number; end: number; crop: Area | null }[]; gpu: boolean }
+  | { kind: 'photo'; src: string; edit: PhotoEdit }
+  | { kind: 'sound'; mix: { pieces: { src: string; start: number; end: number; gain: number }[]; fadeIn: number; fadeOut: number; even: boolean; target: string } }
+  | { kind: 'clean'; src: string }
   | { kind: 'update' }
+export type Mark = { text: string; place: string; size: number; strength: number }
+export type PhotoEdit = { flip: boolean; turn: number; crop: Area | null; longest: number | null; mark: Mark | null; back: string | null; target: string; quality: number }
+/** Something a file says about you. */
+export type Detail = { name: string; value: string }
+export type Rule = { pattern: string; find: string; replace: string; case: '' | 'lower' | 'upper' | 'title'; start: number; digits: number }
+export type NewName = { from: string; to: string; problem: string | null }
+export type Source = { kind: 'screen'; id: string } | { kind: 'window'; id: number }
+export type Sources = { screens: { id: string; name: string; w: number; h: number; main: boolean }[]; windows: { id: number; title: string; app: string }[]; mics: [string, string][] }
+export type Capture = { source: Source; area: Area | null; fps: number; maxHeight: number; quality: number; hevc: boolean; cursor: boolean; sound: boolean; gameOnly: boolean; mic: boolean; micDevice: string; micVolume: number }
+/** Seconds recorded so far, and how many seconds a clip holds. null is off. */
+export type Recorder = { recording: number | null; clips: number | null }
 export type JobUpdate =
   | { state: 'running'; id: string; progress: number | null; text: string }
   | { state: 'done'; id: string; outputs: string[]; note: string; before: number | null; after: number | null }
@@ -16,7 +30,7 @@ export type JobUpdate =
   | { state: 'cancelled'; id: string }
 export type Entry = { url: string; title: string; duration: number | null; thumbnail: string | null }
 export type Found = { title: string; channel: string; playlist: boolean; heights: number[]; entries: Entry[] }
-export type About = { version: string; downloader: string; gpu: boolean; downloads: string | null; inputs: string[]; videos: string[]; shrinkable: string[]; fonts: string[] }
+export type About = { version: string; downloader: string; gpu: boolean; downloads: string | null; inputs: string[]; videos: string[]; shrinkable: string[]; photos: string[]; sounds: string[]; cleanable: string[]; fonts: string[] }
 
 export type Area = { x: number; y: number; w: number; h: number }
 export type Style = { font: string; size: number; color: string; bold: boolean; italic: boolean }
@@ -32,7 +46,7 @@ export type SpeechModel = { id: 'fast' | 'accurate'; mb: number; ready: boolean 
 export type Edit = { op: string; [k: string]: unknown }
 
 /** Files opened from outside, and the tool chosen for them if there was one. */
-export type Opened = { tool: 'convert' | 'compress' | 'video' | 'pdf' | null; paths: string[] }
+export type Opened = { tool: 'convert' | 'compress' | 'video' | 'pdf' | 'photo' | 'sound' | 'clean' | null; paths: string[] }
 
 export const api = {
   startJob: (id: string, work: Work, outDir: string | null) => invoke('start_job', { id, work, outDir }),
@@ -62,6 +76,28 @@ export const api = {
   coverMaximise: (area: number[] | null) => invoke('cover_maximise', { area }),
   thumbnail: (path: string) => invoke<ArrayBuffer>('thumbnail', { path }),
   openFile: (path: string) => invoke('open_file', { path }),
+  photoPreview: (id: string, path: string, cut: boolean) => invoke<ArrayBuffer>('photo_preview', { id, path, cut }),
+  removerReady: () => invoke<boolean>('remover_ready'),
+  forgetRemover: () => invoke('forget_remover'),
+  soundWave: (path: string, seconds: number) => invoke<ArrayBuffer>('sound_wave', { path, seconds }),
+  hiddenDetails: (path: string) => invoke<Detail[]>('hidden_details', { path }),
+  planNames: (files: string[], rule: Rule) => invoke<NewName[]>('plan_names', { files, rule }),
+  renameFiles: (pairs: [string, string][]) => invoke('rename_files', { pairs }),
+  filesIn: (paths: string[]) => invoke<string[]>('files_in', { paths }),
+  stillThere: (paths: string[]) => invoke<boolean[]>('still_there', { paths }),
+  record: {
+    sources: () => invoke<Sources>('record_sources'),
+    shot: (source: Source) => invoke<ArrayBuffer>('record_shot', { source }),
+    now: () => invoke<Recorder>('recorder_now'),
+    look: (save: string, record: string, colour: number) => invoke('recorder_look', { save, record, colour }),
+    start: (options: Capture, dir: string | null, hide: boolean) => invoke('start_recording', { options, dir, hide }),
+    stop: () => invoke('stop_recording'),
+    /** null switches clips off. */
+    clips: (plan: { options: Capture; seconds: number; onDisk: boolean; gamesOnly: boolean } | null, dir: string | null) => invoke('set_clips', { plan, dir }),
+    saveClip: () => invoke('save_clip'),
+    folder: (dir: string | null) => invoke<string>('recordings_folder', { dir }),
+  },
+  openFolder: (dir: string) => invoke('open_folder', { dir }),
   copiedFiles: () => invoke<string[]>('copied_files'),
   pdf: {
     open: (path: string, password: string | null = null) => invoke<Doc>('pdf_open', { path, password }),
@@ -90,6 +126,13 @@ export function clock(s: number | null) {
   const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60
   return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(t % 60).padStart(2, '0')}`
 }
+/** Pictures come as width, height, then the file. */
+export function picture(b: ArrayBuffer) {
+  const n = new DataView(b)
+  return { w: n.getUint32(0, true), h: n.getUint32(4, true), blob: new Blob([b.slice(8)]) }
+}
+export const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p
+export const folderOf = (p: string) => p.replace(/[\\/][^\\/]*$/, '')
 export const folderName = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p
 /** To a tenth of a second, for cutting: 1:02.5 */
 export function precise(s: number) {

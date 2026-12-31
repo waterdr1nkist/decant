@@ -1,0 +1,322 @@
+//! Hidden details: what a file says about you, and a copy without it.
+//!
+//! Photos, videos and sound keep their exact picture and sound: only the notes around them go. HEIC and a few
+//! other photo kinds can't be taken apart like that, so those become a new JPG.
+
+use crate::formats::{self, Kind};
+use crate::media::{self, Args};
+use crate::proc::{ext, quiet, stem, tool, Ctx, Res, Staging};
+use crate::{images, pdf};
+use serde::Serialize;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Detail { pub name: String, pub value: String }
+
+const OFFICE: &[&str] = &["docx", "xlsx", "xlsm", "pptx"];
+
+pub fn accepted() -> Vec<&'static str> {
+    let photos = ["jpg", "jpeg", "jfif", "png", "webp", "heic", "heif", "avif", "tif", "tiff"];
+    let media = formats::accepted().into_iter().filter(|e| matches!(formats::kind_of(Path::new(&format!("a.{e}"))), Some(Kind::Video | Kind::Audio)));
+    photos.into_iter().chain(media).chain(OFFICE.iter().copied()).chain(["pdf"]).collect()
+}
+
+fn read(p: &Path) -> Res<Vec<u8>> { std::fs::read(p).map_err(|e| format!("Couldn't read this file: {e}")) }
+
+/// Everything worth knowing about. Empty when there's nothing.
+pub fn find(src: &Path) -> Res<Vec<Detail>> {
+    let mut found = Found::default();
+    match (ext(src).as_str(), formats::kind_of(src)) {
+        ("jpg" | "jpeg" | "jfif", _) => jpeg(&read(src)?, |marker, data| found.jpeg(marker, data)).map(|_| ())?,
+        ("png", _) => png(&read(src)?, |kind, data| found.png(kind, data)).map(|_| ())?,
+        ("webp", _) => webp(&read(src)?, |kind, data| found.riff(kind, data)).map(|_| ())?,
+        (e, _) if OFFICE.contains(&e) => found.office(src)?,
+        ("heic" | "heif" | "avif" | "tif" | "tiff", _) => {
+            let all = read(src)?;
+            // The notes are one block somewhere inside. TIFF files are that block.
+            let at = if ext(src).starts_with("tif") { Some(0) } else { all.windows(6).position(|w| w == b"Exif\0\0").map(|i| i + 6) };
+            if let Some(i) = at { found.exif(&all[i..]); }
+            if all.windows(11).any(|w| w == b"<x:xmpmeta ") { found.add("Editing notes", "XMP"); }
+        }
+        (_, Some(Kind::Pdf)) => for (name, value) in pdf::details(src)? { found.add(&name, &value); },
+        (_, Some(Kind::Video | Kind::Audio)) => found.media(src)?,
+        _ => return Err("Decant can't look for hidden details in this kind of file.".into()),
+    }
+    Ok(found.0)
+}
+
+#[derive(Default)]
+struct Found(Vec<Detail>);
+
+impl Found {
+    fn add(&mut self, name: &str, value: &str) {
+        let value: String = value.chars().filter(|c| !c.is_control()).take(200).collect();
+        let d = Detail { name: name.into(), value: value.trim().into() };
+        if !d.value.is_empty() && !self.0.iter().any(|x| x.name == d.name) { self.0.push(d); }
+    }
+    fn exif(&mut self, tiff: &[u8]) {
+        let Some(t) = Tiff::open(tiff) else { return };
+        let main = t.start().map(|s| t.entries(s)).unwrap_or_default();
+        let (more, place) = (t.child(&main, 0x8769), t.child(&main, 0x8825));
+        if let (Some(lat), Some(lon)) = (t.degrees(&place, 1, 2), t.degrees(&place, 3, 4)) { self.add("Location", &format!("{lat:.5}, {lon:.5}")); }
+        let say = |list: &[Entry], tag: u16| list.iter().find(|e| e.tag == tag).and_then(|e| t.text(e));
+        let camera = [say(&main, 0x010F), say(&main, 0x0110)].into_iter().flatten().collect::<Vec<_>>();
+        self.add("Camera", &match &camera[..] { [make, model] if model.to_lowercase().starts_with(&make.to_lowercase()) => model.clone(), all => all.join(" ") });
+        for (name, list, tag) in [
+            ("Taken", &more, 0x9003), ("Date", &main, 0x0132), ("Author", &main, 0x013B), ("Copyright", &main, 0x8298), ("Description", &main, 0x010E),
+            ("Software", &main, 0x0131), ("Camera owner", &more, 0xA430), ("Serial number", &more, 0xA431), ("Lens", &more, 0xA434), ("Lens serial number", &more, 0xA435),
+        ] { if let Some(v) = say(list, tag) { self.add(name, &v); } }
+        if self.0.is_empty() && main.iter().any(|e| ![0x0112, 0x0100, 0x0101, 0x011A, 0x011B, 0x0128, 0x0213].contains(&e.tag)) && !more.is_empty() { self.add("Camera settings", "Exposure, lens and so on"); }
+    }
+    fn jpeg(&mut self, marker: u8, data: &[u8]) {
+        match marker {
+            0xE1 if data.starts_with(b"Exif\0\0") => self.exif(&data[6..]),
+            0xE1 => self.add("Editing notes", "XMP"),
+            0xED => self.add("Caption and keywords", "IPTC"),
+            0xFE => self.add("Comment", &String::from_utf8_lossy(data)),
+            0xD9 => self.add("Extra data after the photo", &format!("{} KB", data.len().div_ceil(1024))),
+            _ => {}
+        }
+    }
+    fn png(&mut self, kind: &[u8], data: &[u8]) {
+        match kind {
+            b"eXIf" => self.exif(data),
+            b"tIME" => if let [a, b, month, day, ..] = data { self.add("Date", &format!("{}-{month:02}-{day:02}", u16::from_be_bytes([*a, *b]))) },
+            _ => {
+                let mut parts = data.splitn(2, |b| *b == 0);
+                let key = String::from_utf8_lossy(parts.next().unwrap_or_default()).into_owned();
+                let text = String::from_utf8_lossy(parts.next().unwrap_or_default()).into_owned();
+                if key.starts_with("XML:com.adobe") { self.add("Editing notes", "XMP") }
+                // Some of these are squeezed and can't be shown as they are.
+                else if kind == b"tEXt" { self.add(&key, &text) } else { self.add(&key, text.trim_start_matches(['\0', '\u{1}'])) }
+            }
+        }
+    }
+    fn riff(&mut self, kind: &[u8], data: &[u8]) {
+        if kind == b"EXIF" { self.exif(data.strip_prefix(b"Exif\0\0").unwrap_or(data)) } else { self.add("Editing notes", "XMP") }
+    }
+    fn media(&mut self, src: &Path) -> Res {
+        let out = quiet(tool("ffmpeg.exe")).args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"]).arg(src).args("-map 0:v? -map 0:a? -c copy -f ffmetadata pipe:1".split(' ')).output().map_err(|e| e.to_string())?;
+        let mut chapter = false;
+        for l in String::from_utf8_lossy(&out.stdout).lines() {
+            if l.starts_with('[') { chapter = l == "[CHAPTER]"; }
+            let Some((k, v)) = l.split_once('=').filter(|_| !chapter) else { continue };
+            let key = k.to_lowercase();
+            // How the file is put together, which says nothing about anyone.
+            if ["major_brand", "minor_version", "compatible_brands", "encoder", "vendor_id", "handler_name", "language", "duration", "bps", "timecode"].contains(&key.as_str()) || key.starts_with("number_of_") || key.starts_with("_statistics") { continue }
+            let short = key.rsplit('.').next().unwrap_or(&key).replace('_', " ");
+            let name = match short.as_str() { "location" | "iso6709" | "location-eng" => "Location".into(), "creation time" | "creationdate" => "Made".into(), "make" => "Camera maker".into(), "model" => "Camera".into(), s => capital(s) };
+            self.add(&name, &v.replace('\\', ""));
+        }
+        Ok(())
+    }
+    fn office(&mut self, src: &Path) -> Res {
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(src).map_err(|e| e.to_string())?).map_err(|_| "This file is damaged or locked with a password.")?;
+        for (part, tags) in [
+            ("docProps/core.xml", &[("Author", "dc:creator"), ("Last changed by", "cp:lastModifiedBy"), ("Title", "dc:title"), ("Subject", "dc:subject"), ("Comments", "dc:description"), ("Keywords", "cp:keywords"), ("Made", "dcterms:created"), ("Changed", "dcterms:modified"), ("Printed", "cp:lastPrinted")][..]),
+            ("docProps/app.xml", &[("Company", "Company"), ("Manager", "Manager"), ("Minutes spent editing", "TotalTime")][..]),
+        ] {
+            let mut xml = String::new();
+            if zip.by_name(part).map(|mut f| f.read_to_string(&mut xml)).is_err() { continue }
+            for (name, tag) in tags {
+                let v = regex::Regex::new(&format!(r"<{tag}(?:\s[^>]*)?>([^<]*)</{tag}>")).unwrap().captures(&xml).map(|c| c[1].to_string()).unwrap_or_default();
+                // The plain file made by cleaning has no time in it.
+                if v != "0" { self.add(name, &v.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")); }
+            }
+        }
+        if zip.by_name("docProps/custom.xml").is_ok_and(|f| f.size() > 400) { self.add("Company labels", "Custom properties"); }
+        Ok(())
+    }
+}
+
+fn capital(s: &str) -> String { let mut c = s.chars(); c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default() }
+
+/// When a photo was taken, as "2026:08:14 09:30:00".
+pub fn taken(src: &Path) -> Option<String> {
+    let start = { let mut b = vec![]; std::fs::File::open(src).ok()?.take(4 << 20).read_to_end(&mut b).ok()?; b };
+    let i = start.windows(6).position(|w| w == b"Exif\0\0")? + 6;
+    let t = Tiff::open(&start[i..])?;
+    let main = t.entries(t.start()?);
+    let more = t.child(&main, 0x8769);
+    more.iter().find(|e| e.tag == 0x9003).and_then(|e| t.text(e)).filter(|d| d.len() >= 19)
+}
+
+// ---------------------------------------------------------------- the notes cameras write
+
+struct Tiff<'a> { all: &'a [u8], little: bool }
+struct Entry { tag: u16, kind: u16, count: u32, at: usize }
+
+impl<'a> Tiff<'a> {
+    fn open(all: &'a [u8]) -> Option<Self> {
+        let little = match all.get(..4)? { [b'I', b'I', 42, 0] => true, [b'M', b'M', 0, 42] => false, _ => return None };
+        Some(Tiff { all, little })
+    }
+    fn two(&self, at: usize) -> Option<u16> { let b = self.all.get(at..at.checked_add(2)?)?.try_into().ok()?; Some(if self.little { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) }) }
+    fn four(&self, at: usize) -> Option<u32> { let b = self.all.get(at..at.checked_add(4)?)?.try_into().ok()?; Some(if self.little { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) }) }
+    fn start(&self) -> Option<usize> { self.four(4).map(|v| v as usize) }
+    fn entries(&self, at: usize) -> Vec<Entry> {
+        (0..self.two(at).unwrap_or(0).min(400) as usize).filter_map(|n| {
+            let e = at + 2 + n * 12;
+            let (tag, kind, count) = (self.two(e)?, self.two(e + 2)?, self.four(e + 4)?);
+            let size = count as usize * match kind { 3 => 2, 4 | 9 => 4, 5 | 10 => 8, _ => 1 };
+            Some(Entry { tag, kind, count, at: if size > 4 { self.four(e + 8)? as usize } else { e + 8 } })
+        }).collect()
+    }
+    fn child(&self, list: &[Entry], tag: u16) -> Vec<Entry> { list.iter().find(|e| e.tag == tag).and_then(|e| self.four(e.at)).map(|at| self.entries(at as usize)).unwrap_or_default() }
+    fn text(&self, e: &Entry) -> Option<String> {
+        if e.kind != 2 { return None }
+        let b = self.all.get(e.at..e.at.checked_add(e.count as usize)?)?;
+        Some(String::from_utf8_lossy(b.split(|c| *c == 0).next()?).trim().to_string()).filter(|s| !s.is_empty())
+    }
+    fn degrees(&self, list: &[Entry], side: u16, tag: u16) -> Option<f64> {
+        let e = list.iter().find(|e| e.tag == tag && e.count == 3)?;
+        let part = |n: usize| Some(self.four(e.at + n * 8)? as f64 / (self.four(e.at + n * 8 + 4)? as f64).max(1.0));
+        let v = part(0)? + part(1)? / 60.0 + part(2)? / 3600.0;
+        let s = list.iter().find(|e| e.tag == side).and_then(|e| self.text(e)).unwrap_or_default();
+        Some(if s == "S" || s == "W" { -v } else { v })
+    }
+}
+
+fn orientation(tiff: &[u8]) -> u16 {
+    Tiff::open(tiff).and_then(|t| { let e = t.entries(t.start()?); t.two(e.iter().find(|e| e.tag == 0x0112)?.at) }).filter(|o| (2..=8).contains(o)).unwrap_or(1)
+}
+/// The one note that has to stay: which way up the photo goes.
+fn upright(o: u16) -> Vec<u8> { [&b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0"[..], &[o as u8, 0, 0, 0, 0, 0, 0, 0]].concat() }
+
+// ---------------------------------------------------------------- taking files apart
+
+const DAMAGED: &str = "This photo is damaged, so it couldn't be cleaned.";
+
+/// Returns the photo without its notes, and calls `note` with each one it leaves out.
+fn jpeg(all: &[u8], mut note: impl FnMut(u8, &[u8])) -> Res<Vec<u8>> {
+    if !all.starts_with(&[0xFF, 0xD8]) { return Err("This isn't really a JPG file.".into()); }
+    let (mut out, mut i, mut turn) = (vec![0xFF, 0xD8], 2, 1);
+    let mut body = vec![];
+    loop {
+        while all.get(i) == Some(&0xFF) && all.get(i + 1) == Some(&0xFF) { i += 1; }
+        let (Some(0xFF), Some(&m)) = (all.get(i), all.get(i + 1)) else { return Err(DAMAGED.into()) };
+        if m == 0xD9 {
+            body.extend([0xFF, 0xD9]);
+            // Phones hide a second photo or a short video after the end.
+            if all.len() > i + 2 && all[i + 2..].iter().any(|b| *b != 0) { note(0xD9, &all[i + 2..]); }
+            break;
+        }
+        let len = u16::from_be_bytes([*all.get(i + 2).ok_or(DAMAGED)?, *all.get(i + 3).ok_or(DAMAGED)?]) as usize;
+        let data = all.get(i + 4..i + 2 + len).ok_or(DAMAGED)?;
+        let mut end = i + 2 + len;
+        if m == 0xDA {
+            // The picture itself runs until the next real marker.
+            while !(all.get(end).ok_or(DAMAGED)? == &0xFF && !matches!(all.get(end + 1).ok_or(DAMAGED)?, 0 | 0xD0..=0xD7 | 0xFF)) { end += 1; }
+        }
+        let keep = match m { 0xE0 | 0xEE => true, 0xE2 => data.starts_with(b"ICC_PROFILE"), 0xE1..=0xEF | 0xFE => false, _ => true };
+        if keep { body.extend(&all[i..end]) } else {
+            if m == 0xE1 && data.starts_with(b"Exif\0\0") { turn = orientation(&data[6..]); }
+            note(m, data);
+        }
+        i = end;
+    }
+    if turn != 1 {
+        let small = [b"Exif\0\0", &upright(turn)[..]].concat();
+        out.extend([0xFF, 0xE1]);
+        out.extend((small.len() as u16 + 2).to_be_bytes());
+        out.extend(small);
+    }
+    out.extend(body);
+    Ok(out)
+}
+
+fn png(all: &[u8], mut note: impl FnMut(&[u8], &[u8])) -> Res<Vec<u8>> {
+    if !all.starts_with(b"\x89PNG\r\n\x1a\n") { return Err("This isn't really a PNG file.".into()); }
+    let (mut out, mut i) = (all[..8].to_vec(), 8);
+    while i < all.len() {
+        let len = u32::from_be_bytes(all.get(i..i + 4).ok_or(DAMAGED)?.try_into().unwrap()) as usize;
+        let chunk = all.get(i..i.checked_add(len + 12).ok_or(DAMAGED)?).ok_or(DAMAGED)?;
+        let kind = &chunk[4..8];
+        if [b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME"].iter().any(|k| *k == kind) { note(kind, &chunk[8..8 + len]) } else { out.extend(chunk) }
+        i += chunk.len();
+        if kind == b"IEND" { break }
+    }
+    Ok(out)
+}
+
+fn webp(all: &[u8], mut note: impl FnMut(&[u8], &[u8])) -> Res<Vec<u8>> {
+    if all.len() < 12 || &all[..4] != b"RIFF" || &all[8..12] != b"WEBP" { return Err("This isn't really a WebP file.".into()); }
+    let (mut out, mut i, mut flags) = (all[..12].to_vec(), 12, None);
+    while i + 8 <= all.len() {
+        let len = u32::from_le_bytes(all[i + 4..i + 8].try_into().unwrap()) as usize;
+        let end = (i + 8 + len + len % 2).min(all.len());
+        let kind = &all[i..i + 4];
+        let data = all.get(i + 8..i + 8 + len).ok_or(DAMAGED)?;
+        if kind == b"EXIF" || kind == b"XMP " { note(kind, data) } else {
+            if kind == b"VP8X" { flags = Some(out.len() + 8); }
+            out.extend(&all[i..end]);
+        }
+        i = end;
+    }
+    if let Some(f) = flags { out[f] &= !0b1100; }
+    let size = (out.len() - 8) as u32;
+    out[4..8].copy_from_slice(&size.to_le_bytes());
+    Ok(out)
+}
+
+fn office(src: &Path, out: &Path) -> Res {
+    let bad = |_| "This file is damaged or locked with a password.".to_string();
+    let mut from = zip::ZipArchive::new(std::fs::File::open(src).map_err(|e| e.to_string())?).map_err(bad)?;
+    let mut to = zip::ZipWriter::new(std::fs::File::create(out).map_err(|e| e.to_string())?);
+    for n in 0..from.len() {
+        let f = from.by_index_raw(n).map_err(bad)?;
+        let head = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
+        let name = f.name().map_err(bad)?.to_string();
+        let plain = match name.as_str() {
+            "docProps/core.xml" => format!(r#"{head}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"/>"#),
+            "docProps/app.xml" => format!(r#"{head}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"/>"#),
+            "docProps/custom.xml" => format!(r#"{head}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"/>"#),
+            _ => { to.raw_copy_file(f).map_err(|e| e.to_string())?; continue }
+        };
+        drop(f);
+        to.start_file(name, zip::write::SimpleFileOptions::default()).map_err(|e| e.to_string())?;
+        to.write_all(plain.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    to.finish().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// None when there was nothing to take out. Otherwise the clean copy, and what's gone.
+pub fn make(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Option<(PathBuf, String)>> {
+    ctx.progress(None, "Looking for hidden details");
+    let found = find(src)?;
+    if found.is_empty() { return Ok(None); }
+    let e = ext(src);
+    let mut out = st.path(format!("{} (clean).{e}", stem(src)));
+    let put = |out: &Path, bytes: Vec<u8>| std::fs::write(out, bytes).map_err(|e| e.to_string());
+    let mut redone = false;
+    match (e.as_str(), formats::kind_of(src)) {
+        ("jpg" | "jpeg" | "jfif", _) => put(&out, jpeg(&read(src)?, |_, _| {})?)?,
+        ("png", _) => put(&out, png(&read(src)?, |_, _| {})?)?,
+        ("webp", _) => put(&out, webp(&read(src)?, |_, _| {})?)?,
+        (e, _) if OFFICE.contains(&e) => office(src, &out)?,
+        (_, Some(Kind::Pdf)) => put(&out, pdf::without_details(src)?)?,
+        (_, Some(Kind::Image)) => {
+            out = st.path(format!("{} (clean).jpg", stem(src)));
+            let p = images::load(src, st, ctx)?;
+            images::write(&p.image, p.icc, "jpg", 95, &out, st, ctx)?;
+            redone = true;
+        }
+        (_, kind) => {
+            let info = media::probe(src)?;
+            let map = if kind == Some(Kind::Audio) { "-map 0:a" } else { "-map 0:v? -map 0:a? -map 0:s?" };
+            let tag = if info.video == "hevc" && ["mp4", "mov", "m4v"].contains(&e.as_str()) { "-tag:v hvc1" } else { "" };
+            let a = Args::default().input(src).s(map).s("-c copy -map_metadata -1 -map_metadata:s:v -1 -map_metadata:s:a -1 -map_chapters -1 -fflags +bitexact -flags:v +bitexact -flags:a +bitexact").s(tag).one(&out);
+            media::ffmpeg(a, info.duration, ctx, "Taking out hidden details", 0.0, 1.0)?;
+        }
+    }
+    // Looked at again, because a copy that's only nearly clean is worse than none.
+    let left = find(&out)?;
+    if !left.is_empty() { return Err(format!("Decant couldn't take everything out of this file: {}.", left.iter().map(|d| d.name.to_lowercase()).collect::<Vec<_>>().join(", "))); }
+    let names: Vec<_> = found.iter().take(3).map(|d| if d.name.starts_with("XMP") { d.name.clone() } else { d.name.to_lowercase() }).collect();
+    let more = found.len() - names.len();
+    let mut note = format!("Took out {}", match (&names[..], more) { ([one], 0) => one.clone(), ([all @ .., last], 0) => format!("{} and {last}", all.join(", ")), (all, n) => format!("{} and {n} more", all.join(", ")) });
+    if redone { note += ". Saved as a new JPG"; }
+    Ok(Some((out, note)))
+}

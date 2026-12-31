@@ -1,0 +1,88 @@
+<script lang="ts" module>
+  import { SvelteMap } from 'svelte/reactivity'
+  import type { Detail } from '../lib/api'
+  /** What was found in each file, or why it couldn't be looked at. Kept while the list is. */
+  const found = new SvelteMap<string, Detail[] | string>()
+</script>
+
+<script lang="ts">
+  import { ChevronDown, Plus } from '@lucide/svelte'
+  import { api } from '../lib/api'
+  import { app, Job, loaded, queue, say } from '../lib/app.svelte'
+  import Drop from '../lib/Drop.svelte'
+  import Page from '../lib/Page.svelte'
+  import Row from '../lib/Row.svelte'
+  import Rows from '../lib/Rows.svelte'
+  import SaveTo from '../lib/SaveTo.svelte'
+  import { settings } from '../lib/settings.svelte'
+
+  const jobs = $derived(queue.of('clean'))
+  const list = (j: Job) => { const f = found.get(j.id); return Array.isArray(f) ? f : null }
+  const ready = $derived(jobs.filter((j) => j.state === 'ready' && list(j)?.length !== 0))
+  const looking = $derived(jobs.some((j) => j.state === 'ready' && !found.has(j.id)))
+  let drop = $state<Drop>()
+  let open = $state<string | null>(null)
+
+  $effect(() => {
+    if (!app.incoming.length) return
+    const paths = app.incoming
+    app.incoming = []
+    Promise.all([api.inspect(paths), loaded]).then(async ([files]) => {
+      if (!files.length) return say('There was nothing to clean in that folder.', true)
+      const fresh = files.filter((f) => !jobs.some((j) => j.detail.path === f.path && j.state === 'ready')).map((f) => {
+        const job = new Job('clean', f.name, { path: f.path, size: f.size, kind: f.kind ?? '' })
+        if (!app.about?.cleanable.includes(f.name.split('.').pop()!.toLowerCase())) { job.state = 'failed'; job.text = "This can't be cleaned. Try a photo, a video, a sound, a PDF or an Office file." }
+        return job
+      })
+      queue.add(...fresh)
+      // Three at a time, so a big folder doesn't start hundreds of programs at once.
+      const line = fresh.filter((j) => j.state === 'ready')
+      await Promise.all([0, 1, 2].map(async () => { for (let j = line.shift(); j; j = line.shift()) await api.hiddenDetails(j.detail.path!).then((d) => found.set(j!.id, d), (e) => found.set(j!.id, String(e))) }))
+    })
+  })
+  function note(j: Job) {
+    const f = found.get(j.id)
+    if (f === undefined) return 'Looking inside'
+    if (typeof f === 'string') return f
+    if (!f.length) return 'Nothing hidden here'
+    const names = f.slice(0, 3).map((d) => d.name.toLowerCase()).join(', ')
+    return `Knows ${names}${f.length > 3 ? ` and ${f.length - 3} more` : ''}`
+  }
+  const run = (job: Job) => queue.start(job, { kind: 'clean', src: job.detail.path! }, settings.cleanDir)
+</script>
+
+<Page title="Clean files">
+  {#snippet actions()}
+    {#if jobs.length}
+      {#if jobs.some((j) => !j.busy)}<button class="btn bare" onclick={() => queue.clear('clean')}>Clear list</button>{/if}
+      <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add files</button>
+    {/if}
+  {/snippet}
+  {#if jobs.length}
+    <Rows {jobs}>
+      {#snippet row(job)}
+        {const details = $derived(list(job))}
+        <Row {job} label={job.name.split('.').pop() ?? ''} note={note(job)} retry={job.text.startsWith("This can't") ? undefined : () => run(job)}>
+          {#if details?.length}<button class="btn bare" aria-expanded={open === job.id} onclick={() => (open = open === job.id ? null : job.id)}>See {details.length === 1 ? 'it' : `all ${details.length}`}<ChevronDown size={15} style="rotate:{open === job.id ? 180 : 0}deg" /></button>{/if}
+        </Row>
+        {#if open === job.id && details && !job.busy && job.state !== 'done'}
+          <dl>{#each details as d}<div><dt>{d.name}</dt><dd>{d.value}</dd></div>{/each}</dl>
+        {/if}
+      {/snippet}
+    </Rows>
+  {/if}
+  <div class={['empty', { hide: jobs.length > 0 }]}>
+    <Drop bind:this={drop} set="clean" title="See what your files say about you" hint="Photos can hold where they were taken. Documents can hold your name. Drop files here to see it all, then make a clean copy to share." extensions={app.about?.cleanable ?? ['jpg']} />
+  </div>
+  {#snippet foot()}
+    <SaveTo bind:dir={settings.cleanDir} />
+    <button class="btn pour big" disabled={!ready.length || looking} onclick={() => ready.forEach(run)}>{looking ? 'Looking inside' : jobs.length && !ready.length ? 'Nothing to clean' : ready.length > 1 ? `Clean ${ready.length} files` : 'Clean'}</button>
+  {/snippet}
+</Page>
+
+<style>
+  dl { margin: 0.3em 0 0.5em; padding: 0.7em 1.2em; border-radius: var(--round); background: var(--sunk); display: grid; gap: 0.3em; user-select: text; animation: down 0.16s var(--settle); }
+  dl div { display: grid; grid-template-columns: 12em 1fr; gap: 1em; } dt { color: var(--soft); } dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+  @keyframes down { from { opacity: 0; translate: 0 -6px; } }
+  .empty { flex: 1; display: flex; min-height: 0; } .hide { display: none; }
+</style>

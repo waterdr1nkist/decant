@@ -2,6 +2,7 @@ import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow, ProgressBarStatus, UserAttentionType } from '@tauri-apps/api/window'
 import { api, type About, type JobUpdate, type Work } from './api'
 import { sound } from './feel'
+import { past } from './history.svelte'
 import { settings, type Tool } from './settings.svelte'
 
 export const app = $state({
@@ -14,6 +15,8 @@ export const app = $state({
   incoming: [] as string[],
   /** A link to look up as soon as Download is shown. */
   link: '',
+  /** The screen is being recorded. */
+  taping: false,
   /** The open PDF has changes that aren't saved. */
   unsaved: false,
   toast: null as { text: string; bad: boolean; action?: Action } | null,
@@ -33,7 +36,12 @@ export function say(text: string, bad = false, action?: Action, ms = action ? 15
 
 export type JobState = 'ready' | 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'
 let next = 1
-export const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', video: 'Edit video', pdf: 'Edit PDF' }
+export const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', video: 'Edit video', sound: 'Edit sound', photo: 'Edit photos', pdf: 'Edit PDF', record: 'Record', clean: 'Clean files', rename: 'Rename files', history: 'History' }
+/** Opens a tool, with files for it if there are any. */
+export function show(tool: Tool, files: string[] = []) {
+  app.view = settings.last = tool
+  if (files.length) app.incoming = [...files]
+}
 
 export class Job {
   id = `job${next++}`
@@ -119,7 +127,7 @@ class Queue {
       api.startJob(job.id, plan.work, plan.dir).catch((e) => { Object.assign(job, { state: 'failed', text: String(e) }); this.#pump() })
       free--
     }
-    this.#taskbar()
+    this.taskbar()
   }
   receive(u: JobUpdate) {
     const job = this.jobs.find((j) => j.id === u.id)
@@ -128,11 +136,15 @@ class Queue {
       job.progress = u.progress
       job.time(u.progress)
       if (job.text !== 'Stopping') job.text = u.text
-      this.#taskbar()
+      this.taskbar()
       return
     }
     job.state = u.state
-    if (u.state === 'done') Object.assign(job, { outputs: u.outputs, text: u.note, before: u.before, after: u.after })
+    if (u.state === 'done') {
+      Object.assign(job, { outputs: u.outputs, text: u.note, before: u.before, after: u.after })
+      const plan = this.#plans.get(job.id)
+      if (u.outputs.length) past.add({ tool: job.tool, name: job.name, outputs: u.outputs, note: u.note, work: plan?.work, dir: plan?.dir })
+    }
     if (u.state === 'failed') job.text = u.message
     if (u.state === 'cancelled') job.text = ''
     this.#pump()
@@ -148,10 +160,10 @@ class Queue {
       w.isFocused().then((yes) => { if (!yes) w.requestUserAttention(UserAttentionType.Informational) }).catch(() => {})
     }
   }
-  /** Shows overall progress on the Windows taskbar button. */
-  #taskbar() {
+  /** Shows overall progress on the Windows taskbar button. It's red while the screen is recorded. */
+  taskbar() {
     const all = this.overall
-    getCurrentWindow().setProgressBar({ status: all !== null ? ProgressBarStatus.Normal : ProgressBarStatus.None, progress: Math.round((all ?? 0) * 100) }).catch(() => {})
+    getCurrentWindow().setProgressBar(app.taping ? { status: ProgressBarStatus.Error, progress: 100 } : { status: all !== null ? ProgressBarStatus.Normal : ProgressBarStatus.None, progress: Math.round((all ?? 0) * 100) }).catch(() => {})
   }
 }
 export const queue = new Queue()

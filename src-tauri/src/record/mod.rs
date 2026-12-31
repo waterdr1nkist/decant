@@ -1,0 +1,382 @@
+//! Recording the screen, and keeping the last moments ready so they can be saved after they happened.
+//!
+//! The parts that capture, encode and write come from Crust by kleo6647 (MIT). This file puts them to work in
+//! Decant. Clips stay in memory or in temporary files Windows deletes by itself, until someone saves one.
+
+mod audio;
+mod buffer;
+mod drive;
+mod encoder;
+mod game;
+pub mod keys;
+mod mp4;
+mod toast;
+mod video;
+
+use crate::pdf::Area;
+use crate::proc::Res;
+use buffer::{Buffer, Shared};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
+use std::thread::JoinHandle;
+use std::time::Instant;
+pub use video::Source;
+use windows::core::{Interface, BOOL};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW};
+use windows::Win32::Media::MediaFoundation::{MFShutdown, MFStartup, MFSTARTUP_FULL, MF_VERSION};
+use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+/// Said by the capture when the window it was watching has been closed.
+pub const GONE: &str = "gone";
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Options {
+    pub source: Source,
+    /// The part to record, as fractions of the source.
+    pub area: Option<Area>,
+    pub fps: u32,
+    /// 0 keeps the source's own size.
+    pub max_height: u32,
+    /// 0 is small, 1 is good and 2 is best.
+    pub quality: u8,
+    pub hevc: bool,
+    pub cursor: bool,
+    /// What the PC plays.
+    pub sound: bool,
+    /// Leaves other programs out while a game is running.
+    pub game_only: bool,
+    pub mic: bool,
+    pub mic_device: String,
+    pub mic_volume: u32,
+}
+
+/// Performance counter time in 100 ns.
+fn now() -> i64 {
+    static FREQUENCY: OnceLock<i64> = OnceLock::new();
+    unsafe {
+        let f = *FREQUENCY.get_or_init(|| { let mut f = 0; let _ = QueryPerformanceFrequency(&mut f); f.max(1) });
+        let mut t = 0;
+        let _ = QueryPerformanceCounter(&mut t);
+        (t as i128 * buffer::SECOND as i128 / f as i128) as i64
+    }
+}
+fn log(text: &str) { if cfg!(debug_assertions) { eprintln!("record: {text}"); } }
+
+/// Media Foundation, for as long as a thread needs it.
+struct Media;
+impl Media {
+    fn start() -> Self {
+        unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); let _ = MFStartup(MF_VERSION, MFSTARTUP_FULL); }
+        Media
+    }
+}
+impl Drop for Media { fn drop(&mut self) { unsafe { let _ = MFShutdown(); } } }
+
+// ---------------------------------------------------------------- what there is to record
+
+#[derive(Serialize, Clone, Debug)]
+pub struct Screen { pub id: String, pub name: String, pub w: i32, pub h: i32, pub main: bool, #[serde(skip)] monitor: isize }
+impl Screen { fn handle(&self) -> HMONITOR { HMONITOR(self.monitor as _) } }
+#[derive(Serialize, Clone, Debug)]
+pub struct Window { pub id: isize, pub title: String, pub app: String }
+#[derive(Serialize)]
+pub struct Sources { screens: Vec<Screen>, windows: Vec<Window>, mics: Vec<(String, String)> }
+
+pub fn screens() -> Vec<Screen> {
+    unsafe extern "system" fn each(m: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {
+        let list = unsafe { &mut *(list.0 as *mut Vec<Screen>) };
+        let mut i = MONITORINFOEXW::default();
+        i.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+        if unsafe { GetMonitorInfoW(m, (&raw mut i).cast::<MONITORINFO>()) }.as_bool() {
+            let r = i.monitorInfo.rcMonitor;
+            let end = i.szDevice.iter().position(|c| *c == 0).unwrap_or(32);
+            list.push(Screen { id: String::from_utf16_lossy(&i.szDevice[..end]), name: String::new(), w: r.right - r.left, h: r.bottom - r.top, main: i.monitorInfo.dwFlags & 1 == 1, monitor: m.0 as isize });
+        }
+        true.into()
+    }
+    let mut list: Vec<Screen> = vec![];
+    unsafe { let _ = EnumDisplayMonitors(None, None, Some(each), LPARAM(&raw mut list as isize)); }
+    list.sort_by_key(|s| !s.main);
+    let n = list.len();
+    for (i, s) in list.iter_mut().enumerate() { s.name = if n == 1 { "Whole screen".into() } else if s.main { "Main screen".into() } else { format!("Screen {}", i + 1) }; }
+    list
+}
+
+fn windows() -> Vec<Window> {
+    unsafe extern "system" fn each(w: HWND, list: LPARAM) -> BOOL {
+        unsafe {
+            let list = &mut *(list.0 as *mut Vec<Window>);
+            let style = GetWindowLongW(w, GWL_EXSTYLE) as u32;
+            let mut hidden = 0u32;
+            let _ = DwmGetWindowAttribute(w, DWMWA_CLOAKED, (&raw mut hidden).cast(), 4);
+            let mut process = 0;
+            GetWindowThreadProcessId(w, Some(&mut process));
+            if !IsWindowVisible(w).as_bool() || hidden != 0 || style & WS_EX_TOOLWINDOW.0 != 0 || process == std::process::id() || IsIconic(w).as_bool() { return true.into(); }
+            let mut text = [0u16; 256];
+            let n = GetWindowTextW(w, &mut text).max(0) as usize;
+            let mut r = RECT::default();
+            let _ = GetWindowRect(w, &mut r);
+            let app = game::file_name(process).unwrap_or_default();
+            // "Program Manager" is the desktop.
+            if n == 0 || r.right - r.left < 120 || r.bottom - r.top < 90 || (app == "explorer" && String::from_utf16_lossy(&text[..n]) == "Program Manager") { return true.into(); }
+            list.push(Window { id: w.0 as isize, title: String::from_utf16_lossy(&text[..n]), app });
+        }
+        true.into()
+    }
+    let mut list: Vec<Window> = vec![];
+    unsafe { let _ = EnumWindows(Some(each), LPARAM(&raw mut list as isize)); }
+    list
+}
+
+pub fn sources() -> Sources {
+    unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
+    Sources { screens: screens(), windows: windows(), mics: audio::microphones().unwrap_or_default() }
+}
+
+/// One picture of a source, to choose from: its width and height as two numbers, then a JPEG.
+pub fn shot(source: &Source) -> Res<Vec<u8>> {
+    use windows::Graphics::Capture::Direct3D11CaptureFramePool;
+    use windows::Graphics::DirectX::{Direct3D11::IDirect3DDevice, DirectXPixelFormat};
+    use windows::Win32::Graphics::Direct3D11::*;
+    use windows::Win32::System::WinRT::Direct3D11::*;
+    unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
+    let take = || -> windows::core::Result<(u32, u32, image::RgbImage)> {
+        unsafe {
+            let (device, context) = video::create_device()?;
+            let item = source.item()?;
+            let size = item.Size()?;
+            let winrt: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<windows::Win32::Graphics::Dxgi::IDXGIDevice>()?)?.cast()?;
+            let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&winrt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 1, size)?;
+            let capture = pool.CreateCaptureSession(&item)?;
+            let _ = capture.SetIsBorderRequired(false);
+            let _ = capture.SetIsCursorCaptureEnabled(false);
+            capture.StartCapture()?;
+            let begun = Instant::now();
+            let frame = loop {
+                match pool.TryGetNextFrame() {
+                    Ok(f) => break f,
+                    Err(e) if begun.elapsed().as_millis() > 1200 => { let _ = capture.Close(); return Err(e); }
+                    Err(_) => std::thread::sleep(std::time::Duration::from_millis(8)),
+                }
+            };
+            let texture = frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface::<ID3D11Texture2D>()?;
+            let mut d = D3D11_TEXTURE2D_DESC::default();
+            texture.GetDesc(&mut d);
+            (d.Usage, d.BindFlags, d.CPUAccessFlags, d.MiscFlags) = (D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32, 0);
+            let mut copy = None;
+            device.CreateTexture2D(&d, None, Some(&mut copy))?;
+            let copy = copy.unwrap();
+            context.CopyResource(&copy, &texture);
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            context.Map(&copy, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+            let rows = std::slice::from_raw_parts(m.pData as *const u8, m.RowPitch as usize * d.Height as usize);
+            let picture = image::RgbImage::from_fn(d.Width, d.Height, |x, y| { let i = y as usize * m.RowPitch as usize + x as usize * 4; image::Rgb([rows[i + 2], rows[i + 1], rows[i]]) });
+            context.Unmap(&copy, 0);
+            let _ = capture.Close();
+            let _ = pool.Close();
+            Ok((d.Width, d.Height, picture))
+        }
+    };
+    let (w, h, picture) = take().map_err(|_| "This can't be shown right now. The window may be minimised or closed.".to_string())?;
+    let small = image::DynamicImage::from(picture).thumbnail(1280, 1280).to_rgb8();
+    let mut out = [w.to_le_bytes(), h.to_le_bytes()].concat();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82).encode_image(&small).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+// ---------------------------------------------------------------- the two machines
+
+/// Capture and sound, running into a shared buffer until it's stopped.
+struct Engine { shared: Shared, stop: Arc<AtomicBool>, threads: Vec<JoinHandle<()>> }
+
+impl Engine {
+    fn start(shared: Shared, o: Options, drive: Option<PathBuf>, report: impl Fn(&str, &str) + Send + Sync + Clone + 'static) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let o = Arc::new(o);
+        let mut threads = vec![];
+        let mut spawn = |name: &'static str, work: fn(&Shared, &Options, &AtomicBool, &dyn Fn(&str))| {
+            let (shared, o, stop, report) = (shared.clone(), o.clone(), stop.clone(), report.clone());
+            threads.push(std::thread::spawn(move || { let _media = Media::start(); work(&shared, &o, &stop, &|e| report(name, e)); }));
+        };
+        spawn("picture", |a, b, c, d| video::run(a, b, c, d));
+        spawn("microphone", |a, b, c, d| audio::run(a, b, c, d));
+        if let Some(dir) = drive {
+            let (shared, stop, report) = (shared.clone(), stop.clone(), report);
+            threads.push(std::thread::spawn(move || drive::run(&shared, &dir, &stop, |e| report("disk", e))));
+        }
+        Engine { shared, stop, threads }
+    }
+    fn end(mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        for t in self.threads.drain(..) { let _ = t.join(); }
+        // Whoever is writing a file learns from this that nothing more is coming.
+        self.shared.lock().unwrap().stop_recording();
+    }
+}
+
+struct Tape { engine: Engine, writer: JoinHandle<Res<Vec<PathBuf>>>, since: Instant }
+static TAPE: Mutex<Option<Tape>> = Mutex::new(None);
+/// The engine is missing while it waits for a game.
+struct Clips { engine: Arc<Mutex<Option<Engine>>>, stop: Arc<AtomicBool>, folder: PathBuf, seconds: u32 }
+static CLIPS: Mutex<Option<Clips>> = Mutex::new(None);
+/// Of the drop in messages on the screen.
+static COLOUR: AtomicU32 = AtomicU32::new(0xF0A81E);
+pub fn colour() -> u32 { COLOUR.load(Ordering::Relaxed) }
+pub fn set_colour(c: u32) { COLOUR.store(c & 0xFF_FFFF, Ordering::Relaxed); }
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> { m.lock().unwrap_or_else(|p| p.into_inner()) }
+
+/// Shows a line on the screen, over any program. What's after a | is dimmed. Never part of a recording.
+pub fn tell(text: &str, click: Option<PathBuf>) { toast::show(text.to_string(), COLOUR.load(Ordering::Relaxed), click); }
+
+pub fn recording() -> Option<f64> { lock(&TAPE).as_ref().map(|t| t.since.elapsed().as_secs_f64()) }
+
+pub fn start(o: Options, folder: &Path, report: impl Fn(&str, &str) + Send + Sync + Clone + 'static) -> Res {
+    let mut tape = lock(&TAPE);
+    if tape.is_some() { return Err("Something is already being recorded.".into()); }
+    if !o.source.is_there() { return Err("That window has been closed. Choose another one.".into()); }
+    std::fs::create_dir_all(folder).map_err(|e| format!("Can't save to {}: {e}", folder.display()))?;
+    // Recording goes straight to the file. Only a moment is held in memory.
+    let mut buffer = Buffer::new(1, false);
+    let (send, events) = mpsc::channel();
+    buffer.start_recording(send);
+    let folder = folder.to_path_buf();
+    let tell = report.clone();
+    let writer = std::thread::spawn(move || {
+        let _media = Media::start();
+        let made = mp4::record(&folder, "Recording", events);
+        if let Err(e) = &made { tell("file", e); }
+        made
+    });
+    let engine = Engine::start(Arc::new(Mutex::new(buffer)), o, None, report);
+    *tape = Some(Tape { engine, writer, since: Instant::now() });
+    Ok(())
+}
+
+/// Finishes the file, or files if the screen changed size on the way.
+pub fn stop() -> Res<Vec<PathBuf>> {
+    let Some(t) = lock(&TAPE).take() else { return Ok(vec![]) };
+    t.engine.end();
+    let files = t.writer.join().map_err(|_| "The recording couldn't be finished.")??;
+    if files.is_empty() { return Err("Nothing was recorded. Windows didn't hand over any picture.".into()); }
+    Ok(files)
+}
+
+pub fn clips_on() -> Option<u32> { lock(&CLIPS).as_ref().map(|c| c.seconds) }
+
+pub fn start_clips(o: Options, seconds: u32, folder: PathBuf, on_disk: bool, games_only: bool, report: impl Fn(&str, &str) + Send + Sync + Clone + 'static) -> Res {
+    stop_clips();
+    std::fs::create_dir_all(&folder).map_err(|e| format!("Can't save to {}: {e}", folder.display()))?;
+    let seconds = seconds.clamp(5, 1200);
+    let drive = on_disk.then(|| folder.clone());
+    let begin = move || Engine::start(Arc::new(Mutex::new(Buffer::new(seconds, false))), o.clone(), drive.clone(), report.clone());
+    let (engine, stop) = (Arc::new(Mutex::new((!games_only).then(&begin))), Arc::new(AtomicBool::new(false)));
+    if games_only {
+        // Nothing is captured, and no graphics card is kept busy, until there's a game to capture.
+        let (engine, stop) = (engine.clone(), stop.clone());
+        std::thread::spawn(move || {
+            let mut playing: Option<game::Game> = None;
+            while !stop.load(Ordering::Relaxed) {
+                playing = playing.filter(|g| g.is_running()).or_else(game::current);
+                let mut e = lock(&engine);
+                if stop.load(Ordering::Relaxed) { break }
+                if playing.is_some() != e.is_some() {
+                    if let Some(old) = e.take() { old.end(); } else { *e = Some(begin()); }
+                }
+                drop(e);
+                for _ in 0..20 { if !stop.load(Ordering::Relaxed) { std::thread::sleep(std::time::Duration::from_millis(100)); } }
+            }
+        });
+    }
+    *lock(&CLIPS) = Some(Clips { engine, stop, folder, seconds });
+    Ok(())
+}
+pub fn stop_clips() {
+    let old = lock(&CLIPS).take();
+    let Some(c) = old else { return };
+    c.stop.store(true, Ordering::Relaxed);
+    let engine = lock(&c.engine).take();
+    if let Some(e) = engine { e.end(); }
+}
+
+/// Saves what just happened, and says so on the screen.
+pub fn save_clip() -> Res<PathBuf> {
+    let (shot, folder) = {
+        let clips = lock(&CLIPS);
+        let c = clips.as_ref().ok_or("Clips are switched off.")?;
+        let engine = lock(&c.engine);
+        let shot = engine.as_ref().ok_or("Clips start by themselves once a game is open.")?.shared.lock().unwrap().snapshot();
+        (shot.ok_or("There's nothing to save yet. Give it a few seconds."), c.folder.clone())
+    };
+    let name = game::current().and_then(|g| g.name()).unwrap_or_else(|| "Clip".into());
+    let made = shot.map_err(String::from).and_then(|s| {
+        let long = s.video.last().map_or(0, |l| (l.pts - s.video[0].pts) / buffer::SECOND);
+        let _media = Media::start();
+        mp4::save_replay(&folder, &name, s).map(|p| (p, long))
+    });
+    match made {
+        Ok((path, long)) => { tell(&format!("Clip saved|The last {long} seconds"), Some(path.clone())); Ok(path) }
+        Err(e) => { tell(&format!("No clip saved|{e}"), None); Err(e) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn options(source: Source) -> Options {
+        Options { source, area: None, fps: 30, max_height: 0, quality: 1, hevc: false, cursor: true, sound: true, game_only: false, mic: false, mic_device: String::new(), mic_volume: 100 }
+    }
+
+    #[test]
+    fn the_video_fits_what_encoders_take() {
+        let mut o = options(Source::Screen(String::new()));
+        let size = |o: &Options, w, h| { let (r, a, b) = video::plan(o, w, h); (r.left, r.top, r.right - r.left, r.bottom - r.top, a, b) };
+        assert_eq!(size(&o, 1920, 1080), (0, 0, 1920, 1080, 1920, 1080));
+        assert_eq!(size(&o, 5120, 1440), (0, 0, 5120, 1440, 4096, 1152));
+        o.max_height = 720;
+        assert_eq!(size(&o, 2560, 1440), (0, 0, 2560, 1440, 1280, 720));
+        o.max_height = 0;
+        o.area = Some(Area { x: 0.5, y: 0.5, w: 0.2503, h: 0.25 });
+        assert_eq!(size(&o, 1920, 1080), (960, 540, 481, 270, 480, 270));
+        o.area = Some(Area { x: 0.99, y: 0.99, w: 0.001, h: 0.001 });
+        assert_eq!(size(&o, 1920, 1080), (1760, 960, 160, 120, 160, 128));
+    }
+
+    /// Records this PC's own screen for a few seconds, so it only runs when asked. Nothing is kept.
+    #[test]
+    #[ignore]
+    fn the_screen_is_recorded_and_clipped() {
+        let d = tempfile::tempdir().unwrap();
+        let report = |a: &str, b: &str| panic!("{a}: {b}");
+        println!("{:?}\n{:?}", screens(), windows());
+        let b = shot(&Source::Screen(String::new())).unwrap();
+        println!("picture {} x {}", u32::from_le_bytes(b[..4].try_into().unwrap()), u32::from_le_bytes(b[4..8].try_into().unwrap()));
+        for on_disk in [false, true] {
+            start_clips(options(Source::Screen(String::new())), 5, d.path().join("clips"), on_disk, false, report).unwrap();
+            // Both at once: clips keep going while something is recorded.
+            let mut o = options(Source::Screen(String::new()));
+            o.area = Some(Area { x: 0.25, y: 0.25, w: 0.5, h: 0.5 });
+            o.max_height = 480;
+            start(o, d.path(), report).unwrap();
+            assert!(recording().is_some());
+            std::thread::sleep(std::time::Duration::from_secs(8));
+            let clip = save_clip().unwrap();
+            let files = stop().unwrap();
+            stop_clips();
+            let (c, r) = (crate::media::probe(&clip).unwrap(), crate::media::probe(&files[0]).unwrap());
+            println!("clip {c:?}\nrecording {r:?} {files:?}");
+            assert!((4.5..7.0).contains(&c.duration), "about the last five seconds: {}", c.duration);
+            assert!((6.5..8.6).contains(&r.duration) && r.height == 480 && !r.audio.is_empty());
+        }
+        assert_eq!(std::fs::read_dir(d.path().join("clips")).unwrap().count(), 2, "only the clips are left");
+        std::thread::sleep(std::time::Duration::from_secs(6)); // the message on the screen goes away
+    }
+}

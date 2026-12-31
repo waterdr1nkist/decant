@@ -1046,6 +1046,26 @@ fn qpdf(pdf: &[u8], options: &[String]) -> Res<Vec<u8>> {
     }
 }
 
+/// What a PDF says about who made it, when and with what.
+pub fn details(src: &Path) -> Res<Vec<(String, String)>> {
+    let doc = open(src, None).map_err(locked)?;
+    use PdfDocumentMetadataTagType as T;
+    let mut all: Vec<_> = [(T::Author, "Author"), (T::Title, "Title"), (T::Subject, "Subject"), (T::Keywords, "Keywords"), (T::Creator, "Made in"), (T::Producer, "Made with"), (T::CreationDate, "Made"), (T::ModificationDate, "Changed")]
+        .into_iter().filter_map(|(tag, name)| Some((name.to_string(), doc.metadata().get(tag)?.value().to_string()))).filter(|(_, v)| !v.trim().is_empty()).collect();
+    for (_, v) in all.iter_mut().filter(|(_, v)| v.starts_with("D:") && v.len() >= 10 && v.is_ascii()) { *v = format!("{}-{}-{}", &v[2..6], &v[6..8], &v[8..10]); }
+    Ok(all)
+}
+
+pub fn without_details(src: &Path) -> Res<Vec<u8>> {
+    let bytes = qpdf(&std::fs::read(src).map_err(|e| e.to_string())?, &["--remove-info".into(), "--remove-metadata".into()])?;
+    // qpdf always leaves the date it was changed. Blanked in place, so nothing else in the file moves.
+    let mut bytes = bytes;
+    if let Some(i) = bytes.windows(9).rposition(|w| w == b"/ModDate ") {
+        if let (Some(a), Some(b)) = (bytes[i..].iter().position(|c| *c == b'('), bytes[i..].iter().position(|c| *c == b')')) { bytes[i + a + 1..i + b].fill(b' '); }
+    }
+    Ok(bytes)
+}
+
 // ------------------------------------------------------------- making it smaller
 
 /// Redraws the pictures in a PDF at `dpi` as JPEGs of this quality. Text and drawings stay sharp.

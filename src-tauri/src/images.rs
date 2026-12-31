@@ -8,9 +8,9 @@ use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, 
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 
-struct Picture { image: DynamicImage, icc: Option<Vec<u8>> }
+pub struct Picture { pub image: DynamicImage, pub icc: Option<Vec<u8>> }
 
-fn load(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Picture> {
+pub fn load(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Picture> {
     let e = ext(src);
     match e.as_str() {
         "svg" => return Ok(Picture { image: load_svg(src)?, icc: None }),
@@ -98,14 +98,20 @@ pub fn convert(src: &Path, target: &str, quality: u8, st: &Staging, ctx: &Ctx) -
         return Ok(out);
     }
     ctx.progress(None, "Reading image");
-    let Picture { image: img, icc } = load(src, st, ctx)?;
+    let Picture { image, icc } = load(src, st, ctx)?;
     ctx.check()?;
     ctx.progress(None, "Writing image");
+    write(&image, icc, target, quality, &out, st, ctx)?;
+    Ok(out)
+}
+
+pub fn write(img: &DynamicImage, icc: Option<Vec<u8>>, target: &str, quality: u8, out: &Path, st: &Staging, ctx: &Ctx) -> Res {
+    let quality = quality.clamp(1, 100);
     let fail = |e: image::ImageError| format!("Couldn't write the {target} file: {e}");
-    let file = || std::fs::File::create(&out).map(BufWriter::new).map_err(|e| e.to_string());
+    let file = || std::fs::File::create(out).map(BufWriter::new).map_err(|e| e.to_string());
     match target {
         "jpg" => {
-            let rgb = on_white(&img);
+            let rgb = on_white(img);
             let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(file()?, quality);
             if let Some(p) = icc { let _ = enc.set_icc_profile(p); }
             enc.write_image(&rgb, rgb.width(), rgb.height(), image::ExtendedColorType::Rgb8).map_err(fail)?;
@@ -116,7 +122,7 @@ pub fn convert(src: &Path, target: &str, quality: u8, st: &Staging, ctx: &Ctx) -
             img.write_with_encoder(enc).map_err(fail)?;
         }
         "webp" | "avif" => {
-            let alpha = see_through(&img);
+            let alpha = see_through(img);
             let png = st.path("source.png");
             img.save_with_format(&png, ImageFormat::Png).map_err(fail)?;
             let args = if target == "webp" {
@@ -133,29 +139,29 @@ pub fn convert(src: &Path, target: &str, quality: u8, st: &Staging, ctx: &Ctx) -
                     format!("-vf {yuv} {still}")
                 }
             };
-            media::still(&png, &out, &args, ctx)?;
+            media::still(&png, out, &args, ctx)?;
         }
         "ico" => {
             // Icons are square and at most 256 px, so fit the picture inside without stretching.
-            let small = if img.width().max(img.height()) > 256 { img.resize(256, 256, image::imageops::FilterType::Lanczos3) } else { img };
+            let small = if img.width().max(img.height()) > 256 { img.resize(256, 256, image::imageops::FilterType::Lanczos3) } else { img.clone() };
             let side = small.width().max(small.height());
             let mut square = image::RgbaImage::new(side, side);
             image::imageops::overlay(&mut square, &small.to_rgba8(), ((side - small.width()) / 2) as i64, ((side - small.height()) / 2) as i64);
-            square.save_with_format(&out, ImageFormat::Ico).map_err(fail)?;
+            square.save_with_format(out, ImageFormat::Ico).map_err(fail)?;
         }
-        "pdf" => pdf::from_images([Ok(img)], &out)?,
+        "pdf" => pdf::from_images([Ok(img.clone())], out)?,
         "txt" => {
             ctx.progress(None, "Reading the text");
-            std::fs::write(&out, ocr::text(&img)?).map_err(|e| e.to_string())?;
+            std::fs::write(out, ocr::text(img)?).map_err(|e| e.to_string())?;
         }
         "bmp" | "tga" | "gif" | "tiff" | "qoi" => {
             let format = ImageFormat::from_extension(target).unwrap();
-            let eight_bit = if see_through(&img) && target != "bmp" { DynamicImage::ImageRgba8(img.to_rgba8()) } else { DynamicImage::ImageRgb8(on_white(&img)) };
-            eight_bit.save_with_format(&out, format).map_err(fail)?;
+            let eight_bit = if see_through(img) && target != "bmp" { DynamicImage::ImageRgba8(img.to_rgba8()) } else { DynamicImage::ImageRgb8(on_white(img)) };
+            eight_bit.save_with_format(out, format).map_err(fail)?;
         }
         _ => return Err(format!("Can't turn an image into {target}.")),
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Several photos as one PDF, a page each, in the order given.

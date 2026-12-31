@@ -3,8 +3,8 @@
   import { folderName } from './api'
   import { app } from './app.svelte'
   /** `beside` tools save next to the original by default; downloads go to the Downloads folder. */
-  let { dir = $bindable(), beside = true }: { dir: string | null; beside?: boolean } = $props()
-  const shown = $derived(dir ? folderName(dir) : beside ? 'Same folder as the original' : 'Downloads')
+  let { dir = $bindable(), beside = true, fallback = 'Downloads' }: { dir: string | null; beside?: boolean; fallback?: string } = $props()
+  const shown = $derived(dir ? folderName(dir) : beside && fallback === 'Downloads' ? 'Same folder as the original' : fallback)
   async function pick() {
     const picked = await open({ directory: true, defaultPath: dir ?? app.about?.downloads ?? undefined })
     if (picked) dir = picked

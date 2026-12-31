@@ -1,32 +1,36 @@
 <script lang="ts">
-  import { FileText, Download, Minimize2, ArrowUpCircle, Repeat, Scissors, Settings2, X } from '@lucide/svelte'
+  import { ArrowUpCircle, AudioLines, Download, FileText, History as HistoryIcon, Image, Minimize2, MonitorDot, Repeat, Scissors, Settings2, ShieldCheck, TextCursorInput, X } from '@lucide/svelte'
   import { listen } from '@tauri-apps/api/event'
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
   import { onMount, untrack } from 'svelte'
   import { api } from './lib/api'
-  import { app, Job, queue, loaded, say } from './lib/app.svelte'
+  import { app, Job, NAMES, queue, loaded, say } from './lib/app.svelte'
   import Ask from './lib/Ask.svelte'
   import { knock, still } from './lib/feel'
   import Flood from './lib/Flood.svelte'
-  import { beforeClosing, dress, frame, fullscreen, settle } from './lib/frame.svelte'
+  import { beforeClosing, close, dress, frame, fullscreen, settle } from './lib/frame.svelte'
   import Logo from './lib/Logo.svelte'
+  import { keepUp, rec } from './lib/recorder.svelte'
   import { applyLook, compressWith, pourColour, save, settings, theme, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
   import WindowKeys from './lib/WindowKeys.svelte'
   import Compress from './pages/Compress.svelte'
   import Convert from './pages/Convert.svelte'
   import DownloadPage from './pages/Download.svelte'
+  import Clean from './pages/Clean.svelte'
+  import History from './pages/History.svelte'
   import Pdf from './pages/Pdf.svelte'
+  import Photo from './pages/Photo.svelte'
+  import RecordPage from './pages/Record.svelte'
+  import Rename from './pages/Rename.svelte'
+  import Sound from './pages/Sound.svelte'
   import Settings from './pages/Settings.svelte'
   import Video from './pages/Video.svelte'
 
   const TOOL = {
-    convert: { name: 'Convert', icon: Repeat },
-    download: { name: 'Download', icon: Download },
-    compress: { name: 'Compress', icon: Minimize2 },
-    video: { name: 'Edit video', icon: Scissors },
-    pdf: { name: 'Edit PDF', icon: FileText },
+    convert: Repeat, download: Download, compress: Minimize2, video: Scissors, sound: AudioLines, photo: Image, pdf: FileText,
+    record: MonitorDot, clean: ShieldCheck, rename: TextCursorInput, history: HistoryIcon,
   }
   const shown = $derived(settings.order.filter((t) => !settings.hidden.includes(t)))
   const dark = matchMedia('(prefers-color-scheme: dark)')
@@ -56,20 +60,22 @@
     dress(css(0.27, 0.055), css(0.92, 0.022), pourColour()).catch(() => {})
   })
   $effect(save)
+  $effect(keepUp)
 
   function go(view: Tool | 'settings') {
     // A box left open on a page that's no longer shown is invisible but still blocks every click.
     if (view !== app.view) document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close(''))
     app.view = view
     if (view !== 'settings') settings.last = view
+    setTimeout(() => nav?.querySelector('.here')?.scrollIntoView({ block: 'nearest' }))
   }
   // Which way the sidebar highlight is travelling, and whether it's only a short hop.
   let place = -1
   let trip = $state({ up: false, near: false, leap: false })
   let nav = $state<HTMLElement>()
   $effect.pre(() => {
-    const to = app.view === 'settings' ? 99 : untrack(() => shown.indexOf(app.view as Tool))
-    if (to !== place) trip = { up: to < place, near: Math.abs(to - place) < 3, leap: place >= 0 && Math.abs(to - place) > 9 }
+    const to = app.view === 'settings' ? 999 : untrack(() => shown.indexOf(app.view as Tool))
+    if (to !== place) trip = { up: to < place, near: Math.abs(to - place) < 3, leap: place >= 0 && Math.abs(to - place) > 99 }
     place = to
     if (place >= 0) setTimeout(() => knock(trip.up ? -14 : 14)) // jars on the new page are still settling
   })
@@ -89,9 +95,11 @@
   const first = settings.start === 'last' ? settings.last : settings.start
   app.view = settings.hidden.includes(first) ? (settings.order.find((t) => !settings.hidden.includes(t)) ?? 'convert') : first
 
+  /** Files dropped on these go to Convert instead. */
+  const NOFILES = ['settings', 'download', 'record', 'history']
   function take(paths: string[]) {
     if (!paths.length) return
-    if (app.view === 'settings' || app.view === 'download') go(paths.every((p) => /\.pdf$/i.test(p)) ? 'pdf' : 'convert')
+    if (NOFILES.includes(app.view)) go(paths.every((p) => /\.pdf$/i.test(p)) ? 'pdf' : 'convert')
     // Added to, not replaced: many files opened at once arrive one by one.
     app.incoming = [...app.incoming, ...paths]
   }
@@ -132,7 +140,7 @@
   addEventListener('unhandledrejection', (e) => say(`That didn't work. ${e.reason?.message ?? e.reason}`, true))
 
   // --- files held over the window
-  const doing = $derived(app.view === 'compress' ? 'compress' : app.view === 'video' ? 'edit' : app.view === 'pdf' ? 'open' : 'convert')
+  const doing = $derived(({ compress: 'compress', video: 'edit', sound: 'edit', photo: 'edit', pdf: 'open', clean: 'look inside', rename: 'rename' } as Record<string, string>)[app.view] ?? 'convert')
   let aim = $state<Tool | null>(null)
   let dwell: ReturnType<typeof setTimeout>
   const under = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-tool]')?.dataset.tool as Tool | undefined) ?? null
@@ -163,10 +171,25 @@
     nav!.style.setProperty('--my', `${e.clientY - r.top + nav!.scrollTop}px`)
   }
   let askStop = $state<Ask>()
+  let askTray = $state<Ask>()
+  let quitting = false
   const running = $derived(queue.jobs.filter((j) => j.busy).length)
 
   onMount(() => {
     settle()
+    // Closing would stop the recorder, which may not be what's wanted.
+    beforeClosing(async () => {
+      if (quitting || (!rec.on && rec.clips === null)) { quitting = false; return true }
+      const a = await askTray!.ask()
+      if (a === 'keep') getCurrentWindow().hide()
+      return a === 'ok'
+    })
+    listen('quit', async () => {
+      quitting = true
+      // Only comes up if there's something to ask about.
+      if (running || app.unsaved) { await getCurrentWindow().show(); await getCurrentWindow().unminimize(); await getCurrentWindow().setFocus() }
+      close()
+    })
     beforeClosing(async () => !running || (await askStop!.ask()) === 'ok')
     getCurrentWindow().onMoved(carried)
     listen<string>('copied-link', (e) => copied(e.payload))
@@ -199,7 +222,7 @@
     else say('There are no files or links to paste. Copy some first.')
   }
   function browse() {
-    if (app.view === 'settings' || app.view === 'download') go('convert')
+    if (NOFILES.includes(app.view)) go('convert')
     setTimeout(() => document.querySelector<HTMLButtonElement>(`${app.view === 'pdf' ? '.keep' : 'main > section'} .drop button`)?.click())
   }
   function keys(e: KeyboardEvent) {
@@ -224,10 +247,11 @@
     <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} /><span>Decant</span></div>
     <div class="tray">
     {#each shown as t (t)}
-      {const T = $derived(TOOL[t])}
+      {const Icon = $derived(TOOL[t])}
       {const busy = $derived(queue.of(t).filter((j) => j.busy).length)}
-      <button data-tool={t} class={{ here: app.view === t, aim: aim === t && app.view !== t }} aria-current={app.view === t ? 'page' : undefined} title={settings.slim ? T.name : undefined} aria-label={T.name} onclick={() => go(t)}>
-        <T.icon size={19} strokeWidth={1.9} /><span>{T.name}</span>
+      <button data-tool={t} class={{ here: app.view === t, aim: aim === t && app.view !== t }} aria-current={app.view === t ? 'page' : undefined} title={settings.slim ? NAMES[t] : undefined} aria-label={NAMES[t]} onclick={() => go(t)}>
+        <Icon size={19} strokeWidth={1.9} /><span>{NAMES[t]}</span>
+        {#if t === 'record' && (rec.on || rec.clips !== null)}<b class={{ live: rec.on }} title={rec.on ? 'Recording' : 'Clips are on'}></b>{/if}
         {#if busy}<i class="num" aria-label="{busy} running">{busy}</i>{/if}
       </button>
     {/each}
@@ -248,6 +272,12 @@
     {:else if app.view === 'download'}<DownloadPage />
     {:else if app.view === 'compress'}<Compress />
     {:else if app.view === 'video'}<Video />
+    {:else if app.view === 'sound'}<Sound />
+    {:else if app.view === 'photo'}<Photo />
+    {:else if app.view === 'record'}<RecordPage />
+    {:else if app.view === 'clean'}<Clean />
+    {:else if app.view === 'rename'}<Rename />
+    {:else if app.view === 'history'}<History />
     {:else if app.view === 'settings'}<Settings />{/if}
     <!-- Stays alive so an open document isn't lost when switching tools. -->
     <div class="keep" hidden={app.view !== 'pdf'}><Pdf /></div>
@@ -259,6 +289,11 @@
 
 <Ask bind:this={askStop} title="Stop what’s running?" ok="Stop and close">
   <p>{running === 1 ? 'A file is' : `${running} files are`} still being worked on. Closing Decant stops that. Your originals are safe.</p>
+</Ask>
+
+<Ask bind:this={askTray} title={rec.on ? 'Decant is recording' : 'Clips are on'} ok="Stop and close">
+  <p>{rec.on ? 'Closing Decant ends the recording. What you have so far is saved.' : 'Closing Decant stops keeping the last moments ready.'} It can also carry on out of sight, with an icon by the clock.</p>
+  {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('keep')}>Carry on out of sight</button>{/snippet}
 </Ask>
 
 {#if app.toast}
@@ -281,16 +316,16 @@
     background: radial-gradient(22em 15em at 10% -5%, var(--lit), transparent 75%), radial-gradient(16em 12em at 95% 105%, oklch(from var(--lit) calc(l - 0.05) c h), transparent 75%), var(--glass);
     box-shadow: inset 1px 1px 0.5px -0.2px oklch(0.95 0.04 var(--h) / 0.55), inset -1px -1px 1px -0.3px oklch(0.95 0.04 var(--h) / 0.2), 0 0 0 1px #0003, 0 2px 5px #0002, 0 8px 22px oklch(0.2 0.03 var(--h) / 0.18);
     display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: auto; }
-  .brand { display: flex; align-items: center; gap: 0.65em; padding: 0.2em 0.6em 1.3em; font: 700 1.45em/1 var(--display); letter-spacing: -0.03em; }
+  .brand { flex: none; display: flex; align-items: center; gap: 0.65em; padding: 0.2em 0.6em 1.3em; font: 700 1.45em/1 var(--display); letter-spacing: -0.03em; }
   .brand { text-shadow: 0 -1px 0 oklch(0.08 0.03 var(--h) / 0.7); }
   /* Light that follows the mouse, as if the glass were turned towards it. */
   nav::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(10em 10em at var(--mx, -20em) var(--my, 0), oklch(0.97 0.05 var(--h2) / 0.13), transparent); }
   :global([data-solid]) nav::after { display: none; }
   /* Slots cut into the glass. The tools sit in them like the keys of an old tape deck: one stays down, the rest are up. */
-  .tray { display: flex; flex-direction: column; gap: 4px; margin: 0 -5px; padding: 4px 4px 6px; border-radius: calc(var(--round) + 4px); background: oklch(0.08 0.03 var(--h) / 0.3); box-shadow: inset 0 2px 5px oklch(0.08 0.03 var(--h) / 0.55), 0 1px 0 var(--lip); }
+  .tray { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; margin: 0 -5px; padding: 4px 4px 6px; border-radius: calc(var(--round) + 4px); background: oklch(0.08 0.03 var(--h) / 0.3); box-shadow: inset 0 2px 5px oklch(0.08 0.03 var(--h) / 0.55), 0 1px 0 var(--lip); }
   .end { margin-top: auto; }
   nav button {
-    display: flex; align-items: center; gap: 0.75em; min-height: 2.75em; padding: 0 0.85em; border: 0; border-radius: var(--round);
+    display: flex; align-items: center; gap: 0.75em; flex: 0 1 2.75em; min-height: 1.6em; padding: 0 0.85em; border: 0; border-radius: var(--round);
     background: oklch(from var(--glass) calc(l + 0.035) c h); color: var(--on-glass-soft); font-weight: 500; text-align: left;
     box-shadow: inset 0 1px 0 var(--lip), 0 2px 0 var(--deep); transition: background-color 0.14s, color 0.1s, box-shadow 0.14s;
   }
@@ -319,7 +354,13 @@
   nav button:focus-visible { outline-color: var(--on-glass); }
   nav .new { outline: 1px solid var(--pour); outline-offset: -1px; color: var(--on-glass); }
   nav i { margin-left: auto; min-width: 1.6em; padding: 0 0.4em; border-radius: 1em; background: color-mix(in oklch, currentColor 18%, transparent); font-style: normal; font-size: 0.86em; text-align: center; }
-  .slim nav { align-items: center; } .slim .tray { padding-inline: 4px; }
+  nav b { margin-left: auto; width: 9px; height: 9px; border-radius: 50%; background: currentColor; } nav b + i { margin-left: 0; }
+  nav b.live { background: #ff5247; box-shadow: 0 0 0 2px #fff8; animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: 0.4; } }
+  .slim nav b { position: absolute; top: 6px; right: 6px; }
+  /* Eleven tools have to fit in the smallest window. */
+  @media (max-height: 760px) { nav { padding-block: 0.6em; } .brand { padding-bottom: 0.7em; } }
+  .tray.end { flex: none; } .tray.end button { flex-basis: auto; min-height: 2.3em; }
+  .slim nav { align-items: center; overflow-x: hidden; } .slim .tray { padding-inline: 4px; }
   .slim .brand { padding-inline: 0; }
   .slim nav button { position: relative; justify-content: center; width: 3.1em; padding: 0; }
   .slim nav span { display: none; }

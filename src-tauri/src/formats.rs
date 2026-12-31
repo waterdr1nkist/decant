@@ -90,6 +90,9 @@ pub fn shrinkable() -> Vec<&'static str> {
     let photos = IMAGE.iter().filter(|e| !["svg", "gif", "ico"].contains(e)).copied();
     VIDEO.iter().copied().chain(photos).chain(["pdf"]).collect()
 }
+pub fn photos() -> Vec<&'static str> { IMAGE.to_vec() }
+/// What Edit sound takes: sound, and the sound of videos.
+pub fn sounds() -> Vec<&'static str> { [AUDIO, VIDEO].concat() }
 pub fn video_inputs() -> Vec<&'static str> {
     VIDEO.to_vec()
 }

@@ -913,7 +913,9 @@ dependencies = [
  "tempfile",
  "win32job",
  "windows",
+ "windows-core",
  "winreg",
+ "zip",
 ]
 
 [[package]]

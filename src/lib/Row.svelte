@@ -6,7 +6,7 @@
   import Jar from './Jar.svelte'
   import { settings } from './settings.svelte'
   import Thumb from './Thumb.svelte'
-  let { job, label, children, more, retry }: { job: Job; label: string; children?: Snippet; more?: Snippet; retry?: () => void } = $props()
+  let { job, label, children, more, retry, note = '' }: { job: Job; label: string; children?: Snippet; more?: Snippet; retry?: () => void; /** Shown while it waits to be started. */ note?: string } = $props()
   const d = $derived(job.detail)
   const wait = (s: number) => (s < 60 ? `${Math.max(5, Math.ceil(s / 5) * 5)} s left` : s < 5400 ? `${Math.round(s / 60)} min left` : `${(s / 3600).toFixed(1)} h left`)
   const left = $derived(job.state === 'running' && job.left !== null && job.text !== 'Stopping' && !job.text.includes(' left') ? wait(job.left) : '')
@@ -15,7 +15,7 @@
   const percent = $derived(job.state === 'running' && job.progress !== null ? `${Math.round(job.progress * 100)}%` : '')
 </script>
 
-<div class={['row', job.state]}>
+<div class={['row', job.state, { more }]}>
   <Jar {label} level={job.level} state={job.state} />
   {#if settings.previews}{#if d.thumbnail}<Thumb url={d.thumbnail} />{:else if pictured}<Thumb path={d.path} sure={d.kind !== 'audio'} />{/if}{/if}
   <div class="what">
@@ -26,7 +26,7 @@
       {:else if job.state === 'cancelled'}Stopped
       {:else if job.state === 'done'}
         {#if job.before !== null && job.after !== null && job.outputs.length}{size(job.before)} to {size(job.after)} · <b>{job.text}</b>{:else}{job.text || (job.outputs.length ? 'Done' : '')}{/if}
-      {:else}{[d.size !== undefined && size(d.size), clock(d.duration ?? null), d.badge].filter(Boolean).join(' · ')}{/if}
+      {:else}{[d.size !== undefined && size(d.size), clock(d.duration ?? null), d.badge, note].filter(Boolean).join(' · ')}{/if}
     </div>
     {#if job.state === 'done' && job.before && job.after !== null && job.outputs.length}<div class="shrunk" aria-hidden="true"><i style="--to:{Math.max(0.02, job.after / job.before)}"></i></div>{/if}
   </div>
@@ -63,7 +63,9 @@
   .shrunk i { display: block; height: 100%; border-radius: inherit; background: var(--pour); transform-origin: left; transform: translateX(calc((var(--to) - 1) * 100%)); animation: drain 0.7s 0.15s var(--settle) backwards; }
   @keyframes drain { from { transform: none; } }
   b { color: var(--good); font-weight: 600; }
-  @container row (max-width: 34em) { .act .btn > span { display: none; } }
+  /* Buttons keep only their pictures once there's no room for words. */
+  @container row (max-width: 34em) { .act :global(.btn > span) { display: none; } }
+  @container row (max-width: 50em) { .more .act :global(.btn > span) { display: none; } }
   @container row (max-width: 27em) { .row :global(.thumb) { display: none; } }
   .extra, .act { display: flex; align-items: center; gap: 0.5em; }
 </style>

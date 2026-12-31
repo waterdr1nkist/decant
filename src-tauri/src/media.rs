@@ -92,7 +92,7 @@ pub fn ffmpeg(args: Args, seconds: f64, ctx: &Ctx, label: &str, from: f32, to: f
     .map_err(|e| if e == CANCELLED { e } else { format!("ffmpeg couldn't process this file.\n{e}") })
 }
 
-fn audio_args(target: &str) -> Option<&'static str> {
+pub fn audio_args(target: &str) -> Option<&'static str> {
     Some(match target {
         "mp3" => "-c:a libmp3lame -q:a 2",
         "wav" => "-c:a pcm_s16le",

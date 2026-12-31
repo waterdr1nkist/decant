@@ -1,6 +1,6 @@
 <p align="center"><img src="src/assets/logo.svg" width="88" alt=""></p>
 <h1 align="center">Decant</h1>
-<p align="center">Convert files, download and cut videos, shrink things and edit PDFs.<br>One free Windows app that does the work on your own PC.</p>
+<p align="center">Convert, download, shrink and edit files, and record your screen.<br>One free Windows app that does the work on your own PC.</p>
 <p align="center"><a href="../../releases/latest"><b>Download for Windows</b></a></p>
 
 ![Converting a list of files. Each one is a glass jar that fills as the work gets done.](docs/screenshots/convert.png)
@@ -29,9 +29,25 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 ![Trimming and cropping a video](docs/screenshots/video.png)
 
+**Edit sound.** Trim it on its wave, fade it in and out, make it louder or quieter, even out the volume, or join several sounds into one.
+
+**Edit photos.** Crop, turn, mirror and resize, add a watermark, or take the background away. One photo or a whole batch.
+
+![Cropping a photo and adding a watermark](docs/screenshots/photo.png)
+
 **Edit PDF.** Change the text that's already there. Add text, pictures, drawings, highlights and your signature. Fill in forms. Reorder, turn, add, remove and split pages. Add page numbers or a watermark. Black out private details so they're really gone, not just covered. Add or remove a password, and make scanned pages searchable.
 
 ![Editing a PDF](docs/screenshots/pdf.png)
+
+**Record.** The whole screen, one window or just an area, with the PC's sound and your microphone if you want it. Or switch on **Clips**: Decant keeps the last seconds or minutes ready, and one key saves them, in any game or program. Send what you've recorded straight to Edit video or Compress.
+
+![Clips, ready to save the last 30 seconds](docs/screenshots/record.png)
+
+**Clean files.** See what a photo, video or document says about you, such as where it was taken or who wrote it. Then make a copy without it.
+
+**Rename files.** Number, date or fix a whole folder of names. You see every new name first, and it can be undone.
+
+**History.** Everything Decant has made, to open, find or do again. The list stays on your PC.
 
 **By itself.** Right-click a file in Windows to convert, compress or edit it (on Windows 11, under **Show more options**). Watch a folder, and anything put in it is handled for you. Copy a YouTube link, and Decant offers to download it. The last two are off until you switch them on.
 
@@ -41,8 +57,10 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 ## Good to know
 
-- Your originals are never changed or overwritten. The one exception is pressing **Save** on a PDF you're editing; **Save a copy** leaves the first one alone.
-- Files are never uploaded. Decant goes online to look up and download videos, to see if there's a new version of itself (you can turn that off), to fetch updates when you ask, and to fetch a speech model from Hugging Face the first time you make subtitles.
+- Your originals are never changed or overwritten. The exceptions are pressing **Save** on a PDF you're editing (**Save a copy** leaves the first one alone), and Rename, which changes only the name.
+- Files are never uploaded. Decant goes online to look up and download videos, to see if there's a new version of itself (you can turn that off), to fetch updates when you ask, to fetch a speech model from Hugging Face the first time you make subtitles, and to fetch the background remover from GitHub when you ask for it.
+- Recording, clips and the microphone are off until you switch them on. While clips are on, the last moments are held in memory (or on your drive, if you choose that) and thrown away unless you save them. There's an icon by the clock the whole time. Ask before you record other people, and don't record what you're not allowed to.
+- Cleaning removes the hidden details Decant knows about. It can't remove what's visible in the picture or written in the text.
 - Windows may say the installer is from an unknown publisher, because it isn't signed. Choose **More info**, then **Run anyway**.
 - If downloads stop working, a video site has probably changed. Press **Update** in Settings.
 - Subtitles and text read from pictures can contain mistakes, so check them. Reading pictures uses the languages set up in Windows.
@@ -64,7 +82,7 @@ npm run dist    # builds the installer
 
 `npm run check` checks the interface. `cargo test --lib` inside `src-tauri` tests the engine with real files. Add `-- --ignored` for the tests that use the internet or the clipboard.
 
-The engine is Rust (`src-tauri/src`), the interface is Svelte (`src`), and [Tauri](https://tauri.app) joins them. The thinking behind the design is in [docs/DESIGN.md](docs/DESIGN.md).
+The engine is Rust (`src-tauri/src`), the interface is Svelte (`src`), and [Tauri](https://tauri.app) joins them. The screen recorder is built on [Crust](https://github.com/kleo6647/Crust) by kleo6647. The thinking behind the design is in [docs/DESIGN.md](docs/DESIGN.md).
 
 Bug reports and pull requests are welcome.
 

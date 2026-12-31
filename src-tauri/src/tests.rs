@@ -1,7 +1,7 @@
 //! Runs every feature on real files: each test makes its own inputs with the bundled tools.
 
 use crate::proc::{ext, quiet, tool, Ctx, CANCELLED};
-use crate::{download, formats, images, media, ocr, opened, pdf, video, work, Done, Opened, Work};
+use crate::{clean, download, formats, images, media, ocr, opened, pdf, photos, rename, sound, video, work, Done, Opened, Work};
 use pdf::{Area, Edit, Item, Session, Style};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -684,4 +684,230 @@ fn files_with_something_to_show_get_a_small_picture() {
         assert!(img.width().max(img.height()) <= 180 && img.width().min(img.height()) >= 50, "{f:?} {}x{}", img.width(), img.height());
     }
     assert!(images::thumb(&voice).is_err(), "sound without a cover has nothing to show");
+}
+
+// ---- editing photos
+
+#[test]
+fn photos_turn_crop_shrink_and_take_a_mark() {
+    let d = dir();
+    // Left half red, right half blue, with a green bottom-left corner.
+    let img = image::RgbImage::from_fn(400, 200, |x, y| if x < 40 && y > 160 { image::Rgb([0, 255, 0]) } else if x < 200 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) });
+    let src = d.path().join("trip.png");
+    img.save(&src).unwrap();
+    let run = |edit: photos::Edit| {
+        let done = work(&Work::Photo { src: src.clone(), edit }, None, &Ctx::silent()).unwrap();
+        (done.outputs[0].clone(), image::open(&done.outputs[0]).unwrap().to_rgb8())
+    };
+    let (path, turned) = run(photos::Edit { turn: 1, target: "same".into(), quality: 90, ..Default::default() });
+    assert_eq!(path.file_name().unwrap(), "trip (edited).png");
+    assert_eq!(turned.dimensions(), (200, 400));
+    assert_eq!(turned.get_pixel(5, 5).0, [0, 255, 0], "the bottom left goes to the top left");
+    assert_eq!(turned.get_pixel(100, 300).0, [0, 0, 255]);
+    let (_, flipped) = run(photos::Edit { flip: true, target: "png".into(), ..Default::default() });
+    assert_eq!(flipped.get_pixel(395, 195).0, [0, 255, 0]);
+    let (path, cropped) = run(photos::Edit { crop: Some(Area { x: 0.5, y: 0.0, w: 0.5, h: 1.0 }), longest: Some(100), target: "jpg".into(), quality: 95, ..Default::default() });
+    assert_eq!((ext(&path).as_str(), cropped.dimensions()), ("jpg", (100, 100)));
+    assert!(cropped.get_pixel(50, 50).0[2] > 230 && cropped.get_pixel(50, 50).0[0] < 25);
+    for place in ["tl", "br", "c", "tile"] {
+        let mark = photos::Mark { text: "© Sam & <Co>".into(), place: place.into(), size: 12.0, strength: 100.0 };
+        let (_, marked) = run(photos::Edit { mark: Some(mark), target: "png".into(), ..Default::default() });
+        let white = |from: (u32, u32), to: (u32, u32)| (from.0..to.0).flat_map(|x| (from.1..to.1).map(move |y| (x, y))).filter(|(x, y)| marked.get_pixel(*x, *y).0.iter().all(|c| *c > 200)).count();
+        let (tl, br, middle) = (white((0, 0), (200, 50)), white((200, 150), (400, 200)), white((100, 75), (300, 125)));
+        match place { "tl" => assert!(tl > 100 && br == 0 && middle == 0, "{tl} {br} {middle}"), "br" => assert!(br > 100 && tl == 0), "c" => assert!(middle > 100 && tl == 0 && br == 0), _ => assert!(tl > 20 && br > 20 && middle > 20, "{tl} {br} {middle}") }
+    }
+    no_leftovers(d.path());
+}
+
+#[test]
+fn a_photo_preview_starts_with_its_real_size() {
+    let d = dir();
+    let src = d.path().join("big.png");
+    image::RgbImage::from_pixel(3200, 1000, image::Rgb([9, 90, 200])).save(&src).unwrap();
+    let b = photos::preview(&src, false, &Ctx::silent()).unwrap();
+    assert_eq!((u32::from_le_bytes(b[..4].try_into().unwrap()), u32::from_le_bytes(b[4..8].try_into().unwrap())), (3200, 1000));
+    assert_eq!(image::load_from_memory(&b[8..]).unwrap().width(), 1600);
+}
+
+/// Needs the model, so it only runs when asked. DECANT_MODEL is a folder that has it.
+#[test]
+#[ignore]
+fn backgrounds_are_taken_away() {
+    photos::set_home(std::env::var_os("DECANT_MODEL").unwrap().into());
+    for f in std::env::var("DECANT_PHOTOS").unwrap().split(';') {
+        let src = PathBuf::from(f);
+        for back in ["clear", "#ffffff", "blur"] {
+            let t = Instant::now();
+            let edit = photos::Edit { back: Some(back.into()), target: "same".into(), quality: 90, ..Default::default() };
+            let done = work(&Work::Photo { src: src.clone(), edit }, None, &Ctx::silent()).unwrap();
+            println!("{:?} {back} {} ms", done.outputs, t.elapsed().as_millis());
+        }
+    }
+}
+
+// ---- hidden details
+
+/// The notes of a camera: who, where and when, on a photo that's lying on its side.
+fn camera_notes() -> Vec<u8> {
+    let mut t = b"II*\0\x08\0\0\0".to_vec();
+    let entry = |t: &mut Vec<u8>, tag: u16, kind: u16, count: u32, value: u32| { t.extend(tag.to_le_bytes()); t.extend(kind.to_le_bytes()); t.extend(count.to_le_bytes()); t.extend(value.to_le_bytes()); };
+    t.extend(4u16.to_le_bytes());
+    entry(&mut t, 0x010F, 2, 6, 200);
+    entry(&mut t, 0x0112, 3, 1, 6);
+    entry(&mut t, 0x8769, 4, 1, 70);
+    entry(&mut t, 0x8825, 4, 1, 100);
+    t.extend([0; 4]);
+    t.resize(70, 0);
+    t.extend(1u16.to_le_bytes());
+    entry(&mut t, 0x9003, 2, 20, 210);
+    t.resize(100, 0);
+    t.extend(4u16.to_le_bytes());
+    entry(&mut t, 1, 2, 2, u32::from_le_bytes(*b"N\0\0\0"));
+    entry(&mut t, 2, 5, 3, 240);
+    entry(&mut t, 3, 2, 2, u32::from_le_bytes(*b"W\0\0\0"));
+    entry(&mut t, 4, 5, 3, 264);
+    t.resize(200, 0);
+    t.extend(b"Canon\0");
+    t.resize(210, 0);
+    t.extend(b"2026:08:14 09:30:05\0");
+    t.resize(240, 0);
+    for v in [51u32, 1, 30, 1, 0, 1, 0, 1, 7, 1, 30, 1] { t.extend(v.to_le_bytes()); }
+    t
+}
+fn phone_photo(d: &Path) -> PathBuf {
+    let plain = d.join("plain.jpg");
+    image::RgbImage::from_fn(300, 200, |x, y| image::Rgb([x as u8, y as u8, 60])).save(&plain).unwrap();
+    let bytes = std::fs::read(&plain).unwrap();
+    let notes = [b"Exif\0\0".to_vec(), camera_notes()].concat();
+    let mut all = vec![0xFF, 0xD8, 0xFF, 0xE1];
+    all.extend((notes.len() as u16 + 2).to_be_bytes());
+    all.extend(notes);
+    all.extend([0xFF, 0xFE, 0, 9]);
+    all.extend(b"my home");
+    all.extend(&bytes[2..]);
+    all.extend(b"a hidden video after the end");
+    let out = d.join("IMG_1.jpg");
+    std::fs::write(&out, all).unwrap();
+    std::fs::remove_file(plain).unwrap();
+    out
+}
+fn cleaned(src: &Path) -> Done { work(&Work::Clean { src: src.into() }, None, &Ctx::silent()).unwrap_or_else(|e| panic!("{}: {e}", src.display())) }
+
+#[test]
+fn photos_lose_their_notes_but_not_a_single_pixel() {
+    let d = dir();
+    let src = phone_photo(d.path());
+    let found = clean::find(&src).unwrap();
+    let value = |n: &str| found.iter().find(|f| f.name == n).map(|f| f.value.as_str());
+    assert_eq!((value("Location"), value("Camera"), value("Taken"), value("Comment")), (Some("51.50000, -0.12500"), Some("Canon"), Some("2026:08:14 09:30:05"), Some("my home")), "{found:?}");
+    assert!(value("Extra data after the photo").is_some());
+    let done = cleaned(&src);
+    assert!(done.note.starts_with("Took out location, camera, taken and 2 more"), "{}", done.note);
+    let clean = std::fs::read(&done.outputs[0]).unwrap();
+    for gone in [&b"Canon"[..], b"my home", b"hidden video", b"2026:08"] { assert!(!clean.windows(gone.len()).any(|w| w == gone)); }
+    // Read by the app itself, which turns photos the way their one remaining note says.
+    let (before, after) = (one(&src, "png"), one(&done.outputs[0], "png"));
+    let (a, b) = (image::open(before).unwrap(), image::open(after).unwrap());
+    assert_eq!((a.width(), a.height()), (200, 300), "still upright");
+    assert!(a.to_rgb8() == b.to_rgb8(), "the picture itself is untouched");
+    assert_eq!(cleaned(&done.outputs[0]).outputs.len(), 0, "nothing left to clean");
+    assert!(src.exists());
+}
+
+#[test]
+fn every_kind_of_file_can_be_cleaned() {
+    let d = dir();
+    let p = |n: &str| d.path().join(n);
+    // PNG with words in it, the way picture generators leave their prompts.
+    let png = p("art.png");
+    image::RgbImage::from_pixel(50, 50, image::Rgb([1, 2, 3])).save(&png).unwrap();
+    let b = std::fs::read(&png).unwrap();
+    let words = b"tEXtprompt\0a secret cat";
+    let mut with = b[..33].to_vec();
+    with.extend((words.len() as u32 - 4).to_be_bytes());
+    with.extend(words);
+    with.extend([0; 4]);
+    with.extend(&b[33..]);
+    std::fs::write(&png, with).unwrap();
+    ffmpeg("-f lavfi -i testsrc=s=160x120:r=10:d=1 -f lavfi -i sine=d=1 -metadata location=+51.5-000.1/ -metadata artist=Sam -metadata creation_time=2026-08-14T09:30:00Z -c:v libx264 -c:a aac -shortest", &p("clip.mp4"));
+    ffmpeg("-f lavfi -i sine=d=1 -metadata artist=Sam -metadata title=Demo", &p("song.mp3"));
+    ffmpeg("-f lavfi -i sine=d=1 -metadata artist=Sam", &p("song.flac"));
+    ffmpeg("-f lavfi -i sine=d=1 -metadata artist=Sam", &p("song.ogg"));
+    std::fs::write(p("letter.md"), "---\nauthor: Sam Secret\ntitle: Letter\n---\n\nHello there.").unwrap();
+    let docx = one(&p("letter.md"), "docx");
+    std::fs::write(p("report.md"), "---\ntitle: Sam Report\n---\n\nPage words").unwrap();
+    let pdf = one(&p("report.md"), "pdf");
+    for f in [png, p("clip.mp4"), p("song.mp3"), p("song.flac"), p("song.ogg"), docx, pdf] {
+        assert!(!clean::find(&f).unwrap().is_empty(), "{} has something to find", f.display());
+        let out = cleaned(&f).outputs[0].clone();
+        let left = clean::find(&out).unwrap();
+        assert!(left.is_empty(), "{}: {left:?}", f.display());
+        let all = std::fs::read(&out).unwrap();
+        for w in [&b"Sam"[..], b"secret cat", b"+51.5"] { assert!(!all.windows(w.len()).any(|x| x == w), "{}", f.display()); }
+        // Still a working file.
+        match ext(&out).as_str() {
+            "png" => assert_eq!(image::open(&out).unwrap().width(), 50),
+            "docx" => assert!(std::fs::read_to_string(one(&out, "txt")).unwrap().contains("Hello there")),
+            "pdf" => assert!(pdf::plain_text(&out, &Ctx::silent()).unwrap().contains("Page words")),
+            _ => assert!((media::probe(&out).unwrap().duration - 1.0).abs() < 0.2),
+        }
+    }
+    no_leftovers(d.path());
+}
+
+// ---- editing sound
+
+#[test]
+fn sound_is_trimmed_joined_faded_and_evened_out() {
+    let d = dir();
+    let (a, b) = (d.path().join("loud.wav"), d.path().join("quiet.mp3"));
+    ffmpeg("-f lavfi -i sine=440:d=4 -af volume=6dB", &a);
+    ffmpeg("-f lavfi -i sine=880:d=3 -af volume=-20dB", &b);
+    let wave = sound::wave(&a, 4.0).unwrap();
+    assert!(wave.len() == 1000 && wave[10..990].iter().all(|v| *v > 230));
+    let piece = |src: &Path, start, end, gain| sound::Piece { src: src.into(), start, end, gain };
+    let run = |mix: sound::Mix| { let o = work(&Work::Sound { mix }, None, &Ctx::silent()).unwrap().outputs[0].clone(); let i = media::probe(&o).unwrap(); let w = sound::wave(&o, i.duration).unwrap(); (o, i.duration, w) };
+    let (out, long, wave) = run(sound::Mix { pieces: vec![piece(&a, 1.0, 3.5, 0.0)], fade_in: 1.0, fade_out: 0.5, even: false, target: "mp3".into() });
+    assert_eq!(out.file_name().unwrap(), "loud (edited).mp3");
+    assert!((long - 2.5).abs() < 0.1, "{long}");
+    assert!(wave[20] < 60 && wave[500] > 220 && wave[985] < 90, "{} {} {}", wave[20], wave[500], wave[985]);
+    let both = || vec![piece(&a, 0.0, 4.0, 0.0), piece(&b, 0.0, 3.0, 0.0)];
+    let (out, long, plain) = run(sound::Mix { pieces: both(), fade_in: 0.0, fade_out: 0.0, even: false, target: "wav".into() });
+    assert!(out.ends_with("loud (joined).wav") && (long - 7.0).abs() < 0.1);
+    let (_, _, level) = run(sound::Mix { pieces: both(), fade_in: 0.0, fade_out: 0.0, even: true, target: "flac".into() });
+    assert!(plain[800] < 60 && level[900] > plain[800] + 60, "the quiet part comes up: {} to {}", plain[800], level[900]);
+    no_leftovers(d.path());
+}
+
+// ---- new names
+
+#[test]
+fn names_follow_the_pattern_and_clashes_are_caught() {
+    let d = dir();
+    let make = |n: &str| { let p = d.path().join(n); std::fs::write(&p, n).unwrap(); p };
+    let files = [make("b.txt"), make("IMG {date}.TXT"), make("a.txt")];
+    let photo = phone_photo(d.path());
+    let to = |files: &[PathBuf], r: rename::Rule| rename::plan(files, &r).into_iter().map(|r| r.problem.unwrap_or(r.to)).collect::<Vec<_>>();
+    let rule = |pattern: &str| rename::Rule { pattern: pattern.into(), start: 1, ..Default::default() };
+    assert_eq!(to(&files, rule("Trip {number}")), ["Trip 1.txt", "Trip 2.TXT", "Trip 3.txt"]);
+    assert_eq!(to(&files, rename::Rule { digits: 3, start: 9, find: "IMG ".into(), case: "upper".into(), ..rule("{name}-{number}") }), ["B-009.txt", "{DATE}-010.TXT", "A-011.txt"]);
+    assert_eq!(to(&[photo], rule("{date} {time}")), ["2026-08-14 09-30-05.jpg"]);
+    assert_eq!(to(&files[..2], rule("same"))[0], "Two files would get this name");
+    assert_eq!(to(&files[..1], rule("a")), ["There's already a file with this name"]);
+    assert_eq!(to(&files[..1], rule("what?")), ["Windows doesn't allow ? in a name"]);
+    assert_eq!(to(&files[..1], rule("  ")), ["The name would be empty"]);
+    assert_eq!(to(&files[..1], rule("con")), ["Windows keeps this name for itself"]);
+    // Two files swap names, and it can all be taken back.
+    let swap = vec![(files[0].clone(), files[2].clone()), (files[2].clone(), files[0].clone())];
+    rename::apply(&swap).unwrap();
+    assert_eq!(std::fs::read_to_string(&files[0]).unwrap(), "a.txt");
+    rename::apply(&swap.iter().map(|(a, b)| (b.clone(), a.clone())).collect::<Vec<_>>()).unwrap();
+    assert_eq!(std::fs::read_to_string(&files[0]).unwrap(), "b.txt");
+    // One that's in use stops everything, and the others get their old names back.
+    use std::os::windows::fs::OpenOptionsExt;
+    let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&files[2]).unwrap();
+    let e = rename::apply(&[(files[0].clone(), d.path().join("x.txt")), (files[2].clone(), d.path().join("y.txt"))]).unwrap_err();
+    assert!(e.contains("a.txt couldn't be renamed"), "{e}");
+    drop(held);
+    assert!(files.iter().all(|f| f.exists()) && !d.path().join("x.txt").exists());
 }

@@ -38,23 +38,42 @@
 
 <svelte:window onresize={cover} onpointerdown={past} onclick={(e) => hit(e)?.click()} />
 
+<!-- Three little glass wells. Liquid rises in the one you point at. -->
+{#snippet well(kind: 'min' | 'max' | 'back' | 'shut')}
+  <span>
+    <svg class="fill" viewBox="0 0 28 28" preserveAspectRatio="none" aria-hidden="true"><path d="M-28 4q7-4 14 0t14 0 14 0 14 0 14 0V34H-28z" /></svg>
+    <svg class="mark" viewBox="0 0 16 16" aria-hidden="true">
+      {#if kind === 'min'}<path d="M2.500 10.300c1.800-1.500 3.700-1.500 5.500 0s3.700 1.500 5.500 0" />
+      {:else if kind === 'max'}<path d="M3 3.200v7.600A2.200 2.200 0 0 0 5.200 13h5.600a2.200 2.200 0 0 0 2.200-2.200V3.200M1.900 3.200h12.200" /><path class="level" d="M5.800 9.700h4.400" />
+      {:else if kind === 'back'}<path d="M2.400 7.200v4.600A1.700 1.700 0 0 0 4.100 13.500h4a1.700 1.700 0 0 0 1.700-1.700V7.200M1.500 7.200h9.200M6.200 4.500V2.700h8.300M13.600 2.700v5a1.700 1.700 0 0 1-1.200 1.600" />
+      {:else}<path d="M3.700 3.700c2 1 2.800 2.300 4.300 4.300s2.300 3.300 4.300 4.300M12.300 3.700c-2 1-2.800 2.300-4.300 4.300s-2.300 3.300-4.300 4.300" />{/if}
+    </svg>
+  </span>
+{/snippet}
+
 <div class={['keys', { away: frame.away }]} role="group" aria-label="Window" bind:this={box}>
-  <button aria-label="Minimise" title="Minimise" tabindex="-1" onclick={minimise}><span><svg viewBox="0 0 10 10"><path d="M0 5.500h10" /></svg></span></button>
-  <button class={native} aria-label={frame.full ? 'Leave full screen' : frame.big ? 'Restore' : 'Maximise'} tabindex="-1" bind:this={middle} onclick={maximise}><span><svg viewBox="0 0 10 10">
-    {#if frame.big || frame.full}<path d="M.5 3h6.500v6.500H.5zM3 3V.5h6.500V7H7" />{:else}<rect x=".5" y=".5" width="9" height="9" rx="1.200" />{/if}</svg></span></button>
-  <button class="shut" aria-label="Close" title="Close" tabindex="-1" onclick={close}><span><svg viewBox="0 0 10 10"><path d="M.5.5l9 9M9.500.5l-9 9" /></svg></span></button>
+  <button aria-label="Minimise" title="Minimise" tabindex="-1" onclick={minimise}>{@render well('min')}</button>
+  <button class={native} aria-label={frame.full ? 'Leave full screen' : frame.big ? 'Restore' : 'Maximise'} tabindex="-1" bind:this={middle} onclick={maximise}>{@render well(frame.big || frame.full ? 'back' : 'max')}</button>
+  <button class="shut" aria-label="Close" title="Close" tabindex="-1" onclick={close}>{@render well('shut')}</button>
 </div>
 
 <style>
   /* Each button reaches the very top, and Close the corner, so they're easy to hit. Only the middle of each is drawn. */
-  .keys { position: fixed; z-index: 40; top: 0; right: 0; height: var(--top); display: flex; padding-right: 0; }
-  button { display: grid; place-items: center; width: 2.95em; height: 100%; padding: 0; border: 0; background: none; color: var(--ink); }
-  .shut { width: 3.5em; padding-right: 0.55em; }
-  span { display: grid; place-items: center; width: 2.4em; height: 2.4em; border-radius: calc(var(--round) * 0.8); transition: background-color 0.12s, box-shadow 0.12s, color 0.1s; }
-  svg { width: 10px; height: 10px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.1; transition: scale 0.2s var(--spring), translate 0.2s var(--spring); }
-  button:hover span, .over span, .down span { background: color-mix(in oklch, var(--ink) 9%, transparent); }
-  button:active span, .down span { background: color-mix(in oklch, var(--ink) 14%, transparent); box-shadow: inset 0 2px 4px oklch(0.1 0.02 var(--h) / 0.35); }
-  button:active svg, .down svg { scale: 0.88; translate: 0 1px; transition-duration: 0.04s; }
-  .shut:hover span { background: #c42b1c; color: #fff; } .shut:active span { background: #a32116; }
-  .away svg { opacity: 0.45; } .away button:hover svg { opacity: 1; }
+  .keys { position: fixed; z-index: 40; top: 0; right: 0; height: var(--top); display: flex; }
+  button { display: grid; place-items: center; width: 2.75em; height: 100%; padding: 0; border: 0; background: none; color: var(--ink); }
+  .shut { width: 3.6em; padding-right: 0.85em; --pour: #d8402f; --on-pour: #fff; }
+  span {
+    position: relative; display: grid; place-items: center; width: 2.15em; height: 2.15em; overflow: hidden; border-radius: calc(var(--round) * 0.75);
+    background: color-mix(in oklch, var(--ink) 5%, transparent);
+    box-shadow: inset 0 1px 2.5px oklch(0.1 0.02 var(--h) / 0.22), inset 0 0 0 1px color-mix(in oklch, var(--ink) 11%, transparent), 0 1px 0 color-mix(in oklch, var(--surface) 70%, transparent);
+    transition: scale 0.2s var(--spring);
+  }
+  .fill { position: absolute; inset: 0 auto auto 0; width: 200%; height: 115%; fill: var(--pour); translate: 0 105%; transition: translate 0.24s var(--settle); }
+  .mark { position: relative; width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: color 0.08s, translate 0.2s var(--spring); }
+  .level { stroke: var(--pour); transition: stroke 0.08s, translate 0.2s var(--spring); }
+  button:hover .fill, .over .fill, .down .fill { translate: -22% -8%; }
+  button:hover .mark, .over .mark, .down .mark { color: var(--on-pour); }
+  button:hover .level, .over .level, .down .level { stroke: var(--on-pour); translate: 0 -2.5px; }
+  button:active span, .down span { scale: 0.9; transition-duration: 0.04s; box-shadow: inset 0 3px 5px oklch(0.1 0.02 var(--h) / 0.45); }
+  .away .mark { opacity: 0.5; } .away button:hover .mark { opacity: 1; }
 </style>

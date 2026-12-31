@@ -14,8 +14,12 @@ Decant's own code is under the MIT licence (see `LICENSE`). It ships with the pr
 
 The Microsoft Visual C++ runtime files that qpdf and whisper.cpp need come from qpdf's own release.
 
+Decant's screen recorder (`src-tauri/src/record`) is built on code from [Crust](https://github.com/kleo6647/Crust) by kleo6647, changed to fit. It's under the MIT licence, and its notice is in `scripts/notices/crust.txt` and in the installed `licenses` folder.
+
+The background remover isn't included either. The first time you ask for it, Decant downloads a small U²-Net model called silueta (Apache-2.0, from [U-2-Net](https://github.com/xuebinqin/U-2-Net)), as published by [rembg](https://github.com/danielgatis/rembg) (MIT), and checks that it's the right file. Windows' own machine learning runs it.
+
 Speech models aren't included. The first time you make subtitles, Decant downloads the one you chose, converted from OpenAI's Whisper (MIT), from [Hugging Face](https://huggingface.co/ggerganov/whisper.cpp).
 
-The `licenses` folder next to the installed app holds the full text of the GPL, the licences of qpdf and whisper.cpp, PDFium's notices, and the licence of every library compiled into Decant, including the Familjen Grotesk font (SIL Open Font License) and the Lucide icons (ISC).
+The `licenses` folder next to the installed app holds the full text of the GPL, the licences of qpdf, whisper.cpp and Crust, PDFium's notices, and the licence of every library compiled into Decant, including the Familjen Grotesk font (SIL Open Font License) and the Lucide icons (ISC).
 
 PDFs made from documents are printed by the copy of Microsoft Edge that comes with Windows. Decant doesn't include it.
