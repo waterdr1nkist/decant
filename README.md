@@ -23,7 +23,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **Download.** Paste one YouTube link or a whole list. Save as video up to 4K and beyond, MP3 or M4A, with subtitles if you want them, or only the part between two times. Playlists work, and so do most other video sites.
 
-**Compress.** Videos, photos and PDFs. Say how big the file may be, such as 10 MB for Discord, and Decant works out the rest. Or choose by quality, and save the settings you like as presets.
+**Compress.** Videos, photos and PDFs. Say how big the file may be, such as 20 MB for Discord, and Decant works out the rest. Or choose by quality, and save the settings you like as presets.
 
 **Edit video.** Drag two handles to keep only the part you want. Crop it, or join several clips into one.
 

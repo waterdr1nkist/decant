@@ -14,6 +14,8 @@ export const GLASS = {
 export type Glass = keyof typeof GLASS
 
 const defaults = {
+  /** Goes up when saved settings need a one-time change. See load(). */
+  rev: 1,
   mode: 'system' as 'system' | 'light' | 'dark',
   glass: 'bottle' as Glass,
   /** null follows the glass preset. */
@@ -40,7 +42,7 @@ const defaults = {
   download: { type: 'video' as 'video' | 'mp3' | 'm4a', height: 1080, subtitles: false },
   compress: { mode: 'size' as 'size' | 'quality', mb: 25, quality: 50, hevc: false, maxHeight: 0, gpu: true },
   presets: [
-    preset('Discord clip', { mb: 10 }), preset('WhatsApp', { mb: 16 }), preset('Email', { mb: 25 }),
+    preset('Discord clip', { mb: 20 }), preset('WhatsApp', { mb: 16 }), preset('Email', { mb: 25 }),
     preset('Website photo', { mode: 'quality', quality: 60, maxHeight: 1080 }),
   ],
   speech: 'fast' as 'fast' | 'accurate',
@@ -60,6 +62,15 @@ function load(): Settings {
     const s: Settings = { ...fresh, ...saved, download: { ...fresh.download, ...saved.download }, compress: { ...fresh.compress, ...saved.compress }, watch: { ...fresh.watch, ...saved.watch } }
     // Tools added in a later version still have to show up for people with saved settings.
     s.order = [...s.order.filter((t) => TOOLS.includes(t)), ...TOOLS.filter((t) => !s.order.includes(t))]
+    // Discord raised its free limit from 10 to 20 MB in August 2026.
+    if (!saved.rev) {
+      const old = s.presets.find((p) => p.name === 'Discord clip' && p.mode === 'size' && p.mb === 10)
+      if (old) {
+        old.mb = 20
+        if (s.compress.mode === 'size' && s.compress.mb === 10) s.compress.mb = 20
+      }
+      s.rev = 1
+    }
     if (!(s.glass in GLASS)) s.glass = 'bottle'
     return s
   } catch {
