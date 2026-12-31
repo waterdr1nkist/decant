@@ -153,7 +153,7 @@
   .glasses { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5em; }
   .glass { display: grid; gap: 0.4em; justify-items: center; padding: 0 0 0.4em; border: 0; background: none; font-size: 0.93em; }
   .pane { width: 100%; display: grid; place-items: center; padding: 0.8em 0; border-radius: var(--round); background: linear-gradient(118deg, transparent 22%, oklch(1 0 0 / 0.13) 23% 34%, transparent 35% 40%, oklch(1 0 0 / 0.08) 41% 45%, transparent 46%), radial-gradient(90% 80% at 20% 0, oklch(0.52 calc(0.085 * var(--c)) var(--h)), transparent 80%), radial-gradient(80% 60% at 90% 110%, oklch(0.46 calc(0.08 * var(--c)) var(--h)), transparent 80%), oklch(0.33 calc(0.056 * var(--c)) var(--h)); box-shadow: inset 1px 1px 0.5px oklch(0.95 0.04 var(--h) / 0.6), inset -1px -1px 1px oklch(0.95 0.04 var(--h) / 0.2), 0 2px 6px #0003; transition: translate 0.35s var(--spring); --sunk: oklch(0.9 0.02 var(--h)); --soft: oklch(0.85 0.02 var(--h)); }
-  .glass:not(.on):hover .pane { translate: 0 -2px; }
+  .glass:active .pane { scale: 0.95; transition-duration: 0.04s; } .dot:active { scale: 0.88; }
   :global([data-solid]) .pane { background: oklch(0.33 calc(0.056 * var(--c)) var(--h)); box-shadow: none; }
   .glass.on { font-weight: 600; } .glasses::before { border-radius: var(--round); outline-width: 2.5px; }
   .pours { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; }

@@ -26,6 +26,11 @@
   --lg-light: inset 1px 1px 0.5px -0.2px var(--lg-rim), inset -1px -1px 1px -0.3px var(--lg-low), 0 0 0 1px var(--lg-edge);
   --lg-frost: blur(18px) saturate(1.6);
   --shine: inset 0 1px 0 oklch(1 0 0 / 0.5), inset 0 -1px 0 oklch(0 0 0 / 0.12);
+  /* Buttons are keys: --side is the edge you see under the face, and it's covered up as the key goes down. */
+  --side: color-mix(in oklch, var(--line), var(--ink) 16%);
+  --pour-side: oklch(from var(--pour) calc(l * 0.66) c h);
+  /* A key that's stayed down, filled with the pour. Shaded at the very top, clear of the text. */
+  --latched: inset 0 2px 4px oklch(from var(--pour) calc(l * 0.35) c h / 0.6), inset 0 0 0 1px oklch(from var(--pour) calc(l * 0.45) c h / 0.35), 0 1px 0 oklch(1 0 0 / 0.16);
   --display: 'Familjen Grotesk Variable', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
   color-scheme: light;
 }
@@ -84,7 +89,8 @@ svg.lucide { flex: none; }
   border-radius: calc(var(--round) * 0.8); transition: 0.26s var(--settle); transition-property: top, left, width, height;
 }
 .glide:not(:has(.here))::before { display: none; }
-.glide.fill::before { background: var(--gloss), var(--pour); box-shadow: var(--shine); }
+.glide.fill::before { background: var(--pour); box-shadow: var(--latched); }
+.glide.fill > .btn.here:not(.bare), .glide.fill:has(> .btn.here:not(.bare))::before { translate: 0 2px; }
 .glide.fill .btn.here, .glide.fill .btn.here:hover:not(:disabled) { background: none; box-shadow: none; transition: color 0.08s 0.04s; }
 .glide.ring::before { z-index: 2; outline: 2px solid var(--focus); outline-offset: 2px; }
 /* While the window is being resized the highlight has to keep up, not chase. Set in App.svelte. */
@@ -101,22 +107,29 @@ svg.lucide { flex: none; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5em; white-space: nowrap;
   min-height: 2.4em; padding: 0 1em; border: 1px solid var(--line); border-radius: calc(var(--round) * 0.8);
-  background: var(--surface); font-weight: 500; transition: background-color 0.12s, border-color 0.12s, box-shadow 0.2s, translate 0.22s var(--spring);
+  background: var(--surface); font-weight: 500; position: relative; box-shadow: 0 3px 0 -0.5px var(--side);
+  transition: background-color 0.12s, border-color 0.12s, box-shadow 0.2s var(--spring), translate 0.2s var(--spring);
 }
-.btn:hover:not(:disabled) { background: var(--sunk); }
-.btn:active:not(:disabled) { translate: 0 1px; }
+/* Hover never looks like a press. */
+.btn:hover:not(:disabled) { background: color-mix(in oklch, var(--surface), var(--ink) 6%); }
+/* Down fast, back up on a spring. The clickable area grows while it's held, so a press near the edge can't slip off as the key moves. */
+.btn:active:not(:disabled), .btn.pour:active:not(:disabled) { translate: 0 2px; transition-duration: 0.04s; }
+.btn:active:not(:disabled) { background: var(--sunk); box-shadow: 0 1px 0 -0.5px var(--side), inset 0 2px 3px oklch(0.1 0.02 var(--h) / 0.2); }
+.btn:active::after { content: ''; position: absolute; inset: -5px -1px; }
 .btn:disabled { opacity: 0.45; }
-.btn.pour { font-weight: 600; box-shadow: var(--shine); }
-.btn.pour:hover:not(:disabled) { translate: 0 -1px; box-shadow: var(--shine), 0 4px 12px color-mix(in oklch, var(--pour) 38%, transparent); }
-.btn.pour:active:not(:disabled) { translate: 0 1px; box-shadow: var(--shine); }
+.btn.pour { font-weight: 600; box-shadow: var(--shine), 0 3px 0 -0.5px var(--pour-side); }
+.btn.pour:hover:not(:disabled) { box-shadow: var(--shine), 0 3px 0 -0.5px var(--pour-side), 0 6px 14px color-mix(in oklch, var(--pour) 32%, transparent); }
+.btn.pour:active:not(:disabled) { box-shadow: var(--latched), 0 1px 0 -0.5px var(--pour-side); }
 .btn.big { min-height: 2.9em; padding: 0 1.5em; }
-.btn.bare { border-color: transparent; background: transparent; }
+.btn.bare { border-color: transparent; background: transparent; box-shadow: none; }
 .btn.bare:hover:not(:disabled) { background: var(--sunk); }
+/* Without a face of its own, a bare button dents what it's on. */
+.btn.bare:active:not(:disabled) { translate: 0 1px; background: color-mix(in oklch, var(--ink) 14%, transparent); box-shadow: inset 0 2px 4px oklch(0.1 0.02 var(--h) / 0.35); }
 .btn.icon { padding: 0; width: 2.4em; }
 .btn.pour, .btn.pour:hover:not(:disabled), .btn[aria-pressed='true'], .btn[aria-pressed='true']:hover:not(:disabled) {
   background: var(--gloss) border-box, var(--pour); border-color: transparent; color: var(--on-pour);
 }
-.btn[aria-pressed='true'], .btn.pour:disabled { box-shadow: var(--shine); }
+.btn[aria-pressed='true'] { background: var(--pour); box-shadow: var(--latched); }
 .link { border: 0; background: none; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--soft); }
 .link:hover { text-decoration-color: currentColor; }
 
@@ -129,7 +142,9 @@ textarea.input { padding: 0.6em 0.75em; resize: none; }
 .input::placeholder { color: var(--soft); opacity: 1; }
 select, ::picker(select) { appearance: base-select; }
 select { display: inline-flex; align-items: center; gap: 0.5em; font-weight: 500; }
-select:hover { background: var(--sunk); }
+select { position: relative; box-shadow: 0 3px 0 -0.5px var(--side); transition: background-color 0.12s, translate 0.2s var(--spring), box-shadow 0.2s var(--spring); }
+select:hover { background: color-mix(in oklch, var(--surface), var(--ink) 6%); }
+select:active, select:open { translate: 0 2px; box-shadow: 0 1px 0 -0.5px var(--side), inset 0 2px 3px oklch(0.1 0.02 var(--h) / 0.2); transition-duration: 0.04s; }
 select::picker-icon { content: ''; width: 0.45em; height: 0.45em; margin-left: auto; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -0.12em; }
 ::picker(select) {
   border: 0; border-radius: calc(var(--round) * 0.6 + 5px); background: var(--lg-thick); color: var(--ink); backdrop-filter: var(--lg-frost);
@@ -152,10 +167,10 @@ input[type='range']::-webkit-slider-thumb {
 /* Knobs turn to glass while they're held, so the colour under them shows through. */
 input[type='range']:active::-webkit-slider-thumb { scale: 1.45; border-width: 1px; border-color: var(--lg-edge); background: linear-gradient(oklch(1 0 0 / 0.75), oklch(1 0 0 / 0.3)); box-shadow: inset 0 1px 1px #fff, 0 3px 8px #0005; }
 :root[data-solid] input[type='range']:active::-webkit-slider-thumb { border: 5px solid var(--pour); background: var(--surface); }
-.switch { appearance: none; flex: none; width: 40px; height: 22px; margin: 0; border-radius: 22px; background: var(--line); position: relative; transition: background 0.15s; }
+.switch { appearance: none; flex: none; width: 40px; height: 22px; margin: 0; border-radius: 22px; background: var(--line); box-shadow: inset 0 1px 3px oklch(0.1 0.02 var(--h) / 0.35); position: relative; transition: background 0.15s; }
 .switch::after { content: ''; position: absolute; inset: 3px auto 3px 3px; width: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0005; transition: translate 0.22s var(--spring), scale 0.2s var(--ease); }
 .switch:active:not(:disabled)::after { scale: 1.2 1.1; }
-.switch:checked { background: var(--gloss), var(--pour); box-shadow: var(--shine); }
+.switch:checked { background: var(--pour); box-shadow: var(--latched); }
 .switch:checked::after { translate: 18px 0; background: var(--on-pour); }
 .switch:disabled { opacity: 0.45; }
 

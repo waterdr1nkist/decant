@@ -119,7 +119,7 @@
   .target { display: flex; align-items: baseline; gap: 0.35em; font: 600 1.25em/1 var(--display); white-space: nowrap; }
   .target input { width: 3.1ch; field-sizing: content; min-width: 1.4ch; max-width: 6ch; border: 0; border-bottom: 2px solid var(--pour); background: none; padding: 0; font: 700 2.6em/1.05 var(--display); letter-spacing: -0.03em; user-select: text; }
   .target input::-webkit-inner-spin-button { appearance: none; }
-  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45em; }
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7em 0.45em; }
   .presets > .btn { flex-direction: column; gap: 0; padding: 0.4em; min-width: 0; } .presets > .btn span { max-width: 100%; }
   .presets .link, .presets form { grid-column: 1 / -1; justify-self: start; margin-top: 0.2em; } .presets form { display: flex; gap: 0.4em; } .presets .input { flex: 1; }
   small { font-weight: 400; font-size: 0.86em; opacity: 0.85; display: block; }

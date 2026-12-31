@@ -46,7 +46,8 @@ clearest things in the window.
 | PDF tools, zoom, the bottom bar | `.lg` with the `lens` attachment: see-through, blurred, bent at the edge |
 | Menus, dropdowns, dialogs, messages | `.lg-thick`: nearly solid and frosted, never bent, because they're for reading |
 | Sidebar | A solid vessel of coloured glass. Nothing scrolls behind it, so there's nothing to blur |
-| Selected tool, main button, switches | A sheen (`--gloss`) and a lit top edge (`--shine`) |
+| Main button | A sheen (`--gloss`) and a lit top edge (`--shine`), above a visible side (`--pour-side`) |
+| Selected tool, chosen preset, switches | Pressed in and filled with the pour (`--latched`) |
 | Slider knobs | Turn to glass only while they're held |
 | File rows, drop zones, jars, settings, PDF pages | Solid |
 
@@ -80,9 +81,20 @@ How it works, in `src/app.css` and `src/lib/glass.ts`:
   People do it all day, so it should feel instant with a bit of life, never like waiting.
 - Long trips aren't travelled. To and from Settings, the highlight drops in from just beside its new place.
   In a PDF, going one page up or down glides. Going further just appears, with no motion.
-- A tool under the mouse looks pressed into the sidebar's glass. Only the selected one is lit.
 - Everything can be interrupted, and nothing waits for an animation to finish.
 - The Animation setting, or asking Windows for less motion, makes every change instant.
+
+## Buttons are keys
+
+The model is an old tape deck: keys in a slot, one of them held down.
+
+- A button has a face and a side you can see under it. Pressing covers the side as the face drops 2px.
+- Down takes 40 ms, so it answers at once. Coming back up is on a spring.
+- Whatever is selected stays down. The sidebar's tools sit in slots cut into the glass, dip under the mouse,
+  and go all the way in when pressed.
+- Hovering never looks like a press, except in the sidebar, where a small dip is the hover.
+- Buttons on a glass bar have no face, so they dent the bar instead.
+- The clickable area grows while a button is held, so a press on its very edge still counts.
 
 ## Buttons that can't do anything yet
 

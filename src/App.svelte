@@ -146,6 +146,7 @@
 <div class={['frame', { slim: settings.slim, ...trip }]}>
   <nav class="glide fill" aria-label="Tools" bind:this={nav}>
     <div class="brand"><img src={logo} alt="" width="30" height="30" /><span>Decant</span></div>
+    <div class="tray">
     {#each shown as t (t)}
       {const T = $derived(TOOL[t])}
       {const busy = $derived(queue.of(t).filter((j) => j.busy).length)}
@@ -154,14 +155,17 @@
         {#if busy}<i class="num" aria-label="{busy} running">{busy}</i>{/if}
       </button>
     {/each}
+    </div>
+    <div class="tray end">
     {#if update.version}
       <button class="new" disabled={update.state === 'getting'} title="Decant {update.version} is out" aria-label={update.state === 'ready' ? 'Restart to update' : `Update to ${update.version}`} onclick={next}>
         <ArrowUpCircle size={19} strokeWidth={1.9} /><span class="num">{update.state === 'found' ? `Update to ${update.version}` : update.state === 'getting' ? `Getting it, ${Math.round(update.progress * 100)}%` : 'Restart to update'}</span>
       </button>
     {/if}
-    <button class={['last', { here: app.view === 'settings' }]} title={settings.slim ? 'Settings' : undefined} aria-label="Settings" onclick={() => go('settings')}>
+    <button class={[{ here: app.view === 'settings' }]} title={settings.slim ? 'Settings' : undefined} aria-label="Settings" onclick={() => go('settings')}>
       <Settings2 size={19} strokeWidth={1.9} /><span>Settings</span>
     </button>
+    </div>
   </nav>
   <main>
     {#if app.view === 'convert'}<Convert />
@@ -189,38 +193,46 @@
   nav {
     /* Any brighter and the tool names drop under 4.5:1. */
     --lit: oklch(from var(--glass) 0.4 calc(c * 1.25) h);
+    --lip: oklch(0.95 0.04 var(--h) / 0.17); --deep: oklch(0.08 0.03 var(--h) / 0.65);
     margin: 10px; border-radius: calc(var(--round) + 0.75em); color: var(--on-glass); padding: 1em 0.75em;
     background: radial-gradient(22em 15em at 10% -5%, var(--lit), transparent 75%), radial-gradient(16em 12em at 95% 105%, oklch(from var(--lit) calc(l - 0.05) c h), transparent 75%), var(--glass);
     box-shadow: inset 1px 1px 0.5px -0.2px oklch(0.95 0.04 var(--h) / 0.55), inset -1px -1px 1px -0.3px oklch(0.95 0.04 var(--h) / 0.2), 0 0 0 1px #0003, 0 2px 5px #0002, 0 8px 22px oklch(0.2 0.03 var(--h) / 0.18);
     display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: auto; }
   .brand { display: flex; align-items: center; gap: 0.65em; padding: 0.2em 0.6em 1.3em; font: 700 1.45em/1 var(--display); letter-spacing: -0.03em; }
-  .brand img { border-radius: 8px; }
+  .brand { text-shadow: 0 -1px 0 oklch(0.08 0.03 var(--h) / 0.7); }
+  .brand img { border-radius: 8px; box-shadow: 0 -1px 1px oklch(0.08 0.03 var(--h) / 0.7), 0 1px 0 var(--lip); }
+  /* Slots cut into the glass. The tools sit in them like the keys of an old tape deck: one stays down, the rest are up. */
+  .tray { display: flex; flex-direction: column; gap: 4px; margin: 0 -5px; padding: 4px 4px 6px; border-radius: calc(var(--round) + 4px); background: oklch(0.08 0.03 var(--h) / 0.3); box-shadow: inset 0 2px 5px oklch(0.08 0.03 var(--h) / 0.55), 0 1px 0 var(--lip); }
+  .end { margin-top: auto; }
   nav button {
     display: flex; align-items: center; gap: 0.75em; min-height: 2.75em; padding: 0 0.85em; border: 0; border-radius: var(--round);
-    background: none; color: var(--on-glass-soft); font-weight: 500; text-align: left; transition: background-color 0.12s, color 0.1s, box-shadow 0.12s, scale 0.22s var(--spring);
+    background: oklch(from var(--glass) calc(l + 0.035) c h); color: var(--on-glass-soft); font-weight: 500; text-align: left;
+    box-shadow: inset 0 1px 0 var(--lip), 0 2px 0 var(--deep); transition: background-color 0.14s, color 0.1s, box-shadow 0.14s;
   }
+  nav button > :global(*) { translate: 0 var(--push, 0px); transition: translate 0.2s var(--spring); }
   /* Pressed into the glass: shaded under the top edge, with light catching the bottom one. */
   nav button:hover {
-    background: oklch(0.1 0.03 var(--h) / 0.3); color: var(--on-glass);
-    box-shadow: inset 0 2px 5px oklch(0.08 0.03 var(--h) / 0.6), inset 0 0 0 1px oklch(0.08 0.03 var(--h) / 0.22), 0 1px 0 oklch(0.95 0.04 var(--h) / 0.2);
+    --push: 1px; background: oklch(from var(--glass) calc(l - 0.045) c h); color: var(--on-glass);
+    box-shadow: inset 0 2px 4px var(--deep), 0 1px 0 var(--lip);
   }
-  nav button:active { scale: 0.97; }
-  nav button.here { background: none; box-shadow: none; color: var(--on-pour); font-weight: 600; transition: color 0.08s 0.04s, scale 0.22s var(--spring); }
+  nav button:active { --push: 2.5px; background: oklch(from var(--glass) calc(l - 0.09) c h); box-shadow: inset 0 4px 7px var(--deep), inset 0 0 0 1px var(--deep), 0 1px 0 var(--lip); }
+  nav button:active, nav button:active > :global(*) { transition-duration: 0.04s; }
+  nav button.here { --push: 1px; background: none; box-shadow: none; color: var(--on-pour); font-weight: 600; transition: color 0.08s 0.04s; }
+  nav button.here:active { --push: 2px; }
   /* Its leading edge sets off first, so it stretches like a drop of liquid and then gathers itself. */
   nav::before {
-    inset: anchor(top) anchor(right) anchor(bottom) anchor(left); width: auto; height: auto; border-radius: var(--round); box-shadow: var(--shine), 0 2px 10px color-mix(in oklch, var(--pour) 30%, transparent);
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left); width: auto; height: auto; border-radius: var(--round);
     transition: 0.2s var(--settle); transition-property: top, bottom, left, right; transition-duration: 0.23s, 0.17s, 0.2s, 0.2s;
   }
   .up nav::before { transition-duration: 0.17s, 0.23s, 0.2s, 0.2s; }
   .near nav::before { transition-timing-function: var(--spring); }
   .leap nav::before { transition: none; }
   .frame { --from: 1; } .up { --from: -1; }
-  :global([data-solid]) nav { background: var(--glass); box-shadow: none; } :global([data-solid]) nav button:not(:hover) { box-shadow: none; }
+  :global([data-solid]) nav { background: var(--glass); box-shadow: none; }
   nav button:focus-visible { outline-color: var(--on-glass); }
-  nav .last { margin-top: auto; }
-  nav .new { margin-top: auto; border: 1px solid var(--pour); color: var(--on-glass); } nav .new + .last { margin-top: 3px; }
+  nav .new { outline: 1px solid var(--pour); outline-offset: -1px; color: var(--on-glass); }
   nav i { margin-left: auto; min-width: 1.6em; padding: 0 0.4em; border-radius: 1em; background: color-mix(in oklch, currentColor 18%, transparent); font-style: normal; font-size: 0.86em; text-align: center; }
-  .slim nav { align-items: center; }
+  .slim nav { align-items: center; } .slim .tray { padding-inline: 4px; }
   .slim .brand { padding-inline: 0; }
   .slim nav button { position: relative; justify-content: center; width: 3.1em; padding: 0; }
   .slim nav span { display: none; }
@@ -234,6 +246,7 @@
   .toast span { white-space: pre-line; user-select: text; }
   .toast.bad { background: color-mix(in oklch, var(--bad-bg) 94%, transparent); color: var(--bad); }
   .toast button { display: grid; place-items: center; border: 0; background: none; padding: 4px; }
+  .toast .do:active { translate: 0 1px; box-shadow: var(--latched); }
   .toast .do { padding: 0.35em 0.9em; border-radius: calc(var(--round) * 0.7); background: var(--gloss), var(--pour); box-shadow: var(--shine); color: var(--on-pour); font-weight: 600; }
   @keyframes rise { from { opacity: 0; translate: -50% 8px; } }
 </style>
