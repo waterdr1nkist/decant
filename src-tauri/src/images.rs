@@ -2,7 +2,8 @@
 
 use crate::proc::{ext, stem, Ctx, Res, Staging};
 use crate::media::{Compress, Shrunk};
-use crate::{media, ocr, pdf};
+use crate::formats::{kind_of, Kind};
+use crate::{media, ocr, pdf, video};
 use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, RgbImage};
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
@@ -51,6 +52,21 @@ fn load_svg(src: &Path) -> Res<DynamicImage> {
     resvg::render(&tree, tiny_skia::Transform::from_scale(zoom, zoom), &mut map.as_mut());
     let pixels: Vec<u8> = map.pixels().iter().flat_map(|p| { let c = p.demultiply(); [c.red(), c.green(), c.blue(), c.alpha()] }).collect();
     Ok(DynamicImage::ImageRgba8(image::RgbaImage::from_raw(pw, ph, pixels).unwrap()))
+}
+
+/// A small JPEG that shows what a file is: the picture, a moment from the video, the first page, or an album's cover.
+pub fn thumb(src: &Path) -> Res<Vec<u8>> {
+    let small = match kind_of(src) {
+        Some(Kind::Image) => load(src, &Staging::new(&std::env::temp_dir())?, &Ctx::new(Default::default(), |_, _| {}))?.image,
+        Some(Kind::Pdf) => pdf::first_page(src, 200)?,
+        // A second in, because many videos start black. Shorter ones have nothing there.
+        Some(Kind::Video) => image::load_from_memory(&video::frame(src, 1.0).or_else(|_| video::frame(src, 0.0))?).map_err(|e| e.to_string())?,
+        Some(Kind::Audio) => image::load_from_memory(&video::frame(src, 0.0)?).map_err(|e| e.to_string())?,
+        _ => return Err("There's no picture of this kind of file.".into()),
+    }.thumbnail(180, 180);
+    let mut out = vec![];
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82).encode_image(&on_white(&small)).map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 fn see_through(img: &DynamicImage) -> bool {

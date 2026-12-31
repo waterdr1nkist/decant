@@ -54,10 +54,22 @@ you had before comes back when you leave it.
 | Dark | Near-black, faintly tinted by the theme |
 | OLED | A black window with the pixels off. Shadows can't show on black, so edges are drawn with light |
 
-The title bar is painted to match the page on Windows 11, so black reaches the edge of the window.
+There's no title bar, so the page reaches every edge of the window. The hairline round it follows the theme on
+Windows 11, and so does the bottle in the sidebar and on the taskbar.
 
 Greys are defined in OKLCH, which keeps contrast the same when the hue changes. Text on the pour
 colour switches between dark and light by measured contrast. The pour is never used for body text.
+
+## The top of the window
+
+- The page's own title row is the title bar. Minimise, maximise and close sit at its right end, so nothing is
+  added above the page. `--top` is the row's height and `--keys` is the room those buttons take.
+- Any empty part of that row, or of the sidebar, moves the window. Double-clicking it maximises.
+- Each button reaches the very top of the window, and Close reaches the corner, so they're easy to hit.
+- The page can't offer Windows 11's snap layouts by itself. A small see-through native window sits over the
+  maximise button and answers for it. See `src-tauri/src/frame.rs`.
+- An open dialog blocks the page, but never moving, minimising or closing the window.
+- Decant opens where it was last left, unless that screen has gone.
 
 ## Liquid Glass
 
@@ -108,6 +120,21 @@ How it works, in `src/app.css` and `src/lib/glass.ts`:
 - Everything can be interrupted, and nothing waits for an animation to finish.
 - The Animation setting, or asking Windows for less motion, makes every change instant.
 
+### Things that behave like what they are
+
+These are what make the app feel fluid. Each one is about liquid, glass or keys, and says something.
+
+- **The finish.** The last of the liquid pours in and splashes, and a lid drops on. It takes about 0.6 s and plays
+  once, only if you're there to see it. A job that failed shudders instead.
+- **Slosh.** Liquid has weight. One damped spring tilts every jar on screen when the window is moved, when files
+  land and when a page arrives. It's in `src/lib/feel.ts`, and it stops drawing once it settles.
+- **The flood.** While files are held over the window, liquid rises and swells towards them. Blur followed by strong
+  contrast is what makes the swell join the surface.
+- **Spreading.** A new theme, mode or pour spreads out from where it was picked, using a view transition.
+- **Light on the sidebar** follows the mouse, as if the glass were being turned.
+- **Rows** drop in one after another, at most 0.25 s behind the first, and close up when one leaves. Past 80 files they
+  just appear.
+
 ## Buttons are keys
 
 The model is an old tape deck: keys in a slot, one of them held down.
@@ -119,6 +146,7 @@ The model is an old tape deck: keys in a slot, one of them held down.
 - Hovering never looks like a press, except in the sidebar, where a small dip is the hover.
 - Buttons on a glass bar have no face, so they dent the bar instead.
 - The clickable area grows while a button is held, so a press on its very edge still counts.
+- Sounds are off until they're switched on: a soft click down, a lighter one up, and a drop when a file is done.
 
 ## Buttons that can't do anything yet
 
@@ -136,6 +164,19 @@ The model is an old tape deck: keys in a slot, one of them held down.
 - Bubbles rise only while a job is running, and the level is always the job's real progress.
 - The file type sits over the plain part of the gradient, with a thin edge of the same colour behind the letters.
 
+## Empty pages
+
+Each tool's empty page shows what it does, told with jars: a shelf for Convert, a tap for Download, a funnel for
+Compress, a cut strip of film for Edit video, a page and ink for Edit PDF. They move once as they arrive, then
+stay still until files are held over them.
+
+## Files in a list
+
+- A small picture sits beside the jar when there's something to show. Pictures are made two at a time, only for
+  rows on screen, so they don't slow the real work down.
+- A compressed file shows a tube that drains from its old size to its new one. The bottom bar adds them all up as two jars.
+- Taking files off a list can be undone. When files finish while you're on another page, a message takes you back.
+
 ## Type
 
 Familjen Grotesk for titles and the wordmark. Segoe UI Variable, the Windows 11 system font, for
@@ -145,14 +186,14 @@ times use tabular figures so they don't jiggle while they count.
 ## What can be customised
 
 Light, slate, dark, OLED, or matching Windows. Theme and pour, including any custom pour colour. Glass effects,
-corner roundness, spacing, text size, motion, a slim or full sidebar, the order of the tools and which ones
+corner roundness, spacing, text size, motion, sounds, file previews, a slim or full sidebar, the order of the tools and which ones
 show, the tool Decant opens with, where each tool saves, and how many jobs run at once.
 
 ## Rules
 
 - Files are checked the moment they're added, and a problem is shown on that file's own row with
   what to do about it.
-- Dragging always has a button that does the same thing.
+- Dragging always has a button that does the same thing. Resting on a tool in the sidebar while dragging opens it.
 - Originals are never changed or overwritten. Only the PDF editor's Save replaces a file.
 - Buttons say what will happen: "Convert 4 files", not "Start".
 - Anything that acts by itself is off until it's switched on, says what it did in the same list as
@@ -175,6 +216,13 @@ show, the tool Decant opens with, where each tool saves, and how many jobs run a
 - [Windows 11 design principles](https://learn.microsoft.com/windows/apps/design/design-principles):
   calm, familiar, and quiet long-lived surfaces.
 - [Windows title bar guidance](https://learn.microsoft.com/windows/apps/design/basics/titlebar-design)
+- [Snap layouts in a frameless Tauri app](https://dev.to/zbrooklyn/windows-11-snap-layouts-in-a-frameless-tauri-app-the-part-every-guide-gets-wrong-2fjh):
+  why the maximise button needs a native window over it.
+- [Creative Gooey Effects](https://tympanus.net/codrops/2015/03/10/creative-gooey-effects/), for liquid that joins
+  itself, and Chrome's guide to [same-document transitions](https://developer.chrome.com/docs/web-platform/view-transitions/same-document),
+  for the spread.
+- Subframe's motion examples, for [light that follows the pointer](https://www.subframe.com/motion/spotlight-card) and
+  [staggered arrivals](https://www.subframe.com/motion/animated-group).
 - [Siemens iX upload guide](https://ix.siemens.io/docs/components/upload/guide): show each file's
   state on the file, and keep pop-up messages for things that aren't about one file.
 - [Uploadcare on file uploader UX](https://uploadcare.com/blog/file-uploader-ux-best-practices/) and

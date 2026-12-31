@@ -19,6 +19,7 @@
 
 <style>
   .to { display: flex; gap: 0.5em; align-items: baseline; min-width: 0; flex: 1; }
+  .to > .soft { flex: none; }
   .link { font-weight: 600; max-width: 26em; }
   .reset { font-weight: 400; }
 </style>

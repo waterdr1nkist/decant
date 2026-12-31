@@ -4,11 +4,16 @@
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
   import { onMount, untrack } from 'svelte'
-  import logo from './assets/logo.svg'
   import { api } from './lib/api'
   import { app, Job, queue, loaded, say } from './lib/app.svelte'
-  import { applyLook, compressWith, save, settings, type Tool } from './lib/settings.svelte'
+  import Ask from './lib/Ask.svelte'
+  import { knock, still } from './lib/feel'
+  import Flood from './lib/Flood.svelte'
+  import { beforeClosing, dress, frame, fullscreen, settle } from './lib/frame.svelte'
+  import Logo from './lib/Logo.svelte'
+  import { applyLook, compressWith, pourColour, save, settings, theme, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
+  import WindowKeys from './lib/WindowKeys.svelte'
   import Compress from './pages/Compress.svelte'
   import Convert from './pages/Convert.svelte'
   import DownloadPage from './pages/Download.svelte'
@@ -33,7 +38,7 @@
   const forced = matchMedia('(forced-colors: active)')
   let contrast = $state(forced.matches)
   forced.onchange = () => (contrast = forced.matches)
-  /** Any CSS colour as three numbers, for the native title bar. */
+  /** Any CSS colour as three numbers, for the parts of the window Windows draws. */
   const dab = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
   function rgb(colour: string) { dab.fillStyle = colour; dab.fillRect(0, 0, 1, 1); return [...dab.getImageData(0, 0, 1, 1).data.slice(0, 3)] }
   plain.onchange = () => (systemSolid = plain.matches)
@@ -43,10 +48,12 @@
 
   $effect(() => {
     applyLook(systemDark, systemSolid, systemStill)
-    // Keeps the native title bar in step with the app's own light or dark choice.
+    // Windows' own menus and file windows follow the app's light or dark choice.
     getCurrentWindow().setTheme(settings.mode === 'system' ? null : settings.mode === 'light' ? 'light' : 'dark').catch(() => {})
     const look = getComputedStyle(document.body)
-    api.titleColour(contrast ? null : rgb(look.backgroundColor), contrast ? null : rgb(look.color)).catch(() => {})
+    api.windowEdge(contrast ? null : rgb(look.getPropertyValue('--line'))).catch(() => {})
+    const { h, c } = theme(), css = (l: number, s: number) => `rgb(${rgb(`oklch(${l} ${s * c} ${h})`)})`
+    dress(css(0.27, 0.055), css(0.92, 0.022), pourColour()).catch(() => {})
   })
   $effect(save)
 
@@ -64,10 +71,11 @@
     const to = app.view === 'settings' ? 99 : untrack(() => shown.indexOf(app.view as Tool))
     if (to !== place) trip = { up: to < place, near: Math.abs(to - place) < 3, leap: place >= 0 && Math.abs(to - place) > 9 }
     place = to
+    if (place >= 0) setTimeout(() => knock(trip.up ? -14 : 14)) // jars on the new page are still settling
   })
   // Settings is at the far end, so the highlight doesn't cross all that empty space. It drops in from just beside where it's going.
   $effect(() => {
-    if (!trip.leap || document.documentElement.hasAttribute('data-still')) return
+    if (!trip.leap || still()) return
     nav?.animate([{ translate: `0 ${trip.up ? 30 : -30}px`, scale: '0.96 0.7', opacity: 0 }, { opacity: 1, offset: 0.3 }, {}],
       { pseudoElement: '::before', duration: 180, easing: getComputedStyle(document.documentElement).getPropertyValue('--settle') })
   })
@@ -123,27 +131,87 @@
   // Nothing may fail silently: a button that seems to do nothing is worse than a message.
   addEventListener('unhandledrejection', (e) => say(`That didn't work. ${e.reason?.message ?? e.reason}`, true))
 
+  // --- files held over the window
+  const doing = $derived(app.view === 'compress' ? 'compress' : app.view === 'video' ? 'edit' : app.view === 'pdf' ? 'open' : 'convert')
+  let aim = $state<Tool | null>(null)
+  let dwell: ReturnType<typeof setTimeout>
+  const under = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-tool]')?.dataset.tool as Tool | undefined) ?? null
+  /** Resting on a tool in the sidebar opens it, so files can go to any tool without starting over. */
+  function point(p: { x: number; y: number }) {
+    app.pointer = { x: p.x / devicePixelRatio, y: p.y / devicePixelRatio }
+    const t = under(app.pointer.x, app.pointer.y)
+    if (t === aim) return
+    aim = t
+    clearTimeout(dwell)
+    if (t && t !== app.view) dwell = setTimeout(() => go(t), 280)
+  }
+
+  // The window carries the jars, so moving it makes them slosh.
+  let sat: number | null = null
+  let stop: ReturnType<typeof setTimeout>
+  function carried({ payload: { x } }: { payload: { x: number } }) {
+    if (sat !== null && Math.abs(x - sat) < 400) knock((x - sat) / devicePixelRatio)
+    sat = x
+    clearTimeout(stop)
+    stop = setTimeout(() => (sat = null), 200)
+  }
+  // Light follows the mouse across the glass.
+  function shine(e: PointerEvent) {
+    if (still()) return
+    const r = nav!.getBoundingClientRect()
+    nav!.style.setProperty('--mx', `${e.clientX - r.left}px`)
+    nav!.style.setProperty('--my', `${e.clientY - r.top + nav!.scrollTop}px`)
+  }
+  let askStop = $state<Ask>()
+  const running = $derived(queue.jobs.filter((j) => j.busy).length)
+
   onMount(() => {
-    getCurrentWindow().show()
+    settle()
+    beforeClosing(async () => !running || (await askStop!.ask()) === 'ok')
+    getCurrentWindow().onMoved(carried)
     listen<string>('copied-link', (e) => copied(e.payload))
     listen<string>('watched-file', (e) => arrived(e.payload))
     if (settings.checkUpdates) setTimeout(() => check().catch(() => {}), 3000)
     listen('open-files', takeOpened).then(takeOpened)
     getCurrentWebview().onDragDropEvent(({ payload: p }) => {
-      if (p.type === 'enter' || p.type === 'over') app.dragging = app.view !== 'settings' && app.view !== 'download'
+      // Dragging a tab or some text out of the page isn't dragging files in.
+      if (p.type === 'enter') { app.dragging = p.paths.length > 0; point(p.position) }
+      else if (p.type === 'over') point(p.position)
       else {
         app.dragging = false
-        if (p.type === 'drop') take(p.paths)
+        clearTimeout(dwell)
+        aim = null
+        if (p.type !== 'drop' || !p.paths.length) return
+        const t = under(p.position.x / devicePixelRatio, p.position.y / devicePixelRatio)
+        if (t) go(t)
+        take(p.paths)
+        knock(30)
       }
     })
   })
 
+  /** Files copied in Explorer go straight into the list. On Download, it's the link that's wanted. */
+  async function paste() {
+    const files = await api.copiedFiles()
+    if (files.length) return take(files)
+    const text = (await navigator.clipboard.readText().catch(() => '')).trim()
+    if (/^https?:\/\/\S+$/.test(text)) { go('download'); app.link = text }
+    else say('There are no files or links to paste. Copy some first.')
+  }
+  function browse() {
+    if (app.view === 'settings' || app.view === 'download') go('convert')
+    setTimeout(() => document.querySelector<HTMLButtonElement>(`${app.view === 'pdf' ? '.keep' : 'main > section'} .drop button`)?.click())
+  }
   function keys(e: KeyboardEvent) {
+    if (e.key === 'F11') { e.preventDefault(); if (!e.repeat) fullscreen(); return }
     if (!e.ctrlKey || e.altKey) return
     if (document.querySelector('dialog[open]')) { e.preventDefault(); return }
     const n = Number(e.key)
     if (n >= 1 && n <= shown.length) { go(shown[n - 1]); e.preventDefault() }
     if (e.key === ',') { go('settings'); e.preventDefault() }
+    if (e.key === 'o') { browse(); e.preventDefault() }
+    const typing = (e.target as Element).closest('input, textarea')
+    if (e.key === 'v' && !typing && (app.view !== 'pdf' || !document.querySelector('.editor'))) { paste(); e.preventDefault() }
     // These are browser shortcuts that make no sense in an app.
     if (['r', 'p', 'f', 'g', 'j', 'u'].includes(e.key.toLowerCase())) e.preventDefault()
   }
@@ -152,13 +220,13 @@
 <svelte:window onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault() }} />
 
 <div class={['frame', { slim: settings.slim, ...trip }]}>
-  <nav class="glide fill" aria-label="Tools" bind:this={nav}>
-    <div class="brand"><img src={logo} alt="" width="30" height="30" /><span>Decant</span></div>
+  <nav class="glide fill" aria-label="Tools" data-tauri-drag-region bind:this={nav} onpointermove={shine} onpointerleave={() => nav!.style.removeProperty('--mx')}>
+    <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} /><span>Decant</span></div>
     <div class="tray">
     {#each shown as t (t)}
       {const T = $derived(TOOL[t])}
       {const busy = $derived(queue.of(t).filter((j) => j.busy).length)}
-      <button class={{ here: app.view === t }} aria-current={app.view === t ? 'page' : undefined} title={settings.slim ? T.name : undefined} aria-label={T.name} onclick={() => go(t)}>
+      <button data-tool={t} class={{ here: app.view === t, aim: aim === t && app.view !== t }} aria-current={app.view === t ? 'page' : undefined} title={settings.slim ? T.name : undefined} aria-label={T.name} onclick={() => go(t)}>
         <T.icon size={19} strokeWidth={1.9} /><span>{T.name}</span>
         {#if busy}<i class="num" aria-label="{busy} running">{busy}</i>{/if}
       </button>
@@ -183,8 +251,15 @@
     {:else if app.view === 'settings'}<Settings />{/if}
     <!-- Stays alive so an open document isn't lost when switching tools. -->
     <div class="keep" hidden={app.view !== 'pdf'}><Pdf /></div>
+    {#if app.dragging}<Flood text={`Let go to ${doing}`} />{/if}
   </main>
 </div>
+
+<WindowKeys />
+
+<Ask bind:this={askStop} title="Stop what’s running?" ok="Stop and close">
+  <p>{running === 1 ? 'A file is' : `${running} files are`} still being worked on. Closing Decant stops that. Your originals are safe.</p>
+</Ask>
 
 {#if app.toast}
   <div class={['toast lg-thick', { bad: app.toast.bad }]} role={app.toast.bad ? 'alert' : 'status'}>
@@ -208,7 +283,9 @@
     display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: auto; }
   .brand { display: flex; align-items: center; gap: 0.65em; padding: 0.2em 0.6em 1.3em; font: 700 1.45em/1 var(--display); letter-spacing: -0.03em; }
   .brand { text-shadow: 0 -1px 0 oklch(0.08 0.03 var(--h) / 0.7); }
-  .brand img { border-radius: 8px; box-shadow: 0 -1px 1px oklch(0.08 0.03 var(--h) / 0.7), 0 1px 0 var(--lip); }
+  /* Light that follows the mouse, as if the glass were turned towards it. */
+  nav::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(10em 10em at var(--mx, -20em) var(--my, 0), oklch(0.97 0.05 var(--h2) / 0.13), transparent); }
+  :global([data-solid]) nav::after { display: none; }
   /* Slots cut into the glass. The tools sit in them like the keys of an old tape deck: one stays down, the rest are up. */
   .tray { display: flex; flex-direction: column; gap: 4px; margin: 0 -5px; padding: 4px 4px 6px; border-radius: calc(var(--round) + 4px); background: oklch(0.08 0.03 var(--h) / 0.3); box-shadow: inset 0 2px 5px oklch(0.08 0.03 var(--h) / 0.55), 0 1px 0 var(--lip); }
   .end { margin-top: auto; }
@@ -223,7 +300,7 @@
     --push: 1px; background: oklch(from var(--glass) calc(l - 0.045) c h); color: var(--on-glass);
     box-shadow: inset 0 2px 4px var(--deep), 0 1px 0 var(--lip);
   }
-  nav button:active { --push: 2.5px; background: oklch(from var(--glass) calc(l - 0.09) c h); box-shadow: inset 0 4px 7px var(--deep), inset 0 0 0 1px var(--deep), 0 1px 0 var(--lip); }
+  nav button:active, nav button.aim { --push: 2.5px; background: oklch(from var(--glass) calc(l - 0.09) c h); box-shadow: inset 0 4px 7px var(--deep), inset 0 0 0 1px var(--deep), 0 1px 0 var(--lip); }
   nav button:active, nav button:active > :global(*) { transition-duration: 0.04s; }
   nav button.here { --push: 1px; background: none; box-shadow: none; color: var(--on-pour); font-weight: 600; transition: color 0.08s 0.04s; }
   nav button.here:active { --push: 2px; }

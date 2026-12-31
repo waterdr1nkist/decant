@@ -2,7 +2,8 @@
   import { ArrowDown, ArrowUp, Check } from '@lucide/svelte'
   import { open } from '@tauri-apps/plugin-dialog'
   import { api, folderName, type SpeechModel } from '../lib/api'
-  import { app, say } from '../lib/app.svelte'
+  import { app, NAMES, say } from '../lib/app.svelte'
+  import { sound, spread } from '../lib/feel'
   import Jar from '../lib/Jar.svelte'
   import Page from '../lib/Page.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
@@ -10,7 +11,7 @@
   import { check, update as newer } from '../lib/updates.svelte'
   import { GLASS, OLED, pourColour, theme, resetLook, settings, type Glass, type Tool } from '../lib/settings.svelte'
 
-  const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', video: 'Edit video', pdf: 'Edit PDF' }
+  const SHORTCUTS = [['Ctrl 1–5', 'Switch tool'], ['Ctrl O', 'Choose files'], ['Ctrl V', 'Paste copied files or a link'], ['Ctrl S', 'Save the open PDF'], ['Ctrl ,', 'Settings'], ['F11', 'Full screen']]
   const POURS = [['#f0a81e', 'Amber'], ['#ff8f66', 'Coral'], ['#e8638c', 'Rose'], ['#a98bf5', 'Violet'], ['#5b9dff', 'Blue'], ['#3fbfa3', 'Sea green'], ['#a3c94a', 'Lime']]
   const THEN = [['jpg', 'Convert to JPG'], ['png', 'Convert to PNG'], ['webp', 'Convert to WebP'], ['pdf', 'Convert to PDF'], ['docx', 'Convert to Word'], ['mp4', 'Convert to MP4'], ['mp3', 'Convert to MP3'], ['srt', 'Make subtitles']]
   type Theme = { name: string; h: number; h2: number; c: number; pour: string }
@@ -63,18 +64,18 @@
 </script>
 
 <Page title="Settings">
-  {#snippet actions()}<button class="btn bare" onclick={resetLook}>Reset appearance</button>{/snippet}
+  {#snippet actions()}<button class="btn bare" onclick={() => spread(resetLook)}>Reset appearance</button>{/snippet}
   <div class="cols">
     <section>
       <h2>Appearance</h2>
-      <Seg label="Mode" bind:value={settings.mode} options={[['system', 'Auto'], ['light', 'Light'], ['slate', 'Slate'], ['dark', 'Dark'], ['oled', 'OLED']]} />
+      <Seg label="Mode" bind:value={() => settings.mode, (m) => spread(() => (settings.mode = m))} options={[['system', 'Auto'], ['light', 'Light'], ['slate', 'Slate'], ['dark', 'Dark'], ['oled', 'OLED']]} />
       {#if settings.mode === 'system'}<small class="soft">Auto is light or dark, to match Windows.</small>{/if}
       <fieldset>
         <legend>Theme</legend>
         <div class="glasses glide ring">
           {#snippet swatch(g: Theme, pick: () => void, black = false)}
             {const on = $derived(theme() === g)}
-            <button class={['glass', { on, black }]} aria-pressed={on} style="--h:{g.h};--h2:{g.h2};--c:{g.c};--pour:{g.pour}" onclick={() => { pick(); settings.pour = null }}>
+            <button class={['glass', { on, black }]} aria-pressed={on} style="--h:{g.h};--h2:{g.h2};--c:{g.c};--pour:{g.pour}" onclick={() => spread(() => { pick(); settings.pour = null })}>
               <span class={['pane', { here: on }]}><Jar size={36} level={0.6} /></span>{g.name}
             </button>
           {/snippet}
@@ -87,7 +88,7 @@
         <legend>Pour</legend>
         <div class="pours glide ring">
           {#each pours as [c, name]}
-            <button class={['dot', { here: pourColour() === c }]} style="background:{c}" aria-label={name} title={name} aria-pressed={pourColour() === c} onclick={() => (settings.pour = c)}>{#if pourColour() === c}<Check size={16} color="#17120a" strokeWidth={3} />{/if}</button>
+            <button class={['dot', { here: pourColour() === c }]} style="background:{c}" aria-label={name} title={name} aria-pressed={pourColour() === c} onclick={() => spread(() => (settings.pour = c))}>{#if pourColour() === c}<Check size={16} color="#17120a" strokeWidth={3} />{/if}</button>
           {/each}
           <label class="custom" title="Any colour"><input class={{ here: !pours.some(([c]) => c === pourColour()) }} type="color" aria-label="Custom colour" value={pourColour()} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
         </div>
@@ -98,6 +99,8 @@
       <label class="line"><span>Slim sidebar</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.slim} /></label>
       <label class="line"><span>Animation</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.motion} /></label>
       <label class="line"><span>Glass effects<small class="soft">See-through bars and menus. Follows Windows' transparency setting too.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.effects} /></label>
+      <label class="line"><span>File previews<small class="soft">A small picture beside each photo, video and PDF.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.previews} /></label>
+      <label class="line"><span>Sounds<small class="soft">Soft clicks on buttons, and a drop when a file is done.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.sounds, (on) => { settings.sounds = on; if (on) sound('done') }} /></label>
     </section>
     <div class="right">
       <section>
@@ -142,6 +145,12 @@
         <label class="line"><span>Look for new versions<small class="soft">Asks GitHub when Decant opens.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.checkUpdates} /></label>
       </section>
       <section>
+        <h2>Shortcuts</h2>
+        <dl>
+          {#each SHORTCUTS as [keys, what]}<div class="line"><dt>{what}</dt><dd>{#each keys.split(' ') as k}<kbd>{k}</kbd>{/each}</dd></div>{/each}
+        </dl>
+      </section>
+      <section>
         <h2>About</h2>
         <p class="soft">Decant {app.about?.version ?? ''} is free and open source. Files never leave this PC.</p>
         <div class="line"><span>New versions<small class="soft"><button class="link soft" onclick={() => api.openPage('/releases').catch((e) => say(String(e), true))}>See what changed</button></small></span>
@@ -178,6 +187,8 @@
   .line > span:first-child { flex: none; max-width: 60%; font-weight: 500; }
   .line > input[type='range'] { max-width: 60%; }
   .line :global(.to) { justify-content: flex-end; } .line :global(.to > .soft:first-child) { display: none; }
+  dl, dd { margin: 0; } dt { font-weight: 500; } dd { display: flex; gap: 0.3em; } dl .line { min-height: 2em; }
+  kbd { min-width: 1.9em; padding: 0.1em 0.5em; border-radius: calc(var(--round) * 0.5); border: 1px solid var(--line); background: var(--surface); box-shadow: 0 2px 0 -0.5px var(--side); font: 500 0.88em/1.6 'Segoe UI Variable Text', 'Segoe UI', sans-serif; text-align: center; }
   .line small { display: block; font-weight: 400; }
   ul { list-style: none; margin: 0; padding: 0; } li { display: flex; align-items: center; padding: calc(0.15em * var(--gap)) 0; }
   li label { display: flex; align-items: center; gap: 0.8em; flex: 1; }

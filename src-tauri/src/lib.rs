@@ -3,6 +3,7 @@
 mod docs;
 mod download;
 mod formats;
+mod frame;
 mod images;
 mod media;
 mod menu;
@@ -286,17 +287,25 @@ fn video_strip(path: PathBuf, seconds: f64) -> Res<tauri::ipc::Response> { video
 
 #[tauri::command]
 fn watch_folder(app: AppHandle, dir: Option<PathBuf>) { watch::folder(dir, move |p| { let _ = app.emit("watched-file", p); }) }
-/// Paints the title bar to match the page. Windows 10 can't, and keeps its own light or dark one.
 #[tauri::command]
-fn title_colour(window: tauri::WebviewWindow, back: Option<[u8; 3]>, text: Option<[u8; 3]>) -> Result<(), String> {
-    use windows::Win32::{Foundation::HWND, Graphics::Dwm::*};
-    let hwnd = HWND(window.hwnd().map_err(|e| e.to_string())?.0);
-    for (what, colour) in [(DWMWA_CAPTION_COLOR, back), (DWMWA_TEXT_COLOR, text)] {
-        let value = colour.map_or(DWMWA_COLOR_DEFAULT, |[r, g, b]| u32::from_le_bytes([r, g, b, 0]));
-        let _ = unsafe { DwmSetWindowAttribute(hwnd, what, (&raw const value).cast(), 4) };
-    }
-    Ok(())
+fn window_edge(window: tauri::WebviewWindow, colour: Option<[u8; 3]>) -> Res { frame::edge(&window, colour) }
+#[tauri::command]
+fn cover_maximise(window: tauri::WebviewWindow, area: Option<[i32; 4]>) -> Res { frame::cover(&window, area) }
+
+/// A small picture of a file, for lists.
+#[tauri::command(async)]
+fn thumbnail(path: PathBuf) -> Res<tauri::ipc::Response> { images::thumb(&path).map(tauri::ipc::Response::new) }
+
+/// Opens a file in whatever Windows uses for it. Only for kinds Decant works with, so never a program.
+#[tauri::command(async)]
+fn open_file(app: AppHandle, path: PathBuf) -> Res {
+    if !path.exists() { return Err("This file was moved or deleted.".into()); }
+    if formats::kind_of(&path).is_none() { return Err("Decant can't open this kind of file.".into()); }
+    app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
+
+#[tauri::command(async)]
+fn copied_files() -> Vec<PathBuf> { watch::copied_files() }
 
 #[tauri::command]
 fn watch_clipboard(app: AppHandle, on: bool) { watch::clipboard(on, move |link| { let _ = app.emit("copied-link", link); }) }
@@ -349,7 +358,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, inspect, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
-            check_update, install_update, open_page, title_colour, pdf_lock, pdf_read_scans,
+            check_update, install_update, open_page, window_edge, cover_maximise, thumbnail, open_file, copied_files, pdf_lock, pdf_read_scans,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])
         .run(tauri::generate_context!())

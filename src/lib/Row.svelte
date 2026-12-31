@@ -1,32 +1,41 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { FolderOpen, RotateCcw, X } from '@lucide/svelte'
+  import { ExternalLink, FolderOpen, RotateCcw, X } from '@lucide/svelte'
   import { api, clock, size } from './api'
   import { queue, say, type Job } from './app.svelte'
   import Jar from './Jar.svelte'
+  import { settings } from './settings.svelte'
+  import Thumb from './Thumb.svelte'
   let { job, label, children, more, retry }: { job: Job; label: string; children?: Snippet; more?: Snippet; retry?: () => void } = $props()
   const d = $derived(job.detail)
+  const wait = (s: number) => (s < 60 ? `${Math.max(5, Math.ceil(s / 5) * 5)} s left` : s < 5400 ? `${Math.round(s / 60)} min left` : `${(s / 3600).toFixed(1)} h left`)
+  const left = $derived(job.state === 'running' && job.left !== null && job.text !== 'Stopping' && !job.text.includes(' left') ? wait(job.left) : '')
+  const pictured = $derived(d.path && ['image', 'video', 'pdf', 'audio'].includes(d.kind ?? ''))
+  const fail = (e: unknown) => say(String(e), true)
   const percent = $derived(job.state === 'running' && job.progress !== null ? `${Math.round(job.progress * 100)}%` : '')
 </script>
 
-<li class={job.state}>
+<div class={['row', job.state]}>
   <Jar {label} level={job.level} state={job.state} />
+  {#if settings.previews}{#if d.thumbnail}<Thumb url={d.thumbnail} />{:else if pictured}<Thumb path={d.path} sure={d.kind !== 'audio'} />{/if}{/if}
   <div class="what">
     <div class="name clip" title={d.path ?? d.url ?? job.name}>{job.name}</div>
-    <div class={['sub num clip', { bad: job.state === 'failed' }]} title={job.state === 'failed' ? job.text : ''} role="status">
+    <div class={['sub num clip', { bad: job.state === 'failed' }]} title={job.busy ? '' : job.text} role="status">
       {#if job.state === 'failed'}{job.text}
-      {:else if job.busy}{percent}{percent && job.text ? ' · ' : ''}{job.text}
+      {:else if job.busy}{[percent, job.text, left].filter(Boolean).join(' · ')}
       {:else if job.state === 'cancelled'}Stopped
       {:else if job.state === 'done'}
         {#if job.before !== null && job.after !== null && job.outputs.length}{size(job.before)} to {size(job.after)} · <b>{job.text}</b>{:else}{job.text || (job.outputs.length ? 'Done' : '')}{/if}
       {:else}{[d.size !== undefined && size(d.size), clock(d.duration ?? null), d.badge].filter(Boolean).join(' · ')}{/if}
     </div>
+    {#if job.state === 'done' && job.before && job.after !== null && job.outputs.length}<div class="shrunk" aria-hidden="true"><i style="--to:{Math.max(0.02, job.after / job.before)}"></i></div>{/if}
   </div>
   {#if !job.busy && job.state !== 'done'}<div class="extra">{@render children?.()}</div>{/if}
   <div class="act">
     {#if job.outputs.length}
       {@render more?.()}
-      <button class="btn" onclick={() => api.reveal(job.outputs[0]).catch((e) => say(String(e), true))}><FolderOpen size={16} />Show</button>
+      <button class="btn" title="Open it" aria-label="Open {job.name}" onclick={() => api.openFile(job.outputs[0]).catch(fail)}><ExternalLink size={15} /><span>Open</span></button>
+      <button class="btn" title="Show it in its folder" aria-label="Show {job.name} in its folder" onclick={() => api.reveal(job.outputs[0]).catch(fail)}><FolderOpen size={16} /><span>Show</span></button>
     {/if}
     {#if (job.state === 'failed' || job.state === 'cancelled') && retry}
       <button class="btn" onclick={retry}><RotateCcw size={15} />Try again</button>
@@ -34,21 +43,27 @@
     {#if job.busy}
       <button class="btn" onclick={() => queue.cancel(job)}>Stop</button>
     {:else}
-      <button class="btn bare icon" aria-label="Remove {job.name} from the list" title="Remove from list" onclick={() => queue.remove(job)}><X size={17} /></button>
+      <button class="btn bare icon" aria-label="Remove {job.name} from the list" title="Remove from list" onclick={() => queue.dismiss(job)}><X size={17} /></button>
     {/if}
   </div>
-</li>
+</div>
 
 <style>
-  li {
+  .row {
     display: flex; align-items: center; gap: 0.9em; padding: calc(0.75em * var(--gap)) 0.8em calc(0.75em * var(--gap)) 1em;
     border-radius: var(--round); background: var(--surface); border: 1px solid var(--line);
   }
-  li.failed { background: var(--bad-bg); border-color: transparent; }
+  .row.failed { background: var(--bad-bg); border-color: transparent; }
   .what { flex: 1; min-width: 6em; }
   .name { font-weight: 600; }
   .sub { color: var(--soft); font-size: 0.93em; }
   .bad { color: var(--bad); white-space: normal; user-select: text; }
+  /* What it was, and what it is now, as liquid in a tube. It drains to its new level. */
+  .shrunk { height: 6px; max-width: 22em; margin-top: 5px; border-radius: 6px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .shrunk i { display: block; height: 100%; border-radius: inherit; background: var(--pour); transform-origin: left; transform: translateX(calc((var(--to) - 1) * 100%)); animation: drain 0.7s 0.15s var(--settle) backwards; }
+  @keyframes drain { from { transform: none; } }
   b { color: var(--good); font-weight: 600; }
+  @container row (max-width: 34em) { .act .btn > span { display: none; } }
+  @container row (max-width: 27em) { .row :global(.thumb) { display: none; } }
   .extra, .act { display: flex; align-items: center; gap: 0.5em; }
 </style>

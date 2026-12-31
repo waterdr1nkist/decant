@@ -95,6 +95,26 @@ fn clipboard_text() -> Option<String> {
     }
 }
 
+/// Files copied in Explorer, for pasting into a list.
+pub fn copied_files() -> Vec<PathBuf> {
+    use windows::Win32::{System::DataExchange::*, UI::Shell::{DragQueryFileW, HDROP}};
+    const FILES: u32 = 15;
+    // SAFETY: the clipboard is closed again on every path, and each name is read into a buffer of the length Windows gave.
+    unsafe {
+        if IsClipboardFormatAvailable(FILES).is_err() || OpenClipboard(None).is_err() { return vec![]; }
+        let files = GetClipboardData(FILES).map(|h| {
+            let drop = HDROP(h.0);
+            (0..DragQueryFileW(drop, u32::MAX, None)).map(|i| {
+                let mut name = vec![0u16; DragQueryFileW(drop, i, None) as usize + 1];
+                let n = DragQueryFileW(drop, i, Some(&mut name)) as usize;
+                PathBuf::from(<std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(&name[..n]))
+            }).collect()
+        }).unwrap_or_default();
+        let _ = CloseClipboard();
+        files
+    }
+}
+
 pub fn clipboard(on: bool, found: impl Fn(String) + Send + 'static) {
     static RUNNING: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
     let Some(stop) = swap(&RUNNING, on) else { return };

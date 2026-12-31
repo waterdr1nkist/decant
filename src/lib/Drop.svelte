@@ -1,9 +1,9 @@
 <script lang="ts">
   import { open } from '@tauri-apps/plugin-dialog'
   import { app } from './app.svelte'
-  import Jar from './Jar.svelte'
-  let { title, hint, button = 'Choose files', extensions, multiple = true }:
-    { title: string; hint: string; button?: string; extensions: string[]; multiple?: boolean } = $props()
+  import Scene, { type Set } from './Scene.svelte'
+  let { set, title, hint, button = 'Choose files', extensions, multiple = true }:
+    { set: Set; title: string; hint: string; button?: string; extensions: string[]; multiple?: boolean } = $props()
 
   export async function browse() {
     const picked = await open({ multiple, filters: [{ name: 'Supported files', extensions }] })
@@ -12,8 +12,8 @@
 </script>
 
 <div class={['drop', { over: app.dragging }]}>
-  <div class="jars"><Jar size={92} level={app.dragging ? 0.8 : 0.32} state={app.dragging ? 'running' : 'ready'} /></div>
-  <h2>{app.dragging ? 'Let go to add' : title}</h2>
+  <Scene {set} live={app.dragging} />
+  <h2>{title}</h2>
   <p class="soft">{hint}</p>
   <button class="btn pour big" onclick={browse}>{button}</button>
 </div>

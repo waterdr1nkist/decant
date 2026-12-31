@@ -42,6 +42,8 @@ const defaults = {
   motion: true,
   effects: true,
   slim: false,
+  sounds: false,
+  previews: true,
   order: [...TOOLS] as Tool[],
   hidden: [] as Tool[],
   start: 'last' as 'last' | Tool,
@@ -99,8 +101,8 @@ export const settings = $state<Settings>(load())
 export const save = () => localStorage.setItem(KEY, JSON.stringify(settings))
 
 export function resetLook() {
-  const { mode, glass, oled, pour, round, spacing, text, motion, effects, slim } = structuredClone(defaults)
-  Object.assign(settings, { mode, glass, oled, pour, round, spacing, text, motion, effects, slim })
+  const { mode, glass, oled, pour, round, spacing, text, motion, effects, slim, sounds, previews } = structuredClone(defaults)
+  Object.assign(settings, { mode, glass, oled, pour, round, spacing, text, motion, effects, slim, sounds, previews })
 }
 
 export const compressWith = (p: Omit<Preset, 'name'>, gpu: boolean) =>

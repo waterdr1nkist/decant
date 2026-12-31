@@ -2,9 +2,10 @@
   import { ClipboardPaste, LoaderCircle, Scissors, Search } from '@lucide/svelte'
   import { api, clock, parseTime, type Entry } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
-  import Jar from '../lib/Jar.svelte'
+  import Scene from '../lib/Scene.svelte'
   import Page from '../lib/Page.svelte'
   import Row from '../lib/Row.svelte'
+  import Rows from '../lib/Rows.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
   import Seg from '../lib/Seg.svelte'
   import { settings } from '../lib/settings.svelte'
@@ -93,8 +94,8 @@
   {/each}
   {#if looking}<p class="soft looking" role="status"><LoaderCircle size={17} />Looking up {looking > 1 ? `${looking} links` : 'the link'}</p>{/if}
   {#if jobs.length}
-    <ul>
-      {#each jobs as job (job.id)}
+    <Rows {jobs}>
+      {#snippet row(job)}
         <Row {job} label={o.type === 'video' ? 'mp4' : o.type} retry={() => run(job)}>
           {#if job.part}
             <input class="input num time" aria-label="Start of {job.name}" bind:value={job.part.from} /><span class="soft">to</span><input class="input num time" aria-label="End of {job.name}" bind:value={job.part.to} />
@@ -102,13 +103,12 @@
           {:else}
             <button class="btn bare" onclick={() => (job.part = { from: '0:00', to: clock(job.detail.duration ?? 60) })}><Scissors size={15} />Only part</button>
           {/if}
-          {#if job.detail.thumbnail}<img src={job.detail.thumbnail} alt="" loading="lazy" onerror={(e) => (e.currentTarget as HTMLElement).remove()} />{/if}
         </Row>
-      {/each}
-    </ul>
+      {/snippet}
+    </Rows>
   {:else if !looking}
     <div class="empty">
-      <Jar size={92} level={0.32} />
+      <Scene set="download" />
       <h2>Copy a link, then press Paste</h2>
       <p class="soft">Works with YouTube videos, Shorts and playlists, and most other video sites. Only download videos you have the right to keep.</p>
     </div>
@@ -130,8 +130,6 @@
   .offer .btn:first-of-type { margin-left: auto; }
   .looking { display: flex; align-items: center; gap: 0.6em; }
   .looking :global(svg) { animation: spin 0.9s linear infinite; }
-  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(0.55em * var(--gap)); }
-  img { height: 46px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: calc(var(--round) * 0.6); }
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
   .empty h2 { font-size: 1.7em; margin-top: 0.8em; }
   .empty p { max-width: 46ch; margin-top: 0.5em; text-wrap: balance; }

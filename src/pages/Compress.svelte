@@ -5,6 +5,8 @@
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
   import Row from '../lib/Row.svelte'
+  import Rows from '../lib/Rows.svelte'
+  import Saved from '../lib/Saved.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
   import Seg from '../lib/Seg.svelte'
   import { compressWith, settings, type Preset } from '../lib/settings.svelte'
@@ -12,7 +14,8 @@
   const o = $derived(settings.compress)
   const jobs = $derived(queue.of('compress'))
   const ready = $derived(jobs.filter((j) => j.state === 'ready'))
-  const saved = $derived(jobs.reduce((a, j) => a + (j.before !== null && j.after !== null ? j.before - j.after : 0), 0))
+  const shrunk = $derived(jobs.filter((j) => j.state === 'done' && j.before && j.after !== null && j.outputs.length))
+  const total = (which: 'before' | 'after') => shrunk.reduce((a, j) => a + j[which]!, 0)
   const same = (p: Preset) => o.mode === p.mode && (p.mode === 'size' ? o.mb === p.mb : o.quality === p.quality) && o.maxHeight === p.maxHeight && o.hevc === p.hevc
   const chosen = $derived(settings.presets.find(same))
   /** Some choices only mean something for videos. */
@@ -54,14 +57,14 @@
   <div class="split">
     <div class="list">
       {#if jobs.length}
-        <ul>
-          {#each jobs as job (job.id)}
+        <Rows {jobs}>
+          {#snippet row(job)}
             <Row {job} label={job.name.split('.').pop() ?? ''} retry={job.detail.size !== undefined && !job.text.startsWith("This can't") ? () => run(job) : undefined} />
-          {/each}
-        </ul>
+          {/snippet}
+        </Rows>
       {/if}
       <div class={['empty', { hide: jobs.length > 0 }]}>
-        <Drop bind:this={drop} title="Drop videos, photos or PDFs to shrink" hint="The original is always kept. You get a smaller copy next to it." extensions={app.about?.shrinkable ?? ['mp4']} />
+        <Drop bind:this={drop} set="compress" title="Drop videos, photos or PDFs to shrink" hint="The original is always kept. You get a smaller copy next to it." extensions={app.about?.shrinkable ?? ['mp4']} />
       </div>
     </div>
     <aside>
@@ -104,7 +107,7 @@
   </div>
   {#snippet foot()}
     <SaveTo bind:dir={settings.compressDir} />
-    {#if saved > 1048576}<span class="soft num">{(saved / 1048576).toFixed(0)} MB saved so far</span>{/if}
+    {#if shrunk.length}<Saved before={total('before')} after={total('after')} />{/if}
     <button class="btn pour big" disabled={!ready.length} onclick={() => ready.forEach(run)}>{ready.length > 1 ? `Compress ${ready.length} files` : 'Compress'}</button>
   {/snippet}
 </Page>
@@ -113,7 +116,6 @@
   /* The list runs on under the floating bar. The settings stop above it. */
   .split { flex: 1; margin-bottom: calc(-1 * var(--under)); min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 18.5em; gap: 1.4em; }
   .list { min-height: 0; overflow: auto; padding-bottom: var(--under); display: flex; flex-direction: column; }
-  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(0.55em * var(--gap)); }
   .empty { flex: 1; display: flex; min-height: 0; } .hide { display: none; }
   aside { display: flex; flex-direction: column; gap: 1.25em; overflow: auto; padding: 1.2em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); align-self: start; max-height: calc(100% - var(--under)); }
   .target { display: flex; align-items: baseline; gap: 0.35em; font: 600 1.25em/1 var(--display); white-space: nowrap; }

@@ -1,7 +1,7 @@
 //! Runs every feature on real files: each test makes its own inputs with the bundled tools.
 
 use crate::proc::{ext, quiet, tool, Ctx, CANCELLED};
-use crate::{download, formats, media, ocr, opened, pdf, video, work, Done, Opened, Work};
+use crate::{download, formats, images, media, ocr, opened, pdf, video, work, Done, Opened, Work};
 use pdf::{Area, Edit, Item, Session, Style};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -664,4 +664,24 @@ fn speech_becomes_subtitles() {
     let hush = d.path().join("hush.wav");
     ffmpeg("-f lavfi -i anullsrc -t 3", &hush);
     assert!(convert(&hush, "srt").unwrap_err().contains("No speech"));
+}
+
+// ---- small pictures for lists
+
+#[test]
+fn files_with_something_to_show_get_a_small_picture() {
+    let d = dir();
+    let tall = d.path().join("tall.png");
+    ffmpeg("-f lavfi -i testsrc=size=400x1200 -frames:v 1", &tall);
+    let short = clip(d.path(), "blink.mp4", "320x180", 1); // nothing is there a second in
+    let pdf = d.path().join("doc.pdf");
+    let mut s = blank(d.path());
+    s.save(&pdf).unwrap();
+    let voice = d.path().join("voice.wav");
+    ffmpeg("-f lavfi -i sine=duration=1", &voice);
+    for f in [&tall, &short, &pdf] {
+        let img = image::load_from_memory(&images::thumb(f).unwrap()).unwrap();
+        assert!(img.width().max(img.height()) <= 180 && img.width().min(img.height()) >= 50, "{f:?} {}x{}", img.width(), img.height());
+    }
+    assert!(images::thumb(&voice).is_err(), "sound without a cover has nothing to show");
 }

@@ -1,8 +1,20 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   // A file as a small glass jar. The liquid level is the job's real progress.
   // It's drawn in layers: glass, a far wave, the near wave with its shading, bubbles, then light on the glass.
-  let { label = '', level = 0, state = 'ready', size = 46 }: { label?: string; level?: number; state?: string; size?: number } = $props()
+  // When the job finishes, the last of it pours in, splashes, and a lid drops on.
+  let { label = '', level = 0, state: mood = 'ready', size = 46 }: { label?: string; level?: number; state?: string; size?: number } = $props()
   const uid = $props.id()
+  // Only a job that finishes while you're looking gets the pour. One that was already done just has its lid on.
+  let before = untrack(() => mood)
+  let act = $state('')
+  $effect.pre(() => {
+    if (mood === before) return
+    act = before === 'running' && (mood === 'done' || mood === 'failed') ? mood : ''
+    before = mood
+  })
+  /** Where each drop of the splash is thrown, and how high. */
+  const DROPS = [[-9, -11], [-4, -17], [5, -15], [10, -9]]
   const GLASS = 'M13 3h14a2 2 0 0 1 2 2v3.5c0 1-.6 1.6-1.2 2.2C30 13 34 15 34 21v20a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5V21c0-6 4-8 6.2-10.3C11.6 10.100 11 9.500 11 8.500V5a2 2 0 0 1 2-2z'
   const TOP = 'M-40 2q5-3 10 0t10 0 10 0 10 0 10 0 10 0 10 0 10 0 10 0 10 0'
   const WAVE = `${TOP}v60H-40z`
@@ -10,7 +22,7 @@
   const BUBBLES = [[13, 1.3, 0], [25, 0.9, 0.7], [19, 1.6, 1.3], [29, 1.1, 1.9]]
 </script>
 
-<svg class="jar {state}" width={(size * 40) / 48} height={size} viewBox="0 0 40 48" aria-hidden="true">
+<svg class={['jar', mood, level > 0 && level < 1 && 'part', act && `now-${act}`]} width={(size * 40) / 48} height={size} viewBox="0 0 40 48" aria-hidden="true">
   <defs>
     <clipPath id="{uid}c"><path d={GLASS} /></clipPath><clipPath id="{uid}w"><path d={WAVE} /></clipPath>
     <linearGradient id="{uid}deep" x2="0" y1="0" y2={Math.max(13, level * 37)} gradientUnits="userSpaceOnUse"><stop class="top" /><stop class="mid" offset="0.38" /><stop class="mid" offset="0.6" /><stop class="low" offset="0.96" /></linearGradient>
@@ -24,15 +36,20 @@
       <path class="far" d={WAVE} />
       <!-- The wave cuts out what's inside it. .still moves the other way, so the shading stays with the jar while the surface moves. -->
       <g class="near">
-        <g clip-path="url(#{uid}w)"><g class="still" stroke="none">{#each ['deep', 'round', 'glow'] as light}<rect y="-4" width="40" height="64" fill="url(#{uid}{light})" />{/each}</g></g>
+        <g clip-path="url(#{uid}w)"><g class="still" stroke="none">{#each ['deep', 'round', 'glow'] as light}<rect x="-14" y="-14" width="68" height="80" fill="url(#{uid}{light})" />{/each}</g></g>
         <path class="skin" d={TOP} />
       </g>
-      {#if state === 'running'}{#each BUBBLES as [x, r, wait]}<circle class="bubble" cx={x} cy="0" {r} style="animation-delay:{wait}s" />{/each}{/if}
+      {#if mood === 'running'}{#each BUBBLES as [x, r, wait]}<circle class="bubble" cx={x} cy="0" {r} style="animation-delay:{wait}s" />{/each}{/if}
     </g>
   </g>
+  {#if act === 'done'}
+    <rect class="stream" x="18.4" y="-16" width="3.2" height="30" rx="1.6" />
+    {#each DROPS as [x, y]}<circle class="drop" cx="20" cy="4" r="1.5" style="--x:{x}px;--y:{y}px" />{/each}
+  {/if}
   <path class="edge" d={GLASS} />
   <path class="shine" d="M9.8 36V22c0-3.2 1.5-4.9 3.4-6.4" stroke="url(#{uid}shine)" />
   <path class="shine thin" d="M14.5 5.800h7" />
+  {#if mood === 'done'}<g class="lid"><rect x="10.2" y="-1.6" width="19.6" height="7" rx="2" /><path d="M13 0.200h14" /></g>{/if}
   {#if label}<text x="20" y="34" text-anchor="middle" style="font-size:{label.length > 4 ? 6.5 : label.length > 3 ? 8 : 9.5}px">{label.toUpperCase()}</text>{/if}
 </svg>
 
@@ -56,7 +73,7 @@
   .skin { fill: none; stroke: color-mix(in oklch, var(--pour), white 72%); stroke-width: 0.9; }
   .bubble { fill: #fff; opacity: 0; }
   .shine { fill: none; stroke-width: 1.9; stroke-linecap: round; opacity: 0.8; } .thin { stroke: #fff; stroke-width: 1.1; opacity: 0.4; }
-  .liquid { transition: transform 0.7s var(--settle); }
+  .liquid { transform-origin: 20px 28px; transition: transform 0.7s var(--settle); }
   .running .near { animation: slosh 1.8s linear infinite; }
   .running .still { animation: slosh-back 1.8s linear infinite; }
   .running .far { animation: slosh-back 2.7s linear infinite; }
@@ -64,8 +81,21 @@
   .running .edge { opacity: 1; }
   .failed .edge { stroke: var(--bad); opacity: 1; }
   text { font-family: var(--display); font-weight: 700; fill: var(--ink); letter-spacing: 0; paint-order: stroke; }
-  .done text, .running text { fill: var(--ink); stroke: color-mix(in oklch, var(--surface) 75%, transparent); stroke-width: 2.5px; stroke-linejoin: round; }
+  .part text { fill: var(--ink); stroke: color-mix(in oklch, var(--surface) 75%, transparent); stroke-width: 2.5px; stroke-linejoin: round; }
   .done text { fill: var(--on-pour); stroke: var(--pour); stroke-width: 2px; }
+  .lid { transform-origin: 20px 4px; } .lid rect { fill: oklch(0.5 calc(0.075 * var(--c)) var(--h)); stroke: oklch(0.32 calc(0.05 * var(--c)) var(--h)); stroke-width: 0.8; }
+  .lid path { stroke: #fff; stroke-width: 1; stroke-linecap: round; opacity: 0.45; }
+  /* 0 to 0.2 s it pours, then it splashes, and by 0.55 s the lid is on. */
+  .stream { fill: var(--pour); transform-origin: 20px -16px; animation: pour 0.26s ease-in both; }
+  .drop { fill: var(--pour); animation: fling-x 0.42s 0.14s linear both, fling-y 0.42s 0.14s both; }
+  .now-done .liquid { transition: transform 0.42s 0.06s var(--spring); }
+  .now-done .lid { animation: cap 0.34s 0.3s var(--spring) both; }
+  .now-failed { animation: shudder 0.28s ease-out; }
+  @keyframes pour { from { scale: 1 0; } 55% { scale: 1 1; translate: 0; opacity: 1; } to { scale: 0.5 1; translate: 0 22px; opacity: 0; } }
+  @keyframes fling-x { to { transform: translateX(var(--x)); } }
+  @keyframes fling-y { from { translate: 0 0; opacity: 0; animation-timing-function: cubic-bezier(0.2, 0.8, 0.5, 1); } 45% { translate: 0 var(--y); opacity: 1; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); } to { translate: 0 5px; opacity: 0; } }
+  @keyframes cap { from { translate: 0 -15px; rotate: -14deg; opacity: 0; } 30% { opacity: 1; } }
+  @keyframes shudder { 20% { translate: -2.500px 0; } 45% { translate: 2px 0; } 70% { translate: -1px 0; } }
   @keyframes slosh { to { translate: 20px 0; } }
   @keyframes slosh-back { to { translate: -20px 0; } }
   @keyframes rise { from { translate: 0 34px; opacity: 0; } 25% { opacity: 0.6; } 85% { opacity: 0.5; } to { translate: 1.500px 3px; opacity: 0; } }

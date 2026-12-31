@@ -82,6 +82,12 @@ fn render(page: &PdfPage, width: u32) -> Res<DynamicImage> {
     page.render_with_config(&config).and_then(|b| b.as_image()).map_err(oops)
 }
 
+pub fn first_page(src: &Path, width: u32) -> Res<DynamicImage> {
+    let doc = open(src, None)?;
+    let page = doc.pages().get(0).map_err(oops)?;
+    render(&page, width)
+}
+
 pub fn to_images(src: &Path, target: &str, quality: u8, dir: &Path, name: &str, ctx: &Ctx) -> Res<Vec<PathBuf>> {
     let doc = open(src, None).map_err(locked)?;
     let n = doc.pages().len();

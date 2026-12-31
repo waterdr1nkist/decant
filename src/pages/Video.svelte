@@ -6,6 +6,7 @@
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
   import Row from '../lib/Row.svelte'
+  import Rows from '../lib/Rows.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
   import { settings } from '../lib/settings.svelte'
   import { cut, SHAPES, type Shape } from '../video/cut.svelte'
@@ -227,16 +228,16 @@
     </ol>
   {/if}
   {#if jobs.length}
-    <ul>
-      {#each jobs as job (job.id)}
+    <Rows {jobs}>
+      {#snippet row(job)}
         <Row {job} label="mp4" retry={() => queue.again(job)}>
           {#snippet more()}<button class="btn" onclick={() => shrink(job)}><Minimize2 size={15} />Compress</button>{/snippet}
         </Row>
-      {/each}
-    </ul>
+      {/snippet}
+    </Rows>
   {/if}
   <div class={['empty', { hide: cut.clips.length > 0 }]}>
-    <Drop bind:this={drop} title="Drop a video to trim or crop" hint="Keep just the part you want, or add more clips to join them together. The original is always kept." button="Choose videos" extensions={app.about?.videos ?? ['mp4']} />
+    <Drop bind:this={drop} set="video" title="Drop a video to trim or crop" hint="Keep just the part you want, or add more clips to join them together. The original is always kept." button="Choose videos" extensions={app.about?.videos ?? ['mp4']} />
   </div>
   {#snippet foot()}
     <SaveTo bind:dir={settings.videoDir} />
@@ -262,7 +263,7 @@
   .handle { position: absolute; inset-block: 0; width: 12px; background: var(--pour); cursor: ew-resize; display: grid; place-items: center; touch-action: none; }
   .handle::after { content: ''; width: 2px; height: 38%; background: var(--on-pour); opacity: 0.7; }
   .handle.start { translate: -100% 0; border-radius: 6px 0 0 6px; } .handle.end { border-radius: 0 6px 6px 0; }
-  ol, ul { list-style: none; margin: 0; padding: 0; } ul { display: flex; flex-direction: column; gap: calc(0.55em * var(--gap)); }
+  ol { list-style: none; margin: 0; padding: 0; }
   .clips { display: flex; flex-wrap: wrap; gap: 0.5em; padding-top: 0.3em; }
   .clips li { display: flex; align-items: center; max-width: 100%; padding: 0.15em 0.2em 0.15em 0; border: 1px solid var(--line); border-radius: var(--round); background: var(--surface); }
   .clips::before { border-radius: var(--round); outline-color: var(--pour); outline-offset: -1px; }

@@ -5,6 +5,7 @@
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
   import Row from '../lib/Row.svelte'
+  import Rows from '../lib/Rows.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
   import { settings } from '../lib/settings.svelte'
 
@@ -79,8 +80,8 @@
     </label>{/if}
   </div>{/if}
   {#if jobs.length}
-    <ul>
-      {#each jobs as job (job.id)}
+    <Rows {jobs}>
+      {#snippet row(job)}
         <Row {job} label={job.state === 'done' ? job.target : ext(job.name)} retry={job.target ? () => (job.detail.path ? run(job) : queue.again(job)) : undefined}>
           {#if job.target}
             <span class="soft">to</span>
@@ -89,11 +90,11 @@
             </select>
           {/if}
         </Row>
-      {/each}
-    </ul>
+      {/snippet}
+    </Rows>
   {/if}
   <div class={['empty', { hide: jobs.length > 0 }]}>
-    <Drop bind:this={drop} title="Drop files to convert" hint="Photos, videos, music, documents, spreadsheets, subtitles and PDFs. Whole folders work too." extensions={app.about?.inputs ?? ['*']} />
+    <Drop bind:this={drop} set="convert" title="Drop files to convert" hint="Photos, videos, music, documents, spreadsheets, subtitles and PDFs. Whole folders work too." extensions={app.about?.inputs ?? ['*']} />
   </div>
   {#snippet foot()}
     <SaveTo bind:dir={settings.convertDir} />
@@ -104,7 +105,6 @@
 </Page>
 
 <style>
-  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(0.55em * var(--gap)); }
   .all { display: flex; align-items: center; justify-content: flex-end; gap: 0.6em 1.2em; flex-wrap: wrap; padding-bottom: 0.2em; } .all label { display: flex; align-items: center; gap: 0.6em; }
   .empty { flex: 1; display: flex; min-height: 0; }
   .hide { display: none; }

@@ -56,7 +56,13 @@ export const api = {
   checkUpdate: () => invoke<{ version: string } | null>('check_update'),
   installUpdate: () => invoke('install_update'),
   openPage: (path: string) => invoke('open_page', { path }),
-  titleColour: (back: number[] | null, text: number[] | null) => invoke('title_colour', { back, text }),
+  /** The hairline Windows draws round the window. null leaves it to Windows. */
+  windowEdge: (colour: number[] | null) => invoke('window_edge', { colour }),
+  /** Where the page's maximise button is, in real pixels, so Windows can offer its snap layouts there. */
+  coverMaximise: (area: number[] | null) => invoke('cover_maximise', { area }),
+  thumbnail: (path: string) => invoke<ArrayBuffer>('thumbnail', { path }),
+  openFile: (path: string) => invoke('open_file', { path }),
+  copiedFiles: () => invoke<string[]>('copied_files'),
   pdf: {
     open: (path: string, password: string | null = null) => invoke<Doc>('pdf_open', { path, password }),
     close: () => invoke('pdf_close'),

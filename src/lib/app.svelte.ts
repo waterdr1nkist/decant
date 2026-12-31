@@ -1,12 +1,15 @@
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow, ProgressBarStatus, UserAttentionType } from '@tauri-apps/api/window'
 import { api, type About, type JobUpdate, type Work } from './api'
+import { sound } from './feel'
 import { settings, type Tool } from './settings.svelte'
 
 export const app = $state({
   view: 'convert' as Tool | 'settings',
   about: null as About | null,
   dragging: false,
+  /** Where the files being dragged are, in page pixels. */
+  pointer: { x: 0, y: 0 },
   /** Files dropped or opened, waiting for the current tool to take them. */
   incoming: [] as string[],
   /** A link to look up as soon as Download is shown. */
@@ -22,14 +25,15 @@ let timer: ReturnType<typeof setTimeout>
 export const loaded = api.about().then((a) => { app.about = a })
 
 /** For things that aren't about one particular file. Those go on the file's row. */
-export function say(text: string, bad = false, action?: Action) {
+export function say(text: string, bad = false, action?: Action, ms = action ? 15000 : bad ? 9000 : 4000) {
   app.toast = { text, bad, action }
   clearTimeout(timer)
-  timer = setTimeout(() => (app.toast = null), action ? 15000 : bad ? 9000 : 4000)
+  timer = setTimeout(() => (app.toast = null), ms)
 }
 
 export type JobState = 'ready' | 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'
 let next = 1
+export const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', video: 'Edit video', pdf: 'Edit PDF' }
 
 export class Job {
   id = `job${next++}`
@@ -42,28 +46,61 @@ export class Job {
   part = $state<{ from: string; to: string } | null>(null)
   before = $state<number | null>(null)
   after = $state<number | null>(null)
+  /** Seconds left, once there's enough to go on. */
+  left = $state<number | null>(null)
+  #mark: { at: number; progress: number } | null = null
   constructor(
     public tool: Tool,
     public name: string,
     public detail: { path?: string; size?: number; kind?: string; targets?: string[]; thumbnail?: string | null; duration?: number | null; url?: string; badge?: string } = {},
   ) {}
+  /** Works out the time left from how fast it's been going since this stage began. */
+  time(progress: number | null) {
+    const at = performance.now()
+    if (progress === null || !this.#mark || progress < this.#mark.progress) { this.#mark = progress === null ? null : { at, progress }; this.left = null; return }
+    const took = (at - this.#mark.at) / 1000, made = progress - this.#mark.progress
+    if (took < 3 || made < 0.02) return
+    const left = ((1 - progress) * took) / made
+    this.left = this.left === null ? left : this.left * 0.8 + left * 0.2
+  }
   get busy() { return this.state === 'waiting' || this.state === 'running' }
   get level() { return this.state === 'done' ? 1 : this.state === 'running' ? (this.progress ?? 0.5) : 0 }
 }
 
 class Queue {
   jobs = $state<Job[]>([])
+  #made = new Map<Tool, number>()
   #plans = new Map<string, { work: Work; dir: string | null }>()
 
   of(tool: Tool) { return this.jobs.filter((j) => j.tool === tool) }
   add(...jobs: Job[]) { this.jobs.push(...jobs) }
   remove(job: Job) { this.jobs = this.jobs.filter((j) => j !== job) }
-  clear(tool: Tool) { this.jobs = this.jobs.filter((j) => j.tool !== tool || j.busy) }
+  /** Takes jobs off the list, with a moment to change your mind. The files themselves are never touched. */
+  #take(gone: Job[], what: string) {
+    if (!gone.length) return
+    const was = this.jobs
+    this.jobs = was.filter((j) => !gone.includes(j))
+    say(what, false, { label: 'Undo', go: () => {
+      // Back where they were, along with anything added since.
+      this.jobs = [...was.filter((j) => gone.includes(j) || this.jobs.includes(j)), ...this.jobs.filter((j) => !was.includes(j))]
+    } }, 6000)
+  }
+  dismiss(job: Job) { if (job.state === 'ready') this.#take([job], 'Taken off the list.'); else this.remove(job) }
+  clear(tool: Tool) {
+    const gone = this.jobs.filter((j) => j.tool === tool && !j.busy)
+    this.#take(gone, gone.length === 1 ? 'Taken off the list.' : `${gone.length} files taken off the list.`)
+  }
+  /** How far along everything is, or null when nothing's running. */
+  get overall() {
+    const busy = this.jobs.filter((j) => j.busy)
+    return busy.length ? busy.reduce((a, j) => a + (j.state === 'running' ? (j.progress ?? 0) : 0), 0) / busy.length : null
+  }
 
   start(job: Job, work: Work, dir: string | null) {
     // Settings are read now, so changing them later doesn't affect jobs already lined up.
     this.#plans.set(job.id, { work: $state.snapshot(work) as Work, dir })
-    Object.assign(job, { state: 'waiting', progress: 0, text: 'Waiting', outputs: [], before: null, after: null })
+    Object.assign(job, { state: 'waiting', progress: 0, text: 'Waiting', outputs: [], before: null, after: null, left: null })
+    job.time(null)
     this.#pump()
   }
   /** Runs a job again exactly as it was. */
@@ -89,6 +126,7 @@ class Queue {
     if (!job) return
     if (u.state === 'running') {
       job.progress = u.progress
+      job.time(u.progress)
       if (job.text !== 'Stopping') job.text = u.text
       this.#taskbar()
       return
@@ -98,6 +136,13 @@ class Queue {
     if (u.state === 'failed') job.text = u.message
     if (u.state === 'cancelled') job.text = ''
     this.#pump()
+    if (u.state !== 'cancelled') sound(u.state === 'done' ? 'done' : 'bad')
+    if (u.state === 'done' && u.outputs.length) this.#made.set(job.tool, (this.#made.get(job.tool) ?? 0) + 1)
+    if (!this.of(job.tool).some((j) => j.busy)) {
+      const made = this.#made.get(job.tool) ?? 0
+      this.#made.delete(job.tool)
+      if (made && app.view !== job.tool) say(made > 1 ? `${NAMES[job.tool]}: ${made} files are ready.` : `${NAMES[job.tool]}: ${job.name} is ready.`, false, { label: 'Show', go: () => (app.view = job.tool) }, 8000)
+    }
     if (!this.jobs.some((j) => j.busy)) {
       const w = getCurrentWindow()
       w.isFocused().then((yes) => { if (!yes) w.requestUserAttention(UserAttentionType.Informational) }).catch(() => {})
@@ -105,9 +150,8 @@ class Queue {
   }
   /** Shows overall progress on the Windows taskbar button. */
   #taskbar() {
-    const busy = this.jobs.filter((j) => j.busy)
-    const progress = busy.length ? Math.round((busy.reduce((a, j) => a + (j.state === 'running' ? (j.progress ?? 0) : 0), 0) / busy.length) * 100) : 0
-    getCurrentWindow().setProgressBar({ status: busy.length ? ProgressBarStatus.Normal : ProgressBarStatus.None, progress }).catch(() => {})
+    const all = this.overall
+    getCurrentWindow().setProgressBar({ status: all !== null ? ProgressBarStatus.Normal : ProgressBarStatus.None, progress: Math.round((all ?? 0) * 100) }).catch(() => {})
   }
 }
 export const queue = new Queue()

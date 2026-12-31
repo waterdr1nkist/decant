@@ -3,6 +3,8 @@
 :root {
   --h: 158; --h2: 132; --c: 1; --pour: #f0a81e; --on-pour: #1c1300;
   --round: 10px; --gap: 1; --text: 14px;
+  /* The strip along the top that a page shares with the window's own buttons, and the room those buttons take. */
+  --top: 4.1em; --keys: 9.9em;
   --bg: oklch(0.962 calc(0.008 * var(--c)) var(--h));
   --surface: oklch(0.995 calc(0.002 * var(--c)) var(--h));
   --sunk: oklch(0.932 calc(0.011 * var(--c)) var(--h));
@@ -118,6 +120,9 @@ svg.lucide { flex: none; }
 .arrive { animation: arrive-fade 0.1s ease-out, arrive-slide 0.2s var(--settle); }
 @keyframes arrive-fade { from { opacity: 0; } }
 @keyframes arrive-slide { from { translate: 0 calc(var(--from, 1) * 14px); } }
+
+/* Choosing a look spreads the new one over the old from where it was picked. See spread() in lib/feel.ts. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
 /* Something that pops up to be read: thicker, and never bent. */
 .lg-thick { border: 0; background: var(--lg-thick); color: var(--ink); box-shadow: var(--lg-light), var(--shadow); backdrop-filter: var(--lg-frost); }

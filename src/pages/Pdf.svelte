@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { Bold, Circle, EyeOff, FilePlus2, Highlighter, ImagePlus, Italic, Lock, LockOpen, Minus, MousePointer2, Pencil, Plus, Redo2, RotateCw, Save, Signature, Square, Trash2, Type, Undo2, Slash, X } from '@lucide/svelte'
+  import { Bold, Circle, Copy, EyeOff, FilePlus2, Highlighter, ImagePlus, Italic, Lock, LockOpen, Minus, MousePointer2, Pencil, Plus, Redo2, RotateCw, Save, Signature, Square, Trash2, Type, Undo2, Slash, FileX } from '@lucide/svelte'
   import { listen } from '@tauri-apps/api/event'
-  import { getCurrentWindow } from '@tauri-apps/api/window'
   import { open, save as saveAs } from '@tauri-apps/plugin-dialog'
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { api, type Edit } from '../lib/api'
   import { lens } from '../lib/glass'
   import { app, say } from '../lib/app.svelte'
+  import { beforeClosing } from '../lib/frame.svelte'
   import Ask from '../lib/Ask.svelte'
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
@@ -107,11 +107,11 @@
 
   onMount(() => {
     listen<[number, number]>('reading', (e) => { if (reading) reading = e.payload })
-    getCurrentWindow().onCloseRequested(async (e) => {
-      if (!doc?.dirty) return
-      e.preventDefault()
+    beforeClosing(async () => {
+      if (!doc?.dirty) return true
       app.view = 'pdf'
-      if (await mayLeave()) getCurrentWindow().destroy()
+      await tick()
+      return mayLeave()
     })
   })
 
@@ -305,17 +305,17 @@
 
 {#if !doc}
   <Page title="Edit PDF">
-    <Drop title="Drop a PDF to edit" hint="Change text, add pictures and signatures, highlight, fill in forms, black things out, and rearrange pages." button="Choose a PDF" extensions={['pdf']} multiple={false} />
+    <Drop set="pdf" title="Drop a PDF to edit" hint="Change text, add pictures and signatures, highlight, fill in forms, black things out, and rearrange pages." button="Choose a PDF" extensions={['pdf']} multiple={false} />
   </Page>
 {:else}
   <div class="editor arrive">
-    <div class="bar top">
+    <div class="bar top" data-tauri-drag-region="deep">
       <h2 class="clip" title={doc.path}>{doc.name}{#if doc.dirty}<span class="dot" title="Not saved yet"></span>{/if}</h2>
       <button class="btn bare icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!doc.canUndo} onclick={() => ed.undo()}><Undo2 size={18} /></button>
       <button class="btn bare icon" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!doc.canRedo} onclick={() => ed.redo()}><Redo2 size={18} /></button>
       <button class="btn bare icon" title={doc.locked ? 'Change or remove the password' : 'Add a password'} aria-label={doc.locked ? 'Change or remove the password' : 'Add a password'} onclick={lock}>{#if doc.locked}<Lock size={17} />{:else}<LockOpen size={17} />{/if}</button>
       <button class="btn" popovertarget="pages-menu">Pages</button>
-      <div id="pages-menu" class="lg-thick" popover bind:this={menu}>
+      <div id="pages-menu" class="lg-thick" popover data-tauri-drag-region="false" bind:this={menu}>
         <button onclick={act(addPdf)}>Add pages from another PDF…</button>
         <button onclick={act(() => ed.edit({ op: 'addBlank', at: Math.max(...target) + 1 }))}>Add a blank page</button>
         <button onclick={act(() => askNumbers!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'pageNumbers', ...$state.snapshot(numbers) }) }))}>Add page numbers…</button>
@@ -325,9 +325,9 @@
         <button onclick={act(extract)}>Save {target.length > 1 ? `${target.length} selected pages` : 'this page'} as a new PDF…</button>
         <button disabled={doc.pages.length < 2} onclick={act(split)}>Split into single pages…</button>
       </div>
-      <button class="btn" onclick={saveCopy}>Save a copy</button>
-      <button class="btn pour" onclick={saveNow}><Save size={16} />Save</button>
-      <button class="btn" title="Take this PDF out of Decant. The file itself stays on your PC." aria-label="Close this PDF" onclick={close}><X size={16} />Close</button>
+      <button class="btn" title="Save a copy (Ctrl+Shift+S)" aria-label="Save a copy" onclick={saveCopy}><Copy size={15} /><span>Save a copy</span></button>
+      <button class="btn pour" title="Save (Ctrl+S)" aria-label="Save" onclick={saveNow}><Save size={16} /><b>Save</b></button>
+      <button class="btn" title="Take this PDF out of Decant. The file itself stays on your PC." aria-label="Close this PDF" onclick={close}><FileX size={16} /><span>Close PDF</span></button>
     </div>
     {#if ed.mode === 'redact' || ed.redactions.length}
       <div class="notice" role="status">
@@ -430,12 +430,15 @@
 
 <style>
   .editor { height: 100%; display: flex; flex-direction: column; }
-  .bar { display: flex; align-items: center; gap: 0.35em; padding: 0.7em 1em 0.3em 1.3em; background: var(--surface); }
-  .top { padding-bottom: 0.6em; border-bottom: 1px solid var(--line); }
+  .bar { display: flex; align-items: center; gap: 0.35em; padding: 0 1em 0 1.3em; background: var(--surface); container: bar / inline-size; }
+  .top { flex: none; height: var(--top); padding-right: var(--keys); border-bottom: 1px solid var(--line); }
   .desk { flex: 1; min-width: 0; position: relative; container-type: inline-size; }
   .tools, .zoom { --in: 4px; position: absolute; z-index: 5; display: flex; align-items: center; padding: var(--in); border-radius: calc(var(--round) * 0.8 + var(--in)); }
   .tools { top: 12px; left: 14px; max-width: calc(100% - 40px); flex-wrap: wrap; gap: 2px; }
   .top h2 { flex: 1; } .top .btn:not(.icon) { margin-left: 0.2em; }
+  /* Next to the window's own buttons there's less room, so the words go first. */
+  @container bar (max-width: 50em) { .top .btn > span { display: none; } .top .btn:has(> span) { padding: 0 0.7em; } }
+  .top b { font: inherit; } @container bar (max-width: 36em) { .top b { display: none; } .top .btn.pour { padding: 0 0.7em; } }
   .dot { display: inline-block; width: 0.45em; height: 0.45em; margin-left: 0.4em; border-radius: 50%; background: var(--pour); vertical-align: middle; }
   .styles { display: flex; align-items: center; gap: 0.4em; margin-left: 0.4em; padding: 0 0.5em 0 0.8em; border-left: 1px solid color-mix(in oklch, var(--ink) 22%, transparent); min-width: 0; min-height: 2.4em; } .styles:empty { display: none; }
   @container (max-width: 46em) { .styles { margin-left: 0; padding-left: 0.4em; border: 0; } }
