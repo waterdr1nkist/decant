@@ -7,8 +7,8 @@
 
 <!-- --under is the room the floating bar needs, so the last thing on the page can scroll clear of it. -->
 <section style:--under="{foot ? bar + 24 : 0}px">
-  <header><h1>{title}</h1><div>{@render actions?.()}</div></header>
-  <div class="body">{@render children()}</div>
+  <header class="arrive"><h1>{title}</h1><div>{@render actions?.()}</div></header>
+  <div class="body arrive">{@render children()}</div>
   {#if foot}<footer class="lg" bind:offsetHeight={bar} {@attach lens}>{@render foot()}</footer>{/if}
 </section>
 

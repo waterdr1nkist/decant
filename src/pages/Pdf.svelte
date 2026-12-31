@@ -279,7 +279,7 @@
     <Drop title="Drop a PDF to edit" hint="Change text, add pictures and signatures, highlight, fill in forms, black things out, and rearrange pages." button="Choose a PDF" extensions={['pdf']} multiple={false} />
   </Page>
 {:else}
-  <div class="editor">
+  <div class="editor arrive">
     <div class="bar top">
       <h2 class="clip" title={doc.path}>{doc.name}{#if doc.dirty}<span class="dot" title="Not saved yet"></span>{/if}</h2>
       <button class="btn bare icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!doc.canUndo} onclick={() => ed.undo()}><Undo2 size={18} /></button>
@@ -310,13 +310,13 @@
     {#if reading}<div class="notice" role="status"><span class="num">Reading page {Math.max(1, reading[0])} of {reading[1]}</span></div>{/if}
     <div class="work">
       <div class="side">
-        <div class="strip" bind:this={strip}>
+        <div class="strip glide ring" bind:this={strip}>
           {#each doc.pages as p, i (p.key)}
             {#if carry?.on && carry.to === i}<div class="gap"></div>{/if}
             <button class={['thumb', { on: ed.current === i, picked: ed.picked.includes(i), carried: carry?.on && carry.from === i }]} aria-label="Page {i + 1}" aria-current={ed.current === i ? 'page' : undefined}
               onpointerdown={(e) => press(e, i)} onpointermove={carryTo} onpointerup={() => release(i)} onpointercancel={() => (carry = null)}
               onkeydown={(e) => { if (e.key === 'Enter') { ed.picked = [i]; go(i) } }}>
-              <span class="mini" style="aspect-ratio:{p.w}/{p.h}" {@attach (n) => thumb(n, i)}><img alt="" draggable="false" /></span><span class="num">{i + 1}</span>
+              <span class={['mini', { here: ed.current === i }]} style="aspect-ratio:{p.w}/{p.h}" {@attach (n) => thumb(n, i)}><img alt="" draggable="false" /></span><span class="num">{i + 1}</span>
             </button>
           {/each}
           {#if carry?.on && carry.to === doc.pages.length}<div class="gap"></div>{/if}
@@ -328,9 +328,9 @@
         </div>
       </div>
       <div class="desk" style:--bars="{bar + 26}px">
-        <div class="tools lg" role="toolbar" aria-label="Editing tools" bind:offsetHeight={bar} {@attach lens}>
+        <div class="tools lg glide fill" role="toolbar" aria-label="Editing tools" bind:offsetHeight={bar} {@attach lens}>
           {#each MODES as [m, name, Icon, key]}
-            <button class="btn bare icon" aria-label={name} title="{name} ({key})" aria-pressed={ed.mode === m} onclick={() => ed.setMode(m)}><Icon size={18} /></button>
+            <button class={['btn bare icon', { here: ed.mode === m }]} aria-label={name} title="{name} ({key})" aria-pressed={ed.mode === m} onclick={() => ed.setMode(m)}><Icon size={18} /></button>
           {/each}
           <button class="btn bare icon" aria-label="Add a picture" title="Add a picture" onclick={pickImage}><ImagePlus size={18} /></button>
           <button class="btn bare icon" aria-label="Sign" title="Sign" onclick={signature}><Signature size={18} /></button>
@@ -346,7 +346,7 @@
               <input class="thick" type="range" min="0.5" max="14" step="0.5" aria-label="Thickness" bind:value={ed.width} style="--at:{(ed.width / 14) * 100}%" />
               {#if ed.mode === 'rect' || ed.mode === 'ellipse'}<label class="fill"><input class="switch" type="checkbox" role="switch" bind:checked={ed.fill} />Filled in</label>{/if}
             {:else if ed.mode === 'highlight'}
-              {#each ['#ffe45c', '#a8ec8c', '#9fdcff', '#ffb8d9'] as c}<button class="swatch" style="background:{c}" aria-label="Highlighter colour" aria-pressed={ed.marker === c} onclick={() => (ed.marker = c)}></button>{/each}
+              <span class="inks glide ring">{#each ['#ffe45c', '#a8ec8c', '#9fdcff', '#ffb8d9'] as c}<button class={['swatch', { here: ed.marker === c }]} style="background:{c}" aria-label="Highlighter colour" aria-pressed={ed.marker === c} onclick={() => (ed.marker = c)}></button>{/each}</span>
             {:else if ed.mode === 'select' && !ed.selection}
               <span class="soft clip">Click to move things. Double-click text to change it.</span>
             {/if}
@@ -413,7 +413,7 @@
   .size { width: 4.6em; } .thick { width: 9em; } .fill { display: flex; align-items: center; gap: 0.5em; margin-left: 0.5em; }
   input[type='color'] { appearance: none; width: 2em; height: 2em; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; overflow: hidden; }
   input[type='color']::-webkit-color-swatch-wrapper { padding: 0; } input[type='color']::-webkit-color-swatch { border: 0; }
-  .swatch { width: 1.9em; height: 1.9em; border-radius: 50%; border: 1px solid #0003; padding: 0; } .swatch[aria-pressed='true'] { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .swatch { width: 1.9em; height: 1.9em; border-radius: 50%; border: 1px solid #0003; padding: 0; } .inks { display: flex; gap: 0.5em; } .inks::before { border-radius: 50%; }
   .notice { display: flex; align-items: center; gap: 0.6em; padding: 0.6em 1em 0.6em 1.3em; background: var(--sunk); } .notice span { flex: 1; }
   .work { flex: 1; min-height: 0; display: flex; position: relative; }
   .side { width: 9.5em; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--surface); }
@@ -421,7 +421,7 @@
   .thumb { display: grid; justify-items: center; gap: 0.3em; padding: 0.5em; border: 0; border-radius: var(--round); background: none; font-size: 0.9em; color: var(--soft); touch-action: none; }
   .thumb:hover { background: var(--sunk); } .thumb.picked { background: var(--sunk); color: var(--ink); }
   .thumb.on .num { font-weight: 700; color: var(--ink); }
-  .mini { width: 6.2em; background: #fff; box-shadow: 0 0 0 1px #0002; } .thumb.on .mini { box-shadow: 0 0 0 2.5px var(--pour); }
+  .mini { width: 6.2em; background: #fff; box-shadow: 0 0 0 1px #0002; } .strip::before { border-radius: 1px; outline: 2.5px solid var(--pour); outline-offset: 0; }
   .mini img { width: 100%; height: 100%; display: block; } .mini img:not([src]) { visibility: hidden; }
   .carried { opacity: 0.35; } .gap { flex: none; height: 3px; border-radius: 3px; background: var(--pour); }
   .pageacts { display: flex; justify-content: center; gap: 0.2em; padding: 0.4em; border-top: 1px solid var(--line); }

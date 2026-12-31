@@ -67,6 +67,18 @@ How it works, in `src/app.css` and `src/lib/glass.ts`:
 - The window itself stays opaque. Mica only takes a tint from the wallpaper, Acrylic isn't meant for
   large backgrounds, and page glass can't bend what's behind the window.
 
+## Motion
+
+- One highlight per group glides to whatever is selected: tools in the sidebar, PDF tools, presets,
+  colours, pages and clips. Put `glide` on the group and `here` on the selected thing. The browser's
+  anchor positioning does the rest, so there's no measuring in JavaScript.
+- The sidebar highlight's leading edge sets off first, so it stretches like a drop of liquid.
+- A page slides in from the direction the highlight travelled. The bottom bar stays put.
+- The curves are real damped springs. `--spring` bounces about 11% and is for short hops. `--settle`
+  bounces 2% and is for longer trips, where a big bounce would leave its track.
+- Everything can be interrupted, and nothing waits for an animation to finish.
+- The Animation setting, or asking Windows for less motion, makes every change instant.
+
 ## Type
 
 Familjen Grotesk for titles and the wordmark. Segoe UI Variable, the Windows 11 system font, for

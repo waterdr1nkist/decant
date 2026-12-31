@@ -3,7 +3,7 @@
   import { listen } from '@tauri-apps/api/event'
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import logo from './assets/logo.svg'
   import { api } from './lib/api'
   import { app, Job, queue, loaded, say } from './lib/app.svelte'
@@ -43,6 +43,21 @@
     app.view = view
     if (view !== 'settings') settings.last = view
   }
+  // Which way the sidebar highlight is travelling, and whether it's only a short hop.
+  let place = -1
+  let trip = $state({ up: false, near: false })
+  $effect.pre(() => {
+    const to = app.view === 'settings' ? 99 : untrack(() => shown.indexOf(app.view as Tool))
+    if (to !== place) trip = { up: to < place, near: Math.abs(to - place) < 3 }
+    place = to
+  })
+  let sizing: ReturnType<typeof setTimeout>
+  function resized() {
+    document.documentElement.toggleAttribute('data-sizing', true)
+    clearTimeout(sizing)
+    sizing = setTimeout(() => document.documentElement.removeAttribute('data-sizing'), 150)
+  }
+
   const first = settings.start === 'last' ? settings.last : settings.start
   app.view = settings.hidden.includes(first) ? (settings.order.find((t) => !settings.hidden.includes(t)) ?? 'convert') : first
 
@@ -110,15 +125,15 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} oncontextmenu={(e) => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault() }} />
+<svelte:window onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault() }} />
 
-<div class={['frame', { slim: settings.slim }]}>
-  <nav aria-label="Tools">
+<div class={['frame', { slim: settings.slim, ...trip }]}>
+  <nav class="glide fill" aria-label="Tools">
     <div class="brand"><img src={logo} alt="" width="30" height="30" /><span>Decant</span></div>
     {#each shown as t (t)}
       {const T = $derived(TOOL[t])}
       {const busy = $derived(queue.of(t).filter((j) => j.busy).length)}
-      <button class={{ on: app.view === t }} aria-current={app.view === t ? 'page' : undefined} title={settings.slim ? T.name : undefined} aria-label={T.name} onclick={() => go(t)}>
+      <button class={{ here: app.view === t }} aria-current={app.view === t ? 'page' : undefined} title={settings.slim ? T.name : undefined} aria-label={T.name} onclick={() => go(t)}>
         <T.icon size={19} strokeWidth={1.9} /><span>{T.name}</span>
         {#if busy}<i class="num" aria-label="{busy} running">{busy}</i>{/if}
       </button>
@@ -128,7 +143,7 @@
         <ArrowUpCircle size={19} strokeWidth={1.9} /><span class="num">{update.state === 'found' ? `Update to ${update.version}` : update.state === 'getting' ? `Getting it, ${Math.round(update.progress * 100)}%` : 'Restart to update'}</span>
       </button>
     {/if}
-    <button class={['last', { on: app.view === 'settings' }]} title={settings.slim ? 'Settings' : undefined} aria-label="Settings" onclick={() => go('settings')}>
+    <button class={['last', { here: app.view === 'settings' }]} title={settings.slim ? 'Settings' : undefined} aria-label="Settings" onclick={() => go('settings')}>
       <Settings2 size={19} strokeWidth={1.9} /><span>Settings</span>
     </button>
   </nav>
@@ -166,10 +181,19 @@
   .brand img { border-radius: 8px; }
   nav button {
     display: flex; align-items: center; gap: 0.75em; min-height: 2.75em; padding: 0 0.85em; border: 0; border-radius: var(--round);
-    background: none; color: var(--on-glass-soft); font-weight: 500; text-align: left; transition: background-color 0.12s, color 0.12s, box-shadow 0.2s;
+    background: none; color: var(--on-glass-soft); font-weight: 500; text-align: left; transition: background-color 0.12s, color 0.2s, box-shadow 0.2s, scale 0.4s var(--spring);
   }
   nav button:hover { background: oklch(0.95 0.04 var(--h) / 0.12); color: var(--on-glass); box-shadow: inset 0 1px 0 oklch(0.95 0.04 var(--h) / 0.16); }
-  nav button.on { background: var(--gloss), var(--pour); color: var(--on-pour); font-weight: 600; box-shadow: var(--shine), 0 2px 10px color-mix(in oklch, var(--pour) 30%, transparent); }
+  nav button:active { scale: 0.97; }
+  nav button.here { background: none; box-shadow: none; color: var(--on-pour); font-weight: 600; transition: color 0.15s 0.12s, scale 0.4s var(--spring); }
+  /* Its leading edge sets off first, so it stretches like a drop of liquid and then gathers itself. */
+  nav::before {
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left); width: auto; height: auto; border-radius: var(--round); box-shadow: var(--shine), 0 2px 10px color-mix(in oklch, var(--pour) 30%, transparent);
+    transition: 0.5s var(--settle); transition-property: top, bottom, left, right; transition-duration: 0.62s, 0.46s, 0.5s, 0.5s;
+  }
+  .up nav::before { transition-duration: 0.46s, 0.62s, 0.5s, 0.5s; }
+  .near nav::before { transition-timing-function: var(--spring); }
+  .frame { --from: 1; } .up { --from: -1; }
   :global([data-solid]) nav { background: var(--glass); box-shadow: none; } :global([data-solid]) nav button { box-shadow: none; }
   nav button:focus-visible { outline-color: var(--on-glass); }
   nav .last { margin-top: auto; }
@@ -180,7 +204,7 @@
   .slim nav button { position: relative; justify-content: center; width: 3.1em; padding: 0; }
   .slim nav span { display: none; }
   .slim nav i { position: absolute; top: 2px; right: 0; }
-  main { min-width: 0; min-height: 0; position: relative; }
+  main { min-width: 0; min-height: 0; position: relative; overflow: clip; }
   .keep { height: 100%; }
   .toast {
     position: fixed; z-index: 50; left: 50%; bottom: 5.5em; translate: -50% 0; display: flex; align-items: center; gap: 0.8em; max-width: min(36em, 80vw);

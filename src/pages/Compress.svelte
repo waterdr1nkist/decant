@@ -65,9 +65,9 @@
       </div>
     </div>
     <aside>
-      <div class="presets">
+      <div class="presets glide fill">
         {#each settings.presets as p (p.name)}
-          <button class="btn" aria-pressed={chosen === p} onclick={() => { const { name, ...rest } = $state.snapshot(p); Object.assign(o, rest) }}><span class="clip">{p.name}</span><small class="num">{p.mode === 'size' ? `${p.mb} MB` : `Quality ${p.quality}`}</small></button>
+          <button class={['btn', { here: chosen === p }]} aria-pressed={chosen === p} onclick={() => { const { name, ...rest } = $state.snapshot(p); Object.assign(o, rest) }}><span class="clip">{p.name}</span><small class="num">{p.mode === 'size' ? `${p.mb} MB` : `Quality ${p.quality}`}</small></button>
         {/each}
         {#if naming !== null}
           <form onsubmit={(e) => { e.preventDefault(); keep() }}>

@@ -67,21 +67,21 @@
       <Seg label="Mode" bind:value={settings.mode} options={[['system', 'Match Windows'], ['light', 'Light'], ['dark', 'Dark']]} />
       <fieldset>
         <legend>Glass</legend>
-        <div class="glasses">
+        <div class="glasses glide ring">
           {#each Object.entries(GLASS) as [key, g]}
             <button class={['glass', { on: settings.glass === key }]} aria-pressed={settings.glass === key} style="--h:{g.h};--c:{g.c};--pour:{g.pour}" onclick={() => { settings.glass = key as Glass; settings.pour = null }}>
-              <span class="pane"><Jar size={44} level={0.6} /></span>{g.name}
+              <span class={['pane', { here: settings.glass === key }]}><Jar size={44} level={0.6} /></span>{g.name}
             </button>
           {/each}
         </div>
       </fieldset>
       <fieldset>
         <legend>Pour</legend>
-        <div class="pours">
+        <div class="pours glide ring">
           {#each POURS as [c, name]}
-            <button class="dot" style="background:{c}" aria-label={name} title={name} aria-pressed={pourColour() === c} onclick={() => (settings.pour = c)}>{#if pourColour() === c}<Check size={16} color="#17120a" strokeWidth={3} />{/if}</button>
+            <button class={['dot', { here: pourColour() === c }]} style="background:{c}" aria-label={name} title={name} aria-pressed={pourColour() === c} onclick={() => (settings.pour = c)}>{#if pourColour() === c}<Check size={16} color="#17120a" strokeWidth={3} />{/if}</button>
           {/each}
-          <label class="custom" title="Any colour"><input type="color" aria-label="Custom colour" value={pourColour()} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
+          <label class="custom" title="Any colour"><input class={{ here: !POURS.some(([c]) => c === pourColour()) }} type="color" aria-label="Custom colour" value={pourColour()} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
         </div>
       </fieldset>
       <label class="line"><span>Corners</span><input type="range" min="0" max="18" bind:value={settings.round} style="--at:{(settings.round / 18) * 100}%" /></label>
@@ -153,12 +153,12 @@
   .glasses { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5em; }
   .glass { display: grid; gap: 0.4em; justify-items: center; padding: 0 0 0.4em; border: 0; background: none; font-size: 0.93em; }
   .pane { width: 100%; display: grid; place-items: center; padding: 0.8em 0; border-radius: var(--round); background: linear-gradient(118deg, transparent 22%, oklch(1 0 0 / 0.13) 23% 34%, transparent 35% 40%, oklch(1 0 0 / 0.08) 41% 45%, transparent 46%), radial-gradient(90% 80% at 20% 0, oklch(0.52 calc(0.085 * var(--c)) var(--h)), transparent 80%), radial-gradient(80% 60% at 90% 110%, oklch(0.46 calc(0.08 * var(--c)) var(--h)), transparent 80%), oklch(0.33 calc(0.056 * var(--c)) var(--h)); box-shadow: inset 1px 1px 0.5px oklch(0.95 0.04 var(--h) / 0.6), inset -1px -1px 1px oklch(0.95 0.04 var(--h) / 0.2), 0 2px 6px #0003; transition: translate 0.35s var(--spring); --sunk: oklch(0.9 0.02 var(--h)); --soft: oklch(0.85 0.02 var(--h)); }
-  .glass:hover .pane { translate: 0 -2px; }
+  .glass:not(.on):hover .pane { translate: 0 -2px; }
   :global([data-solid]) .pane { background: oklch(0.33 calc(0.056 * var(--c)) var(--h)); box-shadow: none; }
-  .glass.on { font-weight: 600; } .glass.on .pane { outline: 2.5px solid var(--focus); outline-offset: 2px; }
+  .glass.on { font-weight: 600; } .glasses::before { border-radius: var(--round); outline-width: 2.5px; }
   .pours { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; }
   .dot { width: 2.1em; height: 2.1em; padding: 0; border-radius: 50%; border: 0; display: grid; place-items: center; }
-  .dot[aria-pressed='true'] { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .pours::before { border-radius: 50%; }
   .custom { display: flex; align-items: center; gap: 0.5em; margin-left: 0.3em; }
   input[type='color'] { appearance: none; width: 2.1em; height: 2.1em; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; overflow: hidden; }
   input[type='color']::-webkit-color-swatch-wrapper { padding: 0; } input[type='color']::-webkit-color-swatch { border: 0; }

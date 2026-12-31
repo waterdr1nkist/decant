@@ -211,9 +211,9 @@
           onpointerdown={(e) => hold(e, what)} onkeydown={(e) => nudge(e, what)}></div>
       {/each}
     </div>
-    <ol class="clips">
+    <ol class="clips glide ring">
       {#each cut.clips as c, i (c.id)}
-        <li class={{ on: c === clip }}>
+        <li class={{ here: c === clip }}>
           <button class="pick" aria-current={c === clip} onclick={() => (cut.at = i)}><b class="num">{i + 1}</b><span class="clip">{c.name}</span><span class="num soft">{precise(c.length)}</span></button>
           {#if cut.clips.length > 1}
             <button class="btn bare icon" aria-label="Move {c.name} earlier" disabled={i === 0} onclick={() => cut.move(i, -1)}><ArrowLeft size={15} /></button>
@@ -263,7 +263,7 @@
   ol, ul { list-style: none; margin: 0; padding: 0; } ul { display: flex; flex-direction: column; gap: calc(0.55em * var(--gap)); }
   .clips { display: flex; flex-wrap: wrap; gap: 0.5em; padding-top: 0.3em; }
   .clips li { display: flex; align-items: center; max-width: 100%; padding: 0.15em 0.2em 0.15em 0; border: 1px solid var(--line); border-radius: var(--round); background: var(--surface); }
-  .clips li.on { border-color: var(--pour); box-shadow: 0 0 0 1px var(--pour); }
+  .clips::before { border-radius: var(--round); outline-color: var(--pour); outline-offset: -1px; }
   .pick { display: flex; align-items: center; gap: 0.6em; min-width: 0; min-height: 2.4em; padding: 0 0.4em 0 0.9em; border: 0; background: none; } .pick .clip { max-width: 14em; }
   .empty { flex: 1; display: flex; min-height: 0; } .hide { display: none; }
 </style>

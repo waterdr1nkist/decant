@@ -16,7 +16,9 @@
   --bad: #b3261e; --bad-bg: #fbe9e7; --good: #1d6b3f;
   --shadow: 0 1px 2px oklch(0.2 0.02 var(--h) / 0.06), 0 8px 28px oklch(0.2 0.02 var(--h) / 0.14);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --spring: linear(0, 0.32 12%, 0.75 26%, 1.02 40%, 1.06 50%, 1.02 66%, 0.995 82%, 1);
+  /* Real damped springs. --spring is for short hops and small things, --settle for longer trips, where a big bounce would overshoot its track. */
+  --spring: linear(0, 0.054, 0.184, 0.353, 0.53, 0.695, 0.836, 0.946, 1.024, 1.074, 1.1, 1.107, 1.101, 1.087, 1.069, 1.05, 1.032, 1.017, 1.006, 0.997, 0.992, 0.989, 0.989, 0.989, 0.991, 0.993, 1);
+  --settle: linear(0, 0.03, 0.104, 0.203, 0.313, 0.425, 0.531, 0.628, 0.714, 0.786, 0.846, 0.895, 0.933, 0.962, 0.984, 0.999, 1.009, 1.015, 1.019, 1.02, 1.02, 1.018, 1.016, 1.014, 1.012, 1.01, 1);
   /* Contrast was measured over black, white and vivid backdrops: don't go under 54% here or 69% in dark mode. */
   --lg: oklch(0.985 calc(0.016 * var(--c)) var(--h) / 0.68);
   --lg-thick: oklch(0.99 calc(0.01 * var(--c)) var(--h) / 0.9);
@@ -73,6 +75,26 @@ svg.lucide { flex: none; }
 .lg :focus-visible { outline-color: var(--ink); }
 :root[data-solid] .lg { backdrop-filter: none; }
 .lg .btn.bare:hover:not(:disabled, [aria-pressed='true']) { background: color-mix(in oklch, var(--ink) 11%, transparent); }
+/* One highlight that glides to whatever is selected. Put `glide` on the group and `here` on the selected thing. */
+.glide { position: relative; isolation: isolate; anchor-scope: --here; }
+.glide .here { anchor-name: --here; position: relative; z-index: 1; }
+.glide::before {
+  /* Sized from the selected thing, not from the group's far edges, so it holds its shape if the group changes size on the way. */
+  content: ''; position: absolute; position-anchor: --here; top: anchor(top); left: anchor(left); width: anchor-size(width); height: anchor-size(height); pointer-events: none;
+  border-radius: calc(var(--round) * 0.8); transition: 0.55s var(--settle); transition-property: top, left, width, height;
+}
+.glide:not(:has(.here))::before { display: none; }
+.glide.fill::before { background: var(--gloss), var(--pour); box-shadow: var(--shine); }
+.glide.fill .btn.here, .glide.fill .btn.here:hover:not(:disabled) { background: none; box-shadow: none; transition: color 0.15s 0.12s; }
+.glide.ring::before { z-index: 2; outline: 2px solid var(--focus); outline-offset: 2px; }
+/* While the window is being resized the highlight has to keep up, not chase. Set in App.svelte. */
+:root[data-sizing] .glide::before { transition: none; }
+
+/* A page arriving after a switch. --from is 1 when moving down the sidebar and -1 when moving up. */
+.arrive { animation: arrive-fade 0.2s ease-out, arrive-slide 0.6s var(--settle); }
+@keyframes arrive-fade { from { opacity: 0; } }
+@keyframes arrive-slide { from { translate: 0 calc(var(--from, 1) * 26px); } }
+
 /* Something that pops up to be read: thicker, and never bent. */
 .lg-thick { border: 0; background: var(--lg-thick); color: var(--ink); box-shadow: var(--lg-light), var(--shadow); backdrop-filter: var(--lg-frost); }
 
