@@ -528,6 +528,27 @@ fn pdfs_get_smaller_and_keep_their_text() {
 }
 
 #[test]
+fn logos_in_a_pdf_stay_see_through_when_it_shrinks() {
+    let d = dir();
+    let mut logo = image::open(photo(d.path(), "p.png", "1600x1600")).unwrap().to_rgba8();
+    for (x, y, p) in logo.enumerate_pixels_mut() { if x < 800 || y < 800 { p[3] = 0; } else { p[3] = 255; } }
+    let png = d.path().join("logo.png");
+    logo.save(&png).unwrap();
+    let mut s = blank(d.path());
+    let all = Area { x: 0.1, y: 0.1, w: 0.8, h: 0.5 };
+    s.edit(Edit::Shape { page: 0, shape: "rect".into(), from: [0.1, 0.1], to: [0.9, 0.6], color: "#00c000".into(), width: 1.0, fill: true }).unwrap();
+    s.edit(Edit::AddImage { page: 0, area: all, path: Some(png), data: None }).unwrap();
+    let p = d.path().join("logo.pdf");
+    s.save(&p).unwrap();
+    let clear = Area { x: 0.15, y: 0.15, w: 0.3, h: 0.15 };
+    let was = look(&s, 0, clear);
+    assert!(was[1] > 150.0 && was[0] < 40.0, "the green should show through to begin with: {was:?}");
+    let r = shrink(&p, small(None, None));
+    let now = look(&Session::open(r.outputs.first().unwrap_or(&p), None).unwrap(), 0, clear);
+    assert!((0..3).all(|i| (was[i] - now[i]).abs() < 4.0), "{was:?} became {now:?}");
+}
+
+#[test]
 fn photos_combine_into_one_pdf_in_order() {
     let d = dir();
     let srcs: Vec<_> = [("red.png", [250, 0, 0]), ("a blue.png", [0, 0, 250])].iter().map(|(n, c)| {

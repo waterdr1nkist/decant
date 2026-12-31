@@ -1065,7 +1065,7 @@ fn lighter(pdf: &[u8], dpi: f32, quality: u8, ctx: &Ctx) -> Res<Vec<u8>> {
                 let object = api.FPDFPage_GetObject(page, k);
                 if api.FPDFPageObj_GetType(object) != IMAGE || api.FPDFPageObj_HasTransparency(object) != 0 { continue; }
                 let old = api.FPDFImageObj_GetImageDataRaw(object, std::ptr::null_mut(), 0) as usize;
-                if old < 20_000 { continue; } // too small to matter
+                if old < 20_000 || must_stay(api, doc, page, object) { continue; } // small ones don't matter
                 let Some(img) = pixels(api, object) else { continue };
                 let (mut l, mut b, mut r, mut t) = (0f32, 0f32, 0f32, 0f32);
                 api.FPDFPageObj_GetBounds(object, &mut l, &mut b, &mut r, &mut t);
@@ -1089,6 +1089,26 @@ fn lighter(pdf: &[u8], dpi: f32, quality: u8, ctx: &Ctx) -> Res<Vec<u8>> {
 }
 
 type Api = dyn PdfiumLibraryBindings;
+
+/// JPEG can't hold see-through parts, and it makes pure black and white scans bigger and blurrier.
+/// SAFETY: `object` must be an image on `page`, which must belong to `doc`.
+unsafe fn must_stay(api: &Api, doc: FPDF_DOCUMENT, page: FPDF_PAGE, object: FPDF_PAGEOBJECT) -> bool {
+    let mut about: FPDF_IMAGEOBJ_METADATA = std::mem::zeroed();
+    if api.FPDFImageObj_GetImageMetadata(object, page, &mut about) == 0 || about.bits_per_pixel <= 1 { return true; }
+    // PDFium only applies a picture's own mask when it draws it, so draw it and look.
+    let map = api.FPDFImageObj_GetRenderedBitmap(doc, page, object);
+    if map.is_null() { return true; }
+    let (w, h, row) = (api.FPDFBitmap_GetWidth(map) as usize, api.FPDFBitmap_GetHeight(map) as usize, api.FPDFBitmap_GetStride(map) as usize);
+    let start = api.FPDFBitmap_GetBuffer(map) as *const u8;
+    const BGRA: c_int = 4;
+    let clear = api.FPDFBitmap_GetFormat(map) == BGRA && !start.is_null() && row >= w * 4 && {
+        // The outermost pixels can be faint just from smoothing.
+        std::slice::from_raw_parts(start, row * h).chunks_exact(row).skip(2).take(h.saturating_sub(4))
+            .any(|r| r[..w * 4].chunks_exact(4).skip(2).take(w.saturating_sub(4)).any(|p| p[3] < 250))
+    };
+    api.FPDFBitmap_Destroy(map);
+    clear
+}
 
 /// SAFETY: `object` must be an image on an open page.
 unsafe fn pixels(api: &Api, object: FPDF_PAGEOBJECT) -> Option<DynamicImage> {
