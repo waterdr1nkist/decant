@@ -18,6 +18,9 @@ export const app = $state({
 
 type Action = { label: string; go: () => void }
 let timer: ReturnType<typeof setTimeout>
+/** Wait for this before judging a file: files can arrive before `app.about` does when Decant is opened with them. */
+export const loaded = api.about().then((a) => { app.about = a })
+
 /** For things that aren't about one particular file. Those go on the file's row. */
 export function say(text: string, bad = false, action?: Action) {
   app.toast = { text, bad, action }

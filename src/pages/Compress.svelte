@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Plus } from '@lucide/svelte'
   import { api } from '../lib/api'
-  import { app, Job, queue, say } from '../lib/app.svelte'
+  import { app, Job, queue, loaded, say } from '../lib/app.svelte'
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
   import Row from '../lib/Row.svelte'
@@ -31,7 +31,7 @@
     if (!app.incoming.length) return
     const paths = app.incoming
     app.incoming = []
-    api.inspect(paths).then((files) => {
+    Promise.all([api.inspect(paths), loaded]).then(([files]) => {
       if (!files.length) return say('There was nothing to compress in that folder.', true)
       queue.add(...files.filter((f) => !jobs.some((j) => j.detail.path === f.path && j.state === 'ready')).map((f) => {
         const job = new Job('compress', f.name, { path: f.path, size: f.size, kind: f.kind ?? '' })

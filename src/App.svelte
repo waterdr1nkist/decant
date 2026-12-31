@@ -6,7 +6,7 @@
   import { onMount } from 'svelte'
   import logo from './assets/logo.svg'
   import { api } from './lib/api'
-  import { app, Job, queue, say } from './lib/app.svelte'
+  import { app, Job, queue, loaded, say } from './lib/app.svelte'
   import { applyLook, compressWith, save, settings, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
   import Compress from './pages/Compress.svelte'
@@ -65,7 +65,7 @@
   }
   async function arrived(path: string) {
     const { dir, then } = settings.watch
-    const [f] = await api.inspect([path])
+    const [[f]] = await Promise.all([api.inspect([path]), loaded])
     if (!f || !dir) return
     const out = `${dir}\\Decant`
     const p = settings.presets.find((p) => `preset:${p.name}` === then)
@@ -83,7 +83,6 @@
 
   onMount(() => {
     getCurrentWindow().show()
-    api.about().then((a) => (app.about = a))
     listen<string>('copied-link', (e) => copied(e.payload))
     listen<string>('watched-file', (e) => arrived(e.payload))
     if (settings.checkUpdates) setTimeout(() => check().catch(() => {}), 3000)
