@@ -24,13 +24,37 @@ Colours come from two choices, so any combination holds together.
 - **Glass** is a hue that tints the sidebar and, very faintly, every grey in the app.
 - **Pour** is the accent. It fills jars, the main button, switches and whatever is selected, and nothing else.
 
-| Preset | Glass | Pour |
+A theme is a glass and a pour that suit each other. The pour comes from the far side of the colour wheel,
+so it always stands out. Each glass has a second hue for the light coming through its corners.
+
+| Theme | Glass | Pour |
 |---|---|---|
-| Bottle (default) | deep bottle green | amber |
+| Bottle (default) | bottle green, lit yellow-green | amber |
+| Sea glass | worn green-blue | pink coral |
+| Lagoon | deep teal | yellow |
 | Cobalt | apothecary blue | coral |
+| Amethyst | violet, lit blue | lime |
+| Damson | plum | mint |
 | Claret | wine | peach |
+| Copper | burnt orange | sky blue |
 | Tonic | brown medicine glass | sea green |
-| Smoke | neutral grey | blue |
+| Olive | olive oil bottle | lavender |
+| Smoke | cool grey | blue |
+| Porcelain | warm grey | rose |
+| Noir (OLED only) | black, no colour | white |
+| Neon (OLED only) | black with a cyan edge | hot pink |
+
+Any theme works in any mode, except the two made for OLED. Those only apply in OLED mode, and the theme
+you had before comes back when you leave it.
+
+| Mode | What it is |
+|---|---|
+| Light | Near-white, faintly tinted by the theme |
+| Slate | A real blue-grey, the same in every theme, between light and dark |
+| Dark | Near-black, faintly tinted by the theme |
+| OLED | A black window with the pixels off. Shadows can't show on black, so edges are drawn with light |
+
+The title bar is painted to match the page on Windows 11, so black reaches the edge of the window.
 
 Greys are defined in OKLCH, which keeps contrast the same when the hue changes. Text on the pour
 colour switches between dark and light by measured contrast. The pour is never used for body text.
@@ -58,8 +82,8 @@ How it works, in `src/app.css` and `src/lib/glass.ts`:
   and it's plain blur while that happens.
 - Never put glass on glass. Buttons on a bar have no material of their own.
 - Text on a bar uses `--ink`, not `--soft`, because anything could be behind it. The fills are the
-  lowest that look right while keeping 4.5:1 over black, white and vivid colours for all five
-  glasses. Don't go under 54% in light mode or 69% in dark mode.
+  lowest that look right while keeping 4.5:1 over black, white and vivid colours in every
+  theme. Don't go under 54% in light mode or 69% in dark mode.
 - The sheen moves away from the text colour, so it can only add contrast, even on a custom pour.
 - Corners are concentric. A bar's radius is the radius of the button in it plus the gap between them,
   so everything still follows the Corners setting.
@@ -120,7 +144,7 @@ times use tabular figures so they don't jiggle while they count.
 
 ## What can be customised
 
-Light, dark or matching Windows. Glass and pour, including any custom pour colour. Glass effects,
+Light, slate, dark, OLED, or matching Windows. Theme and pour, including any custom pour colour. Glass effects,
 corner roundness, spacing, text size, motion, a slim or full sidebar, the order of the tools and which ones
 show, the tool Decant opens with, where each tool saves, and how many jobs run at once.
 

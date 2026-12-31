@@ -56,6 +56,7 @@ export const api = {
   checkUpdate: () => invoke<{ version: string } | null>('check_update'),
   installUpdate: () => invoke('install_update'),
   openPage: (path: string) => invoke('open_page', { path }),
+  titleColour: (back: number[] | null, text: number[] | null) => invoke('title_colour', { back, text }),
   pdf: {
     open: (path: string, password: string | null = null) => invoke<Doc>('pdf_open', { path, password }),
     close: () => invoke('pdf_close'),

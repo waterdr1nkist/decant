@@ -1,7 +1,7 @@
 /* Colour comes from two choices: glass (--h hue, --c strength) and pour (--pour). The Liquid Glass
    surfaces (--lg...) are for things that float over the work, never the work itself. See docs/DESIGN.md. */
 :root {
-  --h: 162; --c: 1; --pour: #f0a81e; --on-pour: #1c1300;
+  --h: 158; --h2: 132; --c: 1; --pour: #f0a81e; --on-pour: #1c1300;
   --round: 10px; --gap: 1; --text: 14px;
   --bg: oklch(0.962 calc(0.008 * var(--c)) var(--h));
   --surface: oklch(0.995 calc(0.002 * var(--c)) var(--h));
@@ -9,7 +9,7 @@
   --line: oklch(0.872 calc(0.013 * var(--c)) var(--h));
   --ink: oklch(0.24 calc(0.022 * var(--c)) var(--h));
   --soft: oklch(0.47 calc(0.022 * var(--c)) var(--h));
-  --glass: oklch(0.312 calc(0.056 * var(--c)) var(--h));
+  --glass: oklch(0.335 calc(0.066 * var(--c)) var(--h));
   --on-glass: oklch(0.96 calc(0.012 * var(--c)) var(--h));
   --on-glass-soft: oklch(0.8 calc(0.03 * var(--c)) var(--h));
   --focus: oklch(0.45 calc(0.09 * var(--c) + 0.02) var(--h));
@@ -41,7 +41,7 @@
   --line: oklch(0.345 calc(0.016 * var(--c)) var(--h));
   --ink: oklch(0.945 calc(0.008 * var(--c)) var(--h));
   --soft: oklch(0.735 calc(0.018 * var(--c)) var(--h));
-  --glass: oklch(0.258 calc(0.045 * var(--c)) var(--h));
+  --glass: oklch(0.268 calc(0.054 * var(--c)) var(--h));
   --focus: oklch(0.82 calc(0.09 * var(--c) + 0.02) var(--h));
   --bad: #ff9d92; --bad-bg: #43211e; --good: #7fd6a2;
   --shadow: 0 1px 2px #0005, 0 10px 32px #0007;
@@ -49,6 +49,24 @@
   --lg-thick: oklch(0.262 calc(0.022 * var(--c)) var(--h) / 0.92);
   --lg-rim: oklch(0.95 calc(0.03 * var(--c)) var(--h) / 0.4); --lg-low: oklch(0.9 0.03 var(--h) / 0.1); --lg-edge: #0008;
   color-scheme: dark;
+}
+
+/* Slate: a real blue-grey, whatever the theme, about halfway between light and dark. */
+:root[data-tone='slate'] {
+  --bg: oklch(0.322 0.022 257); --surface: oklch(0.374 0.024 257); --sunk: oklch(0.277 0.021 257); --line: oklch(0.475 0.026 257);
+  --ink: oklch(0.965 0.006 257); --soft: oklch(0.815 0.018 257);
+  --glass: oklch(0.262 calc(0.056 * var(--c)) var(--h)); --focus: oklch(0.87 calc(0.08 * var(--c) + 0.02) var(--h));
+  --bad: #ffb3aa; --bad-bg: #57302f; --good: #93e2b2;
+  --shadow: 0 1px 2px #0003, 0 10px 30px #0005;
+  --lg: oklch(0.36 0.034 257 / 0.8); --lg-thick: oklch(0.385 0.028 257 / 0.94);
+  --lg-rim: oklch(0.96 0.02 257 / 0.42); --lg-edge: #0006;
+}
+/* OLED: the window is black, so its pixels are off. Shadows can't show on black, so edges are drawn with light. */
+:root[data-tone='oled'] {
+  --bg: #000; --surface: oklch(0.158 calc(0.008 * var(--c)) var(--h)); --sunk: #000; --line: oklch(0.31 calc(0.022 * var(--c)) var(--h));
+  --glass: oklch(0.158 calc(0.036 * var(--c)) var(--h));
+  --lg: oklch(0.16 calc(0.03 * var(--c)) var(--h) / 0.78); --lg-thick: oklch(0.18 calc(0.018 * var(--c)) var(--h) / 0.94);
+  --lg-edge: oklch(0.36 calc(0.03 * var(--c)) var(--h));
 }
 
 /* Glass effects switched off here or in Windows: the same shapes, solid. Set by applyLook. */
@@ -122,7 +140,7 @@ svg.lucide { flex: none; }
 .btn.pour:active:not(:disabled) { box-shadow: var(--latched), 0 1px 0 -0.5px var(--pour-side); }
 .btn.big { min-height: 2.9em; padding: 0 1.5em; }
 .btn.bare { border-color: transparent; background: transparent; box-shadow: none; }
-.btn.bare:hover:not(:disabled) { background: var(--sunk); }
+.btn.bare:hover:not(:disabled) { background: color-mix(in oklch, var(--ink) 9%, transparent); }
 /* Without a face of its own, a bare button dents what it's on. */
 .btn.bare:active:not(:disabled) { translate: 0 1px; background: color-mix(in oklch, var(--ink) 14%, transparent); box-shadow: inset 0 2px 4px oklch(0.1 0.02 var(--h) / 0.35); }
 .btn.icon { padding: 0; width: 2.4em; }

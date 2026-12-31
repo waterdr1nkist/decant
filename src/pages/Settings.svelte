@@ -8,11 +8,14 @@
   import SaveTo from '../lib/SaveTo.svelte'
   import Seg from '../lib/Seg.svelte'
   import { check, update as newer } from '../lib/updates.svelte'
-  import { GLASS, pourColour, resetLook, settings, type Glass, type Tool } from '../lib/settings.svelte'
+  import { GLASS, OLED, pourColour, theme, resetLook, settings, type Glass, type Tool } from '../lib/settings.svelte'
 
   const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', video: 'Edit video', pdf: 'Edit PDF' }
   const POURS = [['#f0a81e', 'Amber'], ['#ff8f66', 'Coral'], ['#e8638c', 'Rose'], ['#a98bf5', 'Violet'], ['#5b9dff', 'Blue'], ['#3fbfa3', 'Sea green'], ['#a3c94a', 'Lime']]
   const THEN = [['jpg', 'Convert to JPG'], ['png', 'Convert to PNG'], ['webp', 'Convert to WebP'], ['pdf', 'Convert to PDF'], ['docx', 'Convert to Word'], ['mp4', 'Convert to MP4'], ['mp3', 'Convert to MP3'], ['srt', 'Make subtitles']]
+  type Theme = { name: string; h: number; h2: number; c: number; pour: string }
+  /** The theme's own pour first, then the rest. */
+  const pours = $derived([[theme().pour, `${theme().name}’s own`], ...POURS.filter(([c]) => c !== theme().pour)])
   let updating = $state(false)
   let looking = $state(false)
   let models = $state<SpeechModel[]>([])
@@ -64,24 +67,29 @@
   <div class="cols">
     <section>
       <h2>Appearance</h2>
-      <Seg label="Mode" bind:value={settings.mode} options={[['system', 'Match Windows'], ['light', 'Light'], ['dark', 'Dark']]} />
+      <Seg label="Mode" bind:value={settings.mode} options={[['system', 'Auto'], ['light', 'Light'], ['slate', 'Slate'], ['dark', 'Dark'], ['oled', 'OLED']]} />
+      {#if settings.mode === 'system'}<small class="soft">Auto is light or dark, to match Windows.</small>{/if}
       <fieldset>
-        <legend>Glass</legend>
+        <legend>Theme</legend>
         <div class="glasses glide ring">
-          {#each Object.entries(GLASS) as [key, g]}
-            <button class={['glass', { on: settings.glass === key }]} aria-pressed={settings.glass === key} style="--h:{g.h};--c:{g.c};--pour:{g.pour}" onclick={() => { settings.glass = key as Glass; settings.pour = null }}>
-              <span class={['pane', { here: settings.glass === key }]}><Jar size={44} level={0.6} /></span>{g.name}
+          {#snippet swatch(g: Theme, pick: () => void, black = false)}
+            {const on = $derived(theme() === g)}
+            <button class={['glass', { on, black }]} aria-pressed={on} style="--h:{g.h};--h2:{g.h2};--c:{g.c};--pour:{g.pour}" onclick={() => { pick(); settings.pour = null }}>
+              <span class={['pane', { here: on }]}><Jar size={36} level={0.6} /></span>{g.name}
             </button>
-          {/each}
+          {/snippet}
+          {#each Object.entries(GLASS) as [key, g]}{@render swatch(g, () => { settings.glass = key as Glass; settings.oled = null })}{/each}
+          <p class="made">Made for OLED<small class="soft">Choosing one switches to OLED mode.</small></p>
+          {#each Object.entries(OLED) as [key, g]}{@render swatch(g, () => { settings.mode = 'oled'; settings.oled = key as keyof typeof OLED }, true)}{/each}
         </div>
       </fieldset>
       <fieldset>
         <legend>Pour</legend>
         <div class="pours glide ring">
-          {#each POURS as [c, name]}
+          {#each pours as [c, name]}
             <button class={['dot', { here: pourColour() === c }]} style="background:{c}" aria-label={name} title={name} aria-pressed={pourColour() === c} onclick={() => (settings.pour = c)}>{#if pourColour() === c}<Check size={16} color="#17120a" strokeWidth={3} />{/if}</button>
           {/each}
-          <label class="custom" title="Any colour"><input class={{ here: !POURS.some(([c]) => c === pourColour()) }} type="color" aria-label="Custom colour" value={pourColour()} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
+          <label class="custom" title="Any colour"><input class={{ here: !pours.some(([c]) => c === pourColour()) }} type="color" aria-label="Custom colour" value={pourColour()} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
         </div>
       </fieldset>
       <label class="line"><span>Corners</span><input type="range" min="0" max="18" bind:value={settings.round} style="--at:{(settings.round / 18) * 100}%" /></label>
@@ -148,11 +156,15 @@
 <style>
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2em; align-items: start; }
   .right { display: grid; gap: 1.2em; }
+  /* Five modes have to fit at the largest text size. They share the full width anyway. */
+  section > :global(.seg > label) { padding-inline: 0.3em; }
   section { display: flex; flex-direction: column; align-items: stretch; gap: calc(1em * var(--gap)); padding: 1.3em 1.4em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); min-width: 0; }
   fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } legend { padding: 0 0 0.5em; font-weight: 500; }
-  .glasses { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5em; }
+  .glasses { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6em 0.5em; }
+  .made { grid-column: 1 / -1; margin-top: 0.3em; font-weight: 500; } .made small { display: block; font-weight: 400; }
+  .black { grid-column: span 2; } .glasses .black .pane { background: #000; box-shadow: inset 0 0 0 1.5px oklch(0.55 calc(0.08 * var(--c)) var(--h)); --sunk: #000; }
   .glass { display: grid; gap: 0.4em; justify-items: center; padding: 0 0 0.4em; border: 0; background: none; font-size: 0.93em; }
-  .pane { width: 100%; display: grid; place-items: center; padding: 0.8em 0; border-radius: var(--round); background: linear-gradient(118deg, transparent 22%, oklch(1 0 0 / 0.13) 23% 34%, transparent 35% 40%, oklch(1 0 0 / 0.08) 41% 45%, transparent 46%), radial-gradient(90% 80% at 20% 0, oklch(0.52 calc(0.085 * var(--c)) var(--h)), transparent 80%), radial-gradient(80% 60% at 90% 110%, oklch(0.46 calc(0.08 * var(--c)) var(--h)), transparent 80%), oklch(0.33 calc(0.056 * var(--c)) var(--h)); box-shadow: inset 1px 1px 0.5px oklch(0.95 0.04 var(--h) / 0.6), inset -1px -1px 1px oklch(0.95 0.04 var(--h) / 0.2), 0 2px 6px #0003; transition: translate 0.35s var(--spring); --sunk: oklch(0.9 0.02 var(--h)); --soft: oklch(0.85 0.02 var(--h)); }
+  .pane { width: 100%; display: grid; place-items: center; padding: 0.6em 0; border-radius: var(--round); background: linear-gradient(118deg, transparent 22%, oklch(1 0 0 / 0.13) 23% 34%, transparent 35% 40%, oklch(1 0 0 / 0.08) 41% 45%, transparent 46%), radial-gradient(90% 80% at 20% 0, oklch(0.54 calc(0.085 * var(--c)) var(--h2)), transparent 80%), radial-gradient(80% 60% at 90% 110%, oklch(0.46 calc(0.08 * var(--c)) var(--h2)), transparent 80%), oklch(0.33 calc(0.056 * var(--c)) var(--h)); box-shadow: inset 1px 1px 0.5px oklch(0.95 0.04 var(--h) / 0.6), inset -1px -1px 1px oklch(0.95 0.04 var(--h) / 0.2), 0 2px 6px #0003; transition: translate 0.35s var(--spring); --sunk: oklch(0.9 0.02 var(--h)); --soft: oklch(0.85 0.02 var(--h)); }
   .glass:active .pane { scale: 0.95; transition-duration: 0.04s; } .dot:active { scale: 0.88; }
   :global([data-solid]) .pane { background: oklch(0.33 calc(0.056 * var(--c)) var(--h)); box-shadow: none; }
   .glass.on { font-weight: 600; } .glasses::before { border-radius: var(--round); outline-width: 2.5px; }

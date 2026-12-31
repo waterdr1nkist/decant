@@ -30,6 +30,12 @@
   // Windows' transparency effects switched off, or a contrast theme in use.
   const plain = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)')
   let systemSolid = $state(plain.matches)
+  const forced = matchMedia('(forced-colors: active)')
+  let contrast = $state(forced.matches)
+  forced.onchange = () => (contrast = forced.matches)
+  /** Any CSS colour as three numbers, for the native title bar. */
+  const dab = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
+  function rgb(colour: string) { dab.fillStyle = colour; dab.fillRect(0, 0, 1, 1); return [...dab.getImageData(0, 0, 1, 1).data.slice(0, 3)] }
   plain.onchange = () => (systemSolid = plain.matches)
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
   let systemStill = $state(calm.matches)
@@ -38,7 +44,9 @@
   $effect(() => {
     applyLook(systemDark, systemSolid, systemStill)
     // Keeps the native title bar in step with the app's own light or dark choice.
-    getCurrentWindow().setTheme(settings.mode === 'system' ? null : settings.mode).catch(() => {})
+    getCurrentWindow().setTheme(settings.mode === 'system' ? null : settings.mode === 'light' ? 'light' : 'dark').catch(() => {})
+    const look = getComputedStyle(document.body)
+    api.titleColour(contrast ? null : rgb(look.backgroundColor), contrast ? null : rgb(look.color)).catch(() => {})
   })
   $effect(save)
 
@@ -191,8 +199,8 @@
   .slim { grid-template-columns: calc(4.6em + 20px) 1fr; }
   /* A solid vessel of coloured glass, lit from the top left. Nothing scrolls behind it, so there's nothing to blur. */
   nav {
-    /* Any brighter and the tool names drop under 4.5:1. */
-    --lit: oklch(from var(--glass) 0.4 calc(c * 1.25) h);
+    /* The light coming through, in the theme's second hue. */
+    --lit: oklch(from var(--glass) calc(l + 0.15) calc(c * 1.35) var(--h2));
     --lip: oklch(0.95 0.04 var(--h) / 0.17); --deep: oklch(0.08 0.03 var(--h) / 0.65);
     margin: 10px; border-radius: calc(var(--round) + 0.75em); color: var(--on-glass); padding: 1em 0.75em;
     background: radial-gradient(22em 15em at 10% -5%, var(--lit), transparent 75%), radial-gradient(16em 12em at 95% 105%, oklch(from var(--lit) calc(l - 0.05) c h), transparent 75%), var(--glass);
@@ -228,7 +236,9 @@
   .near nav::before { transition-timing-function: var(--spring); }
   .leap nav::before { transition: none; }
   .frame { --from: 1; } .up { --from: -1; }
+  :global([data-tone='oled']) nav { background: #000; box-shadow: inset 0 0 0 1px oklch(from var(--glass) 0.42 calc(c * 2) h); }
   :global([data-solid]) nav { background: var(--glass); box-shadow: none; }
+  :global([data-solid][data-tone='oled']) nav { background: #000; box-shadow: inset 0 0 0 1px var(--line); }
   nav button:focus-visible { outline-color: var(--on-glass); }
   nav .new { outline: 1px solid var(--pour); outline-offset: -1px; color: var(--on-glass); }
   nav i { margin-left: auto; min-width: 1.6em; padding: 0 0.4em; border-radius: 1em; background: color-mix(in oklch, currentColor 18%, transparent); font-style: normal; font-size: 0.86em; text-align: center; }
