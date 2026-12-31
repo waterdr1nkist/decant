@@ -21,7 +21,7 @@
 </dialog>
 
 <style>
-  dialog { border-radius: calc(var(--round) * 0.8 + 1.2em); padding: 1.5em; width: min(29em, 90vw); outline: none; animation: open 0.35s var(--spring); }
+  dialog { border-radius: calc(var(--round) * 0.8 + 1.2em); padding: 1.5em; width: min(29em, 90vw); outline: none; animation: open 0.22s var(--spring); }
   dialog::backdrop { background: oklch(0.2 0.02 var(--h) / 0.42); backdrop-filter: blur(5px); }
   :global([data-solid]) dialog::backdrop { backdrop-filter: none; background: #0008; }
   @keyframes open { from { opacity: 0; scale: 0.96; } }

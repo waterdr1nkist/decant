@@ -11,7 +11,7 @@
 
 <style>
   .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: calc(var(--round) * 0.8 + 2px); background: var(--sunk); }
-  label { position: relative; transition: color 0.2s, scale 0.4s var(--spring); padding: 0.32em 0.95em; border-radius: calc(var(--round) * 0.7); font-weight: 500; color: var(--soft); white-space: nowrap; text-align: center; flex: 1; }
+  label { position: relative; transition: color 0.1s, scale 0.22s var(--spring); padding: 0.32em 0.95em; border-radius: calc(var(--round) * 0.7); font-weight: 500; color: var(--soft); white-space: nowrap; text-align: center; flex: 1; }
   label:hover { color: var(--ink); } label:active { scale: 0.96; }
   .here { color: var(--ink); }
   .seg::before {

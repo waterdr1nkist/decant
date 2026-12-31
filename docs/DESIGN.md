@@ -76,6 +76,8 @@ How it works, in `src/app.css` and `src/lib/glass.ts`:
 - A page slides in from the direction the highlight travelled. The bottom bar stays put.
 - The curves are real damped springs. `--spring` bounces about 11% and is for short hops. `--settle`
   bounces 2% and is for longer trips, where a big bounce would leave its track.
+- Switching takes about a quarter of a second, and most of the distance is covered in the first tenth.
+  People do it all day, so it should feel instant with a bit of life, never like waiting.
 - Everything can be interrupted, and nothing waits for an animation to finish.
 - The Animation setting, or asking Windows for less motion, makes every change instant.
 
