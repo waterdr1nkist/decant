@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FlipHorizontal2, Plus, RotateCw, X } from '@lucide/svelte'
+  import { FlipVertical2, Plus, RotateCw, X } from '@lucide/svelte'
   import { api, type PhotoEdit } from '../lib/api'
   import { app, Job, loaded, queue, say } from '../lib/app.svelte'
   import CropBox from '../lib/CropBox.svelte'
@@ -95,7 +95,7 @@
       <div class="left">
         <div class="tools">
           <button class="btn" title="Turn it a quarter to the right" onclick={() => p.rotate()}><RotateCw size={16} />Turn</button>
-          <button class="btn" title="Swap left and right" onclick={() => p.mirror()}><FlipHorizontal2 size={16} />Mirror</button>
+          <button class="btn" title="Swap left and right" onclick={() => p.mirror()}><FlipVertical2 size={16} />Mirror</button>
           <label>Crop<select value={p.shape} disabled={!p.pic} onchange={(e) => p.setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{name}</option>{/each}</select></label>
           {#if p.crop && bench.all.length > 1}<button class="link" onclick={everywhere}>Crop them all like this</button>{/if}
         </div>
