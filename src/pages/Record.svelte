@@ -13,6 +13,7 @@
   import CropBox from '../lib/CropBox.svelte'
   import Jar from '../lib/Jar.svelte'
   import KeyBox from '../lib/KeyBox.svelte'
+  import { shared } from '../lib/keynames'
   import Page from '../lib/Page.svelte'
   import { rec, start, stop } from '../lib/recorder.svelte'
   import Row from '../lib/Row.svelte'
@@ -129,7 +130,7 @@
           {#if copy}<small class="soft num">{copy.mode === 'size' ? `Every clip also gets a copy under ${copy.mb} MB.` : 'Every clip also gets a smaller copy.'}</small>{/if}
         </div>
         <label class="row"><span>Store replay on disk<small class="soft">Uses less RAM. Best for long replays.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.onDisk} /></label>
-        <div class="row"><span>Save clip</span><KeyBox label="Save clip" bind:value={settings.keys.save} /></div>
+        <div class="row"><span>Save clip{#if shared(settings.keys.save)}<small class="soft">This key still works as usual in other apps, so typing it saves a clip too.</small>{/if}</span><KeyBox label="Save clip" bind:value={settings.keys.save} other={settings.keys.record} /></div>
         <hr />
       {/if}
       <label class="row"><span>Microphone<small class="soft">Records your voice too.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={o.mic} /></label>
@@ -145,7 +146,7 @@
       <label><span>Quality</span><select bind:value={o.quality}><option value={0}>Small file</option><option value={1}>Balanced</option><option value={2}>High quality</option></select></label>
       <label><span>Video codec</span><select bind:value={o.hevc}><option value={false}>H.264 (most compatible)</option><option value={true}>H.265 / HEVC (smaller file)</option></select></label>
       {#if tab.now === 'record'}<label class="row"><span>Minimise while recording</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.recordHide} /></label>{/if}
-      <div class="row"><span>Start or stop recording<small class="soft">Stops a recording from any app. Also starts one while instant replay is on.</small></span><KeyBox label="Start and stop recording" bind:value={settings.keys.record} /></div>
+      <div class="row"><span>Start or stop recording<small class="soft">Stops a recording from any app. Also starts one while instant replay is on.</small>{#if shared(settings.keys.record)}<small class="soft">This key still works as usual in other apps, so typing it starts or stops a recording too.</small>{/if}</span><KeyBox label="Start and stop recording" bind:value={settings.keys.record} other={settings.keys.save} /></div>
     </aside>
   </div>
   {#snippet foot()}

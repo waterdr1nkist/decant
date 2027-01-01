@@ -213,3 +213,27 @@ Epic/EpicGamesLauncher/Data/Manifests
 InstallLocation
 DisplayName
 {} recording
+PrintScreen
+Ins
+Del
+Home
+PgUp
+PgDn
+ScrLk
+Backspace
+Up
+Down
+Left
+Right
+Num Plus
+Num -
+Num *
+Num /
+Num .
+Num {}
+IntlBackslash
+Backslash
+Plus
+Control
+AltGraph
+Meta

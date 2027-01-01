@@ -242,6 +242,8 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
 - The first setup has four steps and can be skipped from every one. Choices take effect at once, so the window itself is the preview.
 - The tour points at four things. Both can be started again from Settings.
 - The shortcuts people use most are always in the sidebar. The two that work in other apps are under Clips and Record, and the rest follow the tool that's open.
+- A shortcut can be almost any key. Keys that do something elsewhere, such as ` or Insert, are listened for and never taken from other apps, and the
+  settings say that typing one saves a clip too. Keys that are pressed all the time need Ctrl or Alt. A key that can't be used says so.
 
 ## Window sizes
 

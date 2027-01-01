@@ -19,6 +19,7 @@
   import Splash from './lib/Splash.svelte'
   import Tour from './lib/Tour.svelte'
   import { clipsTab, keepUp, rec, start as tape } from './lib/recorder.svelte'
+  import { nameOf, readLayout, shared } from './lib/keynames'
   import { applyLook, CAPTURE, compressWith, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
   import WindowKeys from './lib/WindowKeys.svelte'
@@ -90,6 +91,7 @@
   })
   $effect(save)
   $effect(() => { void tune() })
+  void readLayout()
   $effect(() => { if (rec.on) return hush() })
   $effect(keepUp)
 
@@ -259,15 +261,20 @@
     if (NOFILES.includes(app.view)) go('convert')
     setTimeout(() => document.querySelector<HTMLButtonElement>(`${app.view === 'pdf' ? '.keep' : 'main > section'} .drop button`)?.click())
   }
-  /** Windows only passes these two on while nothing else has claimed them. */
-  const named = (e: KeyboardEvent, keys: string) => [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.key.length === 1 ? e.key.toUpperCase() : e.key].filter(Boolean).join('+') === keys
+  /** The two shortcuts that can be changed. Once something is running, the engine hears them in any app, this one included. */
+  function ours(e: KeyboardEvent) {
+    if (e.repeat || rec.on || rec.clips !== null || document.querySelector('dialog[open]')) return false
+    const name = nameOf(e), { record, save } = settings.keys
+    if ((name !== record && name !== save) || (shared(name) && (e.target as Element).closest('input, textarea, [contenteditable]'))) return false
+    if (name === record) tape(); else { clipsTab(); go('record') }
+    return true
+  }
   function keys(e: KeyboardEvent) {
     if (e.key === 'F11') { e.preventDefault(); if (!e.repeat) fullscreen(); return }
+    if (ours(e)) { e.preventDefault(); return }
     if (['F3', 'F5', 'F7'].includes(e.key)) { e.preventDefault(); return } // the browser's own: F5 would reload the page and lose the list
     if (!e.ctrlKey || e.altKey) return
     if (document.querySelector('dialog[open]')) { e.preventDefault(); return }
-    if (named(e, settings.keys.record)) { e.preventDefault(); if (!rec.on) tape(); return }
-    if (named(e, settings.keys.save) && rec.clips === null) { e.preventDefault(); clipsTab(); go('record'); return }
     const n = Number(e.key)
     if (n >= 1 && n <= shown.length) { go(shown[n - 1]); e.preventDefault() }
     if (e.key === ',') { go('settings'); e.preventDefault() }

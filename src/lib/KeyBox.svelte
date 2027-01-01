@@ -1,24 +1,28 @@
 <script lang="ts">
   // A shortcut that can be changed: press it, then press the new keys.
-  let { value = $bindable(), label }: { value: string; label: string } = $props()
+  import { t } from '../lang/index.svelte'
+  import { choose, readLayout } from './keynames'
+  let { value = $bindable(), label, other }: { value: string; label: string; /** The shortcut that's already taken by something else here. */ other: string } = $props()
   let listening = $state(false)
   let hint = $state('')
+  function listen() { listening = true; hint = ''; void readLayout() }
   function press(e: KeyboardEvent) {
     if (!listening) return
     e.preventDefault()
     e.stopPropagation()
     if (e.key === 'Escape') { listening = false; return }
-    const key = /^F\d+$/.test(e.key) ? e.key : /^(Key|Digit)/.test(e.code) ? e.code.slice(-1) : ''
-    const held = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean)
-    if (!key) { hint = held.length ? `${held.join('+')}+` : ''; return }
-    if (!held.length && !key.startsWith('F')) { hint = 'Add Ctrl or Alt'; return }
-    value = [...held, key].join('+')
+    const made = choose(e)
+    if ('hint' in made) { hint = made.hint; return }
+    if (made.keys === other) { hint = 'Already in use'; return }
+    value = made.keys
     listening = false
   }
+  // Print Screen only says when it's let go.
+  function release(e: KeyboardEvent) { if (listening && e.code === 'PrintScreen') hint = 'Choose a different key' }
 </script>
 
-<button class="btn num" aria-label="{label}: {value}. Change shortcut" title="Change shortcut" onclick={() => { listening = true; hint = '' }} onkeydown={press} onblur={() => (listening = false)}>
-  {#if listening}<span class="soft">{hint || 'Press the new shortcut'}</span>{:else}{#each value.split('+') as k}<kbd>{k}</kbd>{/each}{/if}
+<button class="btn num" aria-label="{label}: {value}. Change shortcut" title="Change shortcut" onclick={listen} onkeydown={press} onkeyup={release} onblur={() => (listening = false)}>
+  {#if listening}<span class="soft" role="status">{hint ? t(hint) : 'Press the new shortcut'}</span>{:else}{#each value.split('+') as k}<kbd>{k}</kbd>{/each}{/if}
 </button>
 
 <style>
