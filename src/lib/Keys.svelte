@@ -46,7 +46,7 @@
   .sign { font-size: 1.2em; font-weight: 800; line-height: 1.188; min-width: 1.28em; padding: 0 0.28em; }
   .off kbd { opacity: 0.72; }
   :global([data-tone='oled']) kbd { background: #17181b; }
-  .slim { justify-items: center; gap: 2px; padding-inline: 0; } .slim button { flex-direction: column; justify-content: center; gap: 3px; width: 3.4em; padding: 4px 0; } .slim .caps { flex-direction: column; gap: 2.5px; } .slim kbd { font-size: 0.8em; }
+  .slim { justify-items: center; gap: 2px; padding-inline: 0; } .slim button { flex-direction: column; justify-content: center; gap: 3px; width: 3.4em; padding: 4px 0; } .slim .caps { flex-direction: column; gap: 2.5px; } .slim kbd { font-size: 0.8em; } .slim .sign { font-size: 1.1em; line-height: 1.178; min-width: 1.27em; }
   @media (height < 700px) { .slim kbd:not(:last-child) { display: none; } }
   /* When it's short of height, the two that work everywhere stay. */
   @media (height < 900px) { .own { padding: 0; } p { display: none; } }
