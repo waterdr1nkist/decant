@@ -155,7 +155,7 @@
   .stage { position: relative; flex: 1 0 15em; display: grid; place-items: center; overflow: hidden; border-radius: var(--round); background: #0b0d0c; text-align: center; }
   .picture { position: relative; } img { width: 100%; height: 100%; display: block; } .stage > .soft { color: #c4cac7; max-width: 30em; padding: 1em; }
   .taping { grid-auto-flow: column; justify-content: center; gap: 2em; text-align: left; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); padding: 1em; }
-  .taping h2 { display: flex; align-items: center; gap: 0.35em; font-size: 3em; } .taping i { width: 0.36em; height: 0.36em; border-radius: 50%; background: #e53935; animation: beat 1.6s steps(5) infinite; } @keyframes beat { 50% { opacity: 0.35; } }
+  .taping h2 { display: flex; align-items: center; gap: 0.35em; font-size: 3em; } .taping i { width: 0.36em; height: 0.36em; border-radius: 50%; background: #e53935; animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: 0.35; } }
   .clips { display: flex; align-items: center; gap: 2em; flex: 1 0 auto; padding: 2em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); }
   .clips h2 { font-size: 1.7em; } .clips p { max-width: 46ch; margin: 0.5em 0 1.3em; text-wrap: pretty; } .clips :global(b) { color: var(--ink); } .do { display: flex; flex-wrap: wrap; gap: 0.7em; }
   .made { display: flex; align-items: center; justify-content: space-between; padding-top: 0.4em; }

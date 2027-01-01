@@ -130,7 +130,7 @@
   .offer { display: flex; align-items: center; gap: 0.6em; padding: 0.4em 0.5em 0.4em 1em; border-radius: var(--round); background: var(--sunk); }
   .offer .btn:first-of-type { margin-left: auto; }
   .looking { display: flex; align-items: center; gap: 0.6em; }
-  .looking :global(svg) { animation: spin 0.9s steps(18) infinite; }
+  .looking :global(svg) { animation: spin 0.9s linear infinite; }
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
   .empty h2 { font-size: 1.7em; margin-top: 0.8em; }
   .empty p { max-width: 46ch; margin-top: 0.5em; text-wrap: balance; }

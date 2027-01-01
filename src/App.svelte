@@ -13,7 +13,7 @@
   import { beforeClosing, close, dress, frame, follow, fullscreen } from './lib/frame.svelte'
   import Logo from './lib/Logo.svelte'
   import { keepUp, rec } from './lib/recorder.svelte'
-  import { applyLook, compressWith, pourColour, save, settings, theme, type Tool } from './lib/settings.svelte'
+  import { applyLook, compressWith, paint, save, settings, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
   import WindowKeys from './lib/WindowKeys.svelte'
   import { hush, tune } from './look/sound'
@@ -65,8 +65,7 @@
     const line = contrast ? null : rgb(look.getPropertyValue('--line'))
     // Not before the page is on screen: until then, the window shows how it looked last time.
     painted.then(() => api.dressWindow(line, [face, face])).catch(() => {})
-    const { h, c } = theme(), css = (l: number, s: number) => `rgb(${rgb(`oklch(${l} ${s * c} ${h})`)})`
-    dress(css(0.27, 0.055), css(0.92, 0.022), pourColour()).catch(() => {})
+    dress(settings.icon, paint()).catch(() => {})
   })
   $effect(save)
   $effect(() => { void tune() })
@@ -258,7 +257,7 @@
 
 <div class={['frame', { slim: settings.slim, ...trip }]}>
   <nav class="glide fill" aria-label="Tools" data-tauri-drag-region bind:this={nav} onpointermove={shine} onpointerleave={() => nav!.style.removeProperty('--mx')}>
-    <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} /><span>Decant</span></div>
+    <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} working={queue.overall !== null} slim={settings.slim} /></div>
     <div class="tray">
     {#each shown as tool (tool)}
       {const Icon = $derived(TOOL[tool])}
@@ -330,8 +329,7 @@
     background: radial-gradient(22em 15em at 10% -5%, var(--lit), transparent 75%), radial-gradient(16em 12em at 95% 105%, oklch(from var(--lit) calc(l - 0.05) c h), transparent 75%), var(--glass);
     box-shadow: inset 1px 1px 0.5px -0.2px oklch(0.95 0.04 var(--h) / 0.55), inset -1px -1px 1px -0.3px oklch(0.95 0.04 var(--h) / 0.2), 0 0 0 1px #0003, 0 2px 5px #0002, 0 8px 22px oklch(0.2 0.03 var(--h) / 0.18);
     display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: auto; }
-  .brand { flex: none; display: flex; align-items: center; gap: 0.65em; padding: 0.2em 0.6em 1.3em; font: 700 1.45em/1 var(--display); letter-spacing: -0.03em; }
-  .brand { text-shadow: 0 -1px 0 oklch(0.08 0.03 var(--h) / 0.7); }
+  .brand { flex: none; display: flex; align-items: center; padding: 0.55em 0.7em 1.5em; }
   /* Light that follows the mouse, as if the glass were turned towards it. */
   nav::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(10em 10em at var(--mx, -20em) var(--my, 0), oklch(0.97 0.05 var(--h2) / 0.13), transparent); }
   :global(:is([data-solid], [data-lite])) nav::after { display: none; }
@@ -369,10 +367,10 @@
   nav .new { outline: 1px solid var(--pour); outline-offset: -1px; color: var(--on-glass); }
   nav i { margin-left: auto; min-width: 1.6em; padding: 0 0.4em; border-radius: 1em; background: color-mix(in oklch, currentColor 18%, transparent); font-style: normal; font-size: 0.86em; text-align: center; }
   nav b { margin-left: auto; width: 9px; height: 9px; border-radius: 50%; background: currentColor; } nav b + i { margin-left: 0; }
-  nav b.live { background: #ff5247; box-shadow: 0 0 0 2px #fff8; animation: beat 1.6s steps(5) infinite; } @keyframes beat { 50% { opacity: 0.4; } }
+  nav b.live { background: #ff5247; box-shadow: 0 0 0 2px #fff8; animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: 0.4; } }
   .slim nav b { position: absolute; top: 6px; right: 6px; }
   /* Eleven tools have to fit in the smallest window. */
-  @media (max-height: 760px) { nav { padding-block: 0.6em; } .brand { padding-bottom: 0.7em; } }
+  @media (max-height: 760px) { nav { padding-block: 0.6em; } .brand { padding-block: 0.3em 0.9em; } }
   .tray.end { flex: none; } .tray.end button { flex-basis: auto; min-height: 2.3em; }
   .slim nav { align-items: center; overflow-x: hidden; } .slim .tray { padding-inline: 4px; }
   .slim .brand { padding-inline: 0; }

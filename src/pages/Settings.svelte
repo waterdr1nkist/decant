@@ -1,6 +1,6 @@
 <script lang="ts">
   import { LANGUAGES, nearest, speak, t, type Language } from '../lang/index.svelte'
-  import { ArrowDown, ArrowUp, Check } from '../look/icons'
+  import { RefreshCw, ArrowDown, ArrowUp, Check } from '../look/icons'
   import { open } from '@tauri-apps/plugin-dialog'
   import { api, folderName, type SpeechModel } from '../lib/api'
   import { app, NAMES, say } from '../lib/app.svelte'
@@ -13,12 +13,15 @@
   import SaveTo from '../lib/SaveTo.svelte'
   import Seg from '../lib/Seg.svelte'
   import { check, update as newer } from '../lib/updates.svelte'
-  import { GLASSES, look, OLEDS, pourColour, theme, resetLook, settings, type Tool } from '../lib/settings.svelte'
+  import { autoTone, GLASSES, look, modeColours, OLEDS, paint, pourColour, theme, resetLook, settings, type Mode, type Tool } from '../lib/settings.svelte'
+  import { TILE_IDS, TILES } from '../look/tiles'
 
   const SHORTCUTS = [['Ctrl 1–9', 'Switch tool'], ['Ctrl O', 'Choose files'], ['Ctrl V', 'Paste files or a link'], ['Ctrl S', 'Save PDF'], ['Ctrl ,', 'Open settings'], ['F11', 'Full screen']]
   const shortcuts = $derived([...SHORTCUTS, [settings.keys.record.replaceAll('+', ' '), 'Stop recording (any app)'], [settings.keys.save.replaceAll('+', ' '), 'Save clip (instant replay on)']])
   const POURS = [['#f0a81e', 'Amber'], ['#ff8f66', 'Coral'], ['#e8638c', 'Rose'], ['#a98bf5', 'Violet'], ['#5b9dff', 'Blue'], ['#3fbfa3', 'Sea green'], ['#a3c94a', 'Lime']]
   const THEN = [['jpg', 'Convert to JPG'], ['png', 'Convert to PNG'], ['webp', 'Convert to WebP'], ['pdf', 'Convert to PDF'], ['docx', 'Convert to Word (DOCX)'], ['mp4', 'Convert to MP4'], ['mp3', 'Convert to MP3'], ['srt', 'Create subtitles (SRT)']]
+  const MODES: [Mode, string][] = [['light', 'Light'], ['slate', 'Ash'], ['dark', 'Dark'], ['oled', 'Onyx'], ['system', 'Auto']]
+  const ABOUT_MODE: Record<Mode, string> = { light: 'Bright and clear', slate: 'A soft grey, easy on the eyes', dark: 'Dark, with a little depth', oled: 'True black, for OLED screens', system: 'Follows Windows' }
   type Theme = ReturnType<typeof look>
   /** The theme's own pour first, then the rest. */
   const picked = $derived(settings.pour ?? theme().pour)
@@ -74,6 +77,8 @@
   }
 </script>
 
+{#snippet tick(on: boolean)}{#if on}<span class="badge"><Check size={11} strokeWidth={4} /></span>{/if}{/snippet}
+
 <Page title="Settings">
   {#snippet actions()}<button class="btn bare" onclick={() => spread(resetLook)}>Reset appearance</button>{/snippet}
   <div class="cols">
@@ -95,23 +100,35 @@
             </button>
           {/each}
         </div>
-        <small class="soft">{t(LOOKS[settings.look].about)}. {settings.look === 'glow' && document.documentElement.dataset.mode === 'light' ? 'Looks best in Dark or OLED.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
+        <small class="soft">{t(LOOKS[settings.look].about)}. {settings.look === 'glow' && document.documentElement.dataset.mode === 'light' ? 'Looks best in Dark or Onyx.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
       </fieldset>
-      <Seg label="Mode" bind:value={() => settings.mode, (m) => spread(() => (settings.mode = m))} options={[['system', 'Auto'], ['light', 'Light'], ['slate', 'Slate'], ['dark', 'Dark'], ['oled', 'OLED']]} />
-      {#if settings.mode === 'system'}<small class="soft">Auto follows Windows.</small>{/if}
       <fieldset>
-        <legend>Theme</legend>
-        <div class="glasses glide ring">
+        <legend>Mode</legend>
+        <div class="squares">
+          {#each MODES as [id, name] (id)}
+            {const on = $derived(settings.mode === id)}
+            {const [page, card, line] = $derived(modeColours(id === 'system' ? autoTone() : id))}
+            <button class={['sq', { on }]} style="--page:{page};--card:{card};--rim:{line}" aria-pressed={on} title={t(name)} aria-label={t(name)} onclick={() => spread(() => (settings.mode = id))}>
+              <span class="face mode">{#if id === 'system'}<RefreshCw size={19} strokeWidth={2} color={autoTone() === 'light' ? '#33353b' : '#e9eaee'} />{/if}</span>{@render tick(on)}
+            </button>
+          {/each}
+          <span class="now"><b>{t(MODES.find(([id]) => id === settings.mode)![1])}</b><small class="soft">{t(ABOUT_MODE[settings.mode])}</small></span>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Theme<span class="soft">{theme().name}</span></legend>
+        <div class="squares">
           {#snippet swatch(g: Theme, pick: () => void, black = false)}
             {const on = $derived(theme().id === g.id)}
-            <button class={['glass', { on, black }]} aria-pressed={on} style="--h:{g.h};--h2:{g.h2};--c:{g.c};--pour:{g.pour}" onclick={() => spread(() => { pick(); settings.pour = null })}>
-              <span class={['pane', { here: on }]}><Jar size={36} level={0.6} /></span>{g.name}
+            <button class={['sq', { on }]} aria-pressed={on} title={g.name} aria-label={g.name} style="--h:{g.h};--h2:{g.h2};--c:{g.c};--pour:{g.pour}" onclick={() => spread(() => { pick(); settings.pour = null })}>
+              <span class={['face theme', { black }]}><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M0 26c5-4 10-4 15 0s14 4 25-1v15H0z" /></svg></span>{@render tick(on)}
             </button>
           {/snippet}
           {#each GLASSES as id}{@render swatch(look(id), () => { settings.glass = id; settings.oled = null })}{/each}
-          <p class="made">OLED themes<small class="soft">Choosing one turns on OLED mode.</small></p>
+          <span class="gap" role="separator"></span>
           {#each OLEDS as id}{@render swatch(look(id), () => { settings.mode = 'oled'; settings.oled = id }, true)}{/each}
         </div>
+        <small class="soft">The two black ones are made for Onyx, and choosing one turns it on.</small>
       </fieldset>
       <fieldset>
         <legend>Accent colour</legend>
@@ -121,6 +138,18 @@
           {/each}
           <label class="custom" title="Custom colour"><input class={{ here: !pours.some(([c]) => c === picked) }} type="color" aria-label="Custom colour" value={picked} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
         </div>
+      </fieldset>
+      <fieldset>
+        <legend>App icon<span class="soft">{t(TILES[settings.icon].name)}</span></legend>
+        <div class="squares">
+          {#each TILE_IDS as id (id)}
+            {const on = $derived(settings.icon === id)}
+            <button class={['sq', { on }]} aria-pressed={on} title={t(TILES[id].name)} aria-label={t(TILES[id].name)} onclick={() => (settings.icon = id)}>
+              <img class="face" alt="" draggable="false" src="data:image/svg+xml,{encodeURIComponent(TILES[id].draw('p', paint()))}" />{@render tick(on)}
+            </button>
+          {/each}
+        </div>
+        <small class="soft">Shown on the taskbar, in the system tray and on Decant’s shortcuts.</small>
       </fieldset>
       <label class="line"><span>Corner rounding</span><input type="range" min="0" max="18" bind:value={settings.round} style="--at:{(settings.round / 18) * 100}%" /></label>
       <label class="line"><span>Text size</span><input type="range" min="12" max="18" bind:value={settings.text} style="--at:{((settings.text - 12) / 6) * 100}%" /></label>
@@ -207,8 +236,6 @@
 <style>
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2em; align-items: start; }
   .col { display: grid; gap: 1.2em; }
-  /* Five modes have to fit at the largest text size. They share the full width anyway. */
-  section > :global(.seg > label) { padding-inline: 0.3em; }
   section { display: flex; flex-direction: column; align-items: stretch; gap: calc(1em * var(--gap)); padding: 1.3em 1.4em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); min-width: 0; }
   fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } legend { padding: 0 0 0.5em; font-weight: 500; }
   .looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6em 0.5em; margin-bottom: 0.5em; } .looks::before { border-radius: var(--round); }
@@ -218,17 +245,26 @@
   .called { font: 600 1.05em/1.2 var(--display); } .look.here .called { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--pour); }
   .as-glass .called, .as-deck .called { font-family: 'Familjen Grotesk Variable', sans-serif; } .as-deck .called { font-family: Bahnschrift, sans-serif; } .as-plain .called { font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif; } .as-paper .called { font-family: 'Literata Variable', Georgia, serif; }
   .as-clay .called { font-family: 'Nunito Variable', sans-serif; font-weight: 850; } .as-pixel .called { font-family: 'Jersey 15', sans-serif; font-weight: 400; font-size: 1.35em; line-height: 0.93; } .as-glow .called { font-family: 'Exo 2 Variable', sans-serif; font-weight: 350; }
-  .glasses { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6em 0.5em; }
-  .made { grid-column: 1 / -1; margin-top: 0.3em; font-weight: 500; } .made small { display: block; font-weight: 400; }
-  .black { grid-column: span 2; } .glasses .black .pane { background: #000; box-shadow: inset 0 0 0 1.5px oklch(0.55 calc(0.08 * var(--c)) var(--h)); --sunk: #000; }
-  .glass { display: grid; gap: 0.4em; justify-items: center; padding: 0 0 0.4em; border: 0; background: none; font-size: 0.93em; }
-  .pane { width: 100%; display: grid; place-items: center; padding: 0.6em 0; border-radius: var(--round); background: linear-gradient(118deg, transparent 22%, oklch(1 0 0 / 0.13) 23% 34%, transparent 35% 40%, oklch(1 0 0 / 0.08) 41% 45%, transparent 46%), radial-gradient(90% 80% at 20% 0, oklch(0.54 calc(0.085 * var(--c)) var(--h2)), transparent 80%), radial-gradient(80% 60% at 90% 110%, oklch(0.46 calc(0.08 * var(--c)) var(--h2)), transparent 80%), oklch(0.33 calc(0.056 * var(--c)) var(--h)); box-shadow: inset 1px 1px 0.5px oklch(0.95 0.04 var(--h) / 0.6), inset -1px -1px 1px oklch(0.95 0.04 var(--h) / 0.2), 0 2px 6px #0003; transition: translate 0.35s var(--spring); --sunk: oklch(0.9 0.02 var(--h)); --soft: oklch(0.85 0.02 var(--h)); }
-  .glass:active .pane { scale: 0.95; transition-duration: 0.04s; } .dot:active { scale: 0.88; }
-  :global([data-solid]) .pane { background: oklch(0.33 calc(0.056 * var(--c)) var(--h)); box-shadow: none; }
-  .glass.on { font-weight: 600; } .glasses::before { border-radius: var(--round); outline-width: 2.5px; }
+  /* Small squares with soft corners: modes, themes and app icons. Each shows what it does and nothing else. */
+  legend { display: flex; gap: 0.6em; align-items: baseline; width: 100%; } legend .soft { font-weight: 400; }
+  .squares { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; } .squares + small { display: block; margin-top: 0.7em; }
+  .sq { --size: 44px; position: relative; width: var(--size); height: var(--size); padding: 0; border: 0; background: none; border-radius: 30%; transition: scale 0.2s var(--spring); }
+  .face { display: block; width: 100%; height: 100%; border-radius: 28%; overflow: hidden; }
+  @supports (corner-shape: squircle) { .sq, .face { border-radius: 42%; corner-shape: squircle; } }
+  .sq:hover { scale: 1.07; } .sq:active { scale: 0.93; transition-duration: 0.04s; }
+  .sq:focus-visible { outline-offset: 3px; }
+  .sq.on { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .badge { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--focus); color: var(--surface); box-shadow: 0 0 0 2px var(--surface); animation: pop 0.24s var(--spring); }
+  @keyframes pop { from { scale: 0.3; opacity: 0; } }
+  .mode { display: grid; place-items: center; background: var(--page); box-shadow: inset 0 0 0 1px var(--rim), 0 0 0 1px color-mix(in oklch, var(--ink) 16%, transparent); }
+  .theme { background: linear-gradient(150deg, oklch(0.5 calc(0.092 * var(--c)) var(--h2)), oklch(0.335 calc(0.07 * var(--c)) var(--h)) 72%); }
+  .theme.black { background: #000; box-shadow: inset 0 0 0 1.5px oklch(0.55 calc(0.08 * var(--c)) var(--h)); }
+  .theme svg { display: block; width: 100%; height: 100%; } .theme path { fill: var(--pour); }
+  .now { margin-left: 0.5em; line-height: 1.3; } .now b { display: block; font-weight: 600; } .now small { display: block; }
+  .gap { width: 1px; height: 26px; margin: 0 3px; background: var(--line); }
   .pours { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; }
   .dot { width: 2.1em; height: 2.1em; padding: 0; border-radius: 50%; border: 0; display: grid; place-items: center; }
-  .pours::before { border-radius: 50%; }
+  .pours::before { border-radius: 50%; } .dot:active { scale: 0.88; }
   .custom { display: flex; align-items: center; gap: 0.5em; margin-left: 0.3em; }
   input[type='color'] { appearance: none; width: 2.1em; height: 2.1em; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; overflow: hidden; }
   input[type='color']::-webkit-color-swatch-wrapper { padding: 0; } input[type='color']::-webkit-color-swatch { border: 0; }

@@ -10,7 +10,7 @@
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
   --latched: inset 0 0 0 1px oklch(from var(--pour) calc(l * 0.6) c h / 0.5);
   nav { background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); --lip: transparent; --deep: transparent; }
-  nav::after { display: none; } .brand { text-shadow: none; }
+  nav::after { display: none; }
   .tray { background: none; box-shadow: none; }
   nav button { background: none; box-shadow: none; }
   nav button:hover { --push: 0px; background: color-mix(in oklch, var(--ink) 6%, transparent); box-shadow: none; }
@@ -34,7 +34,7 @@
   --lg: var(--surface); --lg-thick: var(--surface); --lg-light: 0 0 0 1.2px var(--pen); --lg-frost: none;
   font-variant-numeric: lining-nums; h1, h2 { letter-spacing: -0.01em; font-weight: 600; }
   nav { background: var(--surface); box-shadow: inset 0 0 0 1.2px var(--pen), 3px 4px 0 color-mix(in oklch, var(--ink) 11%, transparent); --lip: transparent; --deep: transparent; }
-  nav::after { display: none; } .brand { text-shadow: none; }
+  nav::after { display: none; }
   .tray { background: none; box-shadow: none; gap: 2px; }
   nav button { background: none; box-shadow: none; }
   nav button:hover { --push: 0px; background: none; box-shadow: inset 0 -1.2px 0 var(--pen); }
@@ -86,7 +86,7 @@
   --latched: inset 0 3px 5px oklch(from var(--pour) calc(l * 0.5) c h / 0.5), inset 0 -2px 3px oklch(1 0 0 / 0.25);
   h1, h2 { font-weight: 850; letter-spacing: -0.02em; }
   nav { background: var(--glass); box-shadow: inset 0 3px 5px oklch(1 0 0 / 0.22), inset 0 -6px 12px oklch(0.15 0.03 var(--h) / 0.3), 0 6px 18px oklch(0.2 0.03 var(--h) / 0.22); --lip: transparent; --deep: oklch(0.15 0.03 var(--h) / 0.3); }
-  nav::after { display: none; } .brand { text-shadow: none; }
+  nav::after { display: none; }
   .tray { background: none; box-shadow: none; gap: 5px; }
   nav button { background: color-mix(in oklch, var(--glass), #000 12%); box-shadow: inset 0 1px 2px oklch(1 0 0 / 0.16), inset 0 -2px 3px oklch(0.1 0.03 var(--h) / 0.18); }
   nav button:hover { --push: 0px; background: color-mix(in oklch, var(--glass), #000 20%); box-shadow: inset 0 2px 4px oklch(0.1 0.03 var(--h) / 0.25); }
@@ -112,9 +112,9 @@
   --glass: oklch(0.3 calc(0.08 * var(--c)) var(--h)); --on-glass: #fff; --on-glass-soft: oklch(0.88 calc(0.04 * var(--c)) var(--h));
   --latched: inset 0 2px 0 #0004; --shadow: 4px 4px 0 #0005;
   --lg: var(--surface); --lg-thick: var(--surface); --lg-light: 0 0 0 2px var(--px); --lg-frost: none;
-  h1, h2 { letter-spacing: 0.01em; font-weight: 400; } h1 { font-size: 2.5em; line-height: 0.92; } h2 { font-size: 1.65em; line-height: 0.9; } .brand { font-size: 1.9em; font-weight: 400; letter-spacing: 0.01em; } .scene { shape-rendering: crispEdges; } .lg, .lg-thick, .lg-thick * { border-radius: 0; }
+  h1, h2 { letter-spacing: 0.01em; font-weight: 400; } h1 { font-size: 2.5em; line-height: 0.92; } h2 { font-size: 1.65em; line-height: 0.9; } .scene { shape-rendering: crispEdges; } .lg, .lg-thick, .lg-thick * { border-radius: 0; }
   nav { background: var(--glass); box-shadow: inset 0 0 0 2px var(--px), inset 4px 4px 0 #ffffff2b, inset -4px -4px 0 #0003; --lip: transparent; --deep: #0005; }
-  nav::after { display: none; } .brand { text-shadow: 2px 2px 0 #0006; }
+  nav::after { display: none; }
   .tray { background: none; box-shadow: none; gap: 2px; margin-inline: 0; padding: 0; }
   nav button { background: none; box-shadow: none; transition: none; }
   nav button:hover { --push: 0px; background: none; box-shadow: inset 0 0 0 2px #ffffff59; }
@@ -139,11 +139,11 @@
   --spring: cubic-bezier(0.2, 0.7, 0.2, 1); --settle: cubic-bezier(0.2, 0.7, 0.2, 1);
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
   --glow: 0 0 10px color-mix(in oklch, var(--pour) 42%, transparent);
-  --glass: color-mix(in oklch, var(--bg), #000 30%); --on-glass: var(--ink); --on-glass-soft: var(--soft);
+  --glass: color-mix(in oklab, var(--bg), #000 30%); --on-glass: var(--ink); --on-glass-soft: var(--soft);
   --latched: 0 0 0 1.5px var(--pour), var(--glow);
   h1, h2 { font-weight: 300; letter-spacing: 0.01em; }
   nav { background: var(--glass); box-shadow: inset 0 0 0 1.5px var(--tube), inset 0 0 22px color-mix(in oklch, var(--focus) 12%, transparent); --lip: transparent; --deep: transparent; }
-  .brand { text-shadow: 0 0 12px color-mix(in oklch, var(--pour) 60%, transparent); }
+  .brand { filter: drop-shadow(0 0 7px color-mix(in oklch, var(--pour) 45%, transparent)); }
   .tray { background: none; box-shadow: none; }
   nav button { background: none; box-shadow: none; }
   nav button:hover { --push: 0px; background: color-mix(in oklch, var(--focus) 9%, transparent); box-shadow: inset 0 0 0 1px var(--tube); }
@@ -163,14 +163,42 @@
 /* ---- what the looks do to the page behind, and to the window's own buttons */
 :root[data-look='paper'][data-mode]:not([data-tone='oled']) body { background: radial-gradient(circle, color-mix(in oklch, var(--ink) 13%, transparent) 0.8px, transparent 1.1px) 0 0 / 18px 18px, var(--bg); }
 :root[data-look='glow'][data-mode='dark']:not([data-tone='oled']) body { background: radial-gradient(60% 50% at 70% 0, color-mix(in oklch, var(--focus) 9%, transparent), transparent), var(--bg); }
-:root[data-look='plain'] .keys.keys span, :root[data-look='glow'] .keys.keys span { background: none; box-shadow: none; }
-:root[data-look='plain'] .keys.keys .fill { translate: -22% -8%; opacity: 0; transition: opacity 0.1s; } :root[data-look='plain'] .keys.keys :is(button:hover, .over, .down) .fill { opacity: 1; }
-:root[data-look='glow'] .keys.keys span { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--focus) 45%, transparent); }
-:root[data-look='paper'] .keys.keys span { background: none; box-shadow: inset 0 0 0 1.2px color-mix(in oklch, var(--ink) 72%, transparent); border-radius: 9px 4px 10px 3px / 4px 9px 3px 10px; }
-:root[data-look='deck'] .keys.keys span { background: linear-gradient(#ffffff2b, #0000000a), var(--surface); box-shadow: inset 0 0 0 1px var(--line), 0 3px 0 -0.5px color-mix(in oklch, var(--line), #000 42%); }
-:root[data-look='deck'] .keys.keys :is(button:active, .down) span { scale: 1; translate: 0 2px; box-shadow: inset 0 0 0 1px var(--line), inset 0 2px 4px #0005; }
-:root[data-look='clay'] .keys.keys span { border-radius: 50%; background: var(--surface); box-shadow: inset 0 2px 3px oklch(1 0 0 / 0.38), inset 0 -3px 5px oklch(0.2 0.03 var(--h) / 0.16), 0 1px 4px oklch(0.2 0.03 var(--h) / 0.16); }
-:root[data-look='pixel'] .keys.keys span { border-radius: 0; background: var(--surface); box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ink) 80%, var(--bg)); }
+/* The window's buttons. Every look has its own marks (WindowKeys.svelte), and here its own way of answering the mouse. */
+:root:not([data-look='glass']) .keys.keys .fill { display: none; }
+:root:not([data-look='glass']) .keys.keys span { overflow: visible; transition: none; background: none; box-shadow: none; }
+
+/* Plain: a quiet tile behind the one you point at. */
+:root[data-look='plain'] .keys.keys span { border-radius: 6px; transition: background-color 0.1s; } :root[data-look='plain'] .keys.keys .mark { stroke-width: 1.25; }
+:root[data-look='plain'] .keys.keys :is(button:hover, .over) span { background: color-mix(in oklch, var(--ink) 9%, transparent); } :root[data-look='plain'] .keys.keys :is(button:active, .down) span { scale: 1; background: color-mix(in oklch, var(--ink) 15%, transparent); }
+:root[data-look='plain'] .keys.keys :is(button:hover, .over, .down) .mark { color: inherit; } :root[data-look='plain'] .keys.keys .shut:hover span { background: #c42b1c; } :root[data-look='plain'] .keys.keys .shut:hover .mark { color: #fff; }
+
+/* Paper: pen marks on the page, and a marker swiped across. */
+:root[data-look='paper'] .keys.keys span::before { content: ''; position: absolute; inset: 0.35em -0.1em; background: var(--pour); border-radius: 3px 9px 4px 11px / 9px 3px 10px 4px; rotate: -4deg; clip-path: inset(0 100% 0 0); transition: clip-path 0.16s ease-out; }
+:root[data-look='paper'] .keys.keys :is(button:hover, .over, .down) span::before { clip-path: inset(0); } :root[data-look='paper'] .keys.keys .mark { width: 1.35em; height: 1.35em; stroke-width: 1.35; }
+:root[data-look='paper'] .keys.keys :is(button:active, .down) span { scale: 1; rotate: -3deg; }
+
+/* Deck: metal keys that travel, each with a lamp of its own. */
+:root[data-look='deck'] .keys.keys span { border-radius: 3px; background: linear-gradient(#ffffff2b, #0000000a), var(--surface); box-shadow: inset 0 1px 0 #ffffff3d, inset 0 0 0 1px var(--line), 0 3px 0 -0.5px color-mix(in oklch, var(--line), #000 42%); transition: translate 0.14s var(--spring), box-shadow 0.14s; }
+:root[data-look='deck'] .keys.keys .mark { width: 0.85em; height: 0.85em; margin-top: 0.3em; }
+:root[data-look='deck'] .keys.keys span::after { content: ''; position: absolute; top: 4px; width: 9px; height: 3px; border-radius: 2px; background: color-mix(in oklch, var(--ink) 24%, transparent); transition: background-color 0.1s, box-shadow 0.1s; }
+:root[data-look='deck'] .keys.keys :is(button:hover, .over, .down) span::after { background: var(--pour); box-shadow: 0 0 7px var(--pour); } :root[data-look='deck'] .keys.keys :is(button:hover, .over, .down) .mark { color: inherit; }
+:root[data-look='deck'] .keys.keys :is(button:active, .down) span { scale: 1; translate: 0 2px; transition-duration: 0.03s; box-shadow: inset 0 0 0 1px var(--line), inset 0 2px 4px #0005; }
+
+/* Clay: three pebbles, each squashed a little differently. */
+:root[data-look='clay'] .keys.keys span { border-radius: 1.2em; background: var(--surface); box-shadow: inset 0 2px 3px oklch(1 0 0 / 0.38), inset 0 -3px 5px oklch(0.2 0.03 var(--h) / 0.16), 0 1px 4px oklch(0.2 0.03 var(--h) / 0.16); transition: scale 0.24s var(--spring), background-color 0.12s; }
+:root[data-look='clay'] .keys.keys button:first-child span { height: 1.6em; } :root[data-look='clay'] .keys.keys button:nth-child(2) span { border-radius: 0.72em; }
+:root[data-look='clay'] .keys.keys .mark { width: 1em; height: 1em; stroke-width: 3.2; }
+:root[data-look='clay'] .keys.keys :is(button:hover, .over) span { background: var(--pour); scale: 1.1; } :root[data-look='clay'] .keys.keys :is(button:active, .down) span { background: var(--pour); scale: 1.14 0.8; transition-duration: 0.06s; }
+
+/* Pixel: sprites in bevelled tiles that turn over at once. */
+:root[data-look='pixel'] .keys.keys span { border-radius: 0; background: var(--surface); box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ink) 80%, var(--bg)), inset -4px -4px 0 color-mix(in oklch, var(--ink) 16%, transparent); }
+:root[data-look='pixel'] .keys.keys .mark { width: 16px; height: 16px; shape-rendering: crispEdges; transition: none; }
+:root[data-look='pixel'] .keys.keys :is(button:hover, .over) span { background: var(--pour); } :root[data-look='pixel'] .keys.keys :is(button:active, .down) span { scale: 1; background: var(--pour); box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ink) 80%, var(--bg)), inset 4px 4px 0 #0004; } :root[data-look='pixel'] .keys.keys :is(button:active, .down) .mark { translate: 2px 2px; }
+
+/* Glow: bare tubes, dim until you come near. */
+:root[data-look='glow'] .keys.keys .mark { width: 1.3em; height: 1.3em; stroke-width: 1.5; color: color-mix(in oklch, var(--focus) 72%, var(--ink)); overflow: visible; transition: color 0.12s, filter 0.16s; }
+:root[data-look='glow'] .keys.keys :is(button:hover, .over, .down) .mark { color: oklch(from var(--pour) max(l, 0.72) c h); filter: drop-shadow(0 0 3px var(--pour)) drop-shadow(0 0 7px var(--pour)); }
+:root[data-look='glow'] .keys.keys :is(button:active, .down) span { scale: 0.92; } :root[data-look='glow'][data-mode='light'] .keys.keys :is(button:hover, .over, .down) .mark { color: var(--pour); filter: none; }
 
 /* Languages the looks' own fonts can't write. Each is drawn in one font from Windows, never two in one word. */
 :root:lang(ja) { --cjk: 'Yu Gothic UI', 'Meiryo UI'; }

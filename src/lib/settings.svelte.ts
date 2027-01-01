@@ -1,7 +1,10 @@
 import type { Language } from '../lang/index.svelte'
 import { LOOKS, type LookId } from '../look/looks'
+import { fit, hex } from '../look/colour'
+import type { Paint } from '../look/logo'
 import { palette, type Tone } from '../look/palette'
-import { COLOURED, FOR_OLED, QUIET, RETIRED, THEMES, type ThemeId } from '../look/themes'
+import { BLENDS, COLOURED, FOR_OLED, QUIET, RETIRED, THEMES, type ThemeId } from '../look/themes'
+import { TILE_IDS, type TileId } from '../look/tiles'
 import type { Capture, Rule } from './api'
 
 export type Tool = 'convert' | 'download' | 'compress' | 'video' | 'sound' | 'photo' | 'pdf' | 'record' | 'clean' | 'rename' | 'history'
@@ -12,13 +15,14 @@ const preset = (name: string, p: Partial<Preset>): Preset => ({ name, mode: 'siz
 
 /** What the themes are called. Their colours are in src/look/themes.ts. */
 const THEME_NAMES: Record<ThemeId, string> = {
-  clear: 'Clear', smoke: 'Smoke', porcelain: 'Porcelain', bottle: 'Bottle', seaglass: 'Sea glass', cobalt: 'Cobalt', amethyst: 'Amethyst',
-  damson: 'Damson', claret: 'Claret', copper: 'Copper', tonic: 'Tonic', olive: 'Olive', noir: 'Noir', neon: 'Neon',
+  original: 'Original', clear: 'Clear', smoke: 'Smoke', porcelain: 'Porcelain', bottle: 'Bottle', seaglass: 'Sea glass', cobalt: 'Cobalt', amethyst: 'Amethyst',
+  damson: 'Damson', claret: 'Claret', copper: 'Copper', tonic: 'Tonic', olive: 'Olive',
+  aurora: 'Aurora', sunset: 'Sunset', tide: 'Tide', orchid: 'Orchid', noir: 'Noir', neon: 'Neon',
 }
 export type Glass = Exclude<ThemeId, 'noir' | 'neon'>
 export type Oled = 'noir' | 'neon'
-export const GLASSES = [...QUIET, ...COLOURED] as Glass[]
-/** Made for a black screen, so they only apply in OLED mode. */
+export const GLASSES = [...QUIET, ...COLOURED, ...BLENDS] as Glass[]
+/** Made for a black screen, so they only apply in Onyx. */
 export const OLEDS = FOR_OLED as Oled[]
 export type Mode = 'system' | 'light' | 'slate' | 'dark' | 'oled'
 
@@ -28,11 +32,13 @@ const defaults = {
   /** null follows Windows. */
   language: null as Language | null,
   mode: 'system' as Mode,
-  glass: 'bottle' as Glass,
-  /** Replaces the glass while the mode is OLED. The glass is kept for when it isn't. */
+  glass: 'original' as Glass,
+  /** Replaces the glass while the mode is Onyx. The glass is kept for when it isn't. */
   oled: null as Oled | null,
   /** null follows the theme. */
   pour: null as string | null,
+  /** The app icon. 'theme' is the one in the theme's own colours. */
+  icon: 'theme' as TileId,
   round: 10,
   spacing: 'cosy' as 'cosy' | 'compact',
   text: 14,
@@ -144,7 +150,8 @@ function load(): Settings {
     }
     if (!Object.hasOwn(LOOKS, s.look)) s.look = 'glass'
     if (Object.hasOwn(RETIRED, s.glass)) { const gone = RETIRED[s.glass]; s.glass = gone.theme as Glass; s.pour ??= gone.accent ?? null }
-    if (!GLASSES.includes(s.glass)) s.glass = 'bottle'
+    if (!GLASSES.includes(s.glass)) s.glass = 'original'
+    if (!TILE_IDS.includes(s.icon)) s.icon = 'theme'
     if (s.oled && !OLEDS.includes(s.oled)) s.oled = null
     return s
   } catch {
@@ -156,8 +163,8 @@ export const settings = $state<Settings>(load())
 export const save = () => localStorage.setItem(KEY, JSON.stringify(settings))
 
 export function resetLook() {
-  const { look, mode, glass, oled, pour, round, spacing, text, motion, effects, lite, slim, sounds, volume, previews } = structuredClone(defaults)
-  Object.assign(settings, { look, mode, glass, oled, pour, round, spacing, text, motion, effects, lite, slim, sounds, volume, previews })
+  const { look, mode, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, volume, previews } = structuredClone(defaults)
+  Object.assign(settings, { look, mode, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, volume, previews })
 }
 
 export const compressWith = (p: Omit<Preset, 'name'>, gpu: boolean) =>
@@ -166,6 +173,8 @@ export const compressWith = (p: Omit<Preset, 'name'>, gpu: boolean) =>
 const night = matchMedia('(prefers-color-scheme: dark)')
 let dark = $state(night.matches)
 night.onchange = () => (dark = night.matches)
+/** What Auto means at the moment. */
+export const autoTone = (): Tone => (dark ? 'dark' : 'light')
 /** Which set of colours is on screen now. */
 export const tone = (): Tone => (settings.mode === 'system' ? (dark ? 'dark' : 'light') : settings.mode)
 /** A theme as the sidebar's glass wants it: h is the glass, h2 the light coming through it, c how strong the colour is, pour the liquid. */
@@ -178,13 +187,20 @@ export const theme = () => look(worn())
 /** Every colour in use. Text and edges in it can always be seen, whatever the theme or accent. */
 const colours = $derived(palette(THEMES[worn()], tone(), { accent: settings.pour }))
 export const pourColour = () => colours.pour
+/** The app icon in the theme's colours. It's drawn as for a dark room even in Light: the taskbar isn't the page. */
+export function paint(): Paint {
+  const t = THEMES[worn()], [h, h2, c] = t.frame, p = palette(t, 'dark', { accent: settings.pour })
+  return { tile: hex(fit([0.27, c * 0.95, h])), tile2: hex(fit([0.43, c * 1.3, h2])), glass: hex(fit([0.94, Math.min(0.03, c * 0.3), h])), pale: p['pour-pale'], pour: p.pour, deep: p['pour-deep'] }
+}
+/** What a mode looks like: its page, a card on it, and an edge. */
+export const modeColours = (t: Tone) => { const p = palette(THEMES.original, t); return [p.bg, p.surface, p.line] }
 
 export function applyLook(systemSolid: boolean, systemStill: boolean, slow: boolean) {
   const root = document.documentElement
   const glass = theme()
   const p = colours
   const darkText = p['on-pour'] !== '#ffffff'
-  // Slate and OLED are both dark, with their own greys on top.
+  // Ash and Onyx are both dark, with their own greys on top.
   root.dataset.mode = tone() === 'light' ? 'light' : 'dark'
   root.dataset.tone = tone()
   root.dataset.look = settings.look

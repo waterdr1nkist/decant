@@ -3,6 +3,7 @@
 // always be seen, whatever the theme and whatever colour someone picks. The targets and where they come from: docs/DESIGN.md.
 import { against, contrast, fit, hex, lch, most, veil, type Lch } from './colour.ts'
 
+/** On screen these are Light, Ash, Dark and Onyx. The names here are older, and people have them saved. */
 export type Tone = 'light' | 'slate' | 'dark' | 'oled'
 /** How much colour the sidebar has. */
 export type Frame = 'quiet' | 'tinted' | 'deep'
@@ -19,8 +20,8 @@ type Role = 'bg' | 'sunk' | 'surface' | 'raised' | 'hover' | 'held' | 'line' | '
 /** Lightness of each grey, and how much of the theme's strength it takes. Light comes from above: what's nearer is lighter. */
 const GREYS: Record<Tone, Record<Role, readonly [l: number, k: number]>> = {
   light: { bg: [0.968, 0.34], sunk: [0.937, 0.5], surface: [0.995, 0.08], raised: [1, 0], hover: [0.955, 0.45], held: [0.92, 0.6], line: [0.88, 0.62], edge: [0.625, 1], soft: [0.46, 1], ink: [0.235, 0.8], tint: [0.94, 2] },
-  slate: { bg: [0.315, 0.85], sunk: [0.277, 0.8], surface: [0.358, 0.9], raised: [0.4, 0.95], hover: [0.392, 0.95], held: [0.425, 1], line: [0.455, 1.1], edge: [0.668, 1.2], soft: [0.835, 0.7], ink: [0.96, 0.3], tint: [0.405, 2.5] },
-  dark: { bg: [0.19, 0.55], sunk: [0.16, 0.5], surface: [0.232, 0.65], raised: [0.275, 0.7], hover: [0.268, 0.7], held: [0.3, 0.8], line: [0.335, 0.9], edge: [0.55, 1.2], soft: [0.785, 0.7], ink: [0.94, 0.3], tint: [0.285, 2.5] },
+  slate: { bg: [0.325, 0.85], sunk: [0.287, 0.8], surface: [0.366, 0.9], raised: [0.405, 0.95], hover: [0.392, 0.95], held: [0.425, 1], line: [0.455, 1.1], edge: [0.668, 1.2], soft: [0.835, 0.7], ink: [0.96, 0.3], tint: [0.405, 2.5] },
+  dark: { bg: [0.208, 0.5], sunk: [0.176, 0.5], surface: [0.25, 0.6], raised: [0.29, 0.7], hover: [0.284, 0.7], held: [0.314, 0.8], line: [0.348, 0.9], edge: [0.55, 1.2], soft: [0.785, 0.7], ink: [0.94, 0.3], tint: [0.285, 2.5] },
   oled: { bg: [0, 0], sunk: [0, 0], surface: [0.17, 0.5], raised: [0.215, 0.6], hover: [0.21, 0.6], held: [0.245, 0.7], line: [0.31, 0.9], edge: [0.512, 1.2], soft: [0.77, 0.65], ink: [0.905, 0.25], tint: [0.24, 2.3] },
 }
 /** Contrast aimed for on the page and on cards. The same WCAG number is harder to read in the dark, so dark tones aim higher. */
@@ -59,7 +60,8 @@ export function shade([l, c, h]: Lch, to: number, strength = 1): Lch {
   return fit([to, c * strength, (h + turn + 360) % 360])
 }
 
-const SLATE = [257, 0.023] as const
+// Ash is a grey of its own, a hair cooler than neutral.
+const ASH = [266, 0.011] as const
 /** Two greys mixed the way light mixes: opposite ones cancel out. */
 function lean([h, c]: readonly [number, number], [H, C]: readonly [number, number], t: number): [number, number] {
   const r = Math.PI / 180, a = c * (1 - t) * Math.cos(h * r) + C * t * Math.cos(H * r), b = c * (1 - t) * Math.sin(h * r) + C * t * Math.sin(H * r)
@@ -91,8 +93,7 @@ function settle([l, c, h]: Lch, tone: Tone): Lch {
 }
 
 export function palette(theme: Theme, tone: Tone, { frame = 'tinted', more = false, accent = null }: Options = {}): Palette {
-  // Slate is a colour of its own, a blue-grey, so there the theme only leans on it.
-  const [hue, strength] = tone === 'slate' ? lean(theme.grey, SLATE, 0.85) : theme.grey
+  const [hue, strength] = tone === 'slate' ? lean(theme.grey, ASH, 0.65) : theme.grey
   const need = (n: number) => (more ? n * 1.3 : n), least = (n: number) => (more ? n * 1.4 : n)
   const grey = (r: Role): Lch => {
     const [l, k] = GREYS[tone][r]

@@ -1,6 +1,8 @@
 // The window itself: its state, its icon, and the questions asked before it closes. Where it opens is remembered in src-tauri/src/frame.rs.
-import { Image as Icon } from '@tauri-apps/api/image'
+import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import type { Paint } from '../look/logo'
+import { TILES, type TileId } from '../look/tiles'
 
 const win = getCurrentWindow()
 export const frame = $state({ big: false, full: false, away: false })
@@ -32,20 +34,30 @@ export function follow() {
   look()
 }
 
-/** The taskbar button wears the theme too. */
-export async function dress(back: string, glass: string, pour: string) {
-  const { flask } = await import('./flask')
-  const px = 64
-  const canvas = new OffscreenCanvas(px, px)
-  const g = canvas.getContext('2d')!
-  const k = px / 512
-  g.scale(k, k)
-  g.fillStyle = back
-  g.beginPath(); g.roundRect(0, 0, 512, 512, 112); g.fill()
-  const shape = new Path2D()
-  shape.addPath(new Path2D(flask), new DOMMatrix().translate(256, 256).rotate(38).translate(-256, -256))
-  g.clip(shape)
-  g.fillStyle = glass; g.fillRect(0, 0, 512, 512)
-  g.fillStyle = pour; g.fillRect(0, 262, 512, 250)
-  await win.setIcon(await Icon.new(new Uint8Array(g.getImageData(0, 0, px, px).data.buffer), px, px))
+/** Every size Windows asks for. Same list as in src-tauri/src/icon.rs. */
+const SIZES = [256, 64, 48, 40, 32, 24, 20, 16]
+let wearing = ''
+/** Puts the chosen icon on the window, the taskbar, the icon by the clock and Decant's own shortcuts. */
+export async function dress(icon: TileId, paint: Paint) {
+  const art = TILES[icon].draw('i', paint)
+  if (art === wearing) return
+  wearing = art
+  const out = new Uint8Array(SIZES.reduce((n, s) => n + s * s * 4, 0))
+  let at = 0
+  for (const px of SIZES) {
+    // Small ones lose a little of the tile's edge, so the mark itself is larger.
+    const trim = px > 48 ? 0 : px > 24 ? 14 : 26
+    const img = new Image(px, px)
+    img.src = `data:image/svg+xml,${encodeURIComponent(art.replace('viewBox="0 0 512 512"', `width="${px}" height="${px}" viewBox="0 0 512 512"`))}`
+    await img.decode()
+    const g = new OffscreenCanvas(px, px).getContext('2d')!
+    // A smaller mark on the same rounded tile: drawn slightly enlarged, then cut to the tile's own corners.
+    g.beginPath(); g.roundRect(0, 0, px, px, px * 0.25); g.clip()
+    const k = px / (512 - trim * 2)
+    g.drawImage(img, -trim * k, -trim * k, 512 * k, 512 * k)
+    out.set(g.getImageData(0, 0, px, px).data, at)
+    at += px * px * 4
+  }
+  // The theme may have changed again while this was being drawn.
+  if (art === wearing) await invoke('wear_icon', out)
 }

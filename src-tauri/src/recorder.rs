@@ -113,7 +113,7 @@ fn tray(app: &AppHandle, n: &Now) -> tauri::Result<()> {
     if n.clips.is_some() { menu.append(&item("off", say("Turn off instant replay"))?)?; }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&item("quit", say("Quit Decant"))?)?;
-    let icon = drop_icon(if n.recording.is_some() { 0xE5_3935 } else { record::colour() });
+    let Some(icon) = clock_icon(n.recording.is_some()).or_else(|| app.default_window_icon().cloned().map(Image::to_owned)) else { return Ok(()) };
     let tip = say(if n.paused { "Recording paused" } else if n.recording.is_some() { "Decant is recording" } else { "Decant: instant replay is on" });
     if let Some(t) = app.tray_by_id(TRAY) {
         t.set_menu(Some(menu))?;
@@ -139,24 +139,24 @@ fn tray(app: &AppHandle, n: &Now) -> tauri::Result<()> {
     Ok(())
 }
 
-/// A drop, 32 pixels across, in the given colour with a dark edge so it shows on any taskbar.
-fn drop_icon(colour: u32) -> Image<'static> {
-    const N: i32 = 32;
-    // How far a point is outside the drop: a circle with a tip on top.
-    let out = |x: f32, y: f32| {
-        let (dx, dy) = (x - 16.0, y - 19.5);
-        let circle = dx.hypot(dy) - 10.0;
-        let tip = if y < 19.5 { dx.abs() * 0.88 - (y - 1.0) * 0.47 } else { 99.0 };
-        circle.min(tip.max(y - 19.5))
-    };
-    let mut px = Vec::with_capacity((N * N * 4) as usize);
-    for y in 0..N { for x in 0..N {
-        let d = out(x as f32 + 0.5, y as f32 + 0.5);
-        let (inside, edge) = ((0.5 - d - 1.2).clamp(0.0, 1.0), (0.5 - d + 0.6).clamp(0.0, 1.0));
-        for shift in [16, 8, 0] { px.push((((colour >> shift) & 255) as f32 * inside + 24.0 * (1.0 - inside)) as u8); }
-        px.push((edge * 255.0) as u8);
-    } }
-    Image::new_owned(px, N as u32, N as u32)
+/// Decant's own icon, the one on the taskbar. While it records, there's a red light in the corner.
+fn clock_icon(recording: bool) -> Option<Image<'static>> {
+    const N: u32 = 32;
+    let mut px = crate::icon::pixels(N)?;
+    if recording {
+        for (i, p) in px.chunks_exact_mut(4).enumerate() {
+            let (x, y) = ((i as u32 % N) as f32 + 0.5, (i as u32 / N) as f32 + 0.5);
+            let far = (x - 23.5).hypot(y - 23.5);
+            let (ring, light) = ((9.0 - far).clamp(0.0, 1.0), (7.0 - far).clamp(0.0, 1.0));
+            // A gap around the light keeps it apart from the icon, whatever colour that is.
+            let keep = 1.0 - ring;
+            let was = p[3] as f32 / 255.0 * keep;
+            let all = was + light * (1.0 - was);
+            for (c, red) in p[..3].iter_mut().zip([0xFF, 0x3B, 0x30]) { *c = if all > 0.0 { ((*c as f32 * was + red as f32 * light * (1.0 - was)) / all) as u8 } else { 0 }; }
+            p[3] = (all * 255.0) as u8;
+        }
+    }
+    Some(Image::new_owned(px, N, N))
 }
 
 fn pressed(app: &AppHandle, key: i32) {
