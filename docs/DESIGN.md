@@ -36,10 +36,10 @@ so it always stands out. Each glass has a second hue for the light coming throug
 
 | Theme | Glass | Pour |
 |---|---|---|
-| Clear | almost no colour | blue |
+| Clear (default) | almost no colour | blue |
 | Smoke | cool grey-blue | pale blue, deeper in Light |
 | Porcelain | warm grey | terracotta |
-| Bottle (default) | bottle green, lit yellow-green | amber |
+| Bottle | bottle green, lit yellow-green | amber |
 | Sea glass | worn green-blue | sand |
 | Cobalt | apothecary blue | apricot |
 | Amethyst | violet, lit blue | lime |
@@ -66,7 +66,13 @@ you had before comes back when you leave it.
 | OLED | A black window with the pixels off. Shadows can't show on black, so edges are drawn with light |
 
 There's no title bar, so the page reaches every edge of the window. The hairline round it follows the theme on
-Windows 11, and so does the bottle in the sidebar and on the taskbar.
+Windows 11, and so does the D in the sidebar and on the taskbar.
+
+### The logo
+
+The mark is a D that's also a glass, half full. Its outline is as thick and as bright as the letters after it, and the liquid stays inside.
+Without the outline, the empty half faded into the sidebar and the name read as "ecant". The D has to be a letter first and a glass second.
+`scripts/app-icon.mjs` writes the logo's files from the drawing the app uses, in the colours of Clear.
 
 Greys are defined in OKLCH, which keeps contrast the same when the hue changes. Text on the pour
 colour switches between dark and light by measured contrast. The pour is never used for body text.

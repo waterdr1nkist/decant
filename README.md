@@ -51,7 +51,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **By itself.** Right-click a file in Windows to convert, compress or edit it (on Windows 11, under **Show more options**). Watch a folder, and anything put in it is handled for you. Copy a YouTube link, and Decant offers to download it. The last two are off until you switch them on.
 
-**Make it yours.** Seven looks that change the materials, icons, fonts, jars, sounds and movement: Glass, Plain, Paper, Deck, Clay, Pixel and Glow. Nineteen themes, any accent colour, 22 app icons, and Light, Ash, Dark or Onyx (true black), see-through or solid bars, corner roundness, text size and spacing, and click, typing and clip sounds if you like them. Reorder the tools, or hide the ones you don't use.
+**Make it yours.** Seven looks that change the materials, icons, fonts, jars, sounds and movement: Glass, Plain, Paper, Deck, Clay, Pixel and Glow. Nineteen themes, any accent colour, 23 app icons, and Light, Ash, Dark or Onyx (true black), see-through or solid bars, corner roundness, text size and spacing, and click, typing and clip sounds if you like them. Reorder the tools, or hide the ones you don't use.
 
 ![Appearance settings](docs/screenshots/settings.png)
 
