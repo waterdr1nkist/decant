@@ -72,6 +72,7 @@
   if (!opens) setTimeout(welcome, 200)
 
   const painted = new Promise<void>((ok) => new PerformanceObserver((_, o) => { o.disconnect(); ok() }).observe({ type: 'paint', buffered: true }))
+  $effect(() => { if (app.view) nav?.querySelector('.files .here')?.scrollIntoView({ block: 'nearest' }) })
   $effect(() => {
     applyLook(systemSolid, systemStill, slow)
     // Windows' own menus and file windows follow the app's light or dark choice.
@@ -297,7 +298,7 @@
       {#if capture.length}<div class="tray">{#each capture as tool (tool)}{@render key(tool, 23)}{/each}</div>{/if}
       <Keys {slim} part="anywhere" />
     </section>
-    <div class="tray" role="group" aria-label="Files">{#each files as tool (tool)}{@render key(tool, 19)}{/each}</div>
+    <div class="tray files" role="group" aria-label="Files">{#each files as tool (tool)}{@render key(tool, 19)}{/each}</div>
     <Keys {slim} part="here" />
     <div class="tray end">
     {#if update.version}
@@ -393,6 +394,7 @@
   nav button.here:active { --push: 2px; }
   /* Its leading edge sets off first, so it stretches like a drop of liquid and then gathers itself. */
   nav::before {
+    position-visibility: anchors-visible;
     inset: anchor(top) anchor(right) anchor(bottom) anchor(left); width: auto; height: auto; border-radius: var(--round);
     transition: 0.2s var(--settle); transition-property: top, bottom, left, right; transition-duration: 0.23s, 0.17s, 0.2s, 0.2s;
   }
@@ -411,6 +413,8 @@
   .slim nav b { position: absolute; top: 6px; right: 6px; }
   /* A dozen tools have to fit in the smallest window. */
   @media (max-height: 760px) { .studio { margin-bottom: 0.5em; } .studio .tray button { flex-direction: row; gap: 0.5em; min-height: 2.7em; padding: 0 0.4em; } .studio .tray button :global(svg) { width: 19px; height: 19px; } nav { padding-block: 0.6em; } .brand { padding-block: 0.3em 0.9em; } }
+  /* A short window can't fit every tool, so these scroll rather than slide under Settings. */
+  .files { overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; }
   .tray.end { flex: none; } .tray.end button { flex-basis: auto; min-height: 2.3em; }
   .slim nav { align-items: center; overflow-x: hidden; } .slim .tray { padding-inline: 4px; }
   .slim .brand { padding-inline: 0; } .slim .studio { margin-inline: 0; } .slim .studio .tray { flex-direction: column; } .slim .studio .tray button { flex: none; min-height: 2.9em; padding: 0; }

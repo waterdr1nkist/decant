@@ -49,5 +49,5 @@
   /* When it's short of height, the two that work everywhere stay. */
   @media (height < 900px) { .own { padding: 0; } p { display: none; } }
   /* In the smallest window the tools need the room more. */
-  @media (height < 520px) { .slim { display: none; } }
+  @media (height < 600px) { .slim { display: none; } }
 </style>
