@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { AppWindow, Circle, Crop, FolderOpen, Minimize2, Monitor, RefreshCw, Save, Scissors, Square } from '../look/icons'
+  import { AppWindow, Circle, Crop, FolderOpen, Minimize2, Monitor, RefreshCw, Save, Scissors, Square, Pause, Play } from '../look/icons'
   import { onMount } from 'svelte'
   import { api, clock, picture, type Source, type Sources } from '../lib/api'
   import { app, queue, say, show } from '../lib/app.svelte'
@@ -52,7 +52,7 @@
   }
   onMount(() => {
     look()
-    const t = setInterval(() => { if (rec.on) time = (performance.now() - rec.since) / 1000 }, 250)
+    const t = setInterval(() => { if (rec.on && !rec.paused) time = (performance.now() - rec.since) / 1000 }, 250)
     return () => { clearInterval(t); if (shot) URL.revokeObjectURL(shot.url) }
   })
   // Whatever was on the screen has changed by the time a recording is over.
@@ -71,8 +71,8 @@
     <div class="left">
       {#if tab.now === 'record'}
         {#if rec.on}
-          <div class="stage taping" role="status"><Jar size={118} level={0.35 + 0.55 * ((time % 60) / 60)} state="running" />
-            <div><h2 class="num"><i></i>{clock(Math.max(1, time)) }</h2><p>Recording. Press <b>{settings.keys.record}</b> in any app to stop.</p></div></div>
+          <div class="stage taping" role="status"><Jar size={118} level={0.35 + 0.55 * ((time % 60) / 60)} state={rec.paused ? 'ready' : 'running'} />
+            <div><h2 class="num"><i></i>{clock(Math.max(1, time)) }</h2><p>{rec.paused ? 'Paused.' : 'Recording.'} Press <b>{settings.keys.record}</b> in any app to stop.</p></div></div>
         {:else}
           <div class="pick">
             <select aria-label="What to record" value={picked} onchange={(e) => choose(e.currentTarget.value)}>
@@ -140,7 +140,8 @@
   {#snippet foot()}
     <SaveTo bind:dir={settings.recordDir} fallback="Videos\Decant" />
     <button class="btn bare" onclick={() => api.record.folder(settings.recordDir).then(api.openFolder).catch((e) => say(String(e), true))}><FolderOpen size={16} />Open folder</button>
-    {#if rec.on}<button class="btn big halt" disabled={rec.stopping} onclick={stop}><Square size={14} fill="currentColor" />{rec.stopping ? 'Saving' : 'Stop recording'}</button>
+    {#if rec.on}<button class="btn big" disabled={rec.stopping} onclick={() => api.record.pause(!rec.paused)}>{#if rec.paused}<Play size={16} />Resume{:else}<Pause size={16} />Pause{/if}</button>
+      <button class="btn big halt" disabled={rec.stopping} onclick={stop}><Square size={14} fill="currentColor" />{rec.stopping ? 'Saving' : 'Stop recording'}</button>
     {:else if tab.now === 'record'}<button class="btn pour big" disabled={rec.starting} onclick={start}><Circle size={14} fill="currentColor" />Record {o.area ? 'area' : o.source.kind === 'window' ? 'window' : 'screen'}</button>{/if}
   {/snippet}
 </Page>

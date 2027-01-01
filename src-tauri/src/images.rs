@@ -70,7 +70,7 @@ fn load_svg(src: &Path) -> Res<DynamicImage> {
 /// A small JPEG that shows what a file is: the picture, a moment from the video, the first page, or an album's cover.
 pub fn thumb(src: &Path) -> Res<Vec<u8>> {
     let small = match kind_of(src) {
-        Some(Kind::Image) => load(src, &Staging::new(&std::env::temp_dir())?, &Ctx::new(Default::default(), |_, _| {}))?.plain(),
+        Some(Kind::Image) => load(src, &Staging::new(&std::env::temp_dir())?, &Ctx::quiet())?.plain(),
         Some(Kind::Pdf) => pdf::first_page(src, 200)?,
         // A second in, because many videos start black. Shorter ones have nothing there.
         Some(Kind::Video) => image::load_from_memory(&video::frame(src, 1.0).or_else(|_| video::frame(src, 0.0))?).map_err(|e| e.to_string())?,

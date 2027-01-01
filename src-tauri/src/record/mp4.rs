@@ -4,6 +4,7 @@
 use super::audio::{BLOCK, RATE, mix};
 use super::buffer::{Event, Packet, SECOND, Snapshot, Sound, VideoFormat};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::SystemInformation::GetLocalTime;
@@ -21,6 +22,11 @@ pub struct Mp4Writer {
     base: Option<i64>,
     /// Sound that arrived before the first keyframe did.
     early_audio: Vec<Sound>,
+    /// The time being written: where it starts, and where it stops while the recording is paused.
+    from: i64,
+    to: Option<i64>,
+    /// When the last frame ends.
+    end: i64,
 }
 
 pub fn pack(high: u32, low: u32) -> u64 {
@@ -91,12 +97,14 @@ pub fn part_names(clip: &Path) -> [PathBuf; 2] {
 }
 
 impl Mp4Writer {
-    pub fn new(path: &Path, f: &VideoFormat, apart: bool) -> Result<Self> {
+    /// `safe` writes it in pieces of a few seconds that play even if the rest never comes. See `settle`.
+    pub fn new(path: &Path, f: &VideoFormat, apart: bool, safe: bool) -> Result<Self> {
         unsafe {
             let mut attributes = None;
-            MFCreateAttributes(&mut attributes, 1)?;
+            MFCreateAttributes(&mut attributes, 2)?;
             let attributes = attributes.unwrap();
             attributes.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1)?;
+            if safe { attributes.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_FMPEG4)?; }
             let writer = MFCreateSinkWriterFromURL(&HSTRING::from(path), None, &attributes)?;
 
             // Same type in and out: the video is copied into the file, not encoded again.
@@ -118,7 +126,7 @@ impl Mp4Writer {
             }
 
             writer.BeginWriting()?;
-            Ok(Mp4Writer { writer, video, audio, parts, frame: SECOND / f.fps as i64, base: None, early_audio: Vec::new() })
+            Ok(Mp4Writer { writer, video, audio, parts, frame: SECOND / f.fps as i64, base: None, early_audio: Vec::new(), from: 0, to: None, end: 0 })
         }
     }
 
@@ -127,14 +135,31 @@ impl Mp4Writer {
     }
 
     pub fn write_video(&mut self, p: &Packet) -> Result<()> {
-        if self.base.is_none() && !p.key {
+        // A file can only start, or go on after a pause, with a whole picture.
+        if (self.base.is_none() || self.to.is_some()) && !p.key {
             return Ok(());
         }
-        let base = *self.base.get_or_insert(p.pts);
+        let base = match (self.base, self.to) {
+            (None, _) => p.pts,
+            // The paused time is taken out of everything that follows.
+            (Some(b), Some(to)) => b + p.pts - to,
+            (Some(b), None) => b,
+        };
+        if self.base.is_none() || self.to.take().is_some() {
+            self.from = p.pts;
+        }
+        self.base = Some(base);
         for a in std::mem::take(&mut self.early_audio) {
             self.write_audio(&a)?;
         }
+        self.end = p.pts + self.frame;
         self.write(self.video, p.pts - base, self.frame, p.key, &p.data)
+    }
+
+    /// Leaves out everything until the next frame that's written.
+    pub fn pause(&mut self) {
+        if self.base.is_some() && self.to.is_none() { self.to = Some(self.end); }
+        self.early_audio.clear();
     }
 
     pub fn write_audio(&mut self, s: &Sound) -> Result<()> {
@@ -142,10 +167,12 @@ impl Mp4Writer {
             self.early_audio.push(s.clone());
             return Ok(());
         };
-        let (pc, Some(mic)) = s else { return write_sound(&self.writer, self.audio, base, &s.0) };
-        write_sound(&self.writer, self.audio, base, &mix(pc.clone(), &mut [mic.clone()].into(), 100))?;
+        if self.to.is_some() { self.early_audio.push(s.clone()); }
+        let time = (base, self.from, self.to);
+        let (pc, Some(mic)) = s else { return write_sound(&self.writer, self.audio, time, &s.0) };
+        write_sound(&self.writer, self.audio, time, &mix(pc.clone(), &mut [mic.clone()].into(), 100))?;
         for ((writer, track), p) in self.parts.iter().zip([pc, mic]) {
-            write_sound(writer, *track, base, p)?;
+            write_sound(writer, *track, time, p)?;
         }
         Ok(())
     }
@@ -161,15 +188,16 @@ impl Mp4Writer {
     }
 }
 
-fn write_sound(writer: &IMFSinkWriter, track: u32, base: i64, p: &Packet) -> Result<()> {
-    // Cut off sound from before the first frame.
-    let early = ((base - p.pts).max(0) * RATE / SECOND * BLOCK) as usize;
-    if early >= p.data.len() {
+/// Writes the part of a sound that's between `from` and `to`. `base` is the time that's 0 in the file.
+fn write_sound(writer: &IMFSinkWriter, track: u32, (base, from, to): (i64, i64, Option<i64>), p: &Packet) -> Result<()> {
+    let at = |time: i64| (((time - p.pts).max(0) * RATE / SECOND * BLOCK) as usize).min(p.data.len());
+    let (start, end) = (at(from), to.map_or(p.data.len(), at));
+    if start >= end {
         return Ok(());
     }
-    let data = &p.data[early..];
+    let data = &p.data[start..end];
     let duration = data.len() as i64 / BLOCK * SECOND / RATE;
-    unsafe { writer.WriteSample(track, &sample((p.pts - base).max(0), duration, false, data)?) }
+    unsafe { writer.WriteSample(track, &sample((p.pts.max(from) - base).max(0), duration, false, data)?) }
 }
 
 /// `<folder>\<kind> 2026-12-27 18-30-05.mp4`, with a number added if that name is taken.
@@ -192,7 +220,7 @@ pub fn new_path(folder: &Path, kind: &str) -> std::io::Result<PathBuf> {
 pub fn save_replay(folder: &Path, kind: &str, s: Snapshot) -> std::result::Result<PathBuf, String> {
     let path = new_path(folder, kind).map_err(|e| e.to_string())?;
     let write = || -> Result<()> {
-        let mut w = Mp4Writer::new(&path, &s.format, s.apart)?;
+        let mut w = Mp4Writer::new(&path, &s.format, s.apart, false)?;
         let mut audio = s.audio.iter().peekable();
         for v in &s.video {
             w.write_video(&v.load()?)?;
@@ -206,35 +234,181 @@ pub fn save_replay(folder: &Path, kind: &str, s: Snapshot) -> std::result::Resul
     Ok(path)
 }
 
-/// Writes events until the sender is dropped. A display change starts a new file.
-pub fn record(folder: &Path, kind: &str, events: Receiver<Event>) -> std::result::Result<Vec<PathBuf>, String> {
-    let mut files = Vec::new();
+/// What a recording is called until it's finished. Whatever goes wrong, this file plays up to its last few seconds.
+const GROWING: &str = " (recording).mp4";
+
+/// Turns a file that was written in pieces into an ordinary MP4, without touching its picture or sound.
+/// If that fails, for example because the drive is full, the pieces are kept: most programs play those too.
+pub fn settle(growing: &Path) -> std::result::Result<PathBuf, String> {
+    let name = growing.file_name().unwrap_or_default().to_string_lossy();
+    let want = growing.with_file_name(format!("{}.mp4", name.strip_suffix(GROWING).unwrap_or(&name)));
+    let made = growing.with_extension("tmp");
+    let long = |p: &Path| crate::media::probe(p).map(|i| i.duration);
+    let args = crate::media::Args::default().input(growing).s("-map 0 -c copy -f mp4").one(&made);
+    let fine = crate::media::ffmpeg(args, 0.0, &crate::proc::Ctx::quiet(), "", 0.0, 1.0).is_ok()
+        // Looked at before the first one goes.
+        && matches!((long(growing), long(&made)), (Ok(a), Ok(b)) if b > 0.0 && b + 2.0 > a);
+    let out = crate::proc::unique(&want);
+    let from = if fine { &made } else { let _ = std::fs::remove_file(&made); growing };
+    std::fs::rename(from, &out).map_err(|e| format!("Couldn't save {}: {e}", out.display()))?;
+    if fine { let _ = std::fs::remove_file(growing); }
+    Ok(out)
+}
+
+/// Recordings that were cut off by a crash or a power cut, made whole. Only for when nothing is being recorded.
+pub fn rescue(folder: &Path) -> Vec<PathBuf> {
+    let files = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path());
+    files.filter(|p| p.to_string_lossy().ends_with(GROWING)).filter_map(|p| {
+        // A few hundred bytes are only the start of a file, with nothing in it yet.
+        if crate::media::probe(&p).is_err() { if std::fs::metadata(&p).is_ok_and(|m| m.len() < 4096) { let _ = std::fs::remove_file(&p); } return None }
+        settle(&p).ok()
+    }).collect()
+}
+
+/// Bytes free on the drive this folder is on.
+fn room(folder: &Path) -> Option<u64> {
+    let mut free = 0;
+    unsafe { windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(&HSTRING::from(folder), Some(&mut free), None, None) }.ok()?;
+    Some(free)
+}
+/// Stopping here leaves enough to finish the file, and Windows something to breathe.
+const LEAST_ROOM: u64 = 300 << 20;
+
+/// Writes events until the sender is dropped. A display change starts a new file, and nothing is written while `paused`.
+/// The second half of the answer is what ended it early.
+pub fn record(folder: &Path, kind: &str, events: Receiver<Event>, paused: &AtomicBool) -> (Vec<PathBuf>, Option<String>) {
+    let mut files: Vec<PathBuf> = Vec::new();
     let mut writer: Option<Mp4Writer> = None;
-    let text = |e: windows::core::Error| e.message().to_string();
-    for event in events {
-        match event {
-            Event::Format(f, apart) => {
-                if let Some(w) = writer.take() {
-                    w.finish().map_err(text)?;
+    let mut looked = std::time::Instant::now();
+    let run = || -> std::result::Result<(), String> {
+        let text = |e: windows::core::Error| e.message().to_string();
+        for event in events {
+            let rest = paused.load(Ordering::Relaxed);
+            match event {
+                Event::Format(f, apart) => {
+                    if let Some(w) = writer.take() {
+                        w.finish().map_err(text)?;
+                    }
+                    let path = new_path(folder, kind).map_err(|e| e.to_string())?;
+                    let path = path.with_file_name(format!("{}{GROWING}", path.file_stem().unwrap_or_default().to_string_lossy()));
+                    writer = Some(Mp4Writer::new(&path, &f, apart, true).map_err(text)?);
+                    files.push(path);
                 }
-                let path = new_path(folder, kind).map_err(|e| e.to_string())?;
-                writer = Some(Mp4Writer::new(&path, &f, apart).map_err(text)?);
-                files.push(path);
+                Event::Video(p) => {
+                    if let Some(w) = &mut writer {
+                        if rest { w.pause() } else { w.write_video(&p).map_err(text)? }
+                    }
+                }
+                Event::Audio(p) => {
+                    if let Some(w) = &mut writer {
+                        if !rest || w.to.is_none() { w.write_audio(&p).map_err(text)?; }
+                    }
+                }
             }
-            Event::Video(p) => {
-                if let Some(w) = &mut writer {
-                    w.write_video(&p).map_err(text)?;
-                }
-            }
-            Event::Audio(p) => {
-                if let Some(w) = &mut writer {
-                    w.write_audio(&p).map_err(text)?;
-                }
+            if looked.elapsed().as_secs() >= 2 {
+                looked = std::time::Instant::now();
+                if room(folder).is_some_and(|r| r < LEAST_ROOM) { return Err(FULL.into()); }
             }
         }
+        Ok(())
+    };
+    let ended = run().err();
+    // Even after something went wrong: what's there already can be kept.
+    let last = writer.and_then(|w| w.finish().err()).map(|e| e.message().to_string());
+    let made = files.iter().filter(|f| crate::media::probe(f).is_ok()).filter_map(|f| settle(f).ok()).collect();
+    (made, ended.or(last))
+}
+pub const FULL: &str = "The drive is almost full, so the recording was stopped and saved.";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::record::audio;
+    use std::sync::{Arc, mpsc};
+
+    /// Ten seconds of video with a beep every second, as the recorder would hand it over.
+    fn events() -> Vec<Event> {
+        let d = tempfile::tempdir().unwrap();
+        let out = d.path().join("v.h264");
+        let ok = crate::proc::quiet(crate::proc::tool("ffmpeg.exe")).args("-loglevel error -f lavfi -i testsrc2=s=320x240:r=30:d=10 -pix_fmt yuv420p -c:v libx264 -preset ultrafast -tune zerolatency -x264-params slices=1:aud=1:scenecut=0 -g 30 -bf 0".split(' ')).arg(&out).status().unwrap().success();
+        assert!(ok);
+        let all = std::fs::read(&out).unwrap();
+        // Every frame starts with a marker: 0 0 0 1 9.
+        let at: Vec<_> = all.windows(5).enumerate().filter(|(_, w)| *w == [0, 0, 0, 1, 9]).map(|(i, _)| i).chain([all.len()]).collect();
+        let frames: Vec<&[u8]> = at.windows(2).map(|w| &all[w[0]..w[1]]).collect();
+        assert_eq!(frames.len(), 300);
+        let sps = all.windows(4).position(|w| w == [0, 0, 1, 0x67]).unwrap() - 1;
+        let idr = all.windows(4).position(|w| w == [0, 0, 1, 0x65] || w == [0, 0, 1, 6]).unwrap() - 1;
+        let mut list = vec![Event::Format(Arc::new(VideoFormat { width: 320, height: 240, fps: 30, bitrate: 1_000_000, hevc: false, header: all[sps..idr].into() }), false)];
+        for (n, f) in frames.iter().enumerate() {
+            let pts = SECOND + n as i64 * SECOND / 30;
+            list.push(Event::Video(Packet { pts, key: n % 30 == 0, data: (*f).into() }));
+            // A thirtieth of a second of sound, loud in the first tenth of every second.
+            let sound: Vec<u8> = (0..1600).flat_map(|i| { let v = if n % 30 < 3 { if i / 24 % 2 == 0 { 9000i16 } else { -9000 } } else { 0 }; [v, v] }).flat_map(i16::to_le_bytes).collect();
+            assert_eq!(sound.len() as i64, audio::BLOCK * 1600);
+            list.push(Event::Audio((Packet { pts, key: true, data: sound.into() }, None)));
+        }
+        list
     }
-    if let Some(w) = writer {
-        w.finish().map_err(text)?;
+    fn begin() { unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); MFStartup(MF_VERSION, MFSTARTUP_FULL).unwrap(); } }
+
+    #[test]
+    fn a_pause_leaves_no_gap() {
+        begin();
+        let d = tempfile::tempdir().unwrap();
+        let paused = AtomicBool::new(false);
+        let (send, get) = mpsc::sync_channel(0);
+        let files = std::thread::scope(|s| {
+            let w = s.spawn(|| { begin(); let (tx, rx) = mpsc::channel(); std::thread::scope(|s| {
+                let r = s.spawn(|| { begin(); record(d.path(), "Recording", rx, &paused) });
+                for e in get { tx.send(e).unwrap(); }
+                drop(tx);
+                r.join().unwrap()
+            }) });
+            for (n, e) in events().into_iter().enumerate() {
+                // Paused from 3 seconds to 6.5, so it goes on at the next whole picture, at 7.
+                if n == 1 + 90 * 2 || n == 1 + 195 * 2 { std::thread::sleep(std::time::Duration::from_millis(300)); paused.fetch_xor(true, Ordering::Relaxed); }
+                send.send(e).unwrap();
+            }
+            drop(send);
+            w.join().unwrap()
+        });
+        assert!(files.1.is_none(), "{:?}", files.1);
+        let [file] = &files.0[..] else { panic!("{files:?}") };
+        let i = crate::media::probe(file).unwrap();
+        assert!((i.duration - 6.0).abs() < 0.15, "{i:?}");
+        // The beeps still come on the second, before and after the pause.
+        let sound = crate::proc::quiet(crate::proc::tool("ffmpeg.exe")).args(["-loglevel", "error", "-i"]).arg(file).args("-ac 1 -ar 8000 -f s16le -".split(' ')).output().unwrap().stdout;
+        // Loud or not, for every thousandth of a second.
+        let loud: Vec<bool> = sound.chunks_exact(16).map(|ms| ms.chunks_exact(2).any(|b| i16::from_le_bytes([b[0], b[1]]).abs() > 2000)).collect();
+        for s in 0..6 {
+            let hits = loud[s * 1000 + 10..s * 1000 + 90].iter().filter(|l| **l).count();
+            assert!(hits > 50, "second {s}: {hits}");
+            assert!(!loud[s * 1000 + 250..s * 1000 + 900].iter().any(|l| *l), "second {s}");
+        }
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1);
     }
-    Ok(files)
+
+    #[test]
+    fn a_crash_loses_only_the_last_moments() {
+        begin();
+        let d = tempfile::tempdir().unwrap();
+        let grown = d.path().join(format!("Recording{GROWING}"));
+        let mut list = events().into_iter();
+        let Some(Event::Format(f, _)) = list.next() else { panic!() };
+        let mut w = Mp4Writer::new(&grown, &f, false, true).unwrap();
+        for e in list { match e { Event::Video(p) => w.write_video(&p).unwrap(), Event::Audio(p) => w.write_audio(&p).unwrap(), _ => {} } }
+        // What's on the drive at this moment is what a crash would leave.
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let left = tempfile::tempdir().unwrap();
+        std::fs::copy(&grown, left.path().join(grown.file_name().unwrap())).unwrap();
+        let _ = w.finish();
+        let made = rescue(left.path());
+        let [file] = &made[..] else { panic!("{made:?}") };
+        let i = crate::media::probe(file).unwrap();
+        println!("kept {} of 10 seconds", i.duration);
+        assert!(i.duration > 6.0 && !i.audio.is_empty(), "{i:?}");
+        assert_eq!(file.file_name().unwrap(), "Recording.mp4");
+        assert_eq!(std::fs::read_dir(left.path()).unwrap().count(), 1);
+    }
 }

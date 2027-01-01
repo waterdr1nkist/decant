@@ -56,6 +56,10 @@ impl Ctx {
     pub fn new(cancel: Arc<AtomicBool>, report: impl Fn(Option<f32>, &str) + Send + Sync + 'static) -> Self {
         Self { cancel, report: Arc::new(report) }
     }
+    /// For work nobody is watching.
+    pub fn quiet() -> Self {
+        Self::new(Arc::default(), |_, _| {})
+    }
     #[cfg(test)]
     pub fn silent() -> Self {
         Self::new(Arc::default(), |_, _| {})

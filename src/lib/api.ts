@@ -22,7 +22,7 @@ export type Source = { kind: 'screen'; id: string } | { kind: 'window'; id: numb
 export type Sources = { screens: { id: string; name: string; w: number; h: number; main: boolean }[]; windows: { id: number; title: string; app: string }[]; mics: [string, string][] }
 export type Capture = { source: Source; area: Area | null; fps: number; maxHeight: number; quality: number; hevc: boolean; cursor: boolean; sound: boolean; gameOnly: boolean; mic: boolean; micDevice: string; micVolume: number }
 /** Seconds recorded so far, and how many seconds a clip holds. null is off. */
-export type Recorder = { recording: number | null; clips: number | null }
+export type Recorder = { recording: number | null; paused: boolean; clips: number | null }
 export type JobUpdate =
   | { state: 'running'; id: string; progress: number | null; text: string }
   | { state: 'done'; id: string; outputs: string[]; note: string; before: number | null; after: number | null }
@@ -101,6 +101,9 @@ export const api = {
     look: (save: string, record: string, colour: number) => invoke('recorder_look', { save, record, colour }),
     start: (options: Capture, dir: string | null, hide: boolean) => invoke('start_recording', { options, dir, hide }),
     stop: () => invoke('stop_recording'),
+    pause: (on: boolean) => invoke('pause_recording', { on }),
+    /** Finishes recordings that were cut off by a crash, and returns them. */
+    rescue: (dir: string | null) => invoke<string[]>('rescue_recordings', { dir }),
     /** null switches clips off. */
     clips: (plan: { options: Capture; seconds: number; onDisk: boolean; gamesOnly: boolean } | null, dir: string | null) => invoke('set_clips', { plan, dir }),
     saveClip: () => invoke('save_clip'),

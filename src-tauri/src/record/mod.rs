@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 pub use video::Source;
 use windows::core::{Interface, BOOL};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
@@ -221,7 +221,11 @@ impl Engine {
     }
 }
 
-struct Tape { engine: Engine, writer: JoinHandle<Res<Vec<PathBuf>>>, since: Instant }
+struct Tape { engine: Engine, writer: JoinHandle<Vec<PathBuf>>, since: Instant, paused: Arc<AtomicBool>, rest: Duration, resting: Option<Instant> }
+impl Tape {
+    /// How much has been recorded, without the time it was paused.
+    fn long(&self) -> Duration { self.resting.unwrap_or_else(Instant::now).duration_since(self.since).saturating_sub(self.rest) }
+}
 static TAPE: Mutex<Option<Tape>> = Mutex::new(None);
 /// The engine is missing while it waits for a game.
 struct Clips { engine: Arc<Mutex<Option<Engine>>>, stop: Arc<AtomicBool>, folder: PathBuf, seconds: u32 }
@@ -236,7 +240,16 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> { m.lock().unwrap_or_el
 /// Shows a line on the screen, over any program. What's after a | is dimmed. Never part of a recording.
 pub fn tell(text: &str, click: Option<PathBuf>) { toast::show(text.to_string(), COLOUR.load(Ordering::Relaxed), click); }
 
-pub fn recording() -> Option<f64> { lock(&TAPE).as_ref().map(|t| t.since.elapsed().as_secs_f64()) }
+pub fn recording() -> Option<f64> { lock(&TAPE).as_ref().map(|t| t.long().as_secs_f64()) }
+pub fn paused() -> bool { lock(&TAPE).as_ref().is_some_and(|t| t.resting.is_some()) }
+pub fn pause(on: bool) {
+    let mut tape = lock(&TAPE);
+    let Some(t) = tape.as_mut() else { return };
+    t.paused.store(on, Ordering::Relaxed);
+    match (on, t.resting) { (true, None) => t.resting = Some(Instant::now()), (false, Some(r)) => { t.rest += r.elapsed(); t.resting = None } _ => {} }
+}
+/// Recordings that were cut off last time.
+pub fn rescue(folder: &Path) -> Vec<PathBuf> { let tape = lock(&TAPE); if tape.is_some() { vec![] } else { mp4::rescue(folder) } }
 
 pub fn start(o: Options, folder: &Path, report: impl Fn(&str, &str) + Send + Sync + Clone + 'static) -> Res {
     let mut tape = lock(&TAPE);
@@ -249,14 +262,16 @@ pub fn start(o: Options, folder: &Path, report: impl Fn(&str, &str) + Send + Syn
     buffer.start_recording(send);
     let folder = folder.to_path_buf();
     let tell = report.clone();
+    let paused = Arc::new(AtomicBool::new(false));
+    let rest = paused.clone();
     let writer = std::thread::spawn(move || {
         let _media = Media::start();
-        let made = mp4::record(&folder, "Recording", events);
-        if let Err(e) = &made { tell("file", e); }
+        let (made, trouble) = mp4::record(&folder, "Recording", events, &rest);
+        if let Some(e) = trouble { tell(if e == mp4::FULL { "full" } else { "file" }, &e); }
         made
     });
     let engine = Engine::start(Arc::new(Mutex::new(buffer)), o, None, report);
-    *tape = Some(Tape { engine, writer, since: Instant::now() });
+    *tape = Some(Tape { engine, writer, since: Instant::now(), paused, rest: Duration::ZERO, resting: None });
     Ok(())
 }
 
@@ -264,7 +279,7 @@ pub fn start(o: Options, folder: &Path, report: impl Fn(&str, &str) + Send + Syn
 pub fn stop() -> Res<Vec<PathBuf>> {
     let Some(t) = lock(&TAPE).take() else { return Ok(vec![]) };
     t.engine.end();
-    let files = t.writer.join().map_err(|_| "Couldn't finish saving the recording.")??;
+    let files = t.writer.join().map_err(|_| "Couldn't finish saving the recording.")?;
     if files.is_empty() { return Err("Nothing was recorded. Windows didn't provide any video.".into()); }
     Ok(files)
 }

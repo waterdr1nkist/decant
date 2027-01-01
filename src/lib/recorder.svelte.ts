@@ -5,13 +5,18 @@ import { app, Job, queue, say, show } from './app.svelte'
 import { past } from './history.svelte'
 import { compressWith, pourColour, settings } from './settings.svelte'
 
-export const rec = $state({ on: false, clips: null as number | null, since: 0, starting: false, stopping: false })
+export const rec = $state({ on: false, paused: false, clips: null as number | null, since: 0, starting: false, stopping: false })
 function follow(r: Recorder) {
-  Object.assign(rec, { on: r.recording !== null, clips: r.clips, since: performance.now() - (r.recording ?? 0) * 1000, starting: false, stopping: false })
+  Object.assign(rec, { on: r.recording !== null, paused: r.paused, clips: r.clips, since: performance.now() - (r.recording ?? 0) * 1000, starting: false, stopping: false })
   app.taping = rec.on
   queue.taskbar()
 }
 api.record.now().then(follow)
+// Anything a crash or a power cut left unfinished last time.
+api.record.rescue(settings.recordDir).then((files) => {
+  files.forEach((p) => made(p, false))
+  if (files.length) say(files.length === 1 ? 'Recovered a recording that was cut off.' : `Recovered ${files.length} recordings that were cut off.`, false, { label: 'Show', go: () => show('record') })
+}, () => {})
 listen<Recorder>('recorder', (e) => follow(e.payload))
 listen<string>('recorder-problem', (e) => { rec.stopping = false; say(e.payload, true) })
 listen('clips-off', () => { settings.clips.on = false })

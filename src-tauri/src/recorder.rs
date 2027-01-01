@@ -27,9 +27,9 @@ pub struct Plan { options: Options, seconds: u32, on_disk: bool, games_only: boo
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct Now { recording: Option<f64>, clips: Option<u32> }
+pub struct Now { recording: Option<f64>, paused: bool, clips: Option<u32> }
 
-fn now() -> Now { Now { recording: record::recording(), clips: record::clips_on() } }
+fn now() -> Now { Now { recording: record::recording(), paused: record::paused(), clips: record::clips_on() } }
 
 /// Where recordings go unless another folder was chosen.
 fn folder(app: &AppHandle, dir: Option<PathBuf>) -> Res<PathBuf> {
@@ -54,7 +54,7 @@ fn trouble(app: &AppHandle, text: &str) { let _ = app.emit("recorder-problem", t
 fn reporter(app: &AppHandle, taping: bool) -> impl Fn(&str, &str) + Send + Sync + Clone + 'static {
     let app = app.clone();
     move |part, text| {
-        let ends = taping && (text == record::GONE || part == "file");
+        let ends = taping && (text == record::GONE || part == "file" || part == "full");
         if text != record::GONE {
             trouble(&app, &match part {
                 "picture" => format!("Screen capture isn't working. {text}"),
@@ -103,11 +103,12 @@ fn tray(app: &AppHandle, n: &Now) -> tauri::Result<()> {
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     if let Some(s) = n.clips { menu.append(&item("save", format!("Save clip (last {})\t{save}", if s < 120 { format!("{s} seconds") } else { format!("{} minutes", s / 60) }))?)?; }
     menu.append(&item("record", format!("{}\t{record}", if n.recording.is_some() { "Stop recording" } else { "Start recording" }))?)?;
+    if n.recording.is_some() { menu.append(&item("pause", if n.paused { "Resume recording" } else { "Pause recording" }.into())?)?; }
     if n.clips.is_some() { menu.append(&item("off", "Turn off instant replay".into())?)?; }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&item("quit", "Quit Decant".into())?)?;
     let icon = drop_icon(if n.recording.is_some() { 0xE5_3935 } else { record::colour() });
-    let tip = if n.recording.is_some() { "Decant is recording" } else { "Decant: instant replay is on" };
+    let tip = if n.paused { "Recording paused" } else if n.recording.is_some() { "Decant is recording" } else { "Decant: instant replay is on" };
     if let Some(t) = app.tray_by_id(TRAY) {
         t.set_menu(Some(menu))?;
         t.set_icon(Some(icon))?;
@@ -122,6 +123,7 @@ fn tray(app: &AppHandle, n: &Now) -> tauri::Result<()> {
                 "open" => open(&app),
                 "save" => self::save(&app),
                 "record" => pressed(&app, RECORD),
+                "pause" => pause_recording(app.clone(), !record::paused()),
                 "off" => { let _ = app.emit("clips-off", ()); }
                 "quit" => { let _ = app.emit("quit", ()); }
                 _ => {}
@@ -205,6 +207,14 @@ pub fn start_recording(app: AppHandle, options: Options, dir: Option<PathBuf>, h
 }
 #[tauri::command(async)]
 pub fn stop_recording(app: AppHandle) { finish(&app) }
+#[tauri::command(async)]
+pub fn pause_recording(app: AppHandle, on: bool) { record::pause(on); changed(&app); }
+/// Finishes recordings that were cut off by a crash or a power cut, and says which.
+#[tauri::command(async)]
+pub fn rescue_recordings(app: AppHandle, dir: Option<PathBuf>) -> Vec<PathBuf> {
+    let Ok(to) = folder(&app, dir) else { return vec![] };
+    record::rescue(&to)
+}
 /// None switches clips off.
 #[tauri::command(async)]
 pub fn set_clips(app: AppHandle, plan: Option<Plan>, dir: Option<PathBuf>) -> Res {
