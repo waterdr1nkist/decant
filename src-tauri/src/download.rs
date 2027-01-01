@@ -306,12 +306,27 @@ pub fn version() -> Res<String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+/// The oldest yt-dlp Decant relies on: the one it's tested with and comes with. A test keeps it the same as in scripts/fetch-tools.ps1.
+const OLDEST: &str = "2026.12.12";
+/// What there is to know about the downloader: its version, when it last looked for a newer one (in milliseconds since 1970), and the oldest that will do.
+#[derive(Serialize)]
+pub struct State { version: String, checked: Option<u64>, oldest: &'static str, safe: bool }
+fn dated(v: &str) -> Vec<u32> { v.trim().split('.').filter_map(|n| n.parse().ok()).collect() }
+/// One that won't say how old it is counts as too old.
+fn recent(v: &str) -> bool { dated(v) >= dated(OLDEST) }
+const CHECKED: &str = "checked";
+pub fn state() -> Res<State> {
+    let version = version()?;
+    Ok(State { checked: HOME.get().and_then(|h| std::fs::read_to_string(h.join(CHECKED)).ok()?.trim().parse().ok()), oldest: OLDEST, safe: recent(&version), version })
+}
+
 pub fn update(ctx: &Ctx) -> Res<String> {
     let mut cmd = quiet(own_copy()?);
     let done = run(cmd.arg("-U"), ctx, |_| {}).map_err(|e| if e == CANCELLED { e } else { format!("Couldn't update the downloader.\n{e}") });
     // Looked at again either way: if nothing newer came, the copy isn't needed.
     let now = version();
     done?;
+    if let (Some(h), Ok(t)) = (HOME.get(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)) { let _ = std::fs::write(h.join(CHECKED), t.as_millis().to_string()); }
     now
 }
 
@@ -347,6 +362,13 @@ fn the_downloader_is_only_copied_to_be_updated() {
     put(&home.join("yt-dlp.bundled"), "4");
     assert_eq!(now(), bundled);
     assert!(!exe.exists() && std::fs::read_dir(&home).unwrap().count() == 0);
+}
+#[test]
+fn an_old_downloader_is_noticed() {
+    let script = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/fetch-tools.ps1")).unwrap();
+    assert!(script.contains(&format!("yt-dlp/releases/download/{OLDEST}/yt-dlp.exe")), "the one it comes with is the oldest that will do");
+    for ok in [OLDEST, "2026.12.12.233001", "2026.12.13", "2027.01.02"] { assert!(recent(ok), "{ok}"); }
+    for old in ["2026.12.08", "2025.12.30", "", "error"] { assert!(!recent(old), "{old}"); }
 }
 #[test]
 fn speeds_are_written_the_usual_way() {

@@ -22,6 +22,10 @@ The AI vocal remover isn't included. If you choose it, Decant downloads a model 
 
 Speech models aren't included. The first time you make subtitles, Decant downloads the one you chose, converted from OpenAI's Whisper (MIT), from [Hugging Face](https://huggingface.co/ggerganov/whisper.cpp).
 
+The Modern AI Runtime add-on isn't included, and nothing needs it yet. If you install it, Decant downloads [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.24.4 (MIT, Microsoft) with DirectML support, from Microsoft's [NuGet package](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.DirectML/1.24.4), and checks that it's the right file. It uses the DirectML that comes with Windows.
+
+Each add-on's licence is saved with it: in `addons\licenses` in Decant's data folder, or in `licenses` in the folder you chose.
+
 The Discord and WhatsApp marks are from [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0). They're trademarks of their owners and only name where a file is going.
 
 The `licenses` folder next to the installed app holds the full text of the GPL, the licences of qpdf, whisper.cpp and Crust, PDFium's notices, and the licence of every library compiled into Decant, including the Familjen Grotesk font (SIL Open Font License) and the Lucide icons (ISC).

@@ -225,9 +225,19 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
 - Choosing a setting opens Settings at the right tab, lights it up and puts the keyboard on its control. Choosing a mode, style or theme applies it.
 - Matching is in `src/lib/match.ts`: every word has to fit, the start of a name beats the middle, and accents don't matter. Tools come before
   files that fit as well. Other words for the same thing ("gps" for Photo metadata) are in `src/lib/also.ts`. They're English, but names are matched in every language.
-- Settings has five tabs, and a box of its own that looks through all of them at once. It knows the same other words.
+- Settings has six tabs, and a box of its own that looks through all of them at once. It knows the same other words.
 - Files dropped on a page that doesn't take files, or opened from Windows without saying what for, open the same box with what can be done with
   them. The likeliest is chosen already, so Enter is enough. A PDF on its own skips the question and opens.
+
+## Add-ons
+
+- Anything big that only some people need is an add-on, downloaded when it's asked for. They're listed in `src-tauri/src/addons.rs`, and Settings, the search box and the tools
+  that use them all read that one list. An entry needs its official address, size and SHA-256. Without a checksum somebody has checked, it isn't listed.
+- A tool still offers its add-on at the moment it's needed. Settings → Add-ons is for seeing what's there, checking it, and getting the space back.
+- Each card has a jar that fills as it downloads, and its main button is always the next step: **Install**, **Resume**, **Cancel**, **Verify** or **Repair**. A download that's cut off
+  carries on where it stopped.
+- Removing one that others need says which, and asks first. When the last add-on that needs a shared part goes, Decant offers to remove that part too.
+- The first four stay in the folders they've always been in, unless another folder is chosen. Across drives, a move copies and checks everything before it deletes anything, and a move that fails is undone.
 
 ## Recipes and watched folders
 
@@ -384,7 +394,7 @@ still instant. A look's font is loaded when the look is chosen.
 
 Light, Ash, Dark, Onyx, or matching Windows. Theme and pour, including any custom pour colour. Contrast, glass effects,
 corner roundness, spacing, text size, motion, sounds, file previews, the app icon, the opening animation, a slim or full sidebar, performance mode, language, the order of the tools and which ones
-show, the tool Decant opens with, where each tool saves, and how many jobs run at once.
+show, the tool Decant opens with, where each tool saves, where add-ons are kept, and how many jobs run at once.
 
 ## Rules
 

@@ -7,7 +7,9 @@
   import { lang, t } from '../lang/index.svelte'
   import { Circle, Clapperboard, ClipboardPaste, Download, FilePlus2, FolderOpen, History, Minimize2, Monitor, Plus, Repeat, RotateCcw, Save, Scissors, Search, Settings2, Square } from '../look/icons'
   import { LOOKS, type LookId } from '../look/looks'
-  import { ALSO, SETTINGS } from './also'
+  import { addons } from './addons.svelte'
+  import { mb } from './addon'
+  import { ADDON, ALSO, SETTINGS } from './also'
   import { api, fileName, type FileInfo } from './api'
   import { app, loaded, NAMES, say, show } from './app.svelte'
   import { library } from './clips.svelte'
@@ -57,6 +59,7 @@
       ...OLEDS.map((g): Hit => { const x = look(g); return { name: x.name, also: ALSO.black, kind: 'Theme', dots: ['#000', x.pour], lead: 5, go: () => spread(() => { settings.mode = 'oled'; settings.oled = g; settings.pour = null }) } }),
       { name: t('Settings'), also: ALSO.settings, kind: 'Tool', icon: Settings2, lead: 20, hint: 'Ctrl+,', go: () => spot('') },
       ...SETTINGS.map(([name, , also]): Hit => ({ name: t(name), also: both(name, also, ALSO.setting), kind: 'Setting', icon: Settings2, lead: 4, go: () => spot(name) })),
+      ...addons.all.map((a): Hit => ({ name: t(a.name), also: both(a.name, ADDON[a.id] ?? '', ALSO.addon), kind: 'Add-on', icon: Download, lead: 10, hint: a.installed ? t('Installed') : mb(a.size), go: () => { addons.filter = 'all'; return spot(a.name, 'addons') } })),
       ...library.all.map((c): Hit => ({ name: c.name, also: both(c.game, ALSO.file), kind: 'Clip', icon: Clapperboard, hint: day.format(c.at), go: () => library.view(c.path) })),
       // Recordings are in the list above already.
       ...past.all.filter((p) => p.outputs.length && p.tool !== 'record' && p.tool !== 'rename').map((p): Hit => ({ name: p.name, also: both(fileName(p.outputs[0]), t(NAMES[p.tool])!), kind: 'History', icon: History, hint: day.format(p.at), go: () => api.openFile(p.outputs[0]) })),

@@ -71,6 +71,15 @@ export type MediaInfo = { duration: number; width: number; height: number; fps: 
 /** Something that's said, in seconds. */
 export type Word = { from: number; to: number; text: string }
 export type SpeechModel = { id: 'fast' | 'accurate'; mb: number; ready: boolean }
+/** See addons.rs. `size` is the download, `bytes` what it takes up, `partial` what there is of a download that was cut off. */
+export type Addon = {
+  id: string; name: string; summary: string; category: 'audio' | 'video' | 'photo' | 'pdf' | 'workflow' | 'looks'; installed: boolean; damaged: boolean; bytes: number; size: number; partial: number; version: number
+  deps: string[]; /** Installed ones that need it. */ dependents: string[]; used_by: string[]; license: string; license_url: string; prefers_gpu: boolean; /** Only there for others. */ shared: boolean; legacy_path: string | null
+}
+/** The add-ons folder. `own` is one somebody picked, and `missing` is when it isn't there. */
+export type AddonPlace = { dir: string; own: boolean; missing: boolean; free: number | null }
+/** `checked` is when it last looked for a newer one. `safe` is whether it's at least `oldest`. */
+export type Downloader = { version: string; checked: number | null; oldest: string; safe: boolean }
 export type Edit = { op: string; [k: string]: unknown }
 
 /** The page from a distance, painted on the window the moment it opens. The panel is the one the tools sit on. */
@@ -90,7 +99,7 @@ export const api = {
   about: () => invoke<About>('about'),
   /** Whether the graphics card can compress video. Trying it takes a moment the first time. */
   gpuReady: () => invoke<boolean>('gpu_ready'),
-  downloaderVersion: () => invoke<string>('downloader_version'),
+  downloaderState: () => invoke<Downloader>('downloader_state'),
   updateDownloader: () => invoke<string>('update_downloader'),
   reveal: (path: string) => invoke('reveal', { path }),
   takeOpened: () => invoke<Opened[]>('take_opened'),
@@ -104,8 +113,17 @@ export const api = {
   videoFrame: (path: string, at: number) => invoke<ArrayBuffer>('video_frame', { path, at }),
   /** `id` is what cancelJob stops, here and for the wave. */
   videoStrip: (id: string, path: string, seconds: number) => invoke<ArrayBuffer>('video_strip', { id, path, seconds }),
-  speechModels: () => invoke<SpeechModel[]>('speech_models'),
-  forgetSpeechModel: (id: string) => invoke('forget_speech_model', { id }),
+  addons: {
+    list: () => invoke<Addon[]>('addons_list'),
+    place: () => invoke<AddonPlace>('addons_place'),
+    /** Installs it with what it needs, or repairs it. Progress comes as a job called "addon:" and the id, which cancelJob stops. */
+    install: (id: string) => invoke('addon_install', { id }),
+    /** `force` goes ahead even if others need it. Gives the shared ones that nothing needs any more. */
+    remove: (id: string, force = false) => invoke<{ unused: string[] }>('addon_remove', { id, force }),
+    verify: (id: string) => invoke<boolean>('addon_verify', { id }),
+    /** null goes back to Decant's own folder. Progress comes as "addons-move". `left` is how many old files are still in use. */
+    move: (newDir: string | null) => invoke<{ dir: string; left: number }>('addons_move_dir', { newDir }),
+  },
   /** Tells of new files in any of these, as 'watched-file' events with the folder's id. */
   watchFolders: (places: { id: string; dir: string }[]) => invoke('watch_folders', { places }),
   /** What's wrong with doing these steps to a file, or null. */
@@ -132,16 +150,12 @@ export const api = {
   remoteThumbnail: (url: string) => invoke<ArrayBuffer>('remote_thumbnail', { url }),
   openFile: (path: string) => invoke('open_file', { path }),
   photoPreview: (id: string, path: string, cut: boolean) => invoke<ArrayBuffer>('photo_preview', { id, path, cut }),
-  removerReady: () => invoke<boolean>('remover_ready'),
-  forgetRemover: () => invoke('forget_remover'),
   soundWave: (id: string, path: string, track: number, seconds: number) => invoke<ArrayBuffer>('sound_wave', { id, path, track, seconds }),
   /** The decibels that bring a stretch to the usual loudness. */
   soundLevel: (path: string, track: number, start: number, end: number) => invoke<number>('sound_level', { path, track, start, end }),
   /** These three can take a while. `id` is what progress is reported under, and what cancelJob stops. */
   soundTrack: (id: string, path: string, track: number) => invoke<string>('sound_track', { id, path, track }),
   splitVocals: (id: string, path: string, track: number, voice: boolean, learned: boolean) => invoke<string>('split_vocals', { id, path, track, voice, learned }),
-  vocalsReady: () => invoke<boolean>('vocals_ready'),
-  forgetVocals: () => invoke('forget_vocals'),
   /** `language` is a short code such as "de", or "auto". */
   hearWords: (id: string, path: string, track: number, model: string, language: string) => invoke<Word[]>('hear_words', { id, path, track, model, language }),
   /** Says that an edit doesn't play these working copies any more. */

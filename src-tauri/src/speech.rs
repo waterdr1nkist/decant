@@ -1,33 +1,25 @@
 //! Turning speech into subtitles, on this PC, with whisper.cpp.
 
-use crate::proc::{plain, quiet, run, stem, Ctx, Res, Staging, CANCELLED};
+use crate::proc::{quiet, run, stem, Ctx, Res, Staging, CANCELLED};
 use crate::edit::Word;
-use crate::{media, net};
+use crate::{addons, media};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
 
-struct Model { id: &'static str, file: &'static str, size: u64, sha256: &'static str }
-const MODELS: [Model; 2] = [
-    Model { id: "fast", file: "ggml-base-q5_1.bin", size: 59_707_625, sha256: "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898" },
-    Model { id: "accurate", file: "ggml-large-v3-turbo-q5_0.bin", size: 574_041_195, sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2" },
-];
-const SOURCE: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
-
-static HOME: OnceLock<PathBuf> = OnceLock::new();
-pub fn set_home(dir: PathBuf) { let _ = HOME.set(plain(&dir)); }
-fn home() -> PathBuf { HOME.get().cloned().unwrap_or_else(|| std::env::temp_dir().join("decant-speech")) }
+/// What each model is called on the page, and as an add-on.
+const MODELS: [(&str, &str); 2] = [("fast", "whisper-fast"), ("accurate", "whisper-accurate")];
+fn addon(model: &str) -> &'static str { MODELS.iter().find(|m| m.0 == model).unwrap_or(&MODELS[0]).1 }
 
 #[derive(Serialize)]
 pub struct ModelInfo { id: &'static str, mb: u64, ready: bool }
 
 pub fn models() -> Vec<ModelInfo> {
-    MODELS.iter().map(|m| ModelInfo { id: m.id, mb: (m.size + 500_000) / 1_000_000, ready: home().join(m.file).exists() }).collect()
+    MODELS.iter().map(|(id, addon)| ModelInfo { id, mb: (addons::size(addon) + 500_000) / 1_000_000, ready: addons::ready(addon) }).collect()
 }
 
 pub fn forget(id: &str) -> Res {
-    let m = MODELS.iter().find(|m| m.id == id).ok_or("Unknown speech model.")?;
-    std::fs::remove_file(home().join(m.file)).map_err(|e| format!("Couldn't delete the speech model: {e}"))
+    let (_, addon) = MODELS.iter().find(|m| m.0 == id).ok_or("Unknown speech model.")?;
+    addons::remove(addon, false).map(drop)
 }
 
 struct Cue { from: f64, to: f64, text: String }
@@ -52,14 +44,7 @@ fn tongue(code: &str) -> &str { if (2..=3).contains(&code.len()) && code.bytes()
 fn hear(src: &Path, track: usize, model: &str, language: &str, words: bool, st: &Staging, ctx: &Ctx) -> Res<Vec<Cue>> {
     let info = media::probe(src)?;
     if info.audio.is_empty() { return Err("This file has no audio track.".into()); }
-    let m = MODELS.iter().find(|m| m.id == model).unwrap_or(&MODELS[0]);
-    let brain = home().join(m.file);
-    {
-        // Two files started together shouldn't both fetch it.
-        static ONE: Mutex<()> = Mutex::new(());
-        let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
-        if !brain.exists() { net::file(&format!("{SOURCE}{}", m.file), m.size, m.sha256, &brain, ctx, "Downloading the speech model (one time)")?; }
-    }
+    let brain = addons::need(addon(model), ctx)?;
     let tool = crate::extras::WHISPER.get(ctx)?;
     let wav = st.path("speech.wav");
     media::voice(src, track, &wav, info.duration, ctx)?;
@@ -137,6 +122,12 @@ pub fn write_down(src: &Path, target: &str, model: &str, st: &Staging, ctx: &Ctx
 
 #[cfg(test)]
 mod tests {
+    /// Settings that were saved before these were add-ons still pick the right one.
+    #[test]
+    fn models_keep_their_old_names() {
+        assert_eq!(["fast", "accurate", "", "huge"].map(super::addon), ["whisper-fast", "whisper-accurate", "whisper-fast", "whisper-fast"]);
+        assert_eq!(super::models().iter().map(|m| (m.id, m.mb)).collect::<Vec<_>>(), [("fast", 60), ("accurate", 574)]);
+    }
     #[test]
     fn only_sounds_are_left_out() {
         let heard = |all: &[&str]| super::without_sounds(all.iter().map(|t| super::Cue { from: 0.0, to: 1.0, text: t.to_string() }).collect()).into_iter().map(|c| c.text).collect::<Vec<_>>().join(" ");

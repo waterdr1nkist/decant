@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../lang/index.svelte'
   import { ArrowRight, Images, Plus } from '../look/icons'
+  import { addons } from '../lib/addons.svelte'
   import { api, type Kind, type Missing, type SpeechModel } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
   import Batch from '../lib/Batch.svelte'
@@ -29,9 +30,6 @@
   const graded = $derived(ready.some((j) => ['jpg', 'webp', 'avif'].includes(j.target)))
   const photos = $derived(ready.filter((j) => j.detail.kind === 'image'))
   const talk = (j: Job) => ['audio', 'video'].includes(j.detail.kind!) && ['srt', 'txt'].includes(j.target)
-  let models = $state<SpeechModel[]>([])
-  // Looked up again after each job, because the first one fetches a model.
-  $effect(() => { void jobs.filter((j) => j.state === 'done').length; api.speechModels().then((m) => (models = m)) })
   const wait = (m: SpeechModel) => (m.ready ? '' : ` (one-time ${m.mb} MB download)`)
   let drop = $state<Drop>()
   // The smaller installer leaves out the two largest converters. They're fetched the first time, which is worth knowing beforehand.
@@ -100,7 +98,7 @@
       <option value="" hidden>Run a recipe</option>{#each recipes as r (r.id)}<option value={r.id} title={inShort(r)}>{r.name}</option>{/each}</select>{/if}
     {#if ready.some(talk)}
       <label><span class="soft">Speech to text</span>
-        <select bind:value={settings.speech}>{#each models as m}<option value={m.id}>{m.id === 'fast' ? 'Fast' : 'Accurate'}{wait(m)}</option>{/each}</select>
+        <select bind:value={settings.speech}>{#each addons.speech as m}<option value={m.id}>{m.id === 'fast' ? 'Fast' : 'Accurate'}{wait(m)}</option>{/each}</select>
       </label>
     {/if}
     {#if photos.length > 1}<button class="btn" onclick={combine}><Images size={16} />Combine {photos.length} photos into one PDF</button>{/if}

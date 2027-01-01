@@ -1,0 +1,844 @@
+//! Add-ons: models and runtimes that not everybody needs, fetched when they're asked for. What there is to get is one list, `ADDONS`.
+//! Everything else here works from it: fetching, checking, repairing, removing and moving.
+//!
+//! The first four are older than this list and have folders of their own in Decant's folder (`speech`, `vocals`, `photos`). They're found
+//! there as they always were, by this Decant and by older ones. Anything newer goes in `addons`, and all of it in one folder once somebody picks one.
+
+use crate::net::{self, Want};
+use crate::proc::{plain, Ctx, Res};
+use crate::{photos, rename::patient, stems};
+use serde::Serialize;
+use std::any::Any;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock, RwLock, TryLockError};
+
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+#[allow(dead_code)] // the tabs are there before everything in them is
+pub enum Category { Audio, Video, Photo, Pdf, Workflow, Looks }
+
+/// One file that's taken out of an archive: where it is in there, and what it's called afterwards.
+pub struct Extract { pub from: &'static str, pub to: &'static str, pub size: u64, pub sha256: &'static str }
+/// One download. It's kept as it is, or only what `extract` lists is, if it's an archive.
+pub struct Artifact { pub url: &'static str, pub file: &'static str, pub size: u64, pub sha256: &'static str, pub extract: &'static [Extract] }
+pub struct AddonSpec {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub summary: &'static str,
+    pub category: Category,
+    /// The tools it's for, by the names they have in the sidebar.
+    pub used_by: &'static [&'static str],
+    /// Where its files go, inside the add-ons folder.
+    pub folder: &'static str,
+    /// From before there was a list: without a folder of somebody's choosing, `folder` is right in Decant's own.
+    pub early: bool,
+    pub artifacts: &'static [Artifact],
+    /// Others that have to be there for it to work. They're fetched along with it.
+    pub requires: &'static [&'static str],
+    pub license: &'static str,
+    pub license_url: &'static str,
+    /// Goes in the `licenses` folder beside it.
+    pub notice: &'static str,
+    /// Quicker on a graphics card.
+    pub prefers_gpu: bool,
+    /// Goes up whenever its files change.
+    pub version: u32,
+    /// What the jar says while it's fetched.
+    pub label: &'static str,
+    /// Only there for others, and of no use once they're gone.
+    pub shared: bool,
+}
+
+/// Every sum here was worked out from, or compared with, what the address really sends. Never add one that wasn't: leave the add-on out instead.
+pub const ADDONS: &[AddonSpec] = &[
+    AddonSpec {
+        id: "whisper-fast", name: "Speech model (fast)", summary: "Writes captions and transcripts quickly. Best for clear speech.", category: Category::Audio,
+        used_by: &["Convert", "Edit video", "Edit audio"], folder: "speech", early: true, requires: &[],
+        artifacts: &[Artifact {
+            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin", file: "ggml-base-q5_1.bin",
+            size: 59_707_625, sha256: "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898", extract: &[],
+        }],
+        license: "MIT", license_url: "https://github.com/openai/whisper/blob/main/LICENSE", notice: include_str!("../notices/whisper.txt"),
+        prefers_gpu: false, version: 1, label: "Downloading the speech model (one time)", shared: false,
+    },
+    AddonSpec {
+        id: "whisper-accurate", name: "Speech model (accurate)", summary: "Writes captions and transcripts with fewer mistakes, even with accents or background noise. Takes longer.", category: Category::Audio,
+        used_by: &["Convert", "Edit video", "Edit audio"], folder: "speech", early: true, requires: &[],
+        artifacts: &[Artifact {
+            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin", file: "ggml-large-v3-turbo-q5_0.bin",
+            size: 574_041_195, sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", extract: &[],
+        }],
+        license: "MIT", license_url: "https://github.com/openai/whisper/blob/main/LICENSE", notice: include_str!("../notices/whisper.txt"),
+        prefers_gpu: false, version: 1, label: "Downloading the speech model (one time)", shared: false,
+    },
+    AddonSpec {
+        id: "vocals-ai", name: "AI vocal remover", summary: "Separates vocals from music far better than the basic method, and works on mono audio too.", category: Category::Audio,
+        used_by: &["Edit audio", "Edit video"], folder: "vocals", early: true, requires: &[],
+        artifacts: &[Artifact {
+            url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR-MDX-NET-Inst_HQ_4.onnx", file: "UVR-MDX-NET-Inst_HQ_4.onnx",
+            size: 59_074_650, sha256: "af6de857b80f3ea7c4fd7b0380e7138f5ecf91da3e5f140c463b5aa6d927636f", extract: &[],
+        }],
+        license: "MIT", license_url: "https://github.com/Anjok07/ultimatevocalremovergui#license", notice: include_str!("../notices/vocals.txt"),
+        prefers_gpu: true, version: 1, label: "Downloading the AI vocal remover (one time)", shared: false,
+    },
+    AddonSpec {
+        id: "bg-remover", name: "Background remover", summary: "Finds the subject of a photo, so you can blur, recolour or clear what’s behind it.", category: Category::Photo,
+        used_by: &["Edit photos"], folder: "photos", early: true, requires: &[],
+        artifacts: &[Artifact {
+            url: "https://github.com/danielgatis/rembg/releases/download/v0.0.0/silueta.onnx", file: "silueta.onnx",
+            size: 44_173_029, sha256: "75da6c8d2f8096ec743d071951be73b4a8bc7b3e51d9a6625d63644f90ffeedb", extract: &[],
+        }],
+        license: "Apache-2.0", license_url: "https://github.com/xuebinqin/U-2-Net/blob/master/LICENSE", notice: include_str!("../notices/silueta.txt"),
+        prefers_gpu: true, version: 1, label: "Downloading the background remover (one time)", shared: false,
+    },
+    // ONNX Runtime 1.24.4, the newest one Microsoft has made with DirectML (there are newer ones without it). The package comes from NuGet, which
+    // signs it. Its sum was worked out from the file, whose SHA-512 is the one in NuGet's catalogue, and the program inside is signed by Microsoft.
+    // DirectML.dll isn't in it: that's part of Windows. Microsoft's newer copy is a 202 MB package under terms of its own, so it isn't fetched.
+    AddonSpec {
+        id: "onnx-directml", name: "Modern AI Runtime", summary: "Runs newer AI add-ons on your graphics card. It’s added by itself with the first one that needs it.", category: Category::Workflow,
+        used_by: &[], folder: "onnx-directml", early: false, requires: &[],
+        artifacts: &[Artifact {
+            url: "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/1.24.4/microsoft.ml.onnxruntime.directml.1.24.4.nupkg", file: "onnxruntime-directml-1.24.4.nupkg",
+            size: 12_458_649, sha256: "57e9f11b73437bef7a309496135d4c1f96b1a8e9ddba60013fa27bfc1d788681",
+            extract: &[
+                Extract { from: "runtimes/win-x64/native/onnxruntime.dll", to: "onnxruntime.dll", size: 17_328_152, sha256: "e7eedec6a6f26dc39dc948276a75ef6d2bee3fff944d874ceed0bbd3b97bff40" },
+                Extract { from: "runtimes/win-x64/native/onnxruntime_providers_shared.dll", to: "onnxruntime_providers_shared.dll", size: 22_040, sha256: "265c8daf29637cb259cac8be9f08f2cd45f3883f0f0e4949cbfddd5b4cbec3b6" },
+                Extract { from: "ThirdPartyNotices.txt", to: "ThirdPartyNotices.txt", size: 331_175, sha256: "fb0af774b4d7cffc5b9d046f2aaeade2f37df2f80abf8033c95dfffcc77a8866" },
+            ],
+        }],
+        license: "MIT", license_url: "https://github.com/microsoft/onnxruntime/blob/main/LICENSE", notice: include_str!("../notices/onnxruntime.txt"),
+        prefers_gpu: true, version: 1, label: "Downloading the AI runtime (one time)", shared: true,
+    },
+];
+
+/// A file an add-on is made of once it's installed.
+struct Piece { name: &'static str, size: u64, sha256: &'static str }
+impl Artifact {
+    fn pieces(&self) -> Vec<Piece> {
+        if self.extract.is_empty() { return vec![Piece { name: self.file, size: self.size, sha256: self.sha256 }] }
+        self.extract.iter().map(|e| Piece { name: e.to, size: e.size, sha256: e.sha256 }).collect()
+    }
+}
+impl AddonSpec {
+    fn pieces(&self) -> Vec<Piece> { self.artifacts.iter().flat_map(Artifact::pieces).collect() }
+    fn download(&self) -> u64 { self.artifacts.iter().map(|a| a.size).sum() }
+}
+
+fn spec<'a>(all: &'a [AddonSpec], id: &str) -> Res<&'a AddonSpec> { all.iter().find(|s| s.id == id).ok_or_else(|| "This add-on doesn't exist.".into()) }
+
+/// An add-on and everything it needs, in the order they have to be installed.
+fn order<'a>(all: &'a [AddonSpec], id: &str) -> Res<Vec<&'a AddonSpec>> {
+    fn add<'a>(all: &'a [AddonSpec], id: &str, open: &mut Vec<&'a str>, out: &mut Vec<&'a AddonSpec>) -> Res {
+        if out.iter().any(|s| s.id == id) { return Ok(()) }
+        let s = spec(all, id)?;
+        if open.contains(&s.id) { return Err("These add-ons need each other, so neither can be installed.".into()) }
+        open.push(s.id);
+        for r in s.requires { add(all, r, open, out)?; }
+        open.pop();
+        out.push(s);
+        Ok(())
+    }
+    let mut out = vec![];
+    add(all, id, &mut vec![], &mut out)?;
+    Ok(out)
+}
+
+#[derive(Serialize, Debug)]
+pub struct AddonStatus {
+    pub id: &'static str, pub name: &'static str, pub summary: &'static str, pub category: Category,
+    pub installed: bool,
+    /// It's there, but a file isn't as long as it should be. `verify` looks closer.
+    pub damaged: bool,
+    /// What it takes up on the drive, and how large the download is.
+    pub bytes: u64, pub size: u64,
+    /// What there is of a download that was cut off.
+    pub partial: u64,
+    pub version: u32,
+    pub deps: Vec<&'static str>,
+    /// Installed ones that need it.
+    pub dependents: Vec<&'static str>,
+    pub used_by: Vec<&'static str>,
+    pub license: &'static str, pub license_url: &'static str,
+    pub prefers_gpu: bool, pub shared: bool,
+    /// Where it is, if that's one of the folders from before there was a list.
+    pub legacy_path: Option<PathBuf>,
+}
+/// Shared ones that nothing needs any more.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Removed { pub unused: Vec<&'static str> }
+/// Where everything went, and how many of the old files couldn't be deleted because something has them open.
+#[derive(Serialize, Debug)]
+pub struct Moved { pub dir: PathBuf, pub left: usize }
+/// The add-ons folder. `missing` is when somebody's own isn't there, such as on a drive that isn't plugged in.
+#[derive(Serialize)]
+pub struct Place { dir: PathBuf, own: bool, missing: bool, free: Option<u64> }
+
+/// The list, and where things are. Tests have lists and folders of their own.
+#[derive(Clone)]
+struct Shelf { all: &'static [AddonSpec], /** Decant's folder. */ local: PathBuf, /** The one somebody picked. */ own: Option<PathBuf> }
+
+/// Something that has to stay as it is for a while: a model that's been let go of, which mustn't be opened again just yet.
+type Held = Box<dyn Any>;
+
+impl Shelf {
+    fn base(&self) -> PathBuf { self.own.clone().unwrap_or_else(|| self.local.join("addons")) }
+    /// The folder to show to somebody. Without one of their own, the early add-ons are beside `addons`, not in it.
+    fn shown(&self) -> PathBuf { self.own.clone().unwrap_or_else(|| self.local.clone()) }
+    /// Where an add-on is put.
+    fn home(&self, s: &AddonSpec) -> PathBuf { if self.own.is_none() && s.early { self.local.join(s.folder) } else { self.base().join(s.folder) } }
+    /// Everywhere it may be, the likeliest first.
+    fn homes(&self, s: &AddonSpec) -> Vec<PathBuf> {
+        let mut all = vec![self.home(s)];
+        for d in [Some(self.local.join("addons").join(s.folder)), s.early.then(|| self.local.join(s.folder))].into_iter().flatten() { if !all.contains(&d) { all.push(d); } }
+        all
+    }
+    fn found(&self, s: &AddonSpec) -> Option<PathBuf> { self.homes(s).into_iter().find(|d| s.pieces().iter().all(|p| d.join(p.name).is_file())) }
+    fn bits(&self) -> PathBuf { self.base().join(".partial") }
+    /// What there is of an unfinished download. Always the same name, so the next go finds it.
+    fn part(&self, s: &AddonSpec, n: usize) -> PathBuf { self.bits().join(if n == 0 { format!("{}.part", s.id) } else { format!("{}.{n}.part", s.id) }) }
+    fn notice(&self, s: &AddonSpec) -> PathBuf { self.base().join("licenses").join(format!("{}.txt", s.id)) }
+    fn dependents(&self, id: &str) -> Vec<&'static AddonSpec> {
+        self.all.iter().filter(|s| s.id != id && self.found(s).is_some() && order(self.all, s.id).is_ok_and(|o| o.iter().any(|d| d.id == id))).collect()
+    }
+
+    fn list(&self) -> Vec<AddonStatus> {
+        self.all.iter().map(|s| {
+            let at = self.found(s);
+            let sizes: Vec<_> = at.iter().flat_map(|d| s.pieces().into_iter().map(|p| (length(&d.join(p.name)), p.size))).collect();
+            AddonStatus {
+                id: s.id, name: s.name, summary: s.summary, category: s.category, installed: at.is_some(), damaged: sizes.iter().any(|(is, should)| is != should),
+                bytes: sizes.iter().map(|s| s.0).sum(), size: s.download(), partial: (0..s.artifacts.len()).map(|n| length(&self.part(s, n))).sum(),
+                version: s.version, deps: s.requires.to_vec(), dependents: self.dependents(s.id).iter().map(|d| d.id).collect(), used_by: s.used_by.to_vec(),
+                license: s.license, license_url: s.license_url, prefers_gpu: s.prefers_gpu, shared: s.shared,
+                legacy_path: at.filter(|d| s.early && *d == self.local.join(s.folder)),
+            }
+        }).collect()
+    }
+
+    /// Whether every file is exactly the one it should be.
+    fn sound(&self, s: &AddonSpec, dir: &Path) -> Res<bool> {
+        for p in s.pieces() { if !right(&dir.join(p.name), &p)? { return Ok(false) } }
+        Ok(true)
+    }
+    fn verify(&self, id: &str) -> Res<bool> {
+        let s = spec(self.all, id)?;
+        self.sound(s, &self.found(s).ok_or("This add-on isn't installed.")?)
+    }
+
+    /// Installs an add-on and what it needs, or puts right whatever is wrong with them. What's fine already is left alone.
+    fn install(&self, id: &str, ctx: &Ctx) -> Res { self.install_from(id, ctx, net::resumable) }
+    fn install_from(&self, id: &str, ctx: &Ctx, fetch: impl Fn(&Want, &Path, &Path, &Ctx) -> Res) -> Res {
+        if let Some(o) = &self.own { if !o.is_dir() { return Err(AWAY.into()) } }
+        let mut todo = vec![];
+        for s in order(self.all, id)? {
+            if let Some(d) = self.found(s) { if self.sound(s, &d)? { continue } }
+            let home = self.home(s);
+            for (n, a) in s.artifacts.iter().enumerate() {
+                let mut whole = true;
+                for p in a.pieces() { whole = whole && right(&home.join(p.name), &p)?; }
+                if !whole { todo.push((s, n, a)); }
+            }
+        }
+        let all: u64 = todo.iter().map(|t| t.2.size).sum();
+        let more: u64 = todo.iter().map(|(s, n, a)| a.size.saturating_sub(length(&self.part(s, *n))) + a.extract.iter().map(|e| e.size).sum::<u64>()).sum();
+        net::fits(&self.base(), more)?;
+        let mut done = 0;
+        for (s, n, a) in &todo {
+            let (from, share) = (done as f32 / all as f32, a.size as f32 / all as f32);
+            let whole = ctx.clone();
+            let mut mine = Ctx::new(ctx.cancel.clone(), move |p, text| whole.progress(p.map(|p| from + p * share), text));
+            mine.keep = ctx.keep;
+            let (home, want) = (self.home(s), Want { url: a.url, size: a.size, sha256: a.sha256, label: s.label });
+            if a.extract.is_empty() { fetch(&want, &self.part(s, *n), &home.join(a.file), &mine)?; }
+            else {
+                let zip = self.bits().join(format!("{}.zip", s.id));
+                fetch(&want, &self.part(s, *n), &zip, &mine)?;
+                let out = unpack(&zip, a.extract, &self.bits(), &home);
+                let _ = std::fs::remove_file(&zip);
+                out?;
+            }
+            done += a.size;
+        }
+        for s in order(self.all, id)? {
+            let (note, home) = (self.notice(s), self.home(s));
+            if todo.iter().any(|t| t.0.id == s.id) {
+                std::fs::create_dir_all(note.parent().unwrap()).and_then(|()| std::fs::write(&note, s.notice)).map_err(|e| format!("Can't save to {}: {e}", note.display()))?;
+                // A damaged one somewhere else would only be in the way.
+                for d in self.homes(s).iter().filter(|d| **d != home) { for p in s.pieces() { let _ = std::fs::remove_file(d.join(p.name)); } let _ = std::fs::remove_dir(d); }
+            }
+        }
+        let _ = std::fs::remove_dir(self.bits());
+        Ok(())
+    }
+
+    /// `release` lets go of whatever has the files open, which has to come first: Windows doesn't delete a file that's in use.
+    fn remove(&self, id: &str, force: bool, release: impl FnOnce(&str) -> Res<Held>) -> Res<Removed> {
+        let s = spec(self.all, id)?;
+        if !force && !self.dependents(id).is_empty() { return Err("Other add-ons need this one. Remove them first.".into()) }
+        let needed = order(self.all, id).unwrap_or_default();
+        let _held = release(id)?;
+        for d in self.homes(s) {
+            for p in s.pieces() { gone(&d.join(p.name)).map_err(|e| format!("Couldn't delete this add-on: {e}"))?; }
+            // Only if there's nothing else in it.
+            let _ = std::fs::remove_dir(&d);
+        }
+        for n in 0..s.artifacts.len() { gone(&self.part(s, n)).map_err(|e| format!("Couldn't delete this add-on: {e}"))?; }
+        let _ = gone(&self.notice(s));
+        for d in [self.bits(), self.base().join("licenses")] { let _ = std::fs::remove_dir(d); }
+        Ok(Removed { unused: needed.iter().filter(|r| r.id != id && r.shared && self.found(r).is_some() && self.dependents(r.id).is_empty()).map(|r| r.id).collect() })
+    }
+
+    /// Every file that belongs to an add-on, and where it would be on another shelf.
+    fn routes(&self, to: &Shelf) -> Vec<(PathBuf, PathBuf)> {
+        let mut all = vec![];
+        for s in self.all {
+            if let Some(d) = self.found(s) { all.extend(s.pieces().iter().map(|p| (d.join(p.name), to.home(s).join(p.name)))); }
+            all.extend((0..s.artifacts.len()).map(|n| (self.part(s, n), to.part(s, n))));
+            all.push((self.notice(s), to.notice(s)));
+        }
+        all.retain(|(a, b)| a != b && a.is_file());
+        all
+    }
+    /// Moves everything to another shelf, or nothing. `keep` writes down where things are now, once they all are.
+    fn move_to(&self, to: &Shelf, ctx: &Ctx, keep: impl FnOnce() -> Res) -> Res<usize> {
+        let routes = self.routes(to);
+        let base = to.base();
+        let total: u64 = routes.iter().map(|r| length(&r.0)).sum();
+        // On the same drive a file only changes its address.
+        if self.base().components().next() != base.components().next() { net::fits(&base, total)?; }
+        let (mut did, mut made, mut done) = (vec![], vec![], 0u64);
+        let go = || -> Res {
+            for (a, b) in &routes {
+                ctx.check()?;
+                let bytes = length(a);
+                made.extend(make_dirs(b.parent().unwrap()).map_err(|e| format!("Can't save to {}: {e}", base.display()))?);
+                did.push((a, b, carry(a, b, |n| ctx.progress((done + n) as f32 / total.max(1) as f32, "Moving add-ons"), ctx)?));
+                done += bytes;
+            }
+            keep()
+        };
+        if let Err(e) = go() {
+            for (a, b, how) in did.iter().rev() { let _ = match how { How::Renamed => patient(|| std::fs::rename(b, a)), How::Copied => gone(b), How::Had => Ok(()) }; }
+            for d in made.iter().rev() { let _ = std::fs::remove_dir(d); }
+            return Err(e)
+        }
+        let left = did.iter().filter(|(a, _, how)| !matches!(how, How::Renamed) && gone(a).is_err()).count();
+        for (a, _) in &routes { let _ = std::fs::remove_dir(a.parent().unwrap()); }
+        // `addons` in Decant's own folder, or the folder that was picked before. Only ever when it's empty.
+        let _ = std::fs::remove_dir(self.base());
+        Ok(left)
+    }
+}
+
+fn length(p: &Path) -> u64 { std::fs::metadata(p).map(|m| m.len()).unwrap_or(0) }
+fn right(at: &Path, p: &Piece) -> Res<bool> { Ok(at.is_file() && length(at) == p.size && net::same(at, p.sha256)?) }
+fn gone(p: &Path) -> std::io::Result<()> { patient(|| match std::fs::remove_file(p) { Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()), r => r }) }
+/// Makes a folder and the ones it's in. Says which weren't there.
+fn make_dirs(d: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut new: Vec<_> = d.ancestors().take_while(|a| !a.as_os_str().is_empty() && !a.exists()).map(Path::to_path_buf).collect();
+    std::fs::create_dir_all(d)?;
+    new.reverse();
+    Ok(new)
+}
+
+enum How { Renamed, Copied, /** The very same file was there already. */ Had }
+/// Brings a file to another place. The old one stays if it had to be copied.
+fn carry(a: &Path, b: &Path, far: impl Fn(u64), ctx: &Ctx) -> Res<How> {
+    let failed = |e: std::io::Error| format!("Can't save to {}: {e}", b.parent().unwrap().display());
+    if b.exists() {
+        // The licences are Decant's own to write again. Anything else may be somebody's.
+        if b.is_file() && (b.extension() == Some("txt".as_ref()) && length(b) < 1 << 20 || length(a) == length(b) && net::hash(a)? == net::hash(b)?) { return Ok(How::Had) }
+        return Err(format!("There's a different file at {} already. Choose another folder.", b.display()))
+    }
+    match patient(|| std::fs::rename(a, b)) {
+        Ok(()) => Ok(How::Renamed),
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => copy(a, b, far, ctx).map(|()| How::Copied),
+        Err(e) => Err(failed(e)),
+    }
+}
+/// For when it's another drive. The copy is read back before it counts.
+fn copy(a: &Path, b: &Path, far: impl Fn(u64), ctx: &Ctx) -> Res {
+    let failed = |e: std::io::Error| format!("Can't save to {}: {e}", b.parent().unwrap().display());
+    let mut new = tempfile::Builder::new().prefix(".moving-").tempfile_in(b.parent().unwrap()).map_err(failed)?;
+    let mut from = std::fs::File::open(a).map_err(failed)?;
+    let (mut buf, mut n) = (vec![0; 1 << 20], 0);
+    loop {
+        ctx.check()?;
+        let got = from.read(&mut buf).map_err(failed)?;
+        if got == 0 { break }
+        new.write_all(&buf[..got]).map_err(failed)?;
+        n += got as u64;
+        far(n);
+    }
+    new.as_file().sync_all().map_err(failed)?;
+    let new = new.into_temp_path();
+    if net::hash(&new)? != net::hash(a)? { return Err("The copy didn't match the original, so nothing was moved. Try again.".into()) }
+    new.persist_noclobber(b).map_err(|e| failed(e.error))
+}
+
+/// Whether a name from an archive stays inside the folder it's unpacked in.
+fn inside(name: &str) -> bool {
+    let name = name.strip_suffix('/').unwrap_or(name);
+    !name.contains(['\\', ':', '\0']) && name.split('/').all(|p| !p.is_empty() && !p.ends_with(['.', ' ']))
+}
+/// Takes what's listed out of an archive, checks it, and only then puts it where it belongs. An archive with a name in it that leads
+/// anywhere else isn't touched at all, even if nobody asked for that file.
+fn unpack(zip: &Path, list: &[Extract], beside: &Path, to: &Path) -> Res {
+    let broken = |e: &dyn std::fmt::Display| format!("Couldn't unpack this add-on: {e}");
+    let mut all = zip::ZipArchive::new(std::fs::File::open(zip).map_err(|e| broken(&e))?).map_err(|e| broken(&e))?;
+    let mut names = vec![];
+    for i in 0..all.len() {
+        let f = all.by_index(i).map_err(|e| broken(&e))?;
+        let name = f.name().map(|n| n.to_string()).unwrap_or_default();
+        if !inside(&name) || f.is_symlink() { return Err("This download tries to put files outside its own folder, so it wasn't used.".into()) }
+        names.push(name);
+    }
+    let new = tempfile::Builder::new().prefix("new-").tempdir_in(beside).map_err(|e| broken(&e))?;
+    for e in list {
+        if !inside(e.to) || e.to.contains('/') { return Err(broken(&e.to)) }
+        let at = names.iter().position(|n| n == e.from).ok_or_else(|| broken(&e.from))?;
+        let out = new.path().join(e.to);
+        // No more than it should be, whatever the archive says.
+        std::io::copy(&mut all.by_index(at).map_err(|e| broken(&e))?.take(e.size + 1), &mut std::fs::File::create(&out).map_err(|e| broken(&e))?).map_err(|e| broken(&e))?;
+        if length(&out) != e.size || !net::same(&out, e.sha256)? { return Err("The download arrived damaged, so it wasn't used. Try again.".into()) }
+    }
+    std::fs::create_dir_all(to).map_err(|e| broken(&e))?;
+    // A virus scanner likes to look at a new program first.
+    for e in list { patient(|| std::fs::rename(new.path().join(e.to), to.join(e.to))).map_err(|e| broken(&e))?; }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- the one shelf Decant has
+
+static SHELF: RwLock<Option<Shelf>> = RwLock::new(None);
+static TELL: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+const AWAY: &str = "The add-ons folder isn't there. Connect its drive, or choose another folder in Settings.";
+const NOTE: &str = "addons.json";
+
+/// Where things are is read from a small file of its own, because it has to be known before the page is there to ask.
+pub fn set_home(local: &Path) {
+    let local = plain(local);
+    let own = std::fs::read(local.join(NOTE)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).and_then(|v| Some(PathBuf::from(v["dir"].as_str()?))).filter(|d| d.is_absolute());
+    *SHELF.write().unwrap_or_else(|p| p.into_inner()) = Some(Shelf { all: ADDONS, local, own });
+}
+/// Called whenever something is installed, removed or moved, by whatever part of Decant.
+pub fn on_change(tell: impl Fn() + Send + Sync + 'static) { let _ = TELL.set(Box::new(tell)); }
+fn changed() { if let Some(t) = TELL.get() { t() } }
+fn shelf() -> Shelf {
+    SHELF.read().unwrap_or_else(|p| p.into_inner()).clone().unwrap_or_else(|| Shelf { all: ADDONS, local: std::env::temp_dir().join("decant-addons"), own: None })
+}
+fn write_down(s: &Shelf) -> Res {
+    let failed = |e: std::io::Error| format!("Can't save to {}: {e}", s.local.display());
+    let Some(own) = &s.own else { return gone(&s.local.join(NOTE)).map_err(failed) };
+    let mut new = tempfile::Builder::new().prefix("addons-").tempfile_in(&s.local).map_err(failed)?;
+    new.write_all(serde_json::json!({ "dir": own }).to_string().as_bytes()).and_then(|()| new.as_file().sync_all()).map_err(failed)?;
+    let new = new.into_temp_path();
+    patient(|| std::fs::rename(&new, s.local.join(NOTE))).map_err(failed)
+}
+
+/// One change at a time.
+static ONE: Mutex<()> = Mutex::new(());
+fn turn(ctx: &Ctx) -> Res<MutexGuard<'static, ()>> {
+    loop {
+        match ONE.try_lock() {
+            Ok(one) => return Ok(one),
+            Err(TryLockError::Poisoned(p)) => return Ok(p.into_inner()),
+            Err(TryLockError::WouldBlock) => { ctx.check()?; std::thread::sleep(std::time::Duration::from_millis(50)); }
+        }
+    }
+}
+fn now() -> Res<MutexGuard<'static, ()>> {
+    match ONE.try_lock() {
+        Ok(one) => Ok(one),
+        Err(TryLockError::Poisoned(p)) => Ok(p.into_inner()),
+        Err(TryLockError::WouldBlock) => Err("Another add-on is still being downloaded or moved. Let it finish, or cancel it.".into()),
+    }
+}
+/// Models that stay open between uses have to be closed first, and mustn't be opened again until it's over.
+fn release(id: &str) -> Res<Held> {
+    Ok(match id { "bg-remover" => photos::let_go(), "vocals-ai" => stems::let_go()?, _ => Box::new(()) })
+}
+
+/// Stands in for a folder somebody has a model in, for tests that need one.
+#[cfg(test)]
+static STAND_IN: Mutex<Vec<(&str, PathBuf)>> = Mutex::new(vec![]);
+#[cfg(test)]
+pub fn stand_in(id: &'static str, dir: PathBuf) { STAND_IN.lock().unwrap().push((id, dir)); }
+
+/// Where an add-on's first file is, or would be.
+pub fn file(id: &str) -> PathBuf {
+    #[cfg(test)]
+    if let Some((_, d)) = STAND_IN.lock().unwrap().iter().find(|s| s.0 == id) { return d.join(spec(ADDONS, id).unwrap().pieces()[0].name) }
+    let shelf = shelf();
+    let s = spec(shelf.all, id).expect("an add-on that's in the list");
+    shelf.found(s).unwrap_or_else(|| shelf.home(s)).join(s.pieces()[0].name)
+}
+pub fn ready(id: &str) -> bool { file(id).is_file() }
+/// The same, for a job that can't go on without it. Fetched first if it isn't there, as part of the job.
+pub fn need(id: &str, ctx: &Ctx) -> Res<PathBuf> {
+    if !ready(id) {
+        // Two jobs started together shouldn't both fetch it.
+        let _one = turn(ctx)?;
+        if !ready(id) {
+            let got = shelf().install(id, ctx);
+            changed();
+            got?;
+        }
+    }
+    Ok(file(id))
+}
+/// How large the download is.
+pub fn size(id: &str) -> u64 { spec(ADDONS, id).map_or(0, AddonSpec::download) }
+
+pub fn list() -> Vec<AddonStatus> { shelf().list() }
+pub fn place() -> Place {
+    let s = shelf();
+    let dir = s.shown();
+    Place { own: s.own.is_some(), missing: !dir.is_dir(), free: net::room(&dir).filter(|_| dir.is_dir()), dir }
+}
+pub fn install(id: &str, ctx: &Ctx) -> Res {
+    let _one = turn(ctx)?;
+    let shelf = shelf();
+    // One that's being repaired may be open.
+    let _held = if shelf.found(spec(shelf.all, id)?).is_some() { release(id)? } else { Box::new(()) };
+    let got = shelf.install(id, ctx);
+    changed();
+    got
+}
+pub fn remove(id: &str, force: bool) -> Res<Removed> {
+    let _one = now()?;
+    let r = shelf().remove(id, force, release);
+    changed();
+    r
+}
+pub fn verify(id: &str) -> Res<bool> { shelf().verify(id) }
+
+/// The folder to use when somebody picks this one. A drive, or a folder with other things in it, gets one of its own inside.
+fn settle_in(picked: &Path, all: &[AddonSpec]) -> PathBuf {
+    const NAME: &str = "DecantAddons";
+    let ours = |n: &str| ["licenses", ".partial"].contains(&n) || all.iter().any(|s| s.folder == n);
+    let busy = std::fs::read_dir(picked).into_iter().flatten().flatten().any(|f| !ours(&f.file_name().to_string_lossy()));
+    if (picked.parent().is_none() || busy) && picked.file_name() != Some(NAME.as_ref()) { picked.join(NAME) } else { picked.to_path_buf() }
+}
+/// Moves every add-on to a folder somebody picked, or back to Decant's own.
+pub fn move_dir(picked: Option<PathBuf>, ctx: &Ctx) -> Res<Moved> {
+    let _one = now()?;
+    let was = shelf();
+    let own = match picked {
+        Some(p) if !p.is_absolute() || !p.is_dir() => return Err("This folder was moved or deleted.".into()),
+        Some(p) => Some(settle_in(&plain(&p), was.all)),
+        None => None,
+    };
+    let to = Shelf { own, ..was.clone() };
+    if to.own == was.own { return Ok(Moved { dir: to.shown(), left: 0 }) }
+    let _held = (release("bg-remover")?, release("vocals-ai")?);
+    if let Some(d) = &to.own { std::fs::create_dir_all(d).map_err(|e| format!("Can't save to {}: {e}", d.display()))?; }
+    let moved = was.move_to(&to, ctx, || write_down(&to));
+    match moved {
+        Ok(left) => { *SHELF.write().unwrap_or_else(|p| p.into_inner()) = Some(to.clone()); changed(); Ok(Moved { dir: to.shown(), left }) }
+        Err(e) => { if let Some(d) = &to.own { let _ = std::fs::remove_dir(d); } Err(e) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    fn hex(b: &[u8]) -> &'static str {
+        use sha2::{Digest, Sha256};
+        Box::leak(Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect::<String>().into_boxed_str())
+    }
+    fn artifact(file: &'static str, b: &[u8]) -> Artifact { Artifact { url: "https://example.com/a", file, size: b.len() as u64, sha256: hex(b), extract: &[] } }
+    fn addon(id: &'static str, early: bool, requires: &'static [&'static str], artifacts: Vec<Artifact>) -> AddonSpec {
+        AddonSpec { id, name: id, summary: "", category: Category::Audio, used_by: &[], folder: id, early, artifacts: artifacts.leak(), requires, license: "MIT", license_url: "", notice: "a licence", prefers_gpu: false, version: 1, label: "", shared: id == "engine" }
+    }
+    /// An early one, and two that share an engine.
+    fn few() -> &'static [AddonSpec] {
+        vec![addon("old", true, &[], vec![artifact("old.bin", b"old model")]), addon("one", false, &["engine"], vec![artifact("one.bin", b"model one")]), addon("two", false, &["engine"], vec![artifact("two.bin", b"model two")]),
+            addon("engine", false, &[], vec![artifact("engine.dll", b"the engine")])].leak()
+    }
+    fn shelf(d: &Path) -> Shelf { Shelf { all: few(), local: d.to_path_buf(), own: None } }
+    /// Instead of the internet. Everything is what it should be.
+    fn arrives(w: &Want, _: &Path, to: &Path, _: &Ctx) -> Res {
+        let b = [&b"old model"[..], b"model one", b"model two", b"the engine"].into_iter().find(|b| hex(b) == w.sha256).unwrap();
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::write(to, b).map_err(|e| e.to_string())
+    }
+    fn free(_: &str) -> Res<Held> { Ok(Box::new(())) }
+    fn files(d: &Path) -> Vec<String> {
+        let mut all = vec![];
+        let mut open = vec![d.to_path_buf()];
+        while let Some(p) = open.pop() { for f in std::fs::read_dir(p).into_iter().flatten().flatten() { if f.path().is_dir() { open.push(f.path()) } else { all.push(f.path().strip_prefix(d).unwrap().to_string_lossy().replace('\\', "/")) } } }
+        all.sort();
+        all
+    }
+
+    #[test]
+    fn the_list_holds_together() {
+        let mut ids: Vec<_> = ADDONS.iter().map(|a| a.id).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), ADDONS.len(), "every id is its own");
+        let mut places = vec![];
+        for a in ADDONS {
+            assert!(order(ADDONS, a.id).is_ok_and(|o| o.last().unwrap().id == a.id), "{} needs something that isn't there, or itself", a.id);
+            assert!(!a.artifacts.is_empty() && !a.name.is_empty() && !a.license.is_empty() && a.notice.len() > 500 && a.version > 0, "{}", a.id);
+            assert!(a.license_url.starts_with("https://"));
+            for f in a.artifacts {
+                let u = tauri::Url::parse(f.url).unwrap();
+                assert!(u.scheme() == "https" && u.domain().is_some_and(|d| ["github.com", "huggingface.co", "api.nuget.org"].contains(&d)), "{}", f.url);
+                for e in f.extract { assert!(inside(e.from) && inside(e.to)); }
+            }
+            let sums = a.artifacts.iter().map(|f| f.sha256).chain(a.pieces().iter().map(|p| p.sha256)).collect::<Vec<_>>();
+            for s in sums {
+                assert!(s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')), "{}: {s}", a.id);
+                let mut used: Vec<_> = s.bytes().collect();
+                used.sort();
+                used.dedup();
+                assert!(used.len() > 8, "{}: nobody's file adds up to {s}", a.id);
+            }
+            for p in a.pieces() { assert!(p.size > 0 && inside(p.name) && !p.name.contains('/')); places.push((a.folder, p.name)); }
+        }
+        let all = places.len();
+        places.sort();
+        places.dedup();
+        assert_eq!(places.len(), all, "no two write the same file");
+    }
+
+    #[test]
+    fn what_is_needed_comes_first_and_never_goes_round() {
+        let all = few();
+        assert_eq!(order(all, "one").unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), ["engine", "one"]);
+        let round = [addon("a", false, &["b"], vec![]), addon("b", false, &["c"], vec![]), addon("c", false, &["a"], vec![])];
+        assert!(order(&round, "a").is_err());
+        assert!(order(&[addon("a", false, &["gone"], vec![])], "a").is_err());
+    }
+
+    #[test]
+    fn models_from_before_are_found_where_they_are() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Shelf { all: ADDONS, local: d.path().to_path_buf(), own: None };
+        assert!(s.list().iter().all(|a| !a.installed));
+        for (id, at, size) in [("whisper-fast", r"speech\ggml-base-q5_1.bin", 59_707_625), ("whisper-accurate", r"speech\ggml-large-v3-turbo-q5_0.bin", 574_041_195), ("vocals-ai", r"vocals\UVR-MDX-NET-Inst_HQ_4.onnx", 59_074_650), ("bg-remover", r"photos\silueta.onnx", 44_173_029)] {
+            let p = d.path().join(at);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            // As long as the real one, without writing it.
+            std::fs::File::create(&p).unwrap().set_len(1000).unwrap();
+            let of = |s: &Shelf| s.list().into_iter().find(|a| a.id == id).unwrap();
+            let a = of(&s);
+            assert!(a.installed && a.damaged && a.bytes == 1000 && a.size == size, "{id}");
+            assert_eq!(a.legacy_path.as_deref(), p.parent());
+            // Somebody picked a folder, and this one wasn't moved for whatever reason.
+            assert!(of(&Shelf { own: Some(d.path().join("else")), ..s.clone() }).installed);
+        }
+        assert_eq!(s.list().iter().filter(|a| a.installed).count(), 4);
+        // New ones go where an older Decant looks for them too.
+        assert_eq!(s.home(&ADDONS[0]), d.path().join("speech"));
+        assert_eq!(s.home(ADDONS.last().unwrap()), d.path().join(r"addons\onnx-directml"));
+        let own = Shelf { own: Some(r"D:\DecantAddons".into()), ..s };
+        assert_eq!(own.home(&ADDONS[0]), Path::new(r"D:\DecantAddons\speech"));
+    }
+
+    #[test]
+    fn a_part_has_the_same_name_every_time() {
+        let s = Shelf { all: ADDONS, local: r"C:\d".into(), own: None };
+        assert_eq!(s.part(&ADDONS[1], 0), Path::new(r"C:\d\addons\.partial\whisper-accurate.part"));
+        assert_eq!(Shelf { own: Some(r"D:\a".into()), ..s }.part(&ADDONS[1], 1), Path::new(r"D:\a\.partial\whisper-accurate.1.part"));
+    }
+
+    #[test]
+    fn one_wrong_byte_is_found_and_put_right() {
+        let d = tempfile::tempdir().unwrap();
+        let s = shelf(d.path());
+        assert!(s.verify("old").unwrap_err().contains("isn't installed"));
+        let fetched = Cell::new(0);
+        let get = |w: &Want, p: &Path, t: &Path, c: &Ctx| { fetched.set(fetched.get() + 1); arrives(w, p, t, c) };
+        s.install_from("old", &Ctx::silent(), get).unwrap();
+        assert!(s.verify("old").unwrap());
+        let at = d.path().join(r"old\old.bin");
+        std::fs::write(&at, b"old mOdel").unwrap();
+        assert!(!s.verify("old").unwrap() && !s.list()[0].damaged, "the same length, so only a closer look finds it");
+        s.install_from("old", &Ctx::silent(), get).unwrap();
+        assert!(s.verify("old").unwrap() && std::fs::read(&at).unwrap() == b"old model");
+        // Nothing wrong, nothing fetched.
+        s.install_from("old", &Ctx::silent(), get).unwrap();
+        assert_eq!(fetched.get(), 2);
+        assert_eq!(std::fs::read_to_string(d.path().join(r"addons\licenses\old.txt")).unwrap(), "a licence");
+    }
+
+    #[test]
+    fn what_it_needs_comes_along_and_is_offered_back() {
+        let d = tempfile::tempdir().unwrap();
+        let s = shelf(d.path());
+        let far = std::sync::Arc::new(Mutex::new(vec![]));
+        let ctx = Ctx::new(Default::default(), { let far = far.clone(); move |p, _| far.lock().unwrap().push(p.unwrap()) });
+        s.install_from("one", &ctx, |w, p, t, c| { c.progress(0.0, ""); c.progress(1.0, ""); arrives(w, p, t, c) }).unwrap();
+        s.install_from("two", &Ctx::silent(), arrives).unwrap();
+        let far = far.lock().unwrap().clone();
+        assert!(far.len() == 4 && far.is_sorted() && far[3] == 1.0, "one jar for both: {far:?}");
+        assert_eq!(s.list()[3].dependents, ["one", "two"]);
+        // Two others would stop working, so that takes more than a click.
+        assert!(s.remove("engine", false, free).is_err() && s.list()[3].installed);
+        assert_eq!(s.remove("one", false, free).unwrap(), Removed { unused: vec![] });
+        assert_eq!(s.remove("two", false, free).unwrap(), Removed { unused: vec!["engine"] });
+        assert_eq!(s.remove("engine", false, free).unwrap(), Removed { unused: vec![] });
+        assert!(files(d.path()).is_empty() && !d.path().join("addons").join("licenses").exists());
+        s.install_from("one", &Ctx::silent(), arrives).unwrap();
+        s.remove("engine", true, free).unwrap();
+        assert!(s.list()[1].installed && !s.list()[3].installed);
+    }
+
+    /// Windows doesn't delete a file somebody has open, which is what a model that's loaded is.
+    #[test]
+    fn a_model_is_let_go_of_before_it_is_deleted() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let s = shelf(d.path());
+        s.install_from("old", &Ctx::silent(), arrives).unwrap();
+        std::fs::create_dir_all(d.path().join(r"addons\.partial")).unwrap();
+        std::fs::write(d.path().join(r"addons\.partial\old.part"), b"half").unwrap();
+        let open = Cell::new(Some(std::fs::File::options().read(true).share_mode(1).open(d.path().join(r"old\old.bin")).unwrap()));
+        assert!(s.remove("old", false, |_| Err("in use".into())).is_err());
+        assert!(s.list()[0].installed, "one that's busy stays");
+        s.remove("old", false, |_| { drop(open.take()); free("") }).unwrap();
+        assert!(files(d.path()).is_empty(), "the unfinished download goes too: {:?}", files(d.path()));
+    }
+
+    #[test]
+    fn only_finished_add_ons_count() {
+        let d = tempfile::tempdir().unwrap();
+        let s = shelf(d.path());
+        assert!(s.install_from("one", &Ctx::silent(), |w, p, t, c| if t.ends_with("one.bin") { std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, b"mod").unwrap(); Err(crate::proc::CANCELLED.into()) } else { arrives(w, p, t, c) }).is_err());
+        let l = s.list();
+        assert!(!l[1].installed && l[1].partial == 3 && l[3].installed);
+    }
+
+    #[test]
+    fn everything_moves_or_nothing_does() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Shelf { local: d.path().join("app"), ..shelf(d.path()) };
+        for id in ["old", "one"] { s.install_from(id, &Ctx::silent(), arrives).unwrap(); }
+        std::fs::create_dir_all(s.bits()).unwrap();
+        std::fs::write(s.part(&s.all[2], 0), b"half").unwrap();
+        let before = files(d.path());
+        let to = Shelf { own: Some(d.path().join("new")), ..s.clone() };
+        std::fs::create_dir_all(d.path().join("new")).unwrap();
+        // It can't be written down, so it didn't happen.
+        assert_eq!(s.move_to(&to, &Ctx::silent(), || Err("no".into())).unwrap_err(), "no");
+        assert_eq!(files(d.path()), before);
+        assert_eq!(std::fs::read_dir(d.path().join("new")).unwrap().count(), 0, "no empty folders either");
+        // Nor over a file that isn't Decant's.
+        std::fs::create_dir_all(d.path().join(r"new\one")).unwrap();
+        std::fs::write(d.path().join(r"new\one\one.bin"), b"somebody's").unwrap();
+        assert!(s.move_to(&to, &Ctx::silent(), || Ok(())).unwrap_err().contains("different file"));
+        std::fs::remove_dir_all(d.path().join(r"new\one")).unwrap();
+        assert_eq!(files(d.path()), before);
+        let stopped = Ctx::silent();
+        stopped.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(s.move_to(&to, &stopped, || Ok(())).is_err() && files(d.path()) == before);
+
+        assert_eq!(s.move_to(&to, &Ctx::silent(), || Ok(())).unwrap(), 0);
+        assert_eq!(files(d.path()), ["new/.partial/two.part", "new/engine/engine.dll", "new/licenses/engine.txt", "new/licenses/old.txt", "new/licenses/one.txt", "new/old/old.bin", "new/one/one.bin"]);
+        assert!(to.verify("old").unwrap() && to.list()[0].legacy_path.is_none());
+        // And home again, to where an older Decant finds it.
+        to.move_to(&s, &Ctx::silent(), || Ok(())).unwrap();
+        assert_eq!(files(d.path()), before);
+    }
+    /// From one drive to another it's a copy, which is checked before the old one goes.
+    #[test]
+    fn a_file_that_is_there_already_is_used() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (d.path().join("a.bin"), d.path().join("b.bin"));
+        for p in [&a, &b] { std::fs::write(p, b"same").unwrap(); }
+        assert!(matches!(carry(&a, &b, |_| {}, &Ctx::silent()), Ok(How::Had)));
+        std::fs::write(&b, b"diff").unwrap();
+        assert!(carry(&a, &b, |_| {}, &Ctx::silent()).is_err() && a.exists());
+    }
+    #[test]
+    fn a_copy_is_whole_or_not_there() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (d.path().join("a.bin"), d.path().join("b.bin"));
+        std::fs::write(&a, vec![5; 3 << 20]).unwrap();
+        let (ctx, far) = (Ctx::silent(), Cell::new(0));
+        assert!(copy(&a, &b, |_| ctx.cancel.store(true, std::sync::atomic::Ordering::Relaxed), &ctx).is_err());
+        assert_eq!(files(d.path()), ["a.bin"], "cancelled in the middle");
+        copy(&a, &b, |n| far.set(n), &Ctx::silent()).unwrap();
+        assert!(far.get() == 3 << 20 && std::fs::read(&a).unwrap() == std::fs::read(&b).unwrap());
+        assert!(copy(&a, &b, |_| {}, &Ctx::silent()).is_err(), "never over another file");
+    }
+    /// DECANT_OTHER_DRIVE is an empty folder on a drive the temporary one isn't on.
+    #[test]
+    #[ignore = "needs two drives"]
+    fn it_moves_to_another_drive() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Shelf { local: d.path().join("app"), ..shelf(d.path()) };
+        for id in ["old", "one"] { s.install_from(id, &Ctx::silent(), arrives).unwrap(); }
+        let before = files(d.path());
+        let there = PathBuf::from(std::env::var_os("DECANT_OTHER_DRIVE").unwrap());
+        let to = Shelf { own: Some(there.clone()), ..s.clone() };
+        assert!(s.move_to(&to, &Ctx::silent(), || Err("no".into())).is_err() && files(d.path()) == before && files(&there).is_empty());
+        assert_eq!(s.move_to(&to, &Ctx::silent(), || Ok(())).unwrap(), 0);
+        assert!(files(d.path()).is_empty() && files(&there).len() == 6 && to.verify("one").unwrap());
+        to.move_to(&s, &Ctx::silent(), || Ok(())).unwrap();
+        assert!(files(d.path()) == before && files(&there).is_empty());
+    }
+
+    #[test]
+    fn a_folder_in_use_gets_one_inside() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(settle_in(d.path(), few()), d.path());
+        std::fs::create_dir(d.path().join("old")).unwrap();
+        assert_eq!(settle_in(d.path(), few()), d.path(), "what's in it is Decant's");
+        std::fs::write(d.path().join("letter.docx"), b"").unwrap();
+        assert_eq!(settle_in(d.path(), few()), d.path().join("DecantAddons"));
+        assert_eq!(settle_in(Path::new(r"Q:\"), few()), Path::new(r"Q:\DecantAddons"));
+        assert_eq!(settle_in(Path::new(r"Q:\DecantAddons"), few()), Path::new(r"Q:\DecantAddons"));
+    }
+
+    fn zip(at: &Path, files: &[(&str, &[u8])]) {
+        let mut z = zip::ZipWriter::new(std::fs::File::create(at).unwrap());
+        for (n, b) in files { z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap(); z.write_all(b).unwrap(); }
+        z.finish().unwrap();
+    }
+    #[test]
+    fn nothing_is_unpacked_outside_its_folder() {
+        for ok in ["a.dll", "lib/x64/a.dll", "lib/", "[Content_Types].xml", "_rels/.rels", "a..b"] { assert!(inside(ok), "{ok}"); }
+        for no in ["../evil.dll", "lib/../../evil.dll", "/evil.dll", "//server/evil.dll", r"..\evil.dll", r"lib\..\..\evil.dll", r"\evil.dll", r"C:\evil.dll", "C:/evil.dll", "C:evil.dll", "a.dll:hidden", "lib//a.dll", "./a.dll", "..", ".. /evil.dll", "", "/", "a\0b"] { assert!(!inside(no), "{no}"); }
+        let d = tempfile::tempdir().unwrap();
+        let (beside, to, at) = (d.path().join("deep").join("bits"), d.path().join("deep").join("out"), d.path().join("a.zip"));
+        std::fs::create_dir_all(&beside).unwrap();
+        let list = [Extract { from: "lib/a.dll", to: "a.dll", size: 4, sha256: hex(b"good") }];
+        for evil in ["../evil.dll", "../../evil.dll", "/evil.dll", r"..\..\evil.dll", "C:/evil.dll"] {
+            zip(&at, &[("lib/a.dll", b"good"), (evil, b"evil")]);
+            assert!(unpack(&at, &list, &beside, &to).unwrap_err().contains("outside its own folder"), "{evil}");
+        }
+        assert_eq!(files(d.path()), ["a.zip"]);
+        // Nor is one that's listed but isn't what it should be, or is missing.
+        for wrong in [&b"evil"[..], b"good and then some", b"goo"] { zip(&at, &[("lib/a.dll", wrong)]); assert!(unpack(&at, &list, &beside, &to).is_err()); }
+        zip(&at, &[("a.dll", b"good")]);
+        assert!(unpack(&at, &list, &beside, &to).is_err());
+        assert!(!to.exists());
+        zip(&at, &[("lib/a.dll", b"good"), ("lib/b.dll", b"more")]);
+        unpack(&at, &list, &beside, &to).unwrap();
+        assert_eq!(files(d.path()), ["a.zip", "deep/out/a.dll"], "only what was asked for");
+    }
+
+    /// Fetches 12 MB from NuGet, so it only runs when asked.
+    #[test]
+    #[ignore = "needs the internet"]
+    fn the_runtime_is_fetched_and_starts() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Shelf { all: ADDONS, local: d.path().to_path_buf(), own: None };
+        s.install("onnx-directml", &Ctx::silent()).unwrap();
+        assert!(s.verify("onnx-directml").unwrap());
+        assert_eq!(files(d.path()), ["addons/licenses/onnx-directml.txt", "addons/onnx-directml/ThirdPartyNotices.txt", "addons/onnx-directml/onnxruntime.dll", "addons/onnx-directml/onnxruntime_providers_shared.dll"]);
+        use windows::core::{s, HSTRING};
+        use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+        // Left open until the test ends, so the folder may stay behind.
+        let dll = unsafe { LoadLibraryW(&HSTRING::from(s.home(ADDONS.last().unwrap()).join("onnxruntime.dll").as_path())) }.unwrap();
+        assert!(unsafe { GetProcAddress(dll, s!("OrtGetApiBase")) }.is_some());
+        unsafe { let _ = windows::Win32::Foundation::FreeLibrary(dll); }
+    }
+}

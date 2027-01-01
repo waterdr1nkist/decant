@@ -4,27 +4,21 @@
 //!
 //! It works on a picture of the sound: 2560 tones by 256 moments, for both sides. It paints the music, and the voice is what's left.
 
+use crate::addons;
 use crate::media;
 use crate::mind::{About, Mind};
-use crate::net;
-use crate::proc::{plain, Com, Ctx, Res};
+use crate::proc::{Com, Ctx, Res};
 use crate::vocals::{Fft, Hear, Keep, C};
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
+use std::any::Any;
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::Duration;
 use windows::AI::MachineLearning::LearningModel;
 use windows::Storage::Streams::{DataWriter, InMemoryRandomAccessStream, RandomAccessStreamReference};
 
-const MODEL: (&str, u64, &str) = ("UVR-MDX-NET-Inst_HQ_4.onnx", 59_074_650, "af6de857b80f3ea7c4fd7b0380e7138f5ecf91da3e5f140c463b5aa6d927636f");
-const SOURCE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/";
+const MODEL: &str = "vocals-ai";
 /// Where the file says which version of the format it's in, and what it says.
 const STAMPS: [(usize, u8, u8); 2] = [(1, 6, 4), (59_074_341, 13, 9)];
-
-static HOME: OnceLock<PathBuf> = OnceLock::new();
-pub fn set_home(dir: PathBuf) { let _ = HOME.set(plain(&dir)); }
-fn model() -> PathBuf { HOME.get().cloned().unwrap_or_else(|| std::env::temp_dir().join("decant-stems")).join(MODEL.0) }
-pub fn model_ready() -> bool { model().exists() }
-pub fn forget_model() -> Res { std::fs::remove_file(model()).map_err(|e| format!("Couldn't delete the AI vocal remover: {e}")) }
 
 const RATE: usize = 44_100;
 /// Samples in one moment's transform, from one moment to the next, and the tones and moments in a picture.
@@ -169,7 +163,7 @@ fn say(e: windows::core::Error) -> String { format!("Windows couldn't run the AI
 fn open(file: &Path) -> Res<LearningModel> {
     let mut bytes = std::fs::read(file).map_err(|e| e.to_string())?;
     for (at, was, now) in STAMPS {
-        match bytes.get_mut(at) { Some(b) if *b == was => *b = now, _ => return Err("The AI vocal remover is damaged. Remove it in Settings, then try again.".into()) }
+        match bytes.get_mut(at) { Some(b) if *b == was => *b = now, _ => return Err("The AI vocal remover is damaged. Repair it in Settings, under Add-ons.".into()) }
     }
     let load = || {
         let stream = InMemoryRandomAccessStream::new()?;
@@ -183,14 +177,14 @@ fn open(file: &Path) -> Res<LearningModel> {
 }
 
 static ABOUT: About = About {
-    open: || open(&model()), shape: &[1, 4, TONES as i64, MOMENTS as i64], out: 4 * TONES * MOMENTS, slow: 1.0, say,
+    open: || open(&addons::file(MODEL)), shape: &[1, 4, TONES as i64, MOMENTS as i64], out: 4 * TONES * MOMENTS, slow: 1.0, say,
     bad: "The AI model couldn't separate this audio. Try the basic method instead.", best: Mutex::new(None),
 };
 
 /// One at a time: two would both fetch the model and fight over the graphics card. One that was cancelled may still be finishing
 /// its last picture when the next one starts.
+static ONE: Mutex<()> = Mutex::new(());
 fn turn(ctx: &Ctx) -> Res<MutexGuard<'static, ()>> {
-    static ONE: Mutex<()> = Mutex::new(());
     loop {
         match ONE.try_lock() {
             Ok(one) => return Ok(one),
@@ -200,14 +194,23 @@ fn turn(ctx: &Ctx) -> Res<MutexGuard<'static, ()>> {
     }
 }
 
+/// Keeps the model closed, so its file can be deleted or moved, for as long as what this gives is kept. Taking a song apart can last minutes, so
+/// this doesn't wait for one.
+pub fn let_go() -> Res<Box<dyn Any>> {
+    match ONE.try_lock() {
+        Ok(one) => Ok(Box::new(one)),
+        Err(TryLockError::Poisoned(p)) => Ok(Box::new(p.into_inner())),
+        Err(TryLockError::WouldBlock) => Err("The AI vocal remover is in use. Try again once the vocals are separated.".into()),
+    }
+}
+
 /// Writes the music and the voice of a track as two FLACs.
 pub fn split(src: &Path, track: usize, music: &Path, voice: &Path, ctx: &Ctx) -> Res {
     const LABEL: &str = "Separating vocals";
     ctx.progress(None, LABEL);
     let _one = turn(ctx)?;
     let _com = Com::start();
-    let file = model();
-    if !file.exists() { net::file(&format!("{SOURCE}{}", MODEL.0), MODEL.1, MODEL.2, &file, ctx, "Downloading the AI vocal remover (one time)")?; }
+    addons::need(MODEL, ctx)?;
     ctx.progress(None, LABEL);
     let long = media::probe(src)?.duration.max(0.1);
     let mut from = Hear::new(src, track, RATE)?;
@@ -230,6 +233,7 @@ pub fn split(src: &Path, track: usize, music: &Path, voice: &Path, ctx: &Ctx) ->
 mod tests {
     use super::*;
     use crate::proc::CANCELLED;
+    use std::path::PathBuf;
     use std::time::Instant;
 
     fn noise(n: usize) -> Sound {
@@ -283,7 +287,7 @@ mod tests {
     #[ignore = "needs the model"]
     fn a_song_is_separated() {
         let var = |v: &str| PathBuf::from(std::env::var_os(v).unwrap());
-        set_home(var("DECANT_MODEL"));
+        addons::stand_in(MODEL, var("DECANT_MODEL"));
         let (song, out) = (var("DECANT_SONG"), var("DECANT_OUT"));
         let _com = Com::start();
         let start = Instant::now();
@@ -297,7 +301,7 @@ mod tests {
     #[test]
     #[ignore = "needs the model"]
     fn the_model_is_timed() {
-        set_home(PathBuf::from(std::env::var_os("DECANT_MODEL").unwrap()));
+        addons::stand_in(MODEL, PathBuf::from(std::env::var_os("DECANT_MODEL").unwrap()));
         let _com = Com::start();
         let picture = vec![0.01; 4 * TONES * MOMENTS];
         Mind::time(&ABOUT, &picture);

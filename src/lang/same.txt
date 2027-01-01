@@ -282,6 +282,12 @@ ContextMenu
 textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=range], [type=color])
 CARGO_PKG_VERSION
 {}.zip
+{}.part
+{}.{}.part
+1 MB
+MIT
+Apache-2.0
+DecantAddons
 BG
 KN
 NK

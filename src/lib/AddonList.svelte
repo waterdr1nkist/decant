@@ -1,0 +1,115 @@
+<script lang="ts">
+  // Everything that can be added to Decant: what it's good for, what it takes up, and one button that does the next thing.
+  import { open } from '@tauri-apps/plugin-dialog'
+  import { t } from '../lang/index.svelte'
+  import { Download, FolderOpen, RefreshCw, ShieldCheck, Trash2 } from '../look/icons'
+  import { among, FILTERS, mb, toGet, total } from './addon'
+  import { addons } from './addons.svelte'
+  import { ADDON } from './also'
+  import { api, type Addon } from './api'
+  import { say } from './app.svelte'
+  import Ask from './Ask.svelte'
+  import Jar from './Jar.svelte'
+  import { fits, sift } from './sift.svelte'
+
+  void addons.refresh()
+  const typed = $derived(!!sift.typed.trim())
+  const shown = $derived(typed ? addons.all.filter((a) => fits(t(a.name), `${a.name} ${ADDON[a.id] ?? ''} ${t('Add-ons')}`)) : among(addons.all, addons.filter))
+  const sum = $derived(total(addons.all)), place = $derived(addons.place)
+  const busy = $derived(Object.keys(addons.going).length > 0)
+  const names = (ids: string[]) => ids.map((id) => t(addons.of(id)?.name ?? id)).join(', ')
+
+  let asks = $state<Ask>()
+  let asked = $state.raw<Addon | null>(null)
+  async function remove(a: Addon) {
+    if (!a.dependents.length) return addons.remove(a)
+    asked = a
+    if (await asks!.ask()) await addons.remove(a, true)
+  }
+  async function pick() {
+    const dir = await open({ directory: true, title: t('Choose folder'), defaultPath: place && !place.missing ? place.dir : undefined })
+    if (dir) await addons.move(dir)
+  }
+  const level = (a: Addon) => { const g = addons.going[a.id]; return g ? (g.progress ?? 0) : a.installed ? 1 : a.partial / a.size }
+  const mood = (a: Addon) => (addons.going[a.id] ? 'running' : addons.damaged(a) ? 'failed' : a.installed ? 'done' : 'ready')
+</script>
+
+{#if !typed || fits(t('Add-ons'))}
+  <div class="sum" data-find={t('Add-ons')}>
+    <b class="num">{sum.count > 1 ? `${mb(sum.bytes)} used across ${sum.count} add-ons` : sum.count ? `${mb(sum.bytes)} used by 1 add-on` : 'No add-ons installed yet'}</b>
+    {#if place?.free != null}<span class="soft num">{mb(place.free)} free</span>{/if}
+    <div class="bar" aria-hidden="true"><i style:width="{place?.free != null && sum.bytes ? Math.max(1, (100 * sum.bytes) / (sum.bytes + place.free)) : 0}%"></i></div>
+    <p class="soft">Extra models that run on this PC, for the tools that offer them. Each is downloaded once, checked, and works offline after that.</p>
+  </div>
+{/if}
+{#if place && fits(t('Add-ons folder'), t('Add-ons'))}
+  <div class="where" data-find={t('Add-ons folder')}>
+    <div class="at"><b>Add-ons folder</b><small class="path soft">{place.dir}</small>{#if place.missing}<small class="bad">This folder isn’t there. Connect its drive, or choose another one.</small>{/if}</div>
+    {#if addons.moving}<span class="soft num">{t(addons.moving.text)}{addons.moving.progress != null ? ` · ${Math.round(addons.moving.progress * 100)}%` : ''}</span><button class="btn" onclick={() => addons.stopMoving()}>Cancel</button>
+    {:else}
+      {#if place.own}<button class="link soft" disabled={busy} onclick={() => addons.move(null)}>Reset</button>{/if}
+      <button class="btn" disabled={place.missing} onclick={() => api.openFolder(place.dir).catch((e) => say(String(e), true))}><FolderOpen size={16} />Open folder</button>
+      <button class="btn" disabled={busy} onclick={pick}>Change folder…</button>
+    {/if}
+  </div>
+{/if}
+
+{#if !typed}
+  <div class="pills glide fill" role="group" aria-label="Show">
+    {#each FILTERS as [id, name] (id)}<button class={{ here: addons.filter === id }} aria-pressed={addons.filter === id} onclick={() => (addons.filter = id)}>{t(name)}</button>{/each}
+  </div>
+{/if}
+<div class="cards">
+  {#each shown as a (a.id)}
+    {const going = $derived(addons.going[a.id])}
+    {const bad = $derived(addons.damaged(a))}
+    {const need = $derived(toGet(a, addons.all))}
+    <article data-find={t(a.name)} aria-label={t(a.name)}>
+      <Jar level={level(a)} state={mood(a)} size={44} />
+      <div class="what">
+        <h3>{t(a.name)}</h3>
+        <p>{t(a.summary)}</p>
+        {#if a.used_by.length}<small class="soft">Used in: {a.used_by.map((x) => t(x)).join(', ')}</small>{/if}
+        {#if a.dependents.length}<small class="soft">Needed by: {names(a.dependents)}</small>{/if}
+        {#if !a.installed && need.also.length}<small class="soft">Also downloads: {names(need.also.map((d) => d.id))}</small>{/if}
+        <ul><li class="num">{a.installed ? mb(a.bytes) : mb(need.size)}</li><li title={a.license_url}>{a.license}</li><li>100% offline</li></ul>
+      </div>
+      <div class="do">
+        {#if going}
+          <small class="soft num">{t(going.text)}</small><button class="btn" onclick={() => addons.cancel(a)}>Cancel</button>
+        {:else if a.installed}
+          <small class={['num', bad ? 'bad' : 'soft']}>{addons.checking[a.id] ? 'Checking' : bad ? 'Damaged. Repair downloads it again.' : 'Installed'}</small>
+          {#if bad}<button class="btn pour" disabled={!!addons.moving} onclick={() => addons.install(a)}><RefreshCw size={16} />Repair</button>
+          {:else}<button class="btn" disabled={addons.checking[a.id]} title="Checks every byte against the original" onclick={() => addons.verify(a)}><ShieldCheck size={16} />Verify</button>{/if}
+          <button class="btn" disabled={!!addons.moving} onclick={() => remove(a)}><Trash2 size={16} />Remove</button>
+        {:else}
+          {#if a.partial}<small class="soft num">{mb(a.partial)} of {mb(a.size)} downloaded</small><button class="btn" onclick={() => addons.remove(a)}>Discard</button>{/if}
+          <button class="btn pour" disabled={!!addons.moving || place?.missing} onclick={() => addons.install(a)}><Download size={16} />{a.partial ? 'Resume' : 'Install'}</button>
+        {/if}
+      </div>
+    </article>
+  {/each}
+</div>
+{#if !typed && addons.known && !shown.length}<p class="soft empty">{addons.filter === 'installed' ? 'No add-ons installed yet' : 'Nothing here yet.'}</p>{/if}
+
+<Ask bind:this={asks} title={asked ? `Remove ${asked.name}?` : ''} ok="Remove" danger>
+  {#if asked}<p>These add-ons need it, and won’t work without it: {names(asked.dependents)}</p>{/if}
+</Ask>
+
+<style>
+  .sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5em 1em; align-items: baseline; } .sum b { font-weight: 600; font-size: 1.08em; }
+  .bar, .sum p { grid-column: 1 / -1; } .sum p { max-width: 48em; text-wrap: pretty; }
+  .bar { height: 8px; border-radius: 8px; background: var(--sunk); overflow: clip; } .bar i { display: block; height: 100%; border-radius: inherit; background: var(--pour); transition: width 0.3s var(--settle); }
+  .where { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; }
+  .at { flex: 1 1 18em; min-width: 0; } .at b { font-weight: 500; } .at small { display: block; } .path { overflow-wrap: anywhere; user-select: text; }
+  .pills { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pills button { min-height: 2.15em; padding: 0 0.9em; border: 0; border-radius: calc(var(--round) * 0.8); background: none; color: var(--soft); font-weight: 500; transition: background-color 0.12s, color 0.1s, scale 0.2s var(--spring); }
+  .pills button:hover { background: color-mix(in oklch, var(--ink) 7%, transparent); color: var(--ink); } .pills button:active { scale: 0.96; transition-duration: 0.04s; }
+  .pills .here, .pills .here:hover { background: none; color: var(--on-pour); font-weight: 600; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24em), 1fr)); gap: 0.9em; } .cards:empty { display: none; }
+  article { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 0.9em 1em; padding: 1.1em; border: 1px solid var(--line); border-radius: var(--round); }
+  .what { display: grid; gap: 0.35em; align-content: start; } h3 { font: 600 1.05em/1.3 var(--ui); } .what p { text-wrap: pretty; }
+  ul { display: flex; flex-wrap: wrap; gap: 0.4em; list-style: none; margin: 0.3em 0 0; padding: 0; } li { padding: 0.1em 0.6em; border-radius: calc(var(--round) * 0.5); background: var(--sunk); font-size: 0.88em; font-weight: 500; }
+  .do { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5em; } .do small { flex: 1 1 9em; } .bad { color: var(--bad); }
+  .empty { padding: 1.4em 0; text-align: center; }
+</style>

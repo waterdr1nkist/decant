@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../lang/index.svelte'
   import { EyeOff, FlipVertical2, Plus, Redo2, RotateCcw, RotateCw, SquareSplitHorizontal, Undo2, X, ZoomIn, ZoomOut } from '../look/icons'
+  import { addons } from '../lib/addons.svelte'
   import { api, type PhotoEdit, type Stroke } from '../lib/api'
   import { app, Job, loaded, queue, say } from '../lib/app.svelte'
   import CropBox from '../lib/CropBox.svelte'
@@ -27,9 +28,7 @@
   let stage = $state({ w: 0, h: 0 })
   let canvas = $state<HTMLCanvasElement>()
   /** Whether the background remover is on this PC yet. It isn't fetched until someone asks. */
-  let ready = $state(true)
-  const look = () => api.removerReady().then((r) => (ready = r))
-  look()
+  const ready = $derived(!addons.known || addons.has('bg-remover'))
   let agreed = $state(false)
   const cutting = $derived(o.back !== 'keep' && (ready || agreed))
   /** How large it's shown: as large as fits, times the zoom, and how far it's been moved from the middle. */
@@ -143,7 +142,7 @@
     const now = p
     if (!now?.pic || now.alone || !cutting || now.wait || now.trouble) return
     void now.cutOut().then(async () => {
-      await look()
+      await addons.refresh()
       // Without the download there's nothing to try again yet, so the offer comes back.
       if (now.trouble && !ready) { agreed = false; if (now.trouble === 'Cancelled') now.trouble = '' }
     })

@@ -2,16 +2,14 @@
   // What's said, line by line. Found on this PC, and every word can be corrected.
   import { save as saveAs } from '@tauri-apps/plugin-dialog'
   import { lang, t } from '../lang/index.svelte'
-  import { api, folderOf, precise, type SpeechModel } from '../lib/api'
+  import { addons } from '../lib/addons.svelte'
+  import { api, folderOf, precise } from '../lib/api'
   import { say } from '../lib/app.svelte'
   import { Captions, FileText, LoaderCircle, MicVocal, RefreshCw, Scissors, X } from '../look/icons'
   import { settings } from '../lib/settings.svelte'
   import { said, type Edit } from './edit.svelte'
   let { edit, close }: { edit: Edit; close: () => void } = $props()
-  let models = $state<SpeechModel[]>([])
-  const model = $derived(models.find((m) => m.id === settings.speech))
-  const look = () => api.speechModels().then((m) => (models = m), () => {})
-  look()
+  const model = $derived(addons.speech.find((m) => m.id === settings.speech))
   /** Clips whose words haven't been looked for yet. */
   const left = $derived(edit.clips.some((c) => { const s = edit.source(c.path); return s && edit.unheard(c.path) && s.info.tracks.length }))
   const busy = $derived(edit.busy?.text === 'Transcribing')
@@ -27,7 +25,6 @@
     const redo = again && !left
     if (!(await edit.listen(redo, track === '' ? null : +track))) return
     again = false
-    look()
     if (!redo && edit.kind === 'video' && edit.lines.length) edit.captions = true
   }
   // What the speech model knows, by code.

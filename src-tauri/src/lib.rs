@@ -1,5 +1,6 @@
 //! Decant's backend: commands the window can call, and the jobs it runs.
 
+mod addons;
 mod clean;
 mod clips;
 mod docs;
@@ -288,6 +289,8 @@ fn gpu_ready() -> bool { media::card(false).is_some() }
 #[tauri::command(async)]
 fn downloader_version() -> Res<String> { download::version() }
 #[tauri::command(async)]
+fn downloader_state() -> Res<download::State> { download::state() }
+#[tauri::command(async)]
 fn update_downloader() -> Res<String> { download::update(&Ctx::new(Arc::default(), |_, _| {})) }
 
 /// Opens Explorer with the file selected.
@@ -338,13 +341,30 @@ fn photo_preview(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, c
     aside(&app, &jobs, id, |c| photos::preview(&path, cut, c)).map(tauri::ipc::Response::new)
 }
 #[tauri::command(async)]
-fn remover_ready() -> bool { photos::model_ready() }
+fn remover_ready() -> bool { addons::ready("bg-remover") }
 #[tauri::command(async)]
-fn vocals_ready() -> bool { stems::model_ready() }
+fn vocals_ready() -> bool { addons::ready("vocals-ai") }
 #[tauri::command(async)]
-fn forget_vocals() -> Res { stems::forget_model() }
+fn forget_vocals() -> Res { addons::remove("vocals-ai", false).map(drop) }
 #[tauri::command(async)]
-fn forget_remover() -> Res { photos::forget_model() }
+fn forget_remover() -> Res { addons::remove("bg-remover", false).map(drop) }
+
+#[tauri::command(async)]
+fn addons_list() -> Vec<addons::AddonStatus> { addons::list() }
+#[tauri::command(async)]
+fn addons_place() -> addons::Place { addons::place() }
+/// Installs one with everything it needs, or repairs it. Progress is a job's, under "addon:" and its id, and `cancel_job` stops it.
+#[tauri::command(async)]
+fn addon_install(app: AppHandle, jobs: State<Jobs>, id: String) -> Res { aside(&app, &jobs, format!("addon:{id}"), |c| addons::install(&id, c)) }
+/// `force` is for when other installed ones need it, and somebody said to go ahead.
+#[tauri::command(async)]
+fn addon_remove(id: String, force: Option<bool>) -> Res<addons::Removed> { addons::remove(&id, force.unwrap_or(false)) }
+/// Whether its files are still exactly what was downloaded.
+#[tauri::command(async)]
+fn addon_verify(id: String) -> Res<bool> { addons::verify(&id) }
+/// None goes back to Decant's own folder. Progress is under "addons-move".
+#[tauri::command(async)]
+fn addons_move_dir(app: AppHandle, jobs: State<Jobs>, new_dir: Option<PathBuf>) -> Res<addons::Moved> { aside(&app, &jobs, "addons-move".into(), |c| addons::move_dir(new_dir, c)) }
 #[tauri::command(async)]
 fn sound_wave(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, seconds: f64) -> Res<tauri::ipc::Response> { aside(&app, &jobs, id, |c| sound::wave(&path, track, seconds, c)).map(tauri::ipc::Response::new) }
 /// How many decibels bring a stretch of sound to the usual loudness.
@@ -647,11 +667,10 @@ pub fn run() {
             }
             if let Ok(d) = app.path().app_local_data_dir() { clips::keep_looks_in(d.join("clip-cache")); extras::set_home(d.join("tools")); shell::set_home(d); }
             download::set_home(app.path().app_local_data_dir()?.join("downloader"));
-            speech::set_home(app.path().app_local_data_dir()?.join("speech"));
+            addons::set_home(&app.path().app_local_data_dir()?);
+            addons::on_change({ let app = app.handle().clone(); move || { let _ = app.emit("addons", ()); } });
             edit::set_home(app.path().app_local_data_dir()?.join("edits"));
-            photos::set_home(app.path().app_local_data_dir()?.join("photos"));
             media::set_home(app.path().app_local_data_dir()?.join("colours"));
-            stems::set_home(app.path().app_local_data_dir()?.join("vocals"));
             recorder::listen(app.handle());
             if let Ok(d) = app.path().app_local_data_dir() { record::badge::keep_in(d.join("game-icons")); record::set_home(d.join("replay-buffer")); }
             Ok(())
@@ -659,7 +678,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, picture_size, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folders, watch_clipboard, send_to_shown, show_send_to, recent_files, missing_tools, recipe_trouble, clip_markers,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, remote_thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
-            photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, let_go, edits_size, clear_edits, file_stamp, write_text, read_project, beside_games, hidden_details, plan_names, rename_files, sort_files, read_history, write_history, files_in, still_there, clip_library, clip_look, game_icon, recycle,
+            photo_preview, remover_ready, forget_remover, addons_list, addons_place, addon_install, addon_remove, addon_verify, addons_move_dir, downloader_state, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, let_go, edits_size, clear_edits, file_stamp, write_text, read_project, beside_games, hidden_details, plan_names, rename_files, sort_files, read_history, write_history, files_in, still_there, clip_library, clip_look, game_icon, recycle,
             recorder::record_sources, recorder::record_preview, recorder::stop_preview, recorder::watch_levels, recorder::recorder_status, recorder::game_rules, recorder::recording_soon, recorder::hold_keys, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::mark_moment, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_find, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])

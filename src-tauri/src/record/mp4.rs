@@ -284,7 +284,7 @@ fn drop_parts(clip: &Path) { for p in part_names(clip) { let _ = std::fs::remove
 pub fn settle(growing: &Path) -> std::result::Result<PathBuf, String> {
     // For a while it's there twice. Filling the drive only to fail at the end helps nobody.
     let size: u64 = part_names(growing).iter().map(PathBuf::as_path).chain([growing]).filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum();
-    settle_in(growing, growing.parent().and_then(room).is_none_or(|free| free >= size + LEAST_ROOM))
+    settle_in(growing, growing.parent().and_then(crate::net::room).is_none_or(|free| free >= size + LEAST_ROOM))
 }
 fn settle_in(growing: &Path, roomy: bool) -> std::result::Result<PathBuf, String> {
     let name = growing.file_name().unwrap_or_default().to_string_lossy();
@@ -316,12 +316,6 @@ pub fn rescue(folder: &Path) -> Vec<PathBuf> {
     }).collect()
 }
 
-/// Bytes free on the drive this folder is on.
-fn room(folder: &Path) -> Option<u64> {
-    let mut free = 0;
-    unsafe { windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(&HSTRING::from(folder), Some(&mut free), None, None) }.ok()?;
-    Some(free)
-}
 /// Stopping here leaves enough to finish the file, and Windows something to breathe.
 const LEAST_ROOM: u64 = 300 << 20;
 
@@ -360,7 +354,7 @@ pub fn record(folder: &Path, kind: &str, events: Receiver<Event>, paused: &Atomi
             }
             if looked.elapsed().as_secs() >= 2 {
                 looked = std::time::Instant::now();
-                if room(folder).is_some_and(|r| r < LEAST_ROOM) { return Err(FULL.into()); }
+                if crate::net::room(folder).is_some_and(|r| r < LEAST_ROOM) { return Err(FULL.into()); }
             }
         }
         Ok(())

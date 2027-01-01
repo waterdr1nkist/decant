@@ -87,6 +87,8 @@ const defaults = {
   recordDir: null as string | null,
   /** null is the Windows Downloads folder. */
   downloadDir: null as string | null,
+  /** Where add-ons are. null is Decant's own folder. The engine keeps this itself, so here it's only a copy: see addons.svelte.ts. */
+  addonsDir: null as string | null,
   parallel: 2,
   imageQuality: 88,
   /** What a new photo takes over from the old one. */

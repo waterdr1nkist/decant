@@ -3,6 +3,7 @@
   import { open as choose } from '@tauri-apps/plugin-dialog'
   import { onDestroy, onMount } from 'svelte'
   import { t } from '../lang/index.svelte'
+  import { addons } from '../lib/addons.svelte'
   import { api, precise } from '../lib/api'
   import { app, Job, queue, say, unsay } from '../lib/app.svelte'
   import Ask from '../lib/Ask.svelte'
@@ -162,13 +163,11 @@
   const letters = $derived(here?.source ? Math.min(fit.h * 0.058, fit.w * 0.07) : 0)
   const KEEPS: [string, string][] = [['all', 'Everything'], ['music', 'Remove vocals'], ['voice', 'Only vocals']]
   let offer = $state<Ask>()
-  let learned = $state(false)
+  const learned = $derived(addons.has('vocals-ai'))
   /** The question is asked because the basic method has just failed. */
   let stuck = $state(false)
-  const look = () => api.vocalsReady().then((r) => (learned = r), () => {})
-  look()
   async function wanted(): Promise<'ai' | 'basic' | ''> {
-    await look()
+    await addons.refresh()
     return learned ? 'ai' : (({ ok: 'ai', basic: 'basic' } as const)[await offer!.ask()] ?? '')
   }
   /** Separates a track, or puts it back. Asks before downloading the model. */
@@ -183,14 +182,13 @@
     if (await edit.keep(on, `${what}${how === 'ai' ? ' ai' : ''}` as Keep) === 'mono') {
       // The basic method compares left with right, so there's nothing it can do here. The model can.
       stuck = true
-      await look()
+      await addons.refresh()
       const had = learned
       if (await wanted() !== 'ai') return
       if (had) say('This audio is mono, so Decant used the AI model.')
       else settings.vocals = 'ai'
       await edit.keep(on, `${what} ai` as Keep)
     }
-    look()
   }
 </script>
 

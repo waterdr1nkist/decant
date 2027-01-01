@@ -3,14 +3,15 @@
 use crate::images::{self, Picture};
 use crate::pdf::Area;
 use crate::mind::{About, Mind};
-use crate::proc::{ext, plain, stem, Com, Ctx, Res, Staging};
-use crate::net;
+use crate::proc::{ext, stem, Com, Ctx, Res, Staging};
+use crate::addons;
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, GrayImage, Luma, Rgba, RgbaImage};
 use serde::Deserialize;
+use std::any::Any;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 use windows::core::HSTRING;
 use windows::AI::MachineLearning::LearningModel;
@@ -253,19 +254,18 @@ fn stamp(on: &mut RgbaImage, m: &Mark) -> Res {
 // ---------------------------------------------------------------- backgrounds
 
 /// Finds the subject of a photo. A smaller U²-Net, run by the machine learning that's part of Windows.
-const MODEL: (&str, u64, &str) = ("silueta.onnx", 44_173_029, "75da6c8d2f8096ec743d071951be73b4a8bc7b3e51d9a6625d63644f90ffeedb");
-const SOURCE: &str = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/";
-static HOME: OnceLock<PathBuf> = OnceLock::new();
-pub fn set_home(dir: PathBuf) { let _ = HOME.set(plain(&dir)); }
-fn model() -> PathBuf { HOME.get().cloned().unwrap_or_else(|| std::env::temp_dir().join("decant-photos")).join(MODEL.0) }
-pub fn model_ready() -> bool { model().exists() }
-pub fn forget_model() -> Res {
-    { let _com = Com::start(); let mut k = kept(); k.mind = None; k.masks.clear(); }
-    std::fs::remove_file(model()).map_err(|e| format!("Couldn't delete the background remover: {e}"))
+const MODEL: &str = "bg-remover";
+/// Closes the model, so its file can be deleted or moved. It isn't opened again for as long as what this gives is kept.
+pub fn let_go() -> Box<dyn Any> {
+    let _com = Com::start();
+    let mut k = kept();
+    k.mind = None;
+    k.masks.clear();
+    Box::new(k)
 }
 
 static ABOUT: About = About {
-    open: || LearningModel::LoadFromFilePath(&HSTRING::from(model().as_os_str())).map_err(say), shape: &[1, 3, N as i64, N as i64], out: (N * N) as usize, slow: 0.3, say,
+    open: || LearningModel::LoadFromFilePath(&HSTRING::from(addons::file(MODEL).as_os_str())).map_err(say), shape: &[1, 3, N as i64, N as i64], out: (N * N) as usize, slow: 0.3, say,
     bad: "No clear subject was found in this photo.", best: Mutex::new(None),
 };
 fn say(e: windows::core::Error) -> String { format!("Windows couldn't run the background remover: {}", e.message()) }
@@ -332,11 +332,10 @@ fn subject(img: &DynamicImage, ctx: &Ctx) -> Res<GrayImage> {
         data.extend(small.pixels().map(|p| (p[c] as f32 / top - mean) / spread));
     }
     let found = {
-        // Two at once shouldn't both fetch it.
+        // Before the lock: whoever removes an add-on holds both, this one last.
+        addons::need(MODEL, ctx)?;
         let mut k = kept();
         ctx.check()?;
-        let file = model();
-        if !file.exists() { net::file(&format!("{SOURCE}{}", MODEL.0), MODEL.1, MODEL.2, &file, ctx, "Downloading the background remover (one time)")?; }
         ctx.progress(None, "Finding the subject");
         let found = k.mind.get_or_insert_with(|| Mind::new(&ABOUT)).run(&data);
         k.touch();
@@ -506,7 +505,7 @@ mod tests {
     #[test]
     #[ignore = "needs the model"]
     fn the_model_is_timed() {
-        set_home(PathBuf::from(std::env::var_os("DECANT_MODEL").unwrap()));
+        addons::stand_in(MODEL, PathBuf::from(std::env::var_os("DECANT_MODEL").unwrap()));
         let _com = Com::start();
         Mind::time(&ABOUT, &vec![0.1; (3 * N * N) as usize]);
     }

@@ -1,7 +1,7 @@
 // The box that finds everything (Ctrl+K). See Find.svelte.
 import { tick } from 'svelte'
 import { t } from '../lang/index.svelte'
-import { SETTINGS } from './also'
+import { SETTINGS, type Tab } from './also'
 import { app } from './app.svelte'
 import { need } from './pages.svelte'
 import { sift } from './sift.svelte'
@@ -17,9 +17,9 @@ export function search(files: string[] = []) {
   find.open = true
 }
 
-/** Opens Settings at one of them, by the words beside it: its tab first, then the setting itself, lit up and with the keyboard on it. */
-export async function go(name: string) {
-  const [, tab, , near] = SETTINGS.find(([n]) => n === name) ?? []
+/** Opens Settings at one of them, by the words beside it: its tab first, then the setting itself, lit up and with the keyboard on it. Add-ons say which tab they're on. */
+export async function go(name: string, on?: Tab) {
+  const [, tab = on, , near] = SETTINGS.find(([n]) => n === name) ?? []
   app.view = 'settings'
   if (!name) return
   sift.typed = ''

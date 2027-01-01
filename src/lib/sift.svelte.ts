@@ -4,7 +4,7 @@ import { SETTINGS, type Tab } from './also'
 import { score } from './match'
 
 export const sift = $state({ tab: 'look' as Tab, typed: '' })
-export const TABS: [Tab, string][] = [['look', 'Appearance'], ['tools', 'Tools and shortcuts'], ['files', 'Files and defaults'], ['auto', 'Automation'], ['about', 'About']]
+export const TABS: [Tab, string][] = [['look', 'Appearance'], ['tools', 'Tools and shortcuts'], ['files', 'Files and defaults'], ['auto', 'Automation'], ['addons', 'Add-ons'], ['about', 'About']]
 
 /** The other words for each setting, by what it's called on screen. */
 const also = $derived(new Map(SETTINGS.map(([name, , words]) => [t(name), `${name} ${words}`])))

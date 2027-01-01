@@ -960,7 +960,7 @@ fn a_photo_preview_starts_with_its_real_size() {
 #[test]
 #[ignore]
 fn backgrounds_are_taken_away() {
-    photos::set_home(std::env::var_os("DECANT_MODEL").unwrap().into());
+    crate::addons::stand_in("bg-remover", std::env::var_os("DECANT_MODEL").unwrap().into());
     for f in std::env::var("DECANT_PHOTOS").unwrap().split(';') {
         let src = PathBuf::from(f);
         for back in ["clear", "#ffffff", "blur"] {

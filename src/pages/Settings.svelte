@@ -2,11 +2,12 @@
   import { lang, LANGUAGES, nearest, speak, t, type Language } from '../lang/index.svelte'
   import { ArrowDown, ArrowUp, Search, X } from '../look/icons'
   import { tick } from 'svelte'
-  import { api, size, type SpeechModel } from '../lib/api'
+  import { api, size, type Downloader } from '../lib/api'
   import { app, NAMES, say } from '../lib/app.svelte'
   import { spread, still } from '../lib/feel'
   import { audition, captured } from '../look/sound'
   import { drafts } from '../edit/drafts.svelte'
+  import AddonList from '../lib/AddonList.svelte'
   import Appearance from '../lib/Appearance.svelte'
   import Caps from '../lib/Caps.svelte'
   import KeyBox from '../lib/KeyBox.svelte'
@@ -27,15 +28,6 @@
 
   let updating = $state(false)
   let looking = $state(false)
-  let models = $state<SpeechModel[]>([])
-  const readModels = () => api.speechModels().then((m) => (models = m))
-  readModels()
-  let remover = $state(false)
-  const readRemover = () => api.removerReady().then((r) => (remover = r))
-  let singer = $state(false)
-  const readSinger = () => api.vocalsReady().then((r) => (singer = r))
-  readRemover()
-  readSinger()
   /** What the editors' working copies take up. */
   let kept = $state<number | null>(null)
   api.editsSize().then((n) => (kept = n), () => {})
@@ -119,14 +111,22 @@
     await api.showMenu(on).catch((e) => say(String(e), true))
     menu = await api.menuShown()
   }
-  let downloader = $state('')
-  api.downloaderVersion().then((v) => (downloader = v), () => {})
+  let downloader = $state.raw<Downloader | null>(null)
+  const readDownloader = () => api.downloaderState().then((d) => (downloader = d), () => {})
+  readDownloader()
+  const day = $derived(new Intl.DateTimeFormat(lang.region, { dateStyle: 'medium' }))
+  const about = $derived.by(() => {
+    if (!downloader) return 'Update it if downloads stop working.'
+    const { version, checked, oldest, safe } = downloader
+    if (!safe) return `Version ${version || '?'} is older than ${oldest}, the oldest Decant relies on. Update it.`
+    return checked ? `Version ${version}, last checked ${day.format(checked)}. Decant needs ${oldest} or newer.` : `Version ${version}, not checked for updates yet. Decant needs ${oldest} or newer.`
+  })
   async function update() {
     updating = true
     try {
       const v = await api.updateDownloader()
-      say(v === downloader ? 'The downloader is already up to date.' : `Downloader updated to ${v}.`)
-      downloader = v
+      say(v === downloader?.version ? 'The downloader is already up to date.' : `Downloader updated to ${v}.`)
+      await readDownloader()
     } catch (e) { say(String(e), true) } finally { updating = false }
   }
 </script>
@@ -227,13 +227,6 @@
         <Line label="Editing cache" hint={kept ? `${size(kept)}. Separated vocals and audio copied out of videos. Decant makes them again when needed.` : 'Empty. Holds separated vocals and audio copied out of videos, up to 1 GB.'} group><button class="btn" disabled={!kept || clearing} onclick={clearKept}>Clear cache</button></Line>
         <Line label="Files at once"><select bind:value={settings.parallel}>{#each [1, 2, 3, 4, 6] as n}<option value={n}>{n}</option>{/each}</select></Line>
       </Part>
-      {#if remover || singer || models.some((m) => m.ready)}<Part title="AI models" tab="files">
-        {#each models.filter((m) => m.ready) as m}
-          <Line label={m.id === 'fast' ? 'Speech model (fast)' : 'Speech model (accurate)'} hint="{m.mb} MB. Downloads again when needed." group><button class="btn" onclick={() => api.forgetSpeechModel(m.id).then(readModels, (e) => say(String(e), true))}>Remove</button></Line>
-        {/each}
-        {#if remover}<Line label="Background remover" hint="44 MB. Downloads again when needed." group><button class="btn" onclick={() => api.forgetRemover().then(readRemover, (e) => say(String(e), true))}>Remove</button></Line>{/if}
-        {#if singer}<Line label="AI vocal remover" hint="59 MB. Downloads again when needed." group><button class="btn" onclick={() => api.forgetVocals().then(readSinger, (e) => say(String(e), true))}>Remove</button></Line>{/if}
-      </Part>{/if}
 
       <Part title="Watch folders" tab="auto">
         {#if fits(t('Watch folders'))}<div class="stack" data-find={t('Watch folders')}><p class="soft">New files are processed while Decant is open. Results go in a Decant subfolder, and the originals are kept.</p><Watches /></div>{/if}
@@ -246,11 +239,13 @@
         <Line label="Check for updates automatically" hint="Checks GitHub when Decant opens."><input class="switch" type="checkbox" role="switch" bind:checked={settings.checkUpdates} /></Line>
       </Part>
 
+      <Part title="Add-ons" tab="addons"><AddonList /></Part>
+
       <Part title="About" tab="about">
         {#if !typed}<p class="soft">Decant {app.about?.version ?? ''} is free and open source. Your files never leave this PC.</p>{/if}
         <Line label="Updates" group><button class="link soft" onclick={() => api.openPage('/releases').catch((e) => say(String(e), true))}>Release notes</button>
           <button class="btn" disabled={looking} onclick={lookForUpdate}>{looking ? 'Checking' : 'Check for updates'}</button></Line>
-        <Line label="Video downloader (yt-dlp)" hint={downloader ? `Version ${downloader}. Update it if downloads stop working.` : 'Update it if downloads stop working.'} group><button class="btn" disabled={updating} onclick={update}>{updating ? 'Updating' : 'Update'}</button></Line>
+        <Line label="Video downloader (yt-dlp)" hint={t(about)} group><button class="btn" disabled={updating} onclick={update}>{updating ? 'Updating' : 'Update'}</button></Line>
         <Line label="Setup and tour" hint="The first choices again, then a look around." group><button class="btn" onclick={() => (guide.now = 'setup')}>Setup and tour</button></Line>
       </Part>
       <div class="none" role="status">{#if none}<h2>No results</h2><p class="soft">Try another word for it.</p>{/if}</div>
