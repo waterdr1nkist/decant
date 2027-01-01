@@ -204,6 +204,7 @@
     if (settings.checkUpdates) setTimeout(() => check().catch(() => {}), 3000)
     listen('open-files', takeOpened).then(takeOpened)
     getCurrentWebview().onDragDropEvent(({ payload: p }) => {
+      if (app.carrying) return
       // Dragging a tab or some text out of the page isn't dragging files in.
       if (p.type === 'enter') { app.dragging = p.paths.length > 0; point(p.position) }
       else if (p.type === 'over') point(p.position)

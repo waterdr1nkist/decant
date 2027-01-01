@@ -17,6 +17,8 @@ struct Verb { key: &'static str, label: &'static str, flag: &'static str, many: 
 const CONVERT: Verb = Verb { key: "Decant.1Convert", label: "Convert with Decant", flag: "--convert", many: true };
 const COMPRESS: Verb = Verb { key: "Decant.2Compress", label: "Compress with Decant", flag: "--compress", many: true };
 const TRIM: Verb = Verb { key: "Decant.3Video", label: "Edit video with Decant", flag: "--video", many: true };
+const PHOTO: Verb = Verb { key: "Decant.3Photo", label: "Edit photo with Decant", flag: "--photo", many: true };
+const SOUND: Verb = Verb { key: "Decant.3Sound", label: "Edit audio with Decant", flag: "--sound", many: true };
 const EDIT: Verb = Verb { key: "Decant.3Edit", label: "Edit PDF with Decant", flag: "--pdf", many: false };
 
 /// The entry names and file types they belong to.
@@ -24,6 +26,9 @@ fn entries() -> Vec<(&'static str, &'static Verb)> {
     let mut all: Vec<_> = formats::accepted().into_iter().map(|e| (e, &CONVERT)).collect();
     all.extend(formats::shrinkable().into_iter().map(|e| (e, &COMPRESS)));
     all.extend(formats::video_inputs().into_iter().map(|e| (e, &TRIM)));
+    all.extend(formats::photos().into_iter().map(|e| (e, &PHOTO)));
+    // Videos have an entry of their own already.
+    all.extend(formats::sounds().into_iter().filter(|e| !formats::video_inputs().contains(e)).map(|e| (e, &SOUND)));
     all.push(("pdf", &EDIT));
     all
 }

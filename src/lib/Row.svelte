@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { ExternalLink, FolderOpen, RotateCcw, X } from '../look/icons'
+  import { Copy, ExternalLink, FolderOpen, RotateCcw, X } from '../look/icons'
   import { api, clock, size } from './api'
-  import { queue, say, type Job } from './app.svelte'
+  import { app, queue, say, type Job } from './app.svelte'
   import Jar from './Jar.svelte'
   import { settings } from './settings.svelte'
   import Thumb from './Thumb.svelte'
@@ -12,10 +12,16 @@
   const left = $derived(job.state === 'running' && job.left !== null && job.text !== 'Cancelling' ? wait(job.left) : '')
   const pictured = $derived(d.path && ['image', 'video', 'pdf', 'audio'].includes(d.kind ?? ''))
   const fail = (e: unknown) => say(String(e), true)
+  /** Finished files can be dragged straight into a chat, an email or a folder. */
+  function carry(e: DragEvent) {
+    e.preventDefault()
+    app.carrying = true
+    api.dragOut($state.snapshot(job.outputs)).catch(fail).finally(() => (app.carrying = false))
+  }
   const percent = $derived(job.state === 'running' && job.progress !== null ? `${Math.round(job.progress * 100)}%` : '')
 </script>
 
-<div class={['row', job.state, { more }]}>
+<div class={['row', job.state, { more }]} role="group" aria-label={job.name} draggable={job.outputs.length > 0} ondragstart={carry}>
   <Jar {label} level={job.level} state={job.state} />
   {#if settings.previews}{#if d.thumbnail}<Thumb url={d.thumbnail} />{:else if pictured}<Thumb path={d.path} sure={d.kind !== 'audio'} />{/if}{/if}
   <div class="what">
@@ -35,6 +41,7 @@
     {#if job.outputs.length}
       {@render more?.()}
       <button class="btn" title="Open" aria-label="Open {job.name}" onclick={() => api.openFile(job.outputs[0]).catch(fail)}><ExternalLink size={15} /><span>Open</span></button>
+      <button class="btn bare icon" title="Copy {job.outputs.length > 1 ? 'files' : 'file'}" aria-label="Copy {job.name}" onclick={() => api.copyFiles($state.snapshot(job.outputs)).then(() => say('Copied. Paste it anywhere with Ctrl+V.'), fail)}><Copy size={16} /></button>
       <button class="btn" title="Show in folder" aria-label="Show {job.name} in folder" onclick={() => api.reveal(job.outputs[0]).catch(fail)}><FolderOpen size={16} /><span>Show</span></button>
     {/if}
     {#if (job.state === 'failed' || job.state === 'cancelled') && retry}
@@ -53,6 +60,7 @@
     display: flex; align-items: center; gap: 0.9em; padding: calc(0.75em * var(--gap)) 0.8em calc(0.75em * var(--gap)) 1em;
     border-radius: var(--round); background: var(--surface); border: 1px solid var(--line);
   }
+  .row[draggable='true'] { cursor: grab; } .row[draggable='true'] .act { cursor: default; }
   .row.failed { background: var(--bad-bg); border-color: transparent; }
   .what { flex: 1; min-width: 6em; }
   .name { font-weight: 600; }

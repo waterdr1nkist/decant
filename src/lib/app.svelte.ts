@@ -11,6 +11,8 @@ export const app = $state({
   /** Whether the graphics card can help. null until something has asked. */
   gpu: null as boolean | null,
   dragging: false,
+  /** Finished files are being dragged out, so a drop on Decant isn't new files coming in. */
+  carrying: false,
   /** Where the files being dragged are, in page pixels. */
   pointer: { x: 0, y: 0 },
   /** Files dropped or opened, waiting for the current tool to take them. */

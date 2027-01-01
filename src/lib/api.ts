@@ -112,6 +112,9 @@ export const api = {
     folder: (dir: string | null) => invoke<string>('recordings_folder', { dir }),
   },
   openFolder: (dir: string) => invoke('open_folder', { dir }),
+  copyFiles: (paths: string[]) => invoke('copy_files', { paths }),
+  /** Starts dragging these files out of the window, and comes back when they're let go of. */
+  dragOut: (paths: string[]) => invoke<'taken' | 'home' | 'nowhere'>('drag_out', { paths }),
   copiedFiles: () => invoke<string[]>('copied_files'),
   pdf: {
     open: (path: string, password: string | null = null) => invoke<Doc>('pdf_open', { path, password }),

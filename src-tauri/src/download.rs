@@ -52,6 +52,8 @@ pub struct Found {
     pub entries: Vec<Entry>,
 }
 
+const CHANGED: &str = "This site has changed, and the downloader can’t read it yet. An update usually comes within a few days.";
+
 fn check_url(url: &str) -> Res<&str> {
     let url = url.trim();
     let ok = (url.starts_with("https://") || url.starts_with("http://")) && !url.contains(char::is_whitespace);
@@ -72,13 +74,15 @@ fn explain(e: String) -> String {
     else if has("unsupported url") { "No downloadable video was found at this link.".into() }
     else if has("getaddrinfo") || has("failed to resolve") || has("timed out") { "Couldn't reach the site. Check your internet connection.".into() }
     else if has("403") || has("unable to extract") || has("nsig") || has("signature") {
-        "The site has changed how it works. Update the downloader in Settings, then try again.".into()
+        CHANGED.into()
     } else {
         last.split("ERROR:").last().unwrap_or(&last).trim().chars().take(280).collect()
     }
 }
 
-pub fn lookup(url: &str, whole_playlist: bool, ctx: &Ctx) -> Res<Found> {
+pub fn lookup(url: &str, whole_playlist: bool, ctx: &Ctx) -> Res<Found> { with_newer(ctx, || find(url, whole_playlist, ctx)) }
+
+fn find(url: &str, whole_playlist: bool, ctx: &Ctx) -> Res<Found> {
     let url = check_url(url)?;
     let mut json = String::new();
     let mut cmd = command()?;
@@ -133,7 +137,25 @@ pub struct Download {
     pub part: Option<(f64, f64)>,
 }
 
-pub fn download(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
+/// When a site has changed, a newer downloader usually knows about it. So that's fetched and tried once before giving up.
+fn with_newer<T>(ctx: &Ctx, go: impl Fn() -> Res<T>) -> Res<T> {
+    match go() {
+        Err(e) if e == CHANGED => {
+            ctx.progress(None, "Updating the downloader");
+            let was = version();
+            match update(ctx) {
+                Err(stop) if stop == CANCELLED => Err(stop),
+                Ok(now) if was.is_ok_and(|w| w != now) => go(),
+                _ => Err(e),
+            }
+        }
+        r => r,
+    }
+}
+
+pub fn download(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> { with_newer(ctx, || fetch(opt, st, ctx)) }
+
+fn fetch(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
     let url = check_url(&opt.url)?;
     ctx.progress(None, "Getting video info");
     let mut cmd = command()?;
@@ -199,7 +221,7 @@ pub fn version() -> Res<String> {
 
 pub fn update(ctx: &Ctx) -> Res<String> {
     let mut cmd = quiet(ytdlp()?);
-    run(cmd.arg("-U"), ctx, |_| {}).map_err(|e| format!("Couldn't update the downloader.\n{e}"))?;
+    run(cmd.arg("-U"), ctx, |_| {}).map_err(|e| if e == CANCELLED { e } else { format!("Couldn't update the downloader.\n{e}") })?;
     version()
 }
 
