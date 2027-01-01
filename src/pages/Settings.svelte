@@ -161,6 +161,10 @@
         <div class="line"><span>Copies without metadata</span><SaveTo bind:dir={settings.cleanDir} /></div>
         <div class="line"><span>Recordings</span><SaveTo bind:dir={settings.recordDir} fallback="Videos\Decant" /></div>
         <label class="line"><span>Image quality <b class="num">{settings.imageQuality}</b></span><input type="range" min="40" max="100" bind:value={settings.imageQuality} style="--at:{((settings.imageQuality - 40) / 60) * 100}%" /></label>
+        <label class="line"><span>Photo metadata<small class="soft">What new JPG, PNG and WebP files keep from the original photo.</small></span>
+          <select bind:value={settings.photoInfo}><option value="all">Keep all, including location</option><option value="noPlace">Keep date and camera</option><option value="none">Keep nothing</option></select>
+        </label>
+        <label class="line"><span>Keep original dates<small class="soft">Converted, compressed and edited files keep the original’s created and modified dates.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.keepDates} /></label>
         <label class="line"><span>Right-click menu<small class="soft">Adds Convert, Compress and Edit to File Explorer. On Windows 11, they’re under Show more options.</small></span><input class="switch" type="checkbox" role="switch" checked={menu} onchange={(e) => setMenu(e.currentTarget.checked)} /></label>
         <label class="line"><span>Save history<small class="soft">Keeps a list of finished files on the History page. The list stays on this PC.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.remember} /></label>
         <label class="line"><span>Files at once</span><select bind:value={settings.parallel}>{#each [1, 2, 3, 4, 6] as n}<option value={n}>{n}</option>{/each}</select></label>

@@ -3,25 +3,38 @@
 use crate::proc::{ext, stem, Ctx, Res, Staging};
 use crate::media::{Compress, Shrunk};
 use crate::formats::{kind_of, Kind};
-use crate::{media, ocr, pdf, video};
+use crate::{keep, media, ocr, pdf, video};
 use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, RgbImage};
+use jpeg_encoder::{ColorType, SamplingFactor};
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 
-pub struct Picture { pub image: DynamicImage, pub icc: Option<Vec<u8>> }
+pub struct Picture { pub image: DynamicImage, pub about: About }
+/// What belongs to a picture besides its pixels: which colours it uses, and when and how it was taken.
+#[derive(Default, Clone)]
+pub struct About { pub icc: Option<Vec<u8>>, pub exif: Option<Vec<u8>> }
+
+impl Picture {
+    /// In the colours every program assumes.
+    pub fn plain(self) -> DynamicImage { keep::plain_colours(&self.image, self.about.icc.as_deref()).unwrap_or(self.image) }
+}
 
 pub fn load(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Picture> {
     let e = ext(src);
     match e.as_str() {
-        "svg" => return Ok(Picture { image: load_svg(src)?, icc: None }),
+        "svg" => return Ok(Picture { image: load_svg(src)?, about: About::default() }),
         "heic" | "heif" | "avif" | "psd" | "jxl" | "jp2" | "exr" => {
             let png = st.path("decoded.png");
             media::still(src, &png, "-frames:v 1", ctx)?;
-            return read(&png);
+            let mut p = read(&png)?;
+            p.about.exif = keep::notes(src);
+            return Ok(p);
         }
         _ => {}
     }
-    read(src)
+    let mut p = read(src)?;
+    p.about.exif = keep::notes(src);
+    Ok(p)
 }
 
 fn read(src: &Path) -> Res<Picture> {
@@ -34,7 +47,7 @@ fn read(src: &Path) -> Res<Picture> {
     let icc = decoder.icc_profile().ok().flatten();
     let mut image = DynamicImage::from_decoder(decoder).map_err(bad)?;
     image.apply_orientation(turn);
-    Ok(Picture { image, icc })
+    Ok(Picture { image, about: About { icc, exif: None } })
 }
 
 fn load_svg(src: &Path) -> Res<DynamicImage> {
@@ -57,7 +70,7 @@ fn load_svg(src: &Path) -> Res<DynamicImage> {
 /// A small JPEG that shows what a file is: the picture, a moment from the video, the first page, or an album's cover.
 pub fn thumb(src: &Path) -> Res<Vec<u8>> {
     let small = match kind_of(src) {
-        Some(Kind::Image) => load(src, &Staging::new(&std::env::temp_dir())?, &Ctx::new(Default::default(), |_, _| {}))?.image,
+        Some(Kind::Image) => load(src, &Staging::new(&std::env::temp_dir())?, &Ctx::new(Default::default(), |_, _| {}))?.plain(),
         Some(Kind::Pdf) => pdf::first_page(src, 200)?,
         // A second in, because many videos start black. Shorter ones have nothing there.
         Some(Kind::Video) => image::load_from_memory(&video::frame(src, 1.0).or_else(|_| video::frame(src, 0.0))?).map_err(|e| e.to_string())?,
@@ -98,27 +111,40 @@ pub fn convert(src: &Path, target: &str, quality: u8, st: &Staging, ctx: &Ctx) -
         return Ok(out);
     }
     ctx.progress(None, "Reading image");
-    let Picture { image, icc } = load(src, st, ctx)?;
+    let Picture { image, about } = load(src, st, ctx)?;
     ctx.check()?;
     ctx.progress(None, "Writing image");
-    write(&image, icc, target, quality, &out, st, ctx)?;
+    write(&image, &about, target, quality, &out, st, ctx)?;
     Ok(out)
 }
 
-pub fn write(img: &DynamicImage, icc: Option<Vec<u8>>, target: &str, quality: u8, out: &Path, st: &Staging, ctx: &Ctx) -> Res {
+/// Half-size colour and optimised tables, the way every good JPG is made. At high quality the colour stays full size.
+fn jpeg(img: &DynamicImage, about: &About, quality: u8, out: &Path) -> Res {
+    let rgb = on_white(img);
+    let fail = |e: jpeg_encoder::EncodingError| format!("Couldn't write the jpg file: {e}");
+    let (Ok(w), Ok(h)) = (u16::try_from(rgb.width()), u16::try_from(rgb.height())) else { return Err("JPG can't hold a picture this large. Choose PNG instead.".into()) };
+    let mut enc = jpeg_encoder::Encoder::new_file(out, quality).map_err(fail)?;
+    enc.set_sampling_factor(if quality < 90 { SamplingFactor::F_2_2 } else { SamplingFactor::F_1_1 });
+    enc.set_progressive(true);
+    enc.set_optimized_huffman_tables(true);
+    if let Some(n) = &about.exif { enc.add_app_segment(1, [b"Exif\0\0", &n[..]].concat()).map_err(fail)?; }
+    if let Some(p) = about.icc.as_ref().filter(|p| keep::fits(p, false)) { enc.add_icc_profile(p).map_err(fail)?; }
+    enc.encode(rgb.as_raw(), w, h, ColorType::Rgb).map_err(fail)
+}
+
+pub fn write(img: &DynamicImage, about: &About, target: &str, quality: u8, out: &Path, st: &Staging, ctx: &Ctx) -> Res {
     let quality = quality.clamp(1, 100);
     let fail = |e: image::ImageError| format!("Couldn't write the {target} file: {e}");
     let file = || std::fs::File::create(out).map(BufWriter::new).map_err(|e| e.to_string());
+    // These can't say which colours they use, so they get the ones everything assumes.
+    let plain = if matches!(target, "jpg" | "png" | "webp" | "txt") { None } else { keep::plain_colours(img, about.icc.as_deref()) };
+    let img = plain.as_ref().unwrap_or(img);
     match target {
-        "jpg" => {
-            let rgb = on_white(img);
-            let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(file()?, quality);
-            if let Some(p) = icc { let _ = enc.set_icc_profile(p); }
-            enc.write_image(&rgb, rgb.width(), rgb.height(), image::ExtendedColorType::Rgb8).map_err(fail)?;
-        }
+        "jpg" => jpeg(img, about, quality, out)?,
         "png" => {
             let mut enc = image::codecs::png::PngEncoder::new(file()?);
-            if let Some(p) = icc { let _ = enc.set_icc_profile(p); }
+            if let Some(p) = about.icc.clone().filter(|p| keep::fits(p, !img.color().has_color())) { let _ = enc.set_icc_profile(p); }
+            if let Some(n) = about.exif.clone() { let _ = enc.set_exif_metadata(n); }
             img.write_with_encoder(enc).map_err(fail)?;
         }
         "webp" | "avif" => {
@@ -140,6 +166,11 @@ pub fn write(img: &DynamicImage, icc: Option<Vec<u8>>, target: &str, quality: u8
                 }
             };
             media::still(&png, out, &args, ctx)?;
+            if target == "webp" {
+                let icc = about.icc.as_deref().filter(|p| keep::fits(p, false));
+                let made = std::fs::read(out).map_err(|e| e.to_string())?;
+                if let Some(all) = keep::into_webp(&made, img.width(), img.height(), icc, about.exif.as_deref()) { std::fs::write(out, all).map_err(|e| e.to_string())?; }
+            }
         }
         "ico" => {
             // Icons are square and at most 256 px, so fit the picture inside without stretching.
@@ -171,7 +202,7 @@ pub fn album(srcs: &[PathBuf], st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     pdf::from_images(srcs.iter().enumerate().map(|(i, src)| {
         ctx.check()?;
         ctx.progress(i as f32 / srcs.len() as f32, &format!("Photo {} of {}", i + 1, srcs.len()));
-        load(src, st, ctx).map(|p| p.image).map_err(|e| format!("{}: {e}", src.file_name().unwrap_or_default().to_string_lossy()))
+        load(src, st, ctx).map(Picture::plain).map_err(|e| format!("{}: {e}", src.file_name().unwrap_or_default().to_string_lossy()))
     }), &out)?;
     Ok(out)
 }
@@ -186,7 +217,7 @@ pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shru
         return kept(format!("Already under {} MB, so nothing was changed", opt.target_mb.unwrap()));
     }
     ctx.progress(None, "Reading image");
-    let Picture { image: mut img, icc } = load(src, st, ctx)?;
+    let Picture { image: mut img, about } = load(src, st, ctx)?;
     if let Some(cap) = opt.max_height {
         let short = img.width().min(img.height());
         if short > cap {
@@ -196,19 +227,9 @@ pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shru
     }
     let webp = ext(src) == "webp" || see_through(&img);
     let out = st.path(format!("{} (smaller).{}", stem(src), if webp { "webp" } else { "jpg" }));
-    let png = st.path("source.png");
     let write = |img: &DynamicImage, quality: u8| -> Res<u64> {
         ctx.check()?;
-        if webp {
-            img.save_with_format(&png, ImageFormat::Png).map_err(|e| e.to_string())?;
-            media::still(&png, &out, &format!("-c:v libwebp -quality {quality}"), ctx)?;
-        } else {
-            let rgb = on_white(img);
-            let file = std::fs::File::create(&out).map(BufWriter::new).map_err(|e| e.to_string())?;
-            let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(file, quality);
-            if let Some(p) = &icc { let _ = enc.set_icc_profile(p.clone()); }
-            enc.write_image(&rgb, rgb.width(), rgb.height(), image::ExtendedColorType::Rgb8).map_err(|e| e.to_string())?;
-        }
+        write(img, &about, if webp { "webp" } else { "jpg" }, quality, &out, st, ctx)?;
         std::fs::metadata(&out).map(|m| m.len()).map_err(|e| e.to_string())
     };
     ctx.progress(None, "Compressing");

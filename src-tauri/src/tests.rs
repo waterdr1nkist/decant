@@ -1,7 +1,7 @@
 //! Runs every feature on real files: each test makes its own inputs with the bundled tools.
 
-use crate::proc::{ext, quiet, tool, Ctx, CANCELLED};
-use crate::{clean, download, formats, images, media, ocr, opened, pdf, photos, rename, sound, video, work, Done, Opened, Work};
+use crate::proc::{ext, quiet, tool, Ctx, Staging, CANCELLED};
+use crate::{clean, download, formats, images, keep, media, ocr, opened, pdf, photos, rename, sound, video, work, Done, Opened, Work};
 use pdf::{Area, Edit, Item, Session, Style};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -910,4 +910,109 @@ fn names_follow_the_pattern_and_clashes_are_caught() {
     assert!(e.contains("a.txt couldn't be renamed"), "{e}");
     drop(held);
     assert!(files.iter().all(|f| f.exists()) && !d.path().join("x.txt").exists());
+}
+
+// ---- what new files take over
+
+/// Runs one job written the way the page writes it, to try the engine on any file by hand.
+/// DECANT_JOB is the job, DECANT_OUT the folder to save in.
+#[test]
+#[ignore = "only for trying things by hand"]
+fn run_a_job() {
+    for job in std::env::var("DECANT_JOB").unwrap().lines() {
+        let t = std::time::Instant::now();
+        let done = work(&serde_json::from_str(job).unwrap(), std::env::var_os("DECANT_OUT").map(PathBuf::from).as_deref(), &Ctx::silent());
+        println!("{} ms {done:?}", t.elapsed().as_millis());
+    }
+}
+
+/// Notes written the other way round (Motorola), with a small picture and a maker's block that mustn't come along.
+fn turned_notes() -> Vec<u8> {
+    let mut o = b"MM\0\x2A\0\0\0\x08".to_vec();
+    let entry = |o: &mut Vec<u8>, tag: u16, kind: u16, count: u32, v: [u8; 4]| { o.extend(tag.to_be_bytes()); o.extend(kind.to_be_bytes()); o.extend(count.to_be_bytes()); o.extend(v); };
+    o.extend(4u16.to_be_bytes());
+    entry(&mut o, 0x010F, 2, 4, *b"Cam\0");
+    entry(&mut o, 0x0112, 3, 1, [0, 6, 0, 0]);
+    entry(&mut o, 0x8769, 4, 1, 62u32.to_be_bytes());
+    entry(&mut o, 0x8825, 4, 1, 124u32.to_be_bytes());
+    o.extend(0u32.to_be_bytes());
+    assert_eq!(o.len(), 62);
+    o.extend(3u16.to_be_bytes());
+    entry(&mut o, 0x829D, 5, 1, 184u32.to_be_bytes());
+    entry(&mut o, 0x9003, 2, 20, 104u32.to_be_bytes());
+    entry(&mut o, 0x927C, 7, 4, *b"SECR");
+    o.extend(0u32.to_be_bytes());
+    assert_eq!(o.len(), 104);
+    o.extend(b"2026:08:14 09:30:00\0");
+    o.extend(2u16.to_be_bytes());
+    entry(&mut o, 1, 2, 2, *b"N\0\0\0");
+    entry(&mut o, 2, 5, 3, 160u32.to_be_bytes());
+    o.extend(0u32.to_be_bytes());
+    o.extend([0; 6]);
+    for n in [51u32, 1, 30, 1, 0, 1, 28, 10] { o.extend(n.to_be_bytes()); }
+    o
+}
+
+#[test]
+fn photos_keep_their_notes_but_not_the_private_parts() {
+    let old = turned_notes();
+    let read = |b: &[u8]| -> Vec<u16> {
+        let t = clean::Tiff::open(b).unwrap();
+        let main = t.entries(t.start().unwrap());
+        main.iter().chain(&t.child(&main, 0x8769)).chain(&t.child(&main, 0x8825)).map(|e| e.tag).collect()
+    };
+    assert_eq!(read(&keep::rewrite(&old, false).unwrap()), [0x010F, 0x8769, 0x829D, 0x9003]);
+    let all = keep::rewrite(&old, true).unwrap();
+    assert_eq!(read(&all), [0x010F, 0x8769, 0x8825, 0x829D, 0x9003, 1, 2]);
+    assert!(!all.windows(4).any(|w| w == b"SECR"));
+    // Anything broken is left out instead of crashing.
+    for cut in 0..old.len() { let _ = keep::rewrite(&old[..cut], true); }
+
+    let d = tempfile::tempdir().unwrap();
+    let st = Staging::new(d.path()).unwrap();
+    let img = image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(64, 40, |x, y| image::Rgb([x as u8 * 3, y as u8 * 6, 90])));
+    let src = d.path().join("shot.jpg");
+    images::write(&img, &images::About { icc: None, exif: Some(old) }, "jpg", 90, &src, &st, &Ctx::silent()).unwrap();
+    for target in ["png", "webp", "jpg"] {
+        let made = work(&Work::Convert { src: src.clone(), target: target.into(), quality: 80, model: String::new() }, Some(&d.path().join(target)), &Ctx::silent());
+        // JPG to JPG isn't offered, so that one is compressed instead.
+        let made = made.or_else(|_| work(&Work::Photo { src: src.clone(), edit: photos::Edit { target: "same".into(), quality: 80, ..Default::default() } }, Some(&d.path().join(target)), &Ctx::silent())).unwrap();
+        let found = clean::find(&made.outputs[0]).unwrap();
+        let has = |n: &str| found.iter().any(|f| f.name == n);
+        assert!(has("Camera") && has("Date taken") && !has("Location"), "{target}: {found:?}");
+        // Turned upright already, so it has to be taller than wide now, and stay that way when opened again.
+        let p = images::load(&made.outputs[0], &st, &Ctx::silent()).unwrap().image;
+        assert_eq!((p.width(), p.height()), (40, 64), "{target}");
+    }
+}
+
+#[test]
+fn new_files_can_take_the_old_dates() {
+    let d = tempfile::tempdir().unwrap();
+    let (a, b) = (d.path().join("a.txt"), d.path().join("b.txt"));
+    std::fs::write(&a, "a").unwrap();
+    std::fs::write(&b, "b").unwrap();
+    let then = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_500_000_000);
+    std::fs::File::options().write(true).open(&a).unwrap().set_modified(then).unwrap();
+    keep::copy_dates(&a, &[b.clone()]).unwrap();
+    assert_eq!(std::fs::metadata(&b).unwrap().modified().unwrap(), then);
+    assert_eq!(std::fs::metadata(&b).unwrap().created().unwrap(), std::fs::metadata(&a).unwrap().created().unwrap());
+}
+#[test]
+fn wide_colours_look_the_same_everywhere() {
+    let d = tempfile::tempdir().unwrap();
+    let st = Staging::new(d.path()).unwrap();
+    let img = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(64, 48, image::Rgb([90, 170, 90])));
+    let about = images::About { icc: Some(moxcms::ColorProfile::new_display_p3().encode().unwrap()), exif: None };
+    let out = |t: &str| { let o = d.path().join(format!("a.{t}")); images::write(&img, &about, t, 95, &o, &st, &Ctx::silent()).unwrap(); o };
+    // These say which colours they use, so the numbers stay as they are.
+    for t in ["jpg", "png", "webp"] {
+        let all = std::fs::read(out(t)).unwrap();
+        assert!(all.windows(4).any(|w| w == b"ICC_" || w == b"iCCP" || w == b"ICCP"), "{t}");
+    }
+    // These can't. In ordinary colours, this green has less red and more green.
+    for t in ["bmp", "tiff", "gif"] {
+        let p = image::open(out(t)).unwrap().to_rgb8().get_pixel(9, 9).0;
+        assert!(p[0] < 70 && p[1] >= 170, "{t}: {p:?}");
+    }
 }

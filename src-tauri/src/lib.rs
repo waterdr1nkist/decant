@@ -6,6 +6,7 @@ mod download;
 mod formats;
 mod frame;
 mod images;
+mod keep;
 mod media;
 mod menu;
 mod net;
@@ -57,6 +58,13 @@ enum Work {
 struct Done { outputs: Vec<PathBuf>, note: String, before: Option<u64>, after: Option<u64> }
 
 fn work(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
+    let done = make(w, out_dir, ctx)?;
+    // Not for joined files: those have no one date to take.
+    if let Work::Convert { src, .. } | Work::Compress { src, .. } | Work::Photo { src, .. } | Work::Clean { src } = w { keep::dates(src, &done.outputs); }
+    Ok(done)
+}
+
+fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
     let beside = |src: &Path| -> Res<PathBuf> {
         out_dir.map(Into::into).or_else(|| src.parent().map(Into::into)).ok_or_else(|| "Choose a folder to save in.".into())
     };
@@ -79,7 +87,9 @@ fn work(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             };
             ctx.check()?;
             let outputs = made.iter().map(|m| st.commit(m)).collect::<Res<Vec<_>>>()?;
-            let note = if outputs.len() > 1 { format!("{} files", outputs.len()) } else { String::new() };
+            let note = if outputs.len() > 1 { format!("{} files", outputs.len()) }
+                else if kind == Kind::Image && !matches!(target.as_str(), "mp4" | "webm" | "webp") && keep::moves(src) { "Animated. Only the first frame was kept".into() }
+                else { String::new() };
             Ok(Done { outputs, note, ..Default::default() })
         }
         Work::Compress { src, options } => {
@@ -203,6 +213,10 @@ fn inspect(paths: Vec<PathBuf>) -> Vec<FileInfo> {
         }
     }).collect()
 }
+
+/// What new files take over from the old ones.
+#[tauri::command]
+fn keep_from_originals(notes: String, dates: bool) { keep::prefer(&notes, dates); }
 
 #[tauri::command(async)]
 fn probe_media(path: PathBuf) -> Res<media::Info> { media::probe(&path) }
@@ -434,7 +448,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            start_job, cancel_job, inspect, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
+            start_job, cancel_job, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, open_file, copied_files, pdf_lock, pdf_read_scans,
             photo_preview, remover_ready, forget_remover, sound_wave, hidden_details, plan_names, rename_files, files_in, still_there,
             recorder::record_sources, recorder::record_shot, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,

@@ -58,6 +58,10 @@ const defaults = {
   downloadDir: null as string | null,
   parallel: 2,
   imageQuality: 88,
+  /** What a new photo takes over from the old one. */
+  photoInfo: 'noPlace' as 'all' | 'noPlace' | 'none',
+  /** New files get the dates of the original. */
+  keepDates: false,
   targets: {} as Record<string, string>,
   download: { type: 'video' as 'video' | 'mp3' | 'm4a', height: 1080, subtitles: false },
   compress: { mode: 'size' as 'size' | 'quality', mb: 25, quality: 50, hevc: false, maxHeight: 0, gpu: true },

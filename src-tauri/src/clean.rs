@@ -35,8 +35,7 @@ pub fn find(src: &Path) -> Res<Vec<Detail>> {
         ("heic" | "heif" | "avif" | "tif" | "tiff", _) => {
             let all = read(src)?;
             // The notes are one block somewhere inside. TIFF files are that block.
-            let at = if ext(src).starts_with("tif") { Some(0) } else { all.windows(6).position(|w| w == b"Exif\0\0").map(|i| i + 6) };
-            if let Some(i) = at { found.exif(&all[i..]); }
+            if let Some(i) = inside(&all) { found.exif(&all[i..]); }
             if all.windows(11).any(|w| w == b"<x:xmpmeta ") { found.add("Editing notes", "XMP"); }
         }
         (_, Some(Kind::Pdf)) => for (name, value) in pdf::details(src)? { found.add(&name, &value); },
@@ -132,11 +131,31 @@ impl Found {
 
 fn capital(s: &str) -> String { let mut c = s.chars(); c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default() }
 
+/// Where the notes start in a TIFF, HEIC or AVIF. Most programs put a word in front of them, but not all.
+fn inside(all: &[u8]) -> Option<usize> {
+    let notes = |i: usize| all.get(i..).and_then(Tiff::open).is_some_and(|t| t.start().is_some_and(|s| (8..=64).contains(&s) && t.entries(s).first().is_some_and(|e| e.tag >= 0xFE && (1..=12).contains(&e.kind))));
+    if Tiff::open(all).is_some() { return Some(0) }
+    all.windows(6).position(|w| w == b"Exif\0\0").map(|i| i + 6).filter(|i| notes(*i))
+        .or_else(|| all.windows(4).enumerate().filter(|(_, w)| *w == b"II*\0" || *w == b"MM\0*").map(|(i, _)| i).find(|i| notes(*i)))
+}
+
+/// The block of notes cameras write, wherever this kind of photo keeps it.
+pub fn notes(src: &Path) -> Option<Vec<u8>> {
+    let all = std::fs::read(src).ok()?;
+    let mut found = None;
+    let _ = if all.starts_with(&[0xFF, 0xD8]) { jpeg(&all, |m, d| if m == 0xE1 && found.is_none() { found = d.strip_prefix(b"Exif\0\0").map(Into::into) }) }
+        else if all.starts_with(b"\x89PNG") { png(&all, |k, d| if k == b"eXIf" { found = Some(d.to_vec()) }) }
+        else if all.starts_with(b"RIFF") { webp(&all, |k, d| if k == b"EXIF" { found = Some(d.strip_prefix(b"Exif\0\0").unwrap_or(d).to_vec()) }) }
+        else {
+            return inside(&all).map(|i| all[i..].to_vec());
+        };
+    found
+}
+
 /// When a photo was taken, as "2026:08:14 09:30:00".
 pub fn taken(src: &Path) -> Option<String> {
     let start = { let mut b = vec![]; std::fs::File::open(src).ok()?.take(4 << 20).read_to_end(&mut b).ok()?; b };
-    let i = start.windows(6).position(|w| w == b"Exif\0\0")? + 6;
-    let t = Tiff::open(&start[i..])?;
+    let t = Tiff::open(&start[inside(&start)?..])?;
     let main = t.entries(t.start()?);
     let more = t.child(&main, 0x8769);
     more.iter().find(|e| e.tag == 0x9003).and_then(|e| t.text(e)).filter(|d| d.len() >= 19)
@@ -144,26 +163,34 @@ pub fn taken(src: &Path) -> Option<String> {
 
 // ---------------------------------------------------------------- the notes cameras write
 
-struct Tiff<'a> { all: &'a [u8], little: bool }
-struct Entry { tag: u16, kind: u16, count: u32, at: usize }
+pub struct Tiff<'a> { all: &'a [u8], little: bool }
+pub struct Entry { pub tag: u16, pub kind: u16, pub count: u32, at: usize }
 
 impl<'a> Tiff<'a> {
-    fn open(all: &'a [u8]) -> Option<Self> {
+    pub fn open(all: &'a [u8]) -> Option<Self> {
         let little = match all.get(..4)? { [b'I', b'I', 42, 0] => true, [b'M', b'M', 0, 42] => false, _ => return None };
         Some(Tiff { all, little })
     }
     fn two(&self, at: usize) -> Option<u16> { let b = self.all.get(at..at.checked_add(2)?)?.try_into().ok()?; Some(if self.little { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) }) }
     fn four(&self, at: usize) -> Option<u32> { let b = self.all.get(at..at.checked_add(4)?)?.try_into().ok()?; Some(if self.little { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) }) }
-    fn start(&self) -> Option<usize> { self.four(4).map(|v| v as usize) }
-    fn entries(&self, at: usize) -> Vec<Entry> {
+    pub fn start(&self) -> Option<usize> { self.four(4).map(|v| v as usize) }
+    pub fn entries(&self, at: usize) -> Vec<Entry> {
         (0..self.two(at).unwrap_or(0).min(400) as usize).filter_map(|n| {
             let e = at + 2 + n * 12;
             let (tag, kind, count) = (self.two(e)?, self.two(e + 2)?, self.four(e + 4)?);
-            let size = count as usize * match kind { 3 => 2, 4 | 9 => 4, 5 | 10 => 8, _ => 1 };
+            let size = count as usize * match kind { 3 | 8 => 2, 4 | 9 => 4, 5 | 10 => 8, _ => 1 };
             Some(Entry { tag, kind, count, at: if size > 4 { self.four(e + 8)? as usize } else { e + 8 } })
         }).collect()
     }
-    fn child(&self, list: &[Entry], tag: u16) -> Vec<Entry> { list.iter().find(|e| e.tag == tag).and_then(|e| self.four(e.at)).map(|at| self.entries(at as usize)).unwrap_or_default() }
+    /// What a note says, with its numbers the way Intel writes them.
+    pub fn little(&self, e: &Entry) -> Option<Vec<u8>> {
+        let (unit, each) = match e.kind { 1 | 2 | 6 | 7 => (1, 1), 3 | 8 => (2, 2), 4 | 9 => (4, 4), 5 | 10 => (4, 8), _ => return None };
+        let size = (e.count as usize).checked_mul(each).filter(|s| *s > 0 && *s < 60_000)?;
+        let mut b = self.all.get(e.at..e.at.checked_add(size)?)?.to_vec();
+        if !self.little { b.chunks_exact_mut(unit).for_each(<[u8]>::reverse); }
+        Some(b)
+    }
+    pub fn child(&self, list: &[Entry], tag: u16) -> Vec<Entry> { list.iter().find(|e| e.tag == tag).and_then(|e| self.four(e.at)).map(|at| self.entries(at as usize)).unwrap_or_default() }
     fn text(&self, e: &Entry) -> Option<String> {
         if e.kind != 2 { return None }
         let b = self.all.get(e.at..e.at.checked_add(e.count as usize)?)?;
@@ -300,7 +327,7 @@ pub fn make(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Option<(PathBuf, String)
         (_, Some(Kind::Image)) => {
             out = st.path(format!("{} (clean).jpg", stem(src)));
             let p = images::load(src, st, ctx)?;
-            images::write(&p.image, p.icc, "jpg", 95, &out, st, ctx)?;
+            images::write(&p.image, &images::About { icc: p.about.icc, exif: None }, "jpg", 95, &out, st, ctx)?;
             redone = true;
         }
         (_, kind) => {

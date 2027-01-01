@@ -54,6 +54,7 @@ export type Opened = { tool: 'convert' | 'compress' | 'video' | 'pdf' | 'photo' 
 export const api = {
   startJob: (id: string, work: Work, outDir: string | null) => invoke('start_job', { id, work, outDir }),
   cancelJob: (id: string) => invoke('cancel_job', { id }),
+  keepFromOriginals: (notes: 'all' | 'noPlace' | 'none', dates: boolean) => invoke('keep_from_originals', { notes, dates }),
   inspect: (paths: string[]) => invoke<FileInfo[]>('inspect', { paths }),
   lookUp: (id: string, url: string, wholePlaylist: boolean) => invoke<Found>('look_up', { id, url, wholePlaylist }),
   about: () => invoke<About>('about'),

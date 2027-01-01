@@ -117,6 +117,7 @@
   }
 
   // --- things that can happen by themselves, when switched on in Settings
+  $effect(() => { api.keepFromOriginals(settings.photoInfo, settings.keepDates) })
   $effect(() => { api.watchFolder(settings.watch.on ? settings.watch.dir : null) })
   $effect(() => { api.watchClipboard(settings.clipboard) })
   function copied(link: string) {

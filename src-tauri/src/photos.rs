@@ -59,14 +59,14 @@ fn target(src: &Path, e: &Edit) -> &'static str {
 
 pub fn make(src: &Path, e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     ctx.progress(None, "Reading photo");
-    let Picture { image, icc } = images::load(src, st, ctx)?;
+    let Picture { image, about } = images::load(src, st, ctx)?;
     ctx.check()?;
     let image = apply(image, e, ctx)?;
     ctx.check()?;
     ctx.progress(None, "Saving");
     let t = target(src, e);
     let out = st.path(format!("{} (edited).{t}", stem(src)));
-    images::write(&image, icc, t, e.quality, &out, st, ctx)?;
+    images::write(&image, &about, t, e.quality, &out, st, ctx)?;
     Ok(out)
 }
 
@@ -273,7 +273,7 @@ fn rebuild(img: &DynamicImage, back: &str, ctx: &Ctx) -> Res<DynamicImage> {
 /// A picture for the window: its real width and height as two numbers, then a smaller JPEG or PNG.
 pub fn preview(src: &Path, cut: bool, ctx: &Ctx) -> Res<Vec<u8>> {
     let st = Staging::new(&std::env::temp_dir())?;
-    let img = images::load(src, &st, ctx)?.image;
+    let img = images::load(src, &st, ctx)?.plain();
     let small = if img.width().max(img.height()) > 1600 { img.resize(1600, 1600, FilterType::Triangle) } else { img.clone() };
     let small = if cut { rebuild(&small, "clear", ctx)? } else { small };
     let mut out = [img.width().to_le_bytes(), img.height().to_le_bytes()].concat();
