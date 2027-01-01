@@ -27,7 +27,7 @@ export const THEMES = {
 } as const satisfies Record<string, Theme>
 
 export type ThemeId = keyof typeof THEMES
-export const QUIET: ThemeId[] = ['original', 'clear', 'smoke', 'porcelain']
+export const QUIET: ThemeId[] = ['clear', 'original', 'smoke', 'porcelain']
 export const COLOURED: ThemeId[] = ['bottle', 'seaglass', 'cobalt', 'amethyst', 'damson', 'claret', 'copper', 'tonic', 'olive']
 /** One colour running into another. */
 export const BLENDS: ThemeId[] = ['aurora', 'sunset', 'tide', 'orchid']
