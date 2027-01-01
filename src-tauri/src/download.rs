@@ -25,10 +25,17 @@ fn ytdlp() -> Res<PathBuf> {
     let shipped = std::fs::metadata(&bundled).map(|m| m.len().to_string()).unwrap_or_default();
     if !exe.exists() || std::fs::read_to_string(&stamp).unwrap_or_default() != shipped {
         std::fs::create_dir_all(home).map_err(|e| e.to_string())?;
-        std::fs::copy(&bundled, &exe).map_err(|e| format!("Couldn't set up the downloader: {e}"))?;
+        // It may have updated itself since, to one that's newer than what this Decant came with.
+        if !exe.exists() || version(&exe) < version(&bundled) { std::fs::copy(&bundled, &exe).map_err(|e| format!("Couldn't set up the downloader: {e}"))?; }
         let _ = std::fs::write(&stamp, shipped);
     }
     Ok(exe)
+}
+
+/// Its versions are dates, such as 2026.12.08. Nothing if it doesn't run.
+fn version(exe: &Path) -> Vec<u32> {
+    let said = quiet(exe).arg("--version").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    said.split('.').filter_map(|n| n.parse().ok()).collect()
 }
 
 fn command() -> Res<Command> {

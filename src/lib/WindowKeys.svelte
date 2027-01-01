@@ -61,7 +61,9 @@
     listen<string>('maximise', ({ payload }) => {
       if (payload === 'click') { if (native === 'down') maximise(); native = '' } else native = payload === 'out' ? '' : payload
     })
-    return () => o.disconnect()
+    // Another display can have another scale, and the page's own sizes don't change then.
+    addEventListener('resize', cover)
+    return () => { o.disconnect(); removeEventListener('resize', cover) }
   })
 
   /** An open dialog blocks the page behind it, but a window can always be moved, minimised or closed. */

@@ -1,7 +1,8 @@
 <script lang="ts">
   // A small dialog. Resolves to true for the main button, false for anything else.
   import type { Snippet } from 'svelte'
-  let { title, ok, children, extra }: { title: string; ok: string; children?: Snippet; extra?: Snippet<[(v: string) => void]> } = $props()
+  let { title, ok, danger = false, children, extra }: { title: string; ok: string; /** It can't be taken back. */ danger?: boolean; children?: Snippet; extra?: Snippet<[(v: string) => void]> } = $props()
+  const name = $props.id()
   let el = $state<HTMLDialogElement>()
   let no = $state<HTMLButtonElement>()
   let answer: (v: string) => void = () => {}
@@ -18,11 +19,11 @@
   const close = (v: string) => el!.close(v)
 </script>
 
-<dialog class="lg-thick" bind:this={el} onclose={() => answer(el!.returnValue)}>
+<dialog class="lg-thick" aria-labelledby={name} bind:this={el} onclose={() => answer(el!.returnValue)}>
   <form method="dialog">
-    <h2>{title}</h2>
+    <h2 id={name}>{title}</h2>
     {@render children?.()}
-    <div class="row">{@render extra?.(close)}<span></span><button type="button" class="btn" bind:this={no} onclick={() => close('')}>Cancel</button><button class="btn pour" value="ok">{ok}</button></div>
+    <div class="row">{@render extra?.(close)}<span></span><button type="button" class="btn" bind:this={no} onclick={() => close('')}>Cancel</button><button class={['btn', danger ? 'harm' : 'pour']} value="ok">{ok}</button></div>
   </form>
 </dialog>
 

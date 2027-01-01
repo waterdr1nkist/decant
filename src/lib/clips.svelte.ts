@@ -85,7 +85,7 @@ export function look(c: ClipFile) {
     }))
     looks.set(key, l)
     l.catch(() => looks.delete(key)) // it may still have been on its way to the disk
-    if (looks.size > 400) { const [old, was] = looks.entries().next().value!; looks.delete(old); was.then((w) => URL.revokeObjectURL(w.url), () => {}) }
+    if (looks.size > 2000) { const [old, was] = looks.entries().next().value!; looks.delete(old); was.then((w) => URL.revokeObjectURL(w.url), () => {}) }
     pump()
   }
   return l

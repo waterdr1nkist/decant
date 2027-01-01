@@ -27,7 +27,7 @@
   {#if settings.previews}{#if d.thumbnail}<Thumb url={d.thumbnail} />{:else if pictured}<Thumb path={d.path} sure={d.kind !== 'audio'} />{/if}{/if}
   <div class="what">
     <div class="name clip" title={d.path ?? d.url ?? job.name}>{job.name}</div>
-    <div class={['sub num clip', { bad: job.state === 'failed' }]} title={job.busy ? '' : t(job.text)} role="status">
+    <div class={['sub num clip', { bad: job.state === 'failed' }]} title={job.busy ? '' : t(job.text)} role="status" aria-live={job.busy ? 'off' : 'polite'}>
       {#if job.state === 'failed'}{t(job.text)}
       {:else if job.busy}{[percent, job.text, left].filter(Boolean).join(' · ')}
       {:else if job.state === 'cancelled'}Cancelled

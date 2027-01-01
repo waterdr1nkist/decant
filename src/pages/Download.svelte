@@ -29,7 +29,7 @@
   async function find(url: string, whole = false) {
     looking++
     try {
-      const f = await api.lookUp(`look${++n}`, url, whole)
+      const f = await api.lookUp(`link${++n}`, url, whole)
       const tall = f.heights[0]
       f.entries.forEach((e) => add(e, f.playlist ? f.title : [f.channel, tall && t(`Up to ${tall >= 2160 ? '4K' : `${tall}p`}`)].filter(Boolean).join(' · ')))
       if (!f.entries.length) problems.push('That playlist is empty or private.')

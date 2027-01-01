@@ -40,7 +40,8 @@
   const pictured = (p: Past) => /\.(jpe?g|png|webp|gif|bmp|heic|avif|tiff?|mp4|mkv|mov|webm|avi|wmv|pdf)$/i.test(p.outputs[0] ?? '')
   function again(p: Past) {
     const src = p.work && 'src' in p.work ? p.work.src : undefined
-    const job = new Job(p.tool, p.name, { path: src })
+    const job = new Job(p.tool, p.name, { path: src, url: p.work && 'url' in p.work ? String(p.work.url) : undefined })
+    if (p.work && 'target' in p.work && p.work.target) job.target = String(p.work.target)
     queue.add(job)
     queue.start(job, p.work!, p.dir ?? null)
     app.view = settings.last = p.tool
@@ -86,7 +87,7 @@
   {/each}
 </Page>
 
-<Ask bind:this={ask} title="Clear history?" ok="Clear history"><p>This empties the list. Your files aren’t deleted.</p></Ask>
+<Ask bind:this={ask} title="Clear history?" ok="Clear history" danger><p>This empties the list. Your files aren’t deleted.</p></Ask>
 
 <style>
   section { container: past / inline-size; } h2 { padding: 0.5em 0 0.6em; }

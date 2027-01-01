@@ -19,7 +19,7 @@
   .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.6em; padding: 0.4em 1.9em max(1.6em, var(--under)) 1.2em; }
   @container page (width < 40em) { .body { padding-inline: 0.9em; } header { padding-left: 0.9em; } }
   /* With no room beside the window's buttons, a page's own buttons go under its name. */
-  @container page (width < 36em) { .more { height: auto; display: grid; grid-template: var(--top) / 1fr; gap: 0; padding: 0 0.9em 0.5em; } .more div { flex-wrap: wrap; margin-left: -0.15em; } footer { gap: 0.6em; padding-left: 0.9em; } }
+  @container page (width < 36em) { .more { height: auto; display: grid; grid-template: var(--top) / 1fr; gap: 0; padding: 0 0.9em 0.5em; } .more h1 { padding-right: calc(var(--keys) - 0.9em); } .more div { flex-wrap: wrap; margin-left: -0.15em; } footer { gap: 0.6em; padding-left: 0.9em; } }
   /* Two buttons with long names, as in Settings, need that sooner in some languages. */
   @container page (width < 52em) { .more:has(:global(.btn.bare:not(.icon) + .btn.bare:not(.icon))) { height: auto; display: grid; grid-template: var(--top) / 1fr; gap: 0; padding-bottom: 0.5em; } }
   footer { --in: 0.55em; position: absolute; z-index: 5; inset: auto calc(1.9em - var(--in)) 10px calc(1.2em - var(--in)); display: flex; align-items: center; gap: 1.2em; padding: var(--in) var(--in) var(--in) 1.2em; border-radius: calc(var(--round) * 0.8 + var(--in)); }

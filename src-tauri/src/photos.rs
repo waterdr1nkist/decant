@@ -145,11 +145,14 @@ static HOME: OnceLock<PathBuf> = OnceLock::new();
 pub fn set_home(dir: PathBuf) { let _ = HOME.set(plain(&dir)); }
 fn model() -> PathBuf { HOME.get().cloned().unwrap_or_else(|| std::env::temp_dir().join("decant-photos")).join(MODEL.0) }
 pub fn model_ready() -> bool { model().exists() }
-pub fn forget_model() -> Res { std::fs::remove_file(model()).map_err(|e| format!("Couldn't delete the background remover: {e}")) }
+pub fn forget_model() -> Res {
+    *KEPT.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    std::fs::remove_file(model()).map_err(|e| format!("Couldn't delete the background remover: {e}"))
+}
 
+/// Kept, because loading it takes longer than using it.
+static KEPT: Mutex<Option<LearningModelSession>> = Mutex::new(None);
 fn session(ctx: &Ctx) -> Res<LearningModelSession> {
-    // Kept, because loading it takes longer than using it.
-    static KEPT: Mutex<Option<LearningModelSession>> = Mutex::new(None);
     let mut kept = KEPT.lock().unwrap_or_else(|p| p.into_inner());
     if let Some(s) = &*kept { return Ok(s.clone()); }
     let file = model();
@@ -257,7 +260,7 @@ fn rebuild(img: &DynamicImage, back: &str, ctx: &Ctx) -> Res<DynamicImage> {
     if back == "clear" { return Ok(top.into()); }
     let under = if back == "blur" {
         // Blurring a small copy looks the same and is far quicker.
-        let small = img.thumbnail(700, 700).to_rgb8();
+        let small = images::on_white(&img.thumbnail(700, 700));
         let soft = imageops::blur(&small, small.width().max(small.height()) as f32 / 60.0);
         imageops::resize(&soft, img.width(), img.height(), FilterType::Triangle)
     } else {

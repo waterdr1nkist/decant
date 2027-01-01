@@ -3,6 +3,7 @@
   import { untrack } from 'svelte'
   import type { Area, Item } from '../lib/api'
   import type { Editor, Movable } from './editor.svelte'
+  import { letter } from '../lib/keynames'
   let { ed, index, width }: { ed: Editor; index: number; width: number } = $props()
 
   const page = $derived(ed.doc!.pages[index])
@@ -180,12 +181,12 @@
   {/if}
   {#if field}
     <textarea class="fill" style="{css(field.area)};font-size:{Math.min(field.area.h * height * 0.62, 13 * scale)}px" aria-label="Form value" bind:value={field.value} {@attach focus} onpointerdown={(e) => e.stopPropagation()} onblur={() => fillIn(true)}
-      onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Escape') fillIn(false); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); fillIn(true) } }}></textarea>
+      onkeydown={(e) => { if (e.ctrlKey && letter(e) === 's') { fillIn(true); return } e.stopPropagation(); if (e.key === 'Escape') fillIn(false); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); fillIn(true) } }}></textarea>
   {/if}
   {#if typing}
     <textarea class="type" rows={Math.max(1, typing.text.split('\n').length)} spellcheck="false" aria-label="Text" bind:value={typing.text} bind:this={writing} {@attach focus} onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}
       style="left:{typing.area.x * 100}%;top:{typing.area.y * 100}%;min-width:{Math.max(typing.area.w * width + 12, 60)}px;font:{ed.style.italic ? 'italic' : 'normal'} {ed.style.bold ? 700 : 400} {ed.style.size * scale}px/1.25 '{ed.style.font}';color:{ed.style.color}"
-      onkeydown={(e) => { if (e.ctrlKey && e.key === 's') { finish(true); return } e.stopPropagation(); if (e.key === 'Escape') finish(false); if (e.key === 'Enter' && (e.ctrlKey || (typing?.item && !e.shiftKey))) { e.preventDefault(); finish(true) } }}></textarea>
+      onkeydown={(e) => { if (e.ctrlKey && letter(e) === 's') { finish(true); return } e.stopPropagation(); if (e.key === 'Escape') finish(false); if (e.key === 'Enter' && (e.ctrlKey || (typing?.item && !e.shiftKey))) { e.preventDefault(); finish(true) } }}></textarea>
   {/if}
 </div>
 

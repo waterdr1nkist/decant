@@ -13,6 +13,7 @@
   import Film from '../edit/Film.svelte'
   import { open, type Source } from '../edit/source.svelte'
   import Wave from '../edit/Wave.svelte'
+  import { letter } from '../lib/keynames'
   let { clip, step, remove, copy }: { clip: Clip; step: (by: number) => void; remove: () => void; copy: () => void } = $props()
 
   let src = $state.raw<Source | null>(null)
@@ -109,7 +110,7 @@
       ' ': toggle, ArrowLeft: () => seek(now - (e.shiftKey ? 5 : 1)), ArrowRight: () => seek(now + (e.shiftKey ? 5 : 1)), i: () => setStart(now), o: () => setEnd(now),
       PageUp: () => step(-1), PageDown: () => step(1), Delete: remove, Escape: () => (library.open = null),
     }
-    const act = go[e.key.length === 1 ? e.key.toLowerCase() : e.key]
+    const act = go[letter(e)]
     // Space on a button presses that button, and arrows on a slider move it.
     if (!act || (e.key === ' ' && on.closest('button, [type=checkbox]')) || (e.key.startsWith('Arrow') && on.matches('[type=range]'))) return
     e.preventDefault()

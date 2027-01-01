@@ -22,6 +22,7 @@
   import type { Keep } from './source.svelte'
   import Timeline from './Timeline.svelte'
   import Voices from './Voices.svelte'
+  import { letter } from '../lib/keynames'
   let { edit }: { edit: Edit } = $props()
 
   // svelte-ignore state_referenced_locally
@@ -124,8 +125,8 @@
   const clip = $derived(pick ? pick.clip : here?.clip)
 
   function keys(e: KeyboardEvent) {
-    if (edit.empty || e.altKey || (e.target as Element).closest('input:not([type=checkbox], [type=range]), textarea, dialog')) return
-    const key = e.key.toLowerCase(), on = !(e.target as Element).closest('select')
+    if ((edit.empty && !edit.canUndo) || e.altKey || (e.target as Element).closest('input:not([type=checkbox], [type=range]), textarea, dialog')) return
+    const key = letter(e).toLowerCase(), on = !(e.target as Element).closest('select')
     if (e.ctrlKey) {
       if (key === 'z') { e.preventDefault(); if (e.shiftKey) edit.redo(); else edit.undo() }
       if (key === 'y') { e.preventDefault(); edit.redo() }
@@ -184,7 +185,7 @@
 
 <Page title={video ? 'Edit video' : 'Edit audio'}>
   {#snippet actions()}
-    {#if !edit.empty}
+    {#if !edit.empty || edit.canUndo}
       <button class="btn bare icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!edit.canUndo} onclick={() => edit.undo()}><Undo2 size={18} /></button>
       <button class="btn bare icon" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!edit.canRedo} onclick={() => edit.redo()}><Redo2 size={18} /></button>
       <button class="btn" onclick={() => drop?.browse()}><Plus size={17} /><span>{video ? 'Add clips' : 'Add files'}</span></button>

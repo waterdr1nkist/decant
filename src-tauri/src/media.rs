@@ -137,7 +137,8 @@ pub fn audio_args(target: &str) -> Option<&'static str> {
 /// Everything up to about half of white stays as it was, and only what's brighter is squeezed in.
 pub fn to_sdr(info: &Info) -> String {
     if !info.hdr { return String::new(); }
-    let turn = match table(info.pq) {
+    // Windows may have cleared it away since, with the other temporary files.
+    let turn = match table(info.pq).filter(|t| t.exists()) {
         // zscale rather than scale at both ends: scale is a little quicker, but shifts the colours.
         // ffmpeg reads the path as part of a filter, where these mean something.
         Some(t) => format!("zscale=m=gbr:r=pc,format=gbrp10le,lut3d=file='{}',setparams=range=pc:color_primaries=bt709:color_trc=bt709:colorspace=gbr,zscale=m=bt709:r=tv",

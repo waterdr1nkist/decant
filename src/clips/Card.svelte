@@ -40,7 +40,7 @@
     {#if about}<span class="long num">{clock(about.info.duration) || '0:00'}</span>{/if}
   </button>
   <input class="pick" type="checkbox" checked={chosen} aria-label="Select {clip.name}" title="Select" onchange={choose} />
-  <button class={['star', { on: starred }]} aria-pressed={starred} aria-label="Favourite" title={starred ? 'Remove from favourites' : 'Add to favourites'} onclick={() => library.star(clip)}><Star size={16} fill={starred ? 'currentColor' : 'none'} /></button>
+  <button class={['star', { on: starred }]} aria-pressed={starred} aria-label="Favourite {clip.name}" title={starred ? 'Remove from favourites' : 'Add to favourites'} onclick={() => library.star(clip)}><Star size={16} fill={starred ? 'currentColor' : 'none'} /></button>
   <div class="about">
     <Badge game={clip.game} size="2.3em" />
     <div><div class="name clip" title={clip.path}>{clip.name}{#if clip.rest}<span class="soft" style="margin-left:0.35em">{clip.rest}</span>{/if}</div>

@@ -52,7 +52,7 @@
 <Page title="Compress">
   {#snippet actions()}
     {#if jobs.length}
-      {#if jobs.some((j) => !j.busy && j.state !== 'ready')}<button class="btn bare" onclick={() => queue.clear('compress')}>Clear list</button>{/if}
+      {#if jobs.some((j) => !j.busy)}<button class="btn bare" onclick={() => queue.clear('compress')}>Clear list</button>{/if}
       <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add files</button>
     {/if}
   {/snippet}
@@ -85,8 +85,8 @@
       </div>
       <Seg label="Compress by" bind:value={o.mode} options={[['size', 'Target size'], ['quality', 'Quality']]} />
       {#if o.mode === 'size'}
-        <div class="target num"><input class="num" type="number" min="1" max="20000" aria-label="Target size in megabytes" value={o.mb}
-          onchange={(e) => { o.mb = Math.min(20000, Math.max(1, Number(e.currentTarget.value) || 25)); e.currentTarget.value = String(o.mb) }} /> MB or less</div>
+        <div class="target num"><input class="num" type="number" min="0.1" max="20000" step="any" aria-label="Target size in megabytes" value={o.mb}
+          onchange={(e) => { o.mb = Math.min(20000, Math.max(0.1, Math.round(Number(e.currentTarget.value) * 10) / 10 || 25)); e.currentTarget.value = String(o.mb) }} /> MB or less</div>
       {:else}
         <div>
           <input type="range" min="0" max="100" step="5" aria-label="Quality" bind:value={o.quality} style="--at:{o.quality}%" />

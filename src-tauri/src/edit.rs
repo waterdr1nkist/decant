@@ -192,6 +192,13 @@ fn quoted(p: &Path) -> String {
     guard(&guard(&p.to_string_lossy().replace('\\', "/"), ":'"), "\\'[],;")
 }
 
+/// The graph goes in through a file. Windows allows 32,767 letters in a command, and an edit with many cuts needs more.
+fn graph_file(graph: &str, st: &Staging) -> Res<PathBuf> {
+    let file = st.path("graph.txt");
+    std::fs::write(&file, graph).map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
 pub fn make(e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     if e.length < 0.05 { return Err("Nothing is left to export. Add a file, or undo the last cut.".into()); }
     if let (true, [one]) = (e.fast, &e.clips[..]) {
@@ -212,7 +219,7 @@ fn only_sound(e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     let (args, graph, any) = sound(e, Args::default(), 0)?;
     if !any { return Err("Every track is muted, so there's nothing to export.".into()); }
     let out = st.path(format!("{}.{}", e.name, e.target));
-    let args = args.s("-filter_complex").one(graph).s("-map [a] -vn").s(codec).one(&out);
+    let args = args.s("-/filter_complex").one(graph_file(&graph, st)?).s("-map [a] -vn").s(codec).one(&out);
     media::ffmpeg(args, e.length, ctx, "Exporting audio", 0.0, 1.0)?;
     Ok(out)
 }
@@ -224,7 +231,7 @@ fn with_picture(gpu: Option<media::Card>, e: &Edit, st: &Staging, ctx: &Ctx) -> 
     }).collect::<Res<Vec<Info>>>()?;
     // Everything is fitted to the first clip's shape and speed, with black bars where needed.
     let (w, h, ..) = video::cut(&infos[0], e.clips[0].crop);
-    let fps = if infos[0].fps > 0.0 { infos[0].fps.min(60.0) } else { 30.0 };
+    let fps = if infos[0].fps > 0.0 { infos[0].fps.min(120.0) } else { 30.0 };
     let (mut args, mut graph, mut pads) = (Args::default(), String::new(), String::new());
     for (n, (c, i)) in e.clips.iter().zip(&infos).enumerate() {
         let long = c.end - c.start;
@@ -245,7 +252,7 @@ fn with_picture(gpu: Option<media::Card>, e: &Edit, st: &Staging, ctx: &Ctx) -> 
     graph += &more;
     let out = st.path(format!("{}.mp4", e.name));
     let codec = gpu.map_or("-c:v libx264 -preset medium -crf 18".into(), |c| format!("-pix_fmt {} -c:v {} {}", c.pixels(), c.encoder(false), c.by_quality(17)));
-    let args = args.s("-filter_complex").one(graph.trim_end_matches(';')).s("-map [v]").s(if any { "-map [a] -c:a aac -b:a 192k" } else { "" }).s(&codec).s("-movflags +faststart").one(&out);
+    let args = args.s("-/filter_complex").one(graph_file(graph.trim_end_matches(';'), st)?).s("-map [v]").s(if any { "-map [a] -c:a aac -b:a 192k" } else { "" }).s(&codec).s("-movflags +faststart").one(&out);
     media::ffmpeg(args, e.length, ctx, "Exporting video", 0.0, 1.0)?;
     Ok(out)
 }

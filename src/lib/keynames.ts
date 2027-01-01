@@ -36,6 +36,10 @@ const held = (e: Press) => [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey &
 /** The whole shortcut, such as "Ctrl+F10" or "`". */
 export const nameOf = (e: Press, map = layout) => [...held(e), keyOf(e, map) || '?'].join('+')
 
+/** The letter that's printed on a key, for Ctrl+S and the like. It's the same with Caps Lock on, and on a keyboard that types another alphabet. */
+export const letter = (e: Pick<KeyboardEvent, 'key' | 'code'>) =>
+  /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^Key[A-Z]$/.test(e.code) && /^\p{L}$/u.test(e.key) ? e.code.slice(-1).toLowerCase() : e.key
+
 /** What to make of the keys being held: a finished shortcut, or a hint about what's missing. */
 export function choose(e: Press, map = layout): { keys: string } | { hint: string } {
   if (['Control', 'Alt', 'AltGraph', 'Shift', 'Meta'].includes(e.key)) return { hint: held(e).map((h) => `${h}+`).join('') }
@@ -50,4 +54,4 @@ export function choose(e: Press, map = layout): { keys: string } | { hint: strin
 export const sign = (key: string) => /^[^\p{L}\d]$/u.test(key)
 
 /** Whether it's a key that does something in other apps too. Decant listens alongside then, so the key keeps working there. */
-export const shared = (keys: string) => !/^(Ctrl|Alt)\+/.test(keys) && !/^(Shift\+)?(F\d+|Pause|ScrLk)$/.test(keys)
+export const shared = (keys: string) => /(^|\+)Num /.test(keys) || !/^(Ctrl|Alt)\+/.test(keys) && !/^(Shift\+)?(F\d+|Pause|ScrLk)$/.test(keys)

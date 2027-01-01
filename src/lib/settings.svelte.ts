@@ -198,6 +198,10 @@ export const compressWith = (p: Omit<Preset, 'name'>, gpu: boolean) =>
 const night = matchMedia('(prefers-color-scheme: dark)')
 let dark = $state(night.matches)
 night.onchange = () => (dark = night.matches)
+// Windows has a setting for people who need stronger edges and text.
+const stronger = matchMedia('(prefers-contrast: more)')
+let more = $state(stronger.matches)
+stronger.onchange = () => (more = stronger.matches)
 /** What Auto means at the moment. */
 export const autoTone = (): Tone => (dark ? 'dark' : 'light')
 /** Which set of colours is on screen now. */
@@ -210,7 +214,7 @@ export function look(id: ThemeId) {
 const worn = (): ThemeId => (settings.mode === 'oled' && settings.oled) || settings.glass
 export const theme = () => look(worn())
 /** Every colour in use. Text and edges in it can always be seen, whatever the theme or accent. */
-const colours = $derived(palette(THEMES[worn()], tone(), { accent: settings.pour }))
+const colours = $derived(palette(THEMES[worn()], tone(), { accent: settings.pour, more }))
 export const pourColour = () => colours.pour
 /** The app icon in the theme's colours. It's drawn as for a dark room even in Light: the taskbar isn't the page. */
 export function paint(): Paint {
@@ -235,7 +239,7 @@ export function applyLook(systemSolid: boolean, systemStill: boolean, slow: bool
   root.toggleAttribute('data-solid', systemSolid || !settings.effects || lite)
   const vars = {
     '--h': glass.h, '--h2': glass.h2, '--c': glass.c,
-    ...Object.fromEntries((['bg', 'sunk', 'surface', 'line', 'ink', 'soft', 'pour', 'on-pour', 'bad', 'bad-bg', 'good'] as const).map((k) => [`--${k}`, p[k]])),
+    ...Object.fromEntries((['bg', 'sunk', 'surface', 'line', 'edge', 'ink', 'soft', 'pour', 'on-pour', 'bad', 'bad-bg', 'good'] as const).map((k) => [`--${k}`, p[k]])),
     // The sheen always moves away from the text colour, so it can only add contrast.
     '--gloss': darkText ? 'linear-gradient(oklch(1 0 0 / 0.3), transparent 60%)' : 'linear-gradient(transparent 40%, oklch(0 0 0 / 0.16))',
     '--round': `${settings.round}px`, '--gap': settings.spacing === 'compact' ? 0.65 : 1, '--text': `${settings.text}px`,

@@ -28,6 +28,7 @@
   .flood { position: absolute; z-index: 20; inset: 0; pointer-events: none; overflow: hidden; }
   .tint { position: absolute; inset: 0; }
   .sea { position: absolute; inset: 0 -40px; filter: url(#goo); opacity: 0.34; }
+  :global(:is([data-solid], [data-lite])) .sea { filter: none; }
   .wave { position: absolute; left: 0; right: -240px; bottom: -40px; height: calc(22% + 40px); background: var(--pour); border-radius: 0; animation: roll 2.4s linear infinite;
     mask: radial-gradient(70px 26px at 60px 0, transparent 97%, #000) 0 0 / 120px 100%; }
   .swell { position: absolute; left: -60px; bottom: -40px; width: 200px; height: calc(22% + 40px); border-radius: 100px 100px 0 0; background: var(--pour); transition: transform 0.24s var(--settle); }

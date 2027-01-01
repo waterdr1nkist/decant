@@ -13,7 +13,6 @@
   const FIRST: Record<Kind, string> = { image: 'jpg', audio: 'mp3', video: 'mp4', sheet: 'xlsx', subtitle: 'srt', document: 'pdf', slides: 'docx', pdf: 'docx' }
   const jobs = $derived(queue.of('convert'))
   const ready = $derived(jobs.filter((j) => j.state === 'ready'))
-  const finished = $derived(jobs.some((j) => !j.busy && j.state !== 'ready'))
   /** Formats every waiting file can become, for changing them all at once. */
   const shared = $derived(ready.length > 1 ? ready[0].detail.targets!.filter((t) => ready.every((j) => j.detail.targets!.includes(t))) : [])
   const photos = $derived(ready.filter((j) => j.detail.kind === 'image'))
@@ -61,7 +60,7 @@
 <Page title="Convert">
   {#snippet actions()}
     {#if jobs.length}
-      {#if finished}<button class="btn bare" onclick={() => queue.clear('convert')}>Clear list</button>{/if}
+      {#if jobs.some((j) => !j.busy)}<button class="btn bare" onclick={() => queue.clear('convert')}>Clear list</button>{/if}
       <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add files</button>
     {/if}
   {/snippet}

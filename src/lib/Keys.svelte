@@ -44,10 +44,10 @@
   .caps { flex: none; display: flex; gap: 3px; }
   kbd { min-width: 1.75em; padding: 0 0.42em; border-radius: calc(var(--round) * 0.4 + 1px); background: oklch(from var(--glass) calc(l + 0.07) c h); box-shadow: inset 0 1px 0 oklch(0.95 0.04 var(--h) / 0.2), 0 1.5px 0 oklch(0.08 0.03 var(--h) / 0.6); color: var(--on-glass); font: 500 0.88em/1.62 'Segoe UI Variable Text', 'Segoe UI', sans-serif; text-align: center; }
   .sign { font-size: 1.2em; font-weight: 800; line-height: 1.188; min-width: 1.28em; padding: 0 0.28em; }
-  .off kbd { opacity: 0.72; }
+  .off kbd { background: none; box-shadow: inset 0 0 0 1px currentColor; }
   :global([data-tone='oled']) kbd { background: #17181b; }
   .slim { justify-items: center; gap: 2px; padding-inline: 0; } .slim button { flex-direction: column; justify-content: center; gap: 3px; width: 3.4em; padding: 4px 0; } .slim .caps { flex-direction: column; gap: 2.5px; } .slim kbd { font-size: 0.8em; } .slim .sign { font-size: 1.1em; line-height: 1.178; min-width: 1.27em; }
-  @media (height < 700px) { .slim kbd:not(:last-child) { display: none; } }
+  @media (height < 700px) { .slim .caps { gap: 1px; } .slim kbd { font-size: 0.72em; } }
   /* When it's short of height, the two that work everywhere stay. */
   @media (height < 900px) { .own { padding: 0; } p { display: none; } }
   /* In the smallest window the tools need the room more. */

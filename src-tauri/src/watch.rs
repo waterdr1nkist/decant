@@ -25,20 +25,22 @@ impl Folder {
     /// Files already there are left alone.
     pub fn new(dir: &Path) -> Self {
         let mut f = Self { dir: dir.into(), known: HashMap::new() };
-        f.known = f.list().into_iter().map(|(p, _)| (p, DONE)).collect();
+        f.known = f.list().unwrap_or_default().into_iter().map(|(p, _)| (p, DONE)).collect();
         f
     }
-    fn list(&self) -> Vec<(PathBuf, u64)> {
-        std::fs::read_dir(&self.dir).into_iter().flatten().flatten().filter_map(|e| {
+    /// None while the folder can't be read, as when its drive was unplugged.
+    fn list(&self) -> Option<Vec<(PathBuf, u64)>> {
+        Some(std::fs::read_dir(&self.dir).ok()?.flatten().filter_map(|e| {
             let name = e.file_name().to_string_lossy().to_lowercase();
             let unfinished = name.starts_with(['.', '~']) || [".tmp", ".part", ".crdownload", ".download"].iter().any(|x| name.ends_with(x));
             let m = e.metadata().ok()?;
             (m.is_file() && !unfinished).then(|| (e.path(), m.len()))
-        }).collect()
+        }).collect())
     }
     /// A file counts once its size has settled and no other program is still writing it.
     pub fn look(&mut self) -> Vec<PathBuf> {
-        let now = self.list();
+        // What was seen is remembered, or everything would be new again once the drive is back.
+        let Some(now) = self.list() else { return vec![] };
         let mut ready = vec![];
         for (path, size) in &now {
             let before = self.known.insert(path.clone(), *size);
@@ -156,6 +158,12 @@ mod tests {
         std::fs::write(p("new.png"), "again").unwrap();
         f.look();
         assert_eq!(f.look(), [p("new.png")], "the same name can come back");
+        // The drive is unplugged for a while, and nothing on it is new when it's back.
+        let (here, gone) = (d.path().to_path_buf(), d.path().with_extension("unplugged"));
+        std::fs::rename(&here, &gone).unwrap();
+        assert!(f.look().is_empty() && f.look().is_empty());
+        std::fs::rename(&gone, &here).unwrap();
+        assert!(f.look().is_empty() && f.look().is_empty(), "everything would be converted again");
     }
 
     #[test]

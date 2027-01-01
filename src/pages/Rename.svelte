@@ -46,7 +46,7 @@
     r.pattern = r.pattern.slice(0, at) + token + r.pattern.slice(to)
     setTimeout(() => { box?.focus(); box?.setSelectionRange(at + token.length, at + token.length) })
   }
-  async function folder() { const d = await open({ directory: true, title: 'Choose folder' }); if (d) app.incoming = [d] }
+  async function folder() { const d = await open({ directory: true, title: t('Choose folder') }); if (d) app.incoming = [d] }
   async function go() {
     if (!changed.length) return say('No names would change. Edit the pattern first.')
     if (wrong) return say(wrong === 1 ? '1 name has a problem, marked in the list. Nothing is renamed until it’s fixed.' : `${wrong} names have a problem, marked in the list. Nothing is renamed until it's fixed.`, true)

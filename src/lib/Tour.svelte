@@ -3,7 +3,9 @@
   import { onMount } from 'svelte'
   import { t } from '../lang/index.svelte'
   import { still } from './feel'
-  let { done }: { done: () => void } = $props()
+  let { done: over }: { done: () => void } = $props()
+  let ended = false
+  const done = () => { if (!ended) { ended = true; over() } }
   const STOPS = [
     ['.studio', 'Clips and recording', 'Turn on instant replay, then save the last moments of a game with one shortcut. Your clips are kept here, sorted by game.'],
     ['nav > .tray', 'Every tool is here', 'Pick one to open it. You can also drag files onto a tool, and it opens with them.'],
@@ -29,7 +31,8 @@
     const x = beside ? box.x + box.w + 16 : box.x + (box.w - size.w) / 2, y = beside ? box.y + Math.min(24, box.h / 2) : box.y + 20
     return { x: Math.max(12, Math.min(view.w - size.w - 12, x)), y: Math.max(12, Math.min(view.h - size.h - 12, y)) }
   })
-  onMount(() => { measure(); card!.showModal(); const again = setTimeout(measure, 300); return () => clearTimeout(again) })
+  // Closing it puts the keyboard back where it was.
+  onMount(() => { measure(); card!.showModal(); const again = setTimeout(measure, 300); return () => { clearTimeout(again); card?.close() } })
   function keys(e: KeyboardEvent) { if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1) }
 </script>
 
@@ -41,6 +44,7 @@
   <div class="row">
     <span class="dots" aria-label="{at + 1} of {STOPS.length}">{#each STOPS as _, i}<i class={{ on: i === at }}></i>{/each}</span>
     {#if at < STOPS.length - 1}<button class="btn bare" onclick={done}>Skip</button>{/if}
+    {#if at}<button class="btn" onclick={() => step(-1)}>Back</button>{/if}
     <button class="btn pour" onclick={() => step(1)}>{at < STOPS.length - 1 ? 'Next' : 'Done'}</button>
   </div>
 </dialog>

@@ -19,9 +19,9 @@ use windows::Win32::Graphics::Dxgi::*;
 use windows::Win32::Graphics::Gdi::HMONITOR;
 
 static OPEN: Mutex<Vec<(isize, Weak<Mutex<Desk>>)>> = Mutex::new(vec![]);
-/// How long a display may refuse before it's taken as gone. Games that take over the whole screen interrupt it for a moment.
 /// What Windows says when a copy of the display has stopped working.
 const GONE: [windows::core::HRESULT; 2] = [DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_INVALID_CALL];
+/// How long a display may refuse before it's taken as gone. Games that take over the whole screen interrupt it for a moment.
 const PATIENCE: Duration = Duration::from_secs(5);
 
 /// One user's view of a display.

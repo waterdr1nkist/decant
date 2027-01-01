@@ -19,7 +19,7 @@
   import Splash from './lib/Splash.svelte'
   import Tour from './lib/Tour.svelte'
   import { clipsTab, keepUp, rec, start as tape } from './lib/recorder.svelte'
-  import { nameOf, readLayout, shared } from './lib/keynames'
+  import { letter, nameOf, readLayout, shared } from './lib/keynames'
   import { applyLook, CAPTURE, compressWith, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
   import WindowKeys from './lib/WindowKeys.svelte'
@@ -274,15 +274,17 @@
     if (ours(e)) { e.preventDefault(); return }
     if (['F3', 'F5', 'F7'].includes(e.key)) { e.preventDefault(); return } // the browser's own: F5 would reload the page and lose the list
     if (!e.ctrlKey || e.altKey) return
-    if (document.querySelector('dialog[open]')) { e.preventDefault(); return }
+    const typing = (e.target as Element).closest('input, textarea, [contenteditable]')
+    const k = letter(e)
+    // A password is often pasted.
+    if (document.querySelector('dialog[open]')) { if (!typing || !['c', 'v', 'x', 'a', 'z', 'y'].includes(k)) e.preventDefault(); return }
     const n = Number(e.key)
     if (n >= 1 && n <= shown.length) { go(shown[n - 1]); e.preventDefault() }
     if (e.key === ',') { go('settings'); e.preventDefault() }
-    if (e.key === 'o') { browse(); e.preventDefault() }
-    const typing = (e.target as Element).closest('input, textarea')
-    if (e.key === 'v' && !typing && (app.view !== 'pdf' || !document.querySelector('.editor'))) { paste(); e.preventDefault() }
+    if (k === 'o') { browse(); e.preventDefault() }
+    if (k === 'v' && !typing && (app.view !== 'pdf' || !document.querySelector('.editor'))) { paste(); e.preventDefault() }
     // These are browser shortcuts that make no sense in an app.
-    if (['r', 'p', 'f', 'g', 'j', 'u'].includes(e.key.toLowerCase())) e.preventDefault()
+    if (['r', 'p', 'f', 'g', 'j', 'u'].includes(k)) e.preventDefault()
   }
 </script>
 
@@ -313,7 +315,7 @@
         <ArrowUpCircle size={19} strokeWidth={1.9} /><span class="num">{update.state === 'found' ? `Update to ${update.version}` : update.state === 'getting' ? `Downloading ${Math.round(update.progress * 100)}%` : 'Restart to update'}</span>
       </button>
     {/if}
-    <button class={[{ here: app.view === 'settings' }]} title={slim ? 'Settings' : undefined} aria-label="Settings" onclick={() => go('settings')}>
+    <button class={[{ here: app.view === 'settings' }]} aria-current={app.view === 'settings' ? 'page' : undefined} title={slim ? 'Settings' : undefined} aria-label="Settings" onclick={() => go('settings')}>
       <Settings2 size={19} strokeWidth={1.9} /><span>Settings</span>
     </button>
     </div>
@@ -342,7 +344,7 @@
 {#if guide.now === 'setup'}<Setup icons={TOOL} done={(tour) => { settings.met = true; if (tour) go(files[0] ?? shown[0]); guide.now = tour ? 'tour' : null }} />
 {:else if guide.now === 'tour'}<Tour done={() => (guide.now = null)} />{/if}
 
-<Ask bind:this={askStop} title="Close Decant?" ok="Close anyway">
+<Ask bind:this={askStop} title="Close Decant?" ok="Close anyway" danger>
   <p>{running === 1 ? '1 file isn’t finished. If you close now, it won’t be saved. Your original files aren’t affected.' : `${running} files aren’t finished. If you close now, they won’t be saved. Your original files aren’t affected.`}</p>
 </Ask>
 

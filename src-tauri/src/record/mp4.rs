@@ -253,7 +253,7 @@ fn join(clip: &Path, made: &Path) -> bool {
             args = args.s(&format!("-map {}:a:0 -disposition:a:{} 0", n + 1, n + 1)).s(&format!("-metadata:s:a:{}", n + 1)).one(format!("handler_name={name}"));
         }
         if !parts.is_empty() { args = args.s("-disposition:a:0 default -metadata:s:a:0 handler_name=Mix"); }
-        crate::media::ffmpeg(args.s("-c copy -f mp4").one(made), 0.0, &crate::proc::Ctx::quiet(), "", 0.0, 1.0).is_ok()
+        crate::media::ffmpeg(args.s("-c copy -movflags +faststart -f mp4").one(made), 0.0, &crate::proc::Ctx::quiet(), "", 0.0, 1.0).is_ok()
     };
     // Both or neither: one of them alone would have the wrong name. The video matters more than either.
     (parts.len() == 2 && run(&parts)) || run(&[])

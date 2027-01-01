@@ -14,6 +14,7 @@
   import { settings } from '../lib/settings.svelte'
   import { Editor, type Mode } from '../pdf/editor.svelte'
   import Sheet from '../pdf/Sheet.svelte'
+  import { letter } from '../lib/keynames'
 
   const ed = new Editor()
   const doc = $derived(ed.doc)
@@ -233,7 +234,7 @@
   }
   const probeRatio = (path: string) => api.pictureSize(path).then(([w, h]) => w / h || 1, () => 1)
   async function pickImage() {
-    const p = await open({ filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }] })
+    const p = await open({ filters: [{ name: t('Images'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }] })
     if (p) place(p)
   }
 
@@ -290,7 +291,7 @@
     if (path) api.pdf.extract(pages, path).then(() => say(pages.length === 1 ? 'Saved the page to a new PDF' : `Saved ${pages.length} pages to a new PDF`), (e) => say(String(e), true))
   }
   async function split() {
-    const dir = await open({ directory: true, title: 'Choose a folder for the pages' })
+    const dir = await open({ directory: true, title: t('Choose a folder for the pages') })
     if (dir) api.pdf.split(dir).then((f) => { say(`Saved ${f.length} PDFs`); api.reveal(f[0]) }, (e) => say(String(e), true))
   }
   /** A PDF can't have no pages, so removing the last ones means taking the whole PDF out. */
@@ -370,7 +371,7 @@
   function keys(e: KeyboardEvent) {
     if (app.view !== 'pdf' || !doc || document.querySelector('dialog[open]')) return
     const typing = (e.target as Element).closest('input, textarea, select')
-    const k = e.key.toLowerCase()
+    const k = letter(e).toLowerCase()
     if (e.ctrlKey) {
       if (k === 's') { e.preventDefault(); if (e.shiftKey) saveCopy(); else if (doc.dirty || ed.busy) save() }
       if (k === 'f') { e.preventDefault(); find() }

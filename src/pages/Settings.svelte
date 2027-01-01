@@ -30,7 +30,7 @@
   readSinger()
   async function setWatch(on: boolean) {
     if (on && !settings.watch.dir) {
-      const dir = await open({ directory: true, title: 'Choose a folder to watch' })
+      const dir = await open({ directory: true, title: t('Choose a folder to watch') })
       if (!dir) { settings.watch.on = true; queueMicrotask(() => (settings.watch.on = false)); return } // flips the switch back
       settings.watch.dir = dir
     }

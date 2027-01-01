@@ -34,9 +34,11 @@ impl Feed {
         if has_border() && matches!(source, Source::Screen(_)) {
             // The one before may still be closing.
             for _ in 0..4 {
-                if let Ok(v) = View::open(source.monitor(), cursor) {
-                    let (device, context) = v.device();
-                    return Ok(Feed { device, context, way: Way::Desk(v) });
+                match View::open(source.monitor(), cursor) {
+                    Ok(v) => { let (device, context) = v.device(); return Ok(Feed { device, context, way: Way::Desk(v) }) }
+                    // It won't change its mind.
+                    Err(e) if e.code() == windows::Win32::Graphics::Dxgi::DXGI_ERROR_UNSUPPORTED => break,
+                    Err(_) => {}
                 }
                 std::thread::sleep(Duration::from_millis(80));
             }

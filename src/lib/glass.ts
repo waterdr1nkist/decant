@@ -78,10 +78,13 @@ export function lens(el: HTMLElement) {
   const look = () => {
     const [w, h] = [el.offsetWidth, el.offsetHeight]
     const radius = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, h / 2)
-    const now = `${w} ${h} ${radius}`
+    // Solid glass bends nothing, and neither do the styles without any.
+    const clear = !document.documentElement.hasAttribute('data-solid') && getComputedStyle(el).backdropFilter !== 'none'
+    const now = clear ? `${w} ${h} ${radius}` : 'solid'
     if (!w || !h || now === size) return
     clearTimeout(timer)
     el.style.removeProperty('--lens')
+    if (!clear) { size = now; return }
     timer = setTimeout(async () => {
       size = now
       await draw(filter, w, h, radius)
@@ -93,6 +96,6 @@ export function lens(el: HTMLElement) {
   watch.observe(el, { box: 'border-box' })
   // The Corners slider and the styles change how round it is without changing its size.
   const worn = new MutationObserver(look)
-  worn.observe(document.documentElement, { attributeFilter: ['style', 'data-look'] })
+  worn.observe(document.documentElement, { attributeFilter: ['style', 'data-look', 'data-solid'] })
   return () => { watch.disconnect(); worn.disconnect(); clearTimeout(timer); svg.remove() }
 }
