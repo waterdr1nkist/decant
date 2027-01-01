@@ -2,7 +2,7 @@
 
 use crate::media::{self, Args, Info};
 use crate::pdf::Area;
-use crate::proc::{ext, quiet, stem, tool, Ctx, Res, Staging};
+use crate::proc::{bytes, ext, quiet, stem, tool, Ctx, Res, Staging, CANCELLED, LOOKS};
 use std::path::{Path, PathBuf};
 
 pub struct Clip {
@@ -55,16 +55,30 @@ pub fn frame_of(src: &Path, at: f64, info: &media::Info) -> Res<Vec<u8>> {
     jpeg(Args::default().s(&format!("-ss {:.3}", at.max(0.0))).input(src).s("-vf").one(format!("scale='min(1280,iw)':-2{}", media::to_sdr(info))))
 }
 
-/// Sixteen frames side by side, to show what's where along the timeline.
-pub fn strip(src: &Path, seconds: f64) -> Res<Vec<u8>> {
+/// Sixteen frames side by side, to show what's where along the timeline. They're read four at a time: sixteen at once would open
+/// the file sixteen times, each with its own decoder.
+pub fn strip(src: &Path, seconds: f64, ctx: &Ctx) -> Res<Vec<u8>> {
     const N: usize = 16;
+    const AT_ONCE: usize = 4;
+    let _in = LOOKS.enter(ctx)?;
     let info = media::probe(src)?;
-    let mut args = Args::default();
-    let (mut graph, mut pads) = (String::new(), String::new());
-    for n in 0..N {
-        args = args.s(&format!("-ss {:.3}", seconds * (n as f64 + 0.5) / N as f64)).input(src);
-        graph += &format!("[{n}:v:0]scale=160:90:force_original_aspect_ratio=increase,crop=160:90,setsar=1{},format=yuvj420p[f{n}];", media::to_sdr(&info));
-        pads += &format!("[f{n}]");
+    let mut all = image::RgbImage::new((N * 160) as u32, 90);
+    let mut any = Err("Couldn't read a frame from this video.".to_string());
+    for from in (0..N).step_by(AT_ONCE) {
+        let mut args = Args::default().s("-hide_banner -nostdin -loglevel error");
+        let (mut graph, mut pads) = (String::new(), String::new());
+        for n in 0..AT_ONCE {
+            args = args.s(&format!("-ss {:.3}", seconds * ((from + n) as f64 + 0.5) / N as f64)).input(src);
+            graph += &format!("[{n}:v:0]scale=160:90:force_original_aspect_ratio=increase,crop=160:90,setsar=1{},format=yuvj420p[f{n}];", media::to_sdr(&info));
+            pads += &format!("[f{n}]");
+        }
+        let args = args.s("-filter_complex").one(format!("{graph}{pads}hstack=inputs={AT_ONCE}")).s("-frames:v 1 -q:v 3 -f image2pipe -c:v mjpeg pipe:1");
+        // A part that can't be read stays dark, and the others still show.
+        let part = match bytes(quiet(tool("ffmpeg.exe")).args(args.0), ctx) { Err(e) if e == CANCELLED => return Err(e), part => part.unwrap_or_default() };
+        if let Ok(p) = image::load_from_memory(&part) { image::imageops::replace(&mut all, &p.to_rgb8(), (from * 160) as i64, 0); any = Ok(()); }
     }
-    jpeg(args.s("-filter_complex").one(format!("{graph}{pads}hstack=inputs={N}")))
+    any?;
+    let mut out = vec![];
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82).encode_image(&all).map_err(|e| e.to_string())?;
+    Ok(out)
 }

@@ -6,10 +6,11 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, PWSTR};
@@ -21,6 +22,22 @@ const NOT_GAMES: &[&str] = &[
     "shellexperiencehost", "snippingtool", "spotify", "startmenuexperiencehost", "textinputhost", "vivaldi", "vlc", "zen",
 ];
 
+/// What somebody said themselves about a program: it is a game, or it isn't. That counts for more than anything worked out here.
+#[derive(Default)]
+struct Rules { allow: Vec<String>, ignore: Vec<String> }
+static RULES: RwLock<Rules> = RwLock::new(Rules { allow: vec![], ignore: vec![] });
+/// The same way `file_name` says it: lowercase, without the folder and `.exe`.
+fn plain(name: &str) -> String { let n = name.trim().rsplit(['\\', '/']).next().unwrap_or_default().to_lowercase(); n.strip_suffix(".exe").map(String::from).unwrap_or(n) }
+pub fn set_rules(allow: &[String], ignore: &[String]) {
+    let clean = |l: &[String]| l.iter().map(|n| plain(n)).filter(|n| !n.is_empty()).collect();
+    *RULES.write().unwrap_or_else(|p| p.into_inner()) = Rules { allow: clean(allow), ignore: clean(ignore) };
+}
+/// Whether it's a game, if somebody said so.
+fn told(name: &str) -> Option<bool> { RULES.read().unwrap_or_else(|p| p.into_inner()).told(name) }
+impl Rules { fn told(&self, name: &str) -> Option<bool> { if self.ignore.iter().any(|n| n == name) { Some(false) } else { self.allow.iter().any(|n| n == name).then_some(true) } } }
+/// Whether a program that covers the screen is a game.
+fn is_game(name: &str) -> bool { told(name).unwrap_or_else(|| !NOT_GAMES.contains(&name)) }
+
 #[derive(Clone, Copy)]
 pub struct Game {
     window: HWND,
@@ -31,14 +48,18 @@ pub struct Game {
 pub fn current() -> Option<Game> {
     unsafe {
         let window = GetForegroundWindow();
-        if window.is_invalid() || !covers_screen(window) {
+        if window.is_invalid() {
+            return None;
+        }
+        let covers = covers_screen(window);
+        if !covers && RULES.read().unwrap_or_else(|p| p.into_inner()).allow.is_empty() {
             return None;
         }
         let mut process = 0;
         GetWindowThreadProcessId(window, Some(&mut process));
         // Without a file name it can't be told apart from an app of Windows itself.
         let name = file_name(process)?;
-        (process != GetCurrentProcessId() && !NOT_GAMES.contains(&name.as_str())).then_some(Game { window, process })
+        (process != GetCurrentProcessId() && if covers { is_game(&name) } else { told(&name) == Some(true) }).then_some(Game { window, process })
     }
 }
 
@@ -53,7 +74,7 @@ fn front() -> Option<(String, Option<PathBuf>)> {
     let mut process = 0;
     unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
     let front = (!window.is_invalid()).then(|| Game { window, process });
-    front.and_then(|g| { let exe = path(g.process)?; Some((clean(&listed(&exe, &g.title())?)?, Some(exe))) })
+    front.and_then(|g| { let exe = path(g.process)?; Some((clean(&chosen(&exe, &g.title())?)?, Some(exe))) })
 }
 
 /// The game someone's playing now, also in a window if it's known to be one.
@@ -62,7 +83,7 @@ pub fn heard() -> Option<Game> {
         let window = unsafe { GetForegroundWindow() };
         let mut process = 0;
         unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
-        Some(Game { window, process }).filter(|g| !window.is_invalid() && path(g.process).is_some_and(|exe| listed(&exe, &g.title()).is_some()))
+        Some(Game { window, process }).filter(|g| !window.is_invalid() && path(g.process).is_some_and(|exe| chosen(&exe, &g.title()).is_some()))
     })
 }
 
@@ -76,7 +97,7 @@ fn covering() -> Option<(Game, HMONITOR)> {
             if !IsWindowVisible(window).as_bool() || IsIconic(window).as_bool() || extra & (WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) != 0 || !covers_screen(window) { return true.into() }
             let mut process = 0;
             GetWindowThreadProcessId(window, Some(&mut process));
-            if process == GetCurrentProcessId() || file_name(process).is_none_or(|n| NOT_GAMES.contains(&n.as_str())) { return true.into() }
+            if process == GetCurrentProcessId() || file_name(process).is_none_or(|n| !is_game(&n)) { return true.into() }
             *(found.0 as *mut Option<(Game, HMONITOR)>) = Some((Game { window, process }, MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST)));
             false.into()
         }
@@ -103,9 +124,54 @@ unsafe fn covers_screen(window: HWND) -> bool {
     }
 }
 
+/// The game somebody has open, also while another window is in front. For showing, not for deciding what's recorded.
+pub fn around() -> Option<(String, Option<PathBuf>)> {
+    playing().or_else(|| super::windows().iter().find_map(|w| { let exe = path(w.process)?; Some((clean(&chosen(&exe, &w.title)?)?, Some(exe))) }))
+}
+
+/// A program by its file name. Of several with the same one, it's the one that started the others: what a browser plays comes from
+/// one of its helpers, and Windows gives the sound of a program together with everything it started.
+pub fn running(name: &str) -> Option<Game> {
+    let name = plain(name);
+    let all = unsafe {
+        let list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let (mut all, mut more) = (vec![], Process32FirstW(list, &mut e).is_ok());
+        while more {
+            let end = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+            if plain(&String::from_utf16_lossy(&e.szExeFile[..end])) == name { all.push((e.th32ProcessID, e.th32ParentProcessID)); }
+            more = Process32NextW(list, &mut e).is_ok();
+        }
+        let _ = CloseHandle(list);
+        all
+    };
+    let first: Vec<u32> = all.iter().filter(|(_, parent)| !all.iter().any(|(id, _)| id == parent)).map(|(id, _)| *id).collect();
+    let process = if first.len() > 1 { super::windows().iter().map(|w| w.process).find(|p| first.contains(p)) } else { None }.or(first.first().copied())?;
+    Some(Game { window: HWND::default(), process })
+}
+/// What a program calls itself, such as "Google Chrome".
+pub fn friendly(exe: &Path) -> Option<String> {
+    use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+    use windows::core::{w, HSTRING};
+    let file = HSTRING::from(exe.as_os_str());
+    unsafe {
+        let mut data = vec![0u8; GetFileVersionInfoSizeW(&file, None) as usize];
+        if data.is_empty() { return None }
+        GetFileVersionInfoW(&file, None, data.len() as u32, data.as_mut_ptr().cast()).ok()?;
+        let (mut at, mut long) = (std::ptr::null_mut(), 0);
+        if !VerQueryValueW(data.as_ptr().cast(), w!("\\VarFileInfo\\Translation"), &mut at, &mut long).as_bool() || long < 4 { return None }
+        let tongue = std::ptr::read_unaligned(at.cast::<[u16; 2]>());
+        let key = HSTRING::from(format!("\\StringFileInfo\\{:04x}{:04x}\\FileDescription", tongue[0], tongue[1]));
+        if !VerQueryValueW(data.as_ptr().cast(), &key, &mut at, &mut long).as_bool() || long < 2 { return None }
+        let text = String::from_utf16_lossy(std::slice::from_raw_parts(at.cast::<u16>(), long as usize));
+        let text = text.trim_end_matches('\0').trim().to_string();
+        (!text.is_empty() && text.chars().count() <= 60).then_some(text)
+    }
+}
+
 /// Lowercase, without the folder and `.exe`.
 pub unsafe fn file_name(process: u32) -> Option<String> { Some(path(process)?.file_stem()?.to_string_lossy().to_lowercase()) }
-fn path(process: u32) -> Option<PathBuf> {
+pub fn path(process: u32) -> Option<PathBuf> {
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
         let (mut text, mut length) = ([0u16; 1024], 1024);
@@ -162,6 +228,12 @@ const KNOWN: &[(&str, &str)] = &[
 pub fn known(exe: &Path) -> Option<&'static str> {
     let file = exe.file_stem()?.to_string_lossy().to_lowercase();
     KNOWN.iter().find(|(f, _)| *f == file).map(|k| k.1)
+}
+
+/// The name of a game in a window: one somebody chose, or one that's known to be a game.
+fn chosen(exe: &Path, title: &str) -> Option<String> {
+    let file = exe.file_stem()?.to_string_lossy().to_lowercase();
+    match told(&file) { Some(false) => None, Some(true) => listed(exe, title).or_else(|| friendly(exe)).or_else(|| Some(title.to_string())), None => listed(exe, title) }
 }
 
 /// A game's own name, if it's in a game shop's folder or a well-known one. None for anything that may not be a game.
@@ -303,6 +375,22 @@ mod tests {
         assert_eq!(ask(FRESH), "1", "not looked at yet");
         assert_eq!(ask(Duration::ZERO), "2");
         assert_eq!(ask(Duration::ZERO), "2", "looked at, but nothing's new");
+    }
+
+    #[test]
+    fn what_somebody_says_counts_more() {
+        let r = Rules { allow: vec!["vlc".into(), "both".into()], ignore: vec![plain(" C:\\Games\\Launcher.EXE "), "both".into()] };
+        assert_eq!(["vlc", "launcher", "both", "chrome"].map(|n| r.told(n)), [Some(true), Some(false), Some(false), None]);
+        assert!(!is_game("chrome") && is_game("some game"));
+    }
+
+    #[test]
+    fn a_program_is_found_by_its_name() {
+        let own = std::env::current_exe().unwrap();
+        let found = running(&own.file_name().unwrap().to_string_lossy()).unwrap();
+        assert!(found.is_running());
+        assert!(running("no such program").is_none());
+        assert!(friendly(Path::new(r"C:\Windows\explorer.exe")).is_some_and(|n| !n.contains('\0')) && friendly(Path::new("nowhere.exe")).is_none());
     }
 
     #[test]

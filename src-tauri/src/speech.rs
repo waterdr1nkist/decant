@@ -45,8 +45,11 @@ fn cue(line: &str) -> Option<Cue> {
     Some(Cue { from: secs(a)?, to: secs(b)?, text: text.trim().into() })
 }
 
+/// Two or three letters that name a language. Anything else lets the model find out.
+fn tongue(code: &str) -> &str { if (2..=3).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_lowercase()) { code } else { "auto" } }
+
 /// What's said, in lines, or word by word. Empty if nobody speaks.
-fn hear(src: &Path, track: usize, model: &str, words: bool, st: &Staging, ctx: &Ctx) -> Res<Vec<Cue>> {
+fn hear(src: &Path, track: usize, model: &str, language: &str, words: bool, st: &Staging, ctx: &Ctx) -> Res<Vec<Cue>> {
     let info = media::probe(src)?;
     if info.audio.is_empty() { return Err("This file has no audio track.".into()); }
     let m = MODELS.iter().find(|m| m.id == model).unwrap_or(&MODELS[0]);
@@ -63,7 +66,7 @@ fn hear(src: &Path, track: usize, model: &str, words: bool, st: &Staging, ctx: &
     ctx.progress(0.05, "Transcribing");
     let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(2, 8));
     let mut cmd = quiet(tool("whisper-cli.exe"));
-    cmd.arg("--model").arg(&brain).arg("--file").arg(&wav).args(["--language", "auto", "--no-prints", "--threads", &threads.to_string()]);
+    cmd.arg("--model").arg(&brain).arg("--file").arg(&wav).args(["--language", tongue(language), "--no-prints", "--threads", &threads.to_string()]);
     if words { cmd.args(["--max-len", "1", "--split-on-word"]); }
     let mut cues: Vec<Cue> = vec![];
     run(&mut cmd, ctx, |l| if let Some(c) = cue(l) {
@@ -97,10 +100,10 @@ fn without_sounds(cues: Vec<Cue>) -> Vec<Cue> {
 }
 
 /// Every word and when it's said, for captions.
-pub fn words(src: &Path, track: usize, model: &str, ctx: &Ctx) -> Res<Vec<Word>> {
+pub fn words(src: &Path, track: usize, model: &str, language: &str, ctx: &Ctx) -> Res<Vec<Word>> {
     let st = Staging::new(&std::env::temp_dir())?;
     let mut out: Vec<Word> = vec![];
-    for c in hear(src, track, model, true, &st, ctx)? {
+    for c in hear(src, track, model, language, true, &st, ctx)? {
         match out.last_mut() {
             // A full stop on its own belongs to the word before it.
             // So does the 't of don't.
@@ -112,7 +115,7 @@ pub fn words(src: &Path, track: usize, model: &str, ctx: &Ctx) -> Res<Vec<Word>>
 }
 
 pub fn write_down(src: &Path, target: &str, model: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
-    let cues = hear(src, 0, model, false, st, ctx)?;
+    let cues = hear(src, 0, model, "auto", false, st, ctx)?;
     if cues.is_empty() { return Err("No speech was found in this file.".into()); }
 
     let out = st.path(format!("{}.{target}", stem(src)));
@@ -142,6 +145,8 @@ mod tests {
         // The one that never ends used to take everything after it along.
         assert_eq!(heard(&["(laughs", "and", "then", "we", "went", "home", "and", "had", "some", "tea"]), "laughs and then we went home and had some tea");
     }
+    #[test]
+    fn a_language_is_a_short_code() { assert_eq!(["de", "haw", "auto", "", "--help", "DE"].map(super::tongue), ["de", "haw", "auto", "auto", "auto", "auto"]); }
     #[test]
     fn cues_are_read_and_stamped() {
         let c = super::cue("[01:02:03.500 --> 01:02:05.000]   Hello [there].").unwrap();

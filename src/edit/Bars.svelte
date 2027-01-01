@@ -2,24 +2,33 @@
   // What's playing, as a row of rounded bars from low sounds to high ones, with a mark that floats at each one's last peak.
   import { onDestroy } from 'svelte'
   import { lite, still } from '../lib/feel'
+  import { settings, tone } from '../lib/settings.svelte'
   import type { Player } from './player.svelte'
   let { player, playing, mirrored = false }: { player: Player; playing: boolean; /** Grows both ways from the middle. */ mirrored?: boolean } = $props()
   let el = $state<HTMLCanvasElement>()
   let box = $state({ w: 0, h: 0 })
   let now: number[] = [], tops: number[] = []
   let frame = 0
+  // Made once and kept: this runs on every frame.
+  let data = new Uint8Array(0)
+  let paint: CanvasGradient | null = null
+  const mix = (g: CanvasRenderingContext2D, h: number) => {
+    const ink = getComputedStyle(el!), calm = ink.getPropertyValue('--calm'), warm = ink.getPropertyValue('--warm'), hot = ink.getPropertyValue('--hot')
+    const p = g.createLinearGradient(0, 0, 0, h)
+    for (const [at, c] of (mirrored ? [[0, hot], [0.16, warm], [0.34, calm], [0.66, calm], [0.84, warm], [1, hot]] : [[0, hot], [0.3, warm], [0.62, calm], [1, calm]]) as [number, string][]) p.addColorStop(at, c)
+    return p
+  }
+  $effect(() => { void settings.glass; void settings.pour; void settings.oled; void settings.look; void tone(); void box.h; paint = null })
   function step(run: boolean) {
     if (!el || !box.w || !box.h) return
     const k = devicePixelRatio, w = Math.round(box.w * k), h = Math.round(box.h * k)
-    if (el.width !== w || el.height !== h) { el.width = w; el.height = h }
+    if (el.width !== w || el.height !== h) { el.width = w; el.height = h; paint = null }
     const g = el.getContext('2d')!, pitch = mirrored ? 9 : 5, count = Math.max(4, Math.floor(box.w / pitch))
-    const m = player.meter, data = new Uint8Array(m?.frequencyBinCount ?? 0)
-    if (run) m?.getByteFrequencyData(data)
-    const ink = getComputedStyle(el), calm = ink.getPropertyValue('--calm'), warm = ink.getPropertyValue('--warm'), hot = ink.getPropertyValue('--hot')
-    const paint = g.createLinearGradient(0, 0, 0, h)
-    for (const [at, c] of (mirrored ? [[0, hot], [0.16, warm], [0.34, calm], [0.66, calm], [0.84, warm], [1, hot]] : [[0, hot], [0.3, warm], [0.62, calm], [1, calm]]) as [number, string][]) paint.addColorStop(at, c)
+    const m = player.meter
+    if (m && data.length !== m.frequencyBinCount) data = new Uint8Array(m.frequencyBinCount)
+    if (run) m?.getByteFrequencyData(data); else data.fill(0)
     g.clearRect(0, 0, w, h)
-    g.fillStyle = paint
+    g.fillStyle = paint ??= mix(g, h)
     let moving = false
     const wide = pitch * (mirrored ? 0.6 : 0.62) * k, low = 2, high = Math.min(data.length, 720)
     for (let i = 0; i < count; i++) {

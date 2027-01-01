@@ -189,6 +189,22 @@ pub fn leave() { let _ = record::stop(); record::stop_clips(); }
 pub fn record_sources() -> record::Sources { record::sources() }
 #[tauri::command(async)]
 pub fn record_preview(want: record::preview::Want) -> Res<tauri::ipc::Response> { record::preview::next(want).map(tauri::ipc::Response::new) }
+/// How loud it is, for as long as somebody is looking. It ends by itself once the window is out of sight.
+#[tauri::command(async)]
+pub fn watch_levels(app: AppHandle, want: Option<record::Hear>) {
+    record::watch_levels(want, move |l| {
+        let seen = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true));
+        seen && app.emit("levels", l).is_ok()
+    });
+}
+#[tauri::command(async)]
+pub fn recorder_status() -> record::Status { record::status() }
+/// Programs that count as games, and ones that never do.
+#[tauri::command(async)]
+pub fn game_rules(allow: Vec<String>, ignore: Vec<String>) { record::game::set_rules(&allow, &ignore) }
+/// Said before a recording that starts in a moment. It's gone by then.
+#[tauri::command(async)]
+pub fn recording_soon(app: AppHandle) { record::tell(record::Kind::Live, &say("Recording in 3 seconds"), &with("Press {} to stop", &app.state::<Chosen>().read().1), None); }
 #[tauri::command(async)]
 pub fn stop_preview(run: u32) { record::preview::stop(run) }
 #[tauri::command(async)]

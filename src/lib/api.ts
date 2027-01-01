@@ -19,14 +19,23 @@ export type Work =
 /** What new files take over from the old ones. Jobs made before this was kept with them go by the settings. */
 export type Keep = { photoInfo?: 'all' | 'noPlace' | 'none'; keepDates?: boolean }
 export type Mark = { text: string; place: string; size: number; strength: number }
-export type PhotoEdit = { flip: boolean; turn: number; crop: Area | null; longest: number | null; mark: Mark | null; back: string | null; target: string; quality: number }
+export type PhotoEdit = { flip: boolean; turn: number; crop: Area | null; longest: number | null; mark: Mark | null; back: string | null; target: string; quality: number
+  /** In steps of a camera, and two from -100 to 100. */
+  exposure: number; brightness: number; contrast: number; hide: Stroke[] }
+/** One go with the privacy brush. Places are fractions of the photo as it came, and `size` of its shorter side. */
+export type Stroke = { points: [number, number][]; size: number; pixels: boolean }
 /** Something a file says about you. */
 export type Detail = { name: string; value: string }
 export type Rule = { pattern: string; find: string; replace: string; case: '' | 'lower' | 'upper' | 'title'; start: number; digits: number; lowerExt: boolean }
 export type NewName = { from: string; to: string; problem: string | null }
 export type Source = { kind: 'screen'; id: string } | { kind: 'window'; id: number }
-export type Sources = { screens: { id: string; name: string; w: number; h: number; main: boolean }[]; windows: { id: number; title: string; app: string; away: boolean }[]; mics: [string, string][]; border: boolean }
-export type Capture = { source: Source; area: Area | null; fps: number; maxHeight: number; quality: number; hevc: boolean; cursor: boolean; sound: boolean; gameOnly: boolean; mic: boolean; micDevice: string; micVolume: number; separate: boolean }
+export type Sources = { screens: { id: string; name: string; w: number; h: number; main: boolean }[]; windows: { id: number; title: string; app: string; away: boolean }[]; mics: [string, string][]; border: boolean; /** Programs that can be heard, by file name. */ apps: [string, string][] }
+export type Capture = { source: Source; area: Area | null; fps: number; maxHeight: number; quality: number; hevc: boolean; cursor: boolean; sound: boolean; gameOnly: boolean; mic: boolean; micDevice: string; micVolume: number; separate: boolean; /** Only what this program plays, by its file name. */ app: string }
+export type Hearing = Pick<Capture, 'sound' | 'gameOnly' | 'app' | 'mic' | 'micDevice'>
+/** In decibels: 0 is as loud as it gets, and -100 is silence. null can't be heard at all. */
+export type Levels = { sound: number | null; mic: number | null }
+/** The game that's open, and what instant replay holds. */
+export type Status = { game: string | null; kept: { seconds: number; bytes: number; disk: boolean } | null }
 /** Seconds recorded so far, and how many seconds a clip holds. null is off. */
 export type Recorder = { recording: number | null; paused: boolean; clips: number | null }
 export type JobUpdate =
@@ -86,7 +95,8 @@ export const api = {
   probeMedia: (path: string) => invoke<MediaInfo>('probe_media', { path }),
   allowPreview: (path: string) => invoke('allow_preview', { path }),
   videoFrame: (path: string, at: number) => invoke<ArrayBuffer>('video_frame', { path, at }),
-  videoStrip: (path: string, seconds: number) => invoke<ArrayBuffer>('video_strip', { path, seconds }),
+  /** `id` is what cancelJob stops, here and for the wave. */
+  videoStrip: (id: string, path: string, seconds: number) => invoke<ArrayBuffer>('video_strip', { id, path, seconds }),
   speechModels: () => invoke<SpeechModel[]>('speech_models'),
   forgetSpeechModel: (id: string) => invoke('forget_speech_model', { id }),
   watchFolder: (dir: string | null) => invoke('watch_folder', { dir }),
@@ -109,7 +119,7 @@ export const api = {
   photoPreview: (id: string, path: string, cut: boolean) => invoke<ArrayBuffer>('photo_preview', { id, path, cut }),
   removerReady: () => invoke<boolean>('remover_ready'),
   forgetRemover: () => invoke('forget_remover'),
-  soundWave: (path: string, track: number, seconds: number) => invoke<ArrayBuffer>('sound_wave', { path, track, seconds }),
+  soundWave: (id: string, path: string, track: number, seconds: number) => invoke<ArrayBuffer>('sound_wave', { id, path, track, seconds }),
   /** The decibels that bring a stretch to the usual loudness. */
   soundLevel: (path: string, track: number, start: number, end: number) => invoke<number>('sound_level', { path, track, start, end }),
   /** These three can take a while. `id` is what progress is reported under, and what cancelJob stops. */
@@ -117,7 +127,18 @@ export const api = {
   splitVocals: (id: string, path: string, track: number, voice: boolean, learned: boolean) => invoke<string>('split_vocals', { id, path, track, voice, learned }),
   vocalsReady: () => invoke<boolean>('vocals_ready'),
   forgetVocals: () => invoke('forget_vocals'),
-  hearWords: (id: string, path: string, track: number, model: string) => invoke<Word[]>('hear_words', { id, path, track, model }),
+  /** `language` is a short code such as "de", or "auto". */
+  hearWords: (id: string, path: string, track: number, model: string, language: string) => invoke<Word[]>('hear_words', { id, path, track, model, language }),
+  /** Says that an edit doesn't play these working copies any more. */
+  letGo: (paths: string[]) => invoke('let_go', { paths }),
+  /** What the editors' working copies take up, in bytes. */
+  editsSize: () => invoke<number>('edits_size'),
+  clearEdits: () => invoke<number>('clear_edits'),
+  /** When a file last changed, and how large it is. null if it's gone. */
+  fileStamp: (path: string) => invoke<[number, number] | null>('file_stamp', { path }),
+  /** Saves subtitles or a project. */
+  writeText: (path: string, text: string) => invoke('write_text', { path, text }),
+  readProject: (path: string) => invoke<string>('read_project', { path }),
   besideGames: (change: boolean | null = null) => invoke<[number, boolean]>('beside_games', { change }),
   hiddenDetails: (path: string) => invoke<Detail[]>('hidden_details', { path }),
   planNames: (files: string[], rule: Rule) => invoke<NewName[]>('plan_names', { files, rule }),
@@ -147,6 +168,12 @@ export const api = {
     /** The newest frame, when there is one. Ask again for the next. */
     preview: (want: { run: number; source: Source; cursor: boolean; w: number; h: number; fps: number }) => invoke<ArrayBuffer>('record_preview', { want }),
     /** Ends the capture for that run at once. */
+    /** Starts saying how loud it is, as 'levels' events. null stops. */
+    levels: (want: Hearing | null) => invoke('watch_levels', { want }),
+    status: () => invoke<Status>('recorder_status'),
+    gameRules: (allow: string[], ignore: string[]) => invoke('game_rules', { allow, ignore }),
+    /** Shows a card that says a recording starts in a moment. */
+    soon: () => invoke('recording_soon'),
     stopPreview: (run: number) => invoke('stop_preview', { run }),
     /** While a shortcut is being chosen, pressing one does nothing. */
     hold: (on: boolean) => invoke('hold_keys', { on }),

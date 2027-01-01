@@ -17,6 +17,10 @@ export const BY_TOOL: Group[] = [
   { name: 'Edit video and audio', tools: ['video', 'sound'], keys: [
     ['Space', 'Play or pause'], ['S', 'Split'], ['C', 'Cut tool'], ...MARKS, ['Del', 'Remove selection'], ['← →', 'Back or forward 1 frame'], ['Shift+← Shift+→', 'Back or forward 1 second'],
     ['Home End', 'Go to start or end'], ['Plus -', 'Zoom in or out'], ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo'],
+    ['Alt+← Alt+→', 'Move the selected clip'], ['Ctrl+S', 'Save project'], ['Ctrl+Shift+S', 'Save project as'],
+  ] },
+  { name: 'Edit photos', tools: ['photo'], keys: [
+    ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo'], ['Space', 'Compare with the original'], ['B', 'Privacy brush'], ['Plus -', 'Zoom in or out'], ['0', 'Fit to window'], ['Shift+← Shift+→', 'Resize the crop'],
   ] },
   { name: 'Edit PDF', tools: ['pdf'], keys: [
     ['Ctrl+S', 'Save'], ['Ctrl+Shift+S', 'Save a copy'], ['Ctrl+F', 'Find text'], ['Ctrl+P', 'Print'], ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo'],

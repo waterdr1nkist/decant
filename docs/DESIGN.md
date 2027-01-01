@@ -253,6 +253,11 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
 - A clip also has a sound, with a switch of its own, because a game can cover the card.
 - The microphone is kept on a track of its own beside the PC's sound. Track 1 is the mix, so any player plays the whole thing.
 - Closing the window asks whether to stop or carry on out of sight. It never just throws a recording away.
+- The page says what's going on while nothing is saved yet: how loud the microphone and the PC are, which game is found, how much replay is ready and
+  how big the clips folder is. Levels come about 15 times a second, and the devices are only opened for them while the page is on screen.
+  A microphone that's on but silent for five seconds says so, because that's found out too late otherwise.
+- What people change often is in the open. The rest is under "Video, audio & shortcuts", which says what's chosen without being opened.
+- A countdown is off until it's switched on. Pressing the same key or button again calls it off.
 
 ## Clips
 
@@ -268,19 +273,28 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
 - Cards hold their pictures only while they're on screen or nearly, so thousands of clips scroll like ten. A track is only copied out of a clip once one is muted.
 - Cutting only the end, or only muting, copies the picture as it is. Cutting the start makes the picture again, to the frame.
 - Saving always makes a new clip. Deleting asks first, and goes to the Recycle Bin.
+- The clips folder has no limit until one is set. Then, after each new recording, the oldest videos Decant made go to the Recycle Bin. Starred ones, ones that
+  are open or in an unfinished edit, and anything Decant didn't make are never touched.
 
 ## The editors
 
 Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound sit on top, and every added sound gets a lane of its own.
 
 - The cutting tool is a dotted line that runs through every lane. Click to split, drag to cut a part out. Keys: S, C, Space, Delete, I and O, Ctrl+Z.
+  What will go is marked only on what it goes from: the video with its own sound, or the one added sound under the pointer.
+- Pieces can be picked with the arrow keys and moved with Alt and an arrow.
 - Sound is drawn as rounded bars, green to amber to red by loudness, so peaks show without reading a scale.
 - Edits save themselves a moment after every change, in `src/edit/drafts.svelte.ts`. The last five of each kind are offered on the empty page until they're
   exported or discarded, so nothing has to be asked when Decant closes. A file that was only opened isn't an edit. If files are missing, what's left opens as a
   new edit and the whole one stays in the list, because the files may be on a drive that isn't plugged in.
+- A project (`.decant`) is the same edit in a file of its own, for keeping or moving. It points at the videos and never holds them. One that has moved is looked
+  for beside the project first, and only then asked about. An edit that came from a project isn't saved over it until Save is pressed.
 - Files can be dropped in two places: "Join at the end" and "Add on its own track".
 - Removing vocals asks once: download an AI model (59 MB), or use the basic method that needs nothing. The choice is remembered, and **Method** beside it is always there to switch. When the basic method can't do it, as with mono audio, Decant uses the model if it's there and offers it if it isn't. One pass makes both the music and the voice, so changing between them is instant. It runs on the graphics card when that's quicker, otherwise on the processor, and lets go of the memory afterwards.
 - Captions show one short line with each word lighting up. They're off until someone finds the voices and switches them on.
+- The words are part of the edit, so correcting one can be undone like anything else. Cutting a line or all the pauses cuts the video there, in one step.
+- In Edit photos, crop, turn, light and the privacy brush belong to one photo and can be undone. Background, watermark, size and format go for all of them.
+  The brush works from the finished pixels, so what it covers isn't in the saved file. Hold Space to see the photo as it was.
 - A PDF is as big as it is, and every change goes through all of it. So strokes that follow one another go in together when the pen rests, as one
   step to undo, and are on the page the moment they're drawn. Redacting many pages is one step too: all of them or none.
 - Text read from a scan can be selected and copied like any other, but not moved or changed, because what's seen is the picture.

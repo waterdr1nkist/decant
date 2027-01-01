@@ -200,6 +200,7 @@ option { padding: 0.4em 0.7em; border-radius: calc(var(--round) * 0.6); font-wei
 option:hover, option:focus-visible { background: color-mix(in oklch, var(--ink) 9%, transparent); }
 option:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 option:checked { font-weight: 600; }
+optgroup { font-weight: 600; color: var(--soft); padding: 0.5em 0.2em 0.1em; } optgroup option { color: var(--ink); }
 option::checkmark { order: 1; margin-left: auto; }
 
 input[type='range'] { appearance: none; height: 24px; background: none; width: 100%; margin: 0; }

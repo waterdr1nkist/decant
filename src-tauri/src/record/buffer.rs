@@ -144,6 +144,14 @@ impl Buffer {
         }
     }
 
+    /// How many seconds are kept, how many bytes they take in memory, and how many on the drive.
+    pub fn held(&self) -> (f64, u64, u64) {
+        let (Some(first), Some(last)) = (self.video.front(), self.video.back()) else { return (0.0, 0, 0) };
+        let sound: usize = self.audio.iter().map(|s| s.0.data.len() + s.1.as_ref().map_or(0, |m| m.data.len())).sum();
+        let (memory, drive) = self.video.iter().fold((sound as u64, 0), |(m, d), f| match &f.data { Data::Memory(b) => (m + b.len() as u64, d), Data::Drive(p) => (m, d + p.length() as u64) });
+        ((last.pts - first.pts) as f64 / SECOND as f64, memory, drive)
+    }
+
     pub fn snapshot(&self) -> Option<Snapshot> {
         if self.video.is_empty() {
             return None;
@@ -199,6 +207,15 @@ mod tests {
             assert!(s.audio[0].0.pts <= s.video[0].pts, "audio must cover the whole clip");
         }
         assert!(b.audio.len() <= 75);
+    }
+
+    #[test]
+    fn says_how_much_is_kept() {
+        let mut b = Buffer::new(5, false);
+        assert_eq!(b.held(), (0.0, 0, 0));
+        for i in 0..31 { b.push_video(packet(i * SECOND / 10, i % 10 == 0)); }
+        b.push_audio((packet(0, false), Some(packet(0, false))));
+        assert_eq!(b.held(), (3.0, 33, 0));
     }
 
     #[test]

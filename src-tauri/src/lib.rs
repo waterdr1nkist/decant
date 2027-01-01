@@ -12,6 +12,7 @@ mod images;
 mod keep;
 mod media;
 mod menu;
+mod mind;
 mod net;
 mod ocr;
 mod outside;
@@ -324,11 +325,7 @@ fn pdf_split(dir: PathBuf) -> Res<Vec<PathBuf>> { pdf::with(|s| s.split(&dir)) }
 /// `id` is what progress is reported under, for the first time, when the background remover has to be fetched.
 #[tauri::command(async)]
 fn photo_preview(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, cut: bool) -> Res<tauri::ipc::Response> {
-    let cancel = Arc::new(AtomicBool::new(false));
-    jobs.0.lock().unwrap().insert(id.clone(), cancel.clone());
-    let made = photos::preview(&path, cut, &context(&app, &id, cancel));
-    jobs.0.lock().unwrap().remove(&id);
-    made.map(tauri::ipc::Response::new)
+    aside(&app, &jobs, id, |c| photos::preview(&path, cut, c)).map(tauri::ipc::Response::new)
 }
 #[tauri::command(async)]
 fn remover_ready() -> bool { photos::model_ready() }
@@ -339,7 +336,7 @@ fn forget_vocals() -> Res { stems::forget_model() }
 #[tauri::command(async)]
 fn forget_remover() -> Res { photos::forget_model() }
 #[tauri::command(async)]
-fn sound_wave(path: PathBuf, track: usize, seconds: f64) -> Res<tauri::ipc::Response> { sound::wave(&path, track, seconds).map(tauri::ipc::Response::new) }
+fn sound_wave(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, seconds: f64) -> Res<tauri::ipc::Response> { aside(&app, &jobs, id, |c| sound::wave(&path, track, seconds, c)).map(tauri::ipc::Response::new) }
 /// How many decibels bring a stretch of sound to the usual loudness.
 #[tauri::command(async)]
 fn sound_level(path: PathBuf, track: usize, start: f64, end: f64) -> f64 { sound::level(&path, track, start, end) }
@@ -367,7 +364,43 @@ fn split_vocals(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, tr
 }
 /// Every word that's said, and when.
 #[tauri::command(async)]
-fn hear_words(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, model: String) -> Res<Vec<edit::Word>> { aside(&app, &jobs, id, |c| speech::words(&path, track, &model, c)) }
+fn hear_words(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, model: String, language: Option<String>) -> Res<Vec<edit::Word>> { aside(&app, &jobs, id, |c| speech::words(&path, track, &model, language.as_deref().unwrap_or("auto"), c)) }
+/// Says that an edit doesn't play these working copies any more.
+#[tauri::command(async)]
+fn let_go(paths: Vec<PathBuf>) { edit::let_go(&paths) }
+/// How much room the editors' working copies take, in bytes.
+#[tauri::command(async)]
+fn edits_size() -> u64 { edit::kept_size() }
+#[tauri::command(async)]
+fn clear_edits() -> u64 { edit::clear_kept(); edit::kept_size() }
+
+/// When a file last changed and how large it is. Nothing if it's gone.
+#[tauri::command(async)]
+fn file_stamp(path: PathBuf) -> Option<(u64, u64)> {
+    let m = std::fs::metadata(path).ok()?;
+    Some((m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |t| t.as_millis() as u64), m.len()))
+}
+
+/// The most a saved project may weigh. It's only a description: nobody's hour of captions comes near this.
+const PROJECT: u64 = 64 << 20;
+/// Subtitles and projects, where somebody chose to save them. Written beside it first, so a project that was there is never half gone.
+#[tauri::command(async)]
+fn write_text(path: PathBuf, text: String) -> Res {
+    if !matches!(proc::ext(&path).as_str(), "srt" | "decant") || !path.is_absolute() { return Err("Decant can't save this file type.".into()); }
+    let dir = path.parent().filter(|d| d.is_dir()).ok_or("This folder was moved or deleted.")?;
+    let blocked = |e: std::io::Error| format!("Can't save to {}: {e}", dir.display());
+    let mut new = tempfile::Builder::new().prefix(".decant-").tempfile_in(dir).map_err(blocked)?;
+    std::io::Write::write_all(&mut new, text.as_bytes()).and_then(|()| new.as_file().sync_all()).map_err(blocked)?;
+    let new = new.into_temp_path();
+    rename::patient(|| std::fs::rename(&new, &path)).map_err(blocked)
+}
+#[tauri::command(async)]
+fn read_project(path: PathBuf) -> Res<String> {
+    const NOT: &str = "This isn't a Decant project.";
+    if proc::ext(&path) != "decant" { return Err(NOT.into()); }
+    if std::fs::metadata(&path).map_err(|_| "This file was moved or deleted.")?.len() > PROJECT { return Err(NOT.into()); }
+    String::from_utf8(std::fs::read(&path).map_err(|e| e.to_string())?).map_err(|_| NOT.into())
+}
 /// How many displays there are, and whether Decant moves away from a game.
 #[tauri::command(async)]
 fn beside_games(change: Option<bool>) -> (usize, bool) { frame::beside(change) }
@@ -483,7 +516,7 @@ fn allow_preview(app: AppHandle, path: PathBuf) -> Res {
 #[tauri::command(async)]
 fn video_frame(path: PathBuf, at: f64) -> Res<tauri::ipc::Response> { video::frame(&path, at).map(tauri::ipc::Response::new) }
 #[tauri::command(async)]
-fn video_strip(path: PathBuf, seconds: f64) -> Res<tauri::ipc::Response> { video::strip(&path, seconds).map(tauri::ipc::Response::new) }
+fn video_strip(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, seconds: f64) -> Res<tauri::ipc::Response> { aside(&app, &jobs, id, |c| video::strip(&path, seconds, c)).map(tauri::ipc::Response::new) }
 
 #[tauri::command]
 fn watch_folder(app: AppHandle, dir: Option<PathBuf>) { watch::folder(dir, move |p| { let _ = app.emit("watched-file", p); }) }
@@ -593,8 +626,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, picture_size, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, remote_thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
-            photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, beside_games, hidden_details, plan_names, rename_files, sort_files, read_history, write_history, files_in, still_there, clip_library, clip_look, game_icon, recycle,
-            recorder::record_sources, recorder::record_preview, recorder::stop_preview, recorder::hold_keys, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,
+            photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, let_go, edits_size, clear_edits, file_stamp, write_text, read_project, beside_games, hidden_details, plan_names, rename_files, sort_files, read_history, write_history, files_in, still_there, clip_library, clip_look, game_icon, recycle,
+            recorder::record_sources, recorder::record_preview, recorder::stop_preview, recorder::watch_levels, recorder::recorder_status, recorder::game_rules, recorder::recording_soon, recorder::hold_keys, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_find, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])
         .build(tauri::generate_context!())

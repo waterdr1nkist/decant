@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 /// A stretch of one audio track, and where it's heard.
 #[derive(Deserialize, Clone, Debug)]
@@ -64,6 +65,40 @@ pub struct Part { pub src: PathBuf, pub start: f64, pub end: f64, pub crop: Opti
 
 /// Sound taken out of a file for the editor: one track of several, or a song without its vocals. They're copies, kept a few days.
 static KEEP: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+fn home() -> PathBuf { KEEP.get().cloned().unwrap_or_else(|| std::env::temp_dir().join("decant-edits")) }
+/// The most they may take up together. The ones used longest ago go first.
+const ROOM: u64 = 1 << 30;
+/// Files an open edit plays, or an export is reading. They stay, whatever happens. One used twice is in here twice.
+static HELD: Mutex<Vec<PathBuf>> = Mutex::new(vec![]);
+fn held() -> MutexGuard<'static, Vec<PathBuf>> { HELD.lock().unwrap_or_else(|p| p.into_inner()) }
+pub fn let_go(paths: &[PathBuf]) { let mut h = held(); for p in paths { if let Some(i) = h.iter().position(|x| x == p) { h.swap_remove(i); } } }
+struct Hold(Vec<PathBuf>);
+impl Hold { fn new(paths: Vec<PathBuf>) -> Self { held().extend(paths.iter().cloned()); Hold(paths) } }
+impl Drop for Hold { fn drop(&mut self) { let_go(&self.0); } }
+
+/// How much is kept now.
+pub fn kept_size() -> u64 { std::fs::read_dir(home()).into_iter().flatten().flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum() }
+pub fn clear_kept() { tidy(&home(), 0, &held()); }
+/// Takes the ones used longest ago away until no more than `room` is left.
+fn tidy(dir: &Path, room: u64, stay: &[PathBuf]) {
+    let mut all: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| { let m = e.metadata().ok()?; m.is_file().then(|| (m.modified().ok(), m.len(), e.path())) }).collect();
+    all.sort();
+    let mut total: u64 = all.iter().map(|f| f.1).sum();
+    for (_, size, path) in all {
+        if total <= room { break }
+        // A .part is still being made.
+        if stay.contains(&path) || path.extension().is_some_and(|e| e == "part") { continue }
+        if std::fs::remove_file(&path).is_ok() { total -= size; }
+    }
+}
+/// A file that's ready to use. Using it makes it the newest again.
+fn ready(out: PathBuf) -> PathBuf {
+    if let Ok(f) = std::fs::File::options().append(true).open(&out) { let _ = f.set_modified(std::time::SystemTime::now()); }
+    let mut h = held();
+    h.push(out.clone());
+    tidy(&home(), ROOM, &h);
+    out
+}
 pub fn set_home(dir: PathBuf) {
     const LONG: std::time::Duration = std::time::Duration::from_secs(3 * 24 * 3600);
     let old = |e: &std::fs::DirEntry| e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|a| a > LONG));
@@ -73,7 +108,7 @@ pub fn set_home(dir: PathBuf) {
 /// A name that's the same for as long as the file is.
 fn kept(src: &Path, what: &str, ext: &str) -> Res<PathBuf> {
     use std::hash::{DefaultHasher, Hash, Hasher};
-    let dir = KEEP.get().cloned().unwrap_or_else(|| std::env::temp_dir().join("decant-edits"));
+    let dir = home();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let about = std::fs::metadata(src).map_err(|_| "This file was moved or deleted.")?;
     let mut h = DefaultHasher::new();
@@ -83,24 +118,24 @@ fn kept(src: &Path, what: &str, ext: &str) -> Res<PathBuf> {
 /// One audio track as a file of its own, for the window to play.
 pub fn track(src: &Path, track: usize, ctx: &Ctx) -> Res<PathBuf> {
     let out = kept(src, &format!("track {track}"), "m4a")?;
-    if out.exists() { return Ok(out) }
+    if out.exists() { return Ok(ready(out)) }
     let info = media::probe(src)?;
     let part = out.with_extension("part");
     let run = |codec: &str| media::ffmpeg(Args::default().input(src).s(&format!("-map 0:a:{track} -vn {codec} -f mp4")).one(&part), info.duration, ctx, "Reading audio", 0.0, 1.0);
     if info.audio != "aac" || run("-c copy").is_err() { run("-c:a aac -b:a 192k -ac 2")?; }
     std::fs::rename(&part, &out).map_err(|e| e.to_string())?;
-    Ok(out)
+    Ok(ready(out))
 }
 /// A track without its vocals, or only those. `learned` uses the model, which finds both at once.
 pub fn vocals(src: &Path, track: usize, voice: bool, learned: bool, ctx: &Ctx) -> Res<PathBuf> {
     if learned {
         let (music, voices) = (kept(src, &format!("stems {track} music"), "flac")?, kept(src, &format!("stems {track} voice"), "flac")?);
         if !music.exists() || !voices.exists() { crate::stems::split(src, track, &music, &voices, ctx)?; }
-        return Ok(if voice { voices } else { music });
+        return Ok(ready(if voice { voices } else { music }));
     }
     let out = kept(src, &format!("vocals {track} {voice}"), "flac")?;
     if !out.exists() { crate::vocals::split(src, track, voice, &out, ctx)?; }
-    Ok(out)
+    Ok(ready(out))
 }
 
 const CLEAN: &str = "aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo";
@@ -200,6 +235,7 @@ fn graph_file(graph: &str, st: &Staging) -> Res<PathBuf> {
 }
 
 pub fn make(e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
+    let _hold = Hold::new(e.rows.iter().flat_map(|r| &r.pieces).map(|p| p.src.clone()).collect());
     if e.length < 0.05 { return Err("Nothing is left to export. Add a file, or undo the last cut.".into()); }
     if let (true, [one]) = (e.fast, &e.clips[..]) {
         let made = video::cut_fast(&Clip { src: one.src.clone(), start: one.start, end: one.end, }, st, ctx)?;
@@ -266,6 +302,19 @@ mod tests {
         let s = script(&[vec![w(1.0, 1.4, "Hello"), w(1.5, 2.0, "{\\b1}you")], vec![w(2.1, 3.0, "Next")]], 1920, 1080);
         assert!(s.contains("Dialogue: 0,0:00:01.00,0:00:02.10,D"), "{s}"); // ends where the next begins
         assert!(s.contains("\\t(500,610,\\alpha&H00&)}b1you"), "{s}");
+    }
+    #[test]
+    fn what_was_used_longest_ago_goes_first() {
+        let d = tempfile::tempdir().unwrap();
+        let now = std::time::SystemTime::now();
+        let make = |name: &str, ago: u64| { let p = d.path().join(name); std::fs::write(&p, [0; 100]).unwrap(); std::fs::File::options().append(true).open(&p).unwrap().set_modified(now - std::time::Duration::from_secs(ago)).unwrap(); p };
+        let (oldest, old, new, growing) = (make("a.flac", 300), make("b.flac", 200), make("c.flac", 10), make("d.part", 400));
+        tidy(d.path(), 1000, &[]);
+        assert!(oldest.exists(), "there's room for all of them");
+        tidy(d.path(), 300, std::slice::from_ref(&oldest));
+        assert!(oldest.exists() && !old.exists() && new.exists() && growing.exists(), "the oldest is in use, so the next one goes");
+        tidy(d.path(), 0, &[]);
+        assert!(!oldest.exists() && !new.exists() && growing.exists());
     }
     #[test]
     fn paths_reach_a_filter_in_one_piece() { assert_eq!(quoted(Path::new(r"C:\a b\it's.ass")), r"C\\:/a b/it\\\'s.ass"); assert_eq!(quoted(Path::new("a, [b]")), r"a\, \[b\]"); }

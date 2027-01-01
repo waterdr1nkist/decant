@@ -3,7 +3,7 @@
   import { ArrowDown, ArrowUp, Search, X } from '../look/icons'
   import { open } from '@tauri-apps/plugin-dialog'
   import { tick } from 'svelte'
-  import { api, folderName, type SpeechModel } from '../lib/api'
+  import { api, folderName, size, type SpeechModel } from '../lib/api'
   import { app, NAMES, say } from '../lib/app.svelte'
   import { spread, still } from '../lib/feel'
   import { audition, captured } from '../look/sound'
@@ -36,6 +36,15 @@
   const readSinger = () => api.vocalsReady().then((r) => (singer = r))
   readRemover()
   readSinger()
+  /** What the editors' working copies take up. */
+  let kept = $state<number | null>(null)
+  api.editsSize().then((n) => (kept = n), () => {})
+  let clearing = $state(false)
+  async function clearKept() {
+    clearing = true
+    const was = kept ?? 0
+    try { kept = await api.clearEdits(); say(kept ? `Freed ${size(Math.max(0, was - kept))}. What’s in use by an open edit stays.` : `Freed ${size(was)}.`) } catch (e) { say(String(e), true) } finally { clearing = false }
+  }
   async function setWatch(on: boolean) {
     if (on && !settings.watch.dir) {
       const dir = await open({ directory: true, title: t('Choose a folder to watch') })
@@ -215,6 +224,7 @@
         <Line label="Right-click menu" hint="Adds Decant to files and folders in File Explorer. On Windows 11, it’s under Show more options."><input class="switch" type="checkbox" role="switch" checked={menu} onchange={(e) => setMenu(e.currentTarget.checked)} /></Line>
         <Line label="Save history" hint="Keeps a list of finished files on the History page. The list stays on this PC."><input class="switch" type="checkbox" role="switch" bind:checked={settings.remember} /></Line>
         <Line label="Save unfinished edits" hint="Keeps your last five video and audio edits until you export them. They stay on this PC."><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.drafts, (on) => { settings.drafts = on; if (!on) drafts.discard(drafts.all, () => (settings.drafts = true)) }} /></Line>
+        <Line label="Editing cache" hint={kept ? `${size(kept)}. Separated vocals and audio copied out of videos. Decant makes them again when needed.` : 'Empty. Holds separated vocals and audio copied out of videos, up to 1 GB.'} group><button class="btn" disabled={!kept || clearing} onclick={clearKept}>Clear cache</button></Line>
         <Line label="Files at once"><select bind:value={settings.parallel}>{#each [1, 2, 3, 4, 6] as n}<option value={n}>{n}</option>{/each}</select></Line>
       </Part>
       {#if remover || singer || models.some((m) => m.ready)}<Part title="AI models" tab="files">

@@ -658,7 +658,7 @@ fn clips_are_trimmed_cropped_and_joined() {
     // The upright clip sits in the middle, red, with black either side.
     let f = image::load_from_memory(&video::frame(&out, 2.7).unwrap()).unwrap().to_rgb8();
     assert!(f.get_pixel(f.width() / 2, f.height() / 2)[0] > 200 && f.get_pixel(10, 100)[0] < 30);
-    let strip = image::load_from_memory(&video::strip(&a, 6.0).unwrap()).unwrap();
+    let strip = image::load_from_memory(&video::strip(&a, 6.0, &Ctx::silent()).unwrap()).unwrap();
     assert_eq!((strip.width(), strip.height()), (16 * 160, 90));
     assert!(edited(editing(vec![cutting(&a, 2.0, 2.0, None)], false, false)).is_err());
     no_leftovers(d.path());
@@ -677,6 +677,21 @@ fn an_edit_can_have_a_great_many_cuts() {
     let made = media::probe(&edited(e).unwrap().outputs[0]).unwrap();
     assert!((made.duration - many as f64 * long).abs() < 0.2, "{}", made.duration);
     assert_eq!(made.fps.round(), 120.0, "as smooth as it was recorded");
+}
+
+/// Only the two kinds of text Decant makes, and a project comes back as it was.
+#[test]
+fn projects_are_written_whole_and_read_back() {
+    let d = dir();
+    let p = d.path().join("trip é.decant");
+    crate::write_text(p.clone(), "{\"decant\":1}".into()).unwrap();
+    crate::write_text(p.clone(), "{\"decant\":2}".into()).unwrap();
+    assert_eq!(crate::read_project(p).unwrap(), "{\"decant\":2}");
+    for bad in ["a.exe", "a.bat", "a"] { assert!(crate::write_text(d.path().join(bad), "x".into()).is_err()); }
+    std::fs::write(d.path().join("a.srt"), "1").unwrap();
+    assert!(crate::read_project(d.path().join("a.srt")).is_err() && crate::read_project(d.path().join("gone.decant")).is_err());
+    assert_eq!(crate::file_stamp(d.path().join("a.srt")).unwrap().1, 1);
+    assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 2, "nothing is left beside them");
 }
 
 #[test]
@@ -1166,7 +1181,7 @@ fn every_kind_of_file_can_be_cleaned() {
 /// The loudest the file gets between two moments, as the editor's bars show it: 255 is full, and each 5.3 below that is a decibel.
 fn loud(p: &Path, track: usize, from: f64, to: f64) -> i32 {
     let long = media::probe(p).unwrap().duration;
-    let w = sound::wave(p, track, long).unwrap();
+    let w = sound::wave(p, track, long, &Ctx::silent()).unwrap();
     let i = |t: f64| ((t / long * w.len() as f64) as usize).min(w.len() - 1);
     w[i(from)..=i(to)].iter().copied().max().unwrap().into()
 }

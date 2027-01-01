@@ -1,16 +1,19 @@
-//! Editing photos: turning, cropping, resizing, a mark on top, and taking the background away.
+//! Editing photos: turning, cropping, resizing, light, hiding parts, a mark on top, and taking the background away.
 
 use crate::images::{self, Picture};
 use crate::pdf::Area;
-use crate::proc::{ext, plain, stem, Ctx, Res, Staging};
+use crate::mind::{About, Mind};
+use crate::proc::{ext, plain, stem, Com, Ctx, Res, Staging};
 use crate::net;
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, GrayImage, Luma, Rgba, RgbaImage};
 use serde::Deserialize;
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
-use windows::core::{Interface, HSTRING};
-use windows::AI::MachineLearning::{LearningModel, LearningModelBinding, LearningModelSession, TensorFloat};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+use windows::core::HSTRING;
+use windows::AI::MachineLearning::LearningModel;
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -26,9 +29,27 @@ pub struct Edit {
     pub mark: Option<Mark>,
     /// None keeps the background. Otherwise "clear", "blur" or a colour.
     pub back: Option<String>,
+    /// In steps of a camera: each is twice the light.
+    pub exposure: f32,
+    /// Both from -100 to 100.
+    pub brightness: f32,
+    pub contrast: f32,
+    /// Parts nobody should be able to make out.
+    pub hide: Vec<Stroke>,
     /// A format, or "same".
     pub target: String,
     pub quality: u8,
+}
+
+/// One go with the brush. Places are fractions of the photo as it came, before it's flipped or turned.
+#[derive(Deserialize, Clone, Debug)]
+pub struct Stroke {
+    pub points: Vec<[f32; 2]>,
+    /// The brush's width, as a fraction of the photo's shorter side.
+    pub size: f32,
+    /// Squares instead of a blur.
+    #[serde(default)]
+    pub pixels: bool,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -61,7 +82,10 @@ pub fn make(src: &Path, e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     ctx.progress(None, "Reading photo");
     let Picture { image, about } = images::load(src, st, ctx)?;
     ctx.check()?;
-    let image = apply(image, e, ctx)?;
+    // The background is found in the whole photo as it came, where there's the most to go on.
+    let mask = e.back.is_some().then(|| outline(src, &image, ctx)).transpose()?;
+    ctx.check()?;
+    let image = apply(image, e, mask.as_deref())?;
     ctx.check()?;
     ctx.progress(None, "Saving");
     let t = target(src, e);
@@ -70,9 +94,15 @@ pub fn make(src: &Path, e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     Ok(out)
 }
 
-pub fn apply(mut image: DynamicImage, e: &Edit, ctx: &Ctx) -> Res<DynamicImage> {
-    // The background is found in the whole photo, where there's the most to go on.
-    if let Some(back) = &e.back { image = rebuild(&image, back, ctx)?; }
+fn apply(mut image: DynamicImage, e: &Edit, mask: Option<&GrayImage>) -> Res<DynamicImage> {
+    // First, so that a blurred background can't show what was hidden.
+    if !e.hide.is_empty() {
+        let mut on = image.to_rgba8();
+        for s in &e.hide { hide(&mut on, s); }
+        image = if image.color().has_alpha() { on.into() } else { DynamicImage::ImageRgba8(on).to_rgb8().into() };
+    }
+    if e.exposure != 0.0 || e.brightness != 0.0 || e.contrast != 0.0 { image = relight(image, e); }
+    if let (Some(back), Some(mask)) = (&e.back, mask) { image = rebuild(&image, mask, back)?; }
     if e.flip { image = image.fliph(); }
     image = match e.turn % 4 { 1 => image.rotate90(), 2 => image.rotate180(), 3 => image.rotate270(), _ => image };
     if let Some(a) = e.crop {
@@ -92,10 +122,94 @@ pub fn apply(mut image: DynamicImage, e: &Edit, ctx: &Ctx) -> Res<DynamicImage> 
     Ok(image)
 }
 
+/// What a tone from 0 to 1 becomes. src/photo/tone.ts does the same sums for the preview.
+fn lit(v: f32, e: &Edit) -> f32 {
+    let linear = if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } * e.exposure.clamp(-3.0, 3.0).exp2();
+    let v = if linear <= 0.003_130_8 { linear * 12.92 } else { 1.055 * linear.powf(1.0 / 2.4) - 0.055 } + e.brightness.clamp(-100.0, 100.0) * 0.004;
+    let c = e.contrast.clamp(-100.0, 100.0) / 100.0;
+    ((v.clamp(0.0, 1.0) - 0.5) * (1.0 + c * if c > 0.0 { 1.5 } else { 0.8 }) + 0.5).clamp(0.0, 1.0)
+}
+
+fn relight(mut image: DynamicImage, e: &Edit) -> DynamicImage {
+    let eight = || (0..=255u32).map(|v| (lit(v as f32 / 255.0, e) * 255.0).round() as u8).collect::<Vec<_>>();
+    let sixteen = || (0..=65_535u32).map(|v| (lit(v as f32 / 65_535.0, e) * 65_535.0).round() as u16).collect::<Vec<_>>();
+    match &mut image {
+        DynamicImage::ImageLuma8(i) => { let t = eight(); for p in i.pixels_mut() { p[0] = t[p[0] as usize]; } }
+        DynamicImage::ImageRgb8(i) => { let t = eight(); for p in i.pixels_mut() { for c in &mut p.0 { *c = t[*c as usize]; } } }
+        DynamicImage::ImageRgba8(i) => { let t = eight(); for p in i.pixels_mut() { for c in &mut p.0[..3] { *c = t[*c as usize]; } } }
+        // More exact colours stay that way.
+        DynamicImage::ImageRgb16(i) => { let t = sixteen(); for p in i.pixels_mut() { for c in &mut p.0 { *c = t[*c as usize]; } } }
+        DynamicImage::ImageRgba16(i) => { let t = sixteen(); for p in i.pixels_mut() { for c in &mut p.0[..3] { *c = t[*c as usize]; } } }
+        other => return relight(if other.color().has_alpha() { other.to_rgba8().into() } else { other.to_rgb8().into() }, e),
+    }
+    image
+}
+
+/// How coarse the squares or the blur are, in pixels. A wider brush is for something larger, which takes more to hide.
+fn coarse(w: u32, h: u32, size: f32) -> f32 { (w.max(h) as f32 / 64.0).max(size.clamp(0.005, 1.0) * w.min(h) as f32 / 3.0).max(2.0) }
+
+/// Makes what's under the brush unreadable. src/photo/draw.ts shows the same.
+fn hide(on: &mut RgbaImage, s: &Stroke) {
+    let (w, h) = on.dimensions();
+    let r = s.size.clamp(0.005, 1.0) * w.min(h) as f32 / 2.0;
+    let points: Vec<(f32, f32)> = s.points.iter().filter(|p| p[0].is_finite() && p[1].is_finite()).map(|p| (p[0].clamp(-1.0, 2.0) * w as f32, p[1].clamp(-1.0, 2.0) * h as f32)).collect();
+    let span = |v: &dyn Fn(&(f32, f32)) -> f32, room: u32| {
+        let (low, high) = points.iter().map(v).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v), b.max(v)));
+        ((low - r - 1.0).max(0.0) as u32, ((high + r + 1.0).max(0.0) as u32).min(room))
+    };
+    if points.is_empty() { return }
+    let ((x0, x1), (y0, y1)) = (span(&|p| p.0, w), span(&|p| p.1, h));
+    if x0 >= x1 || y0 >= y1 { return }
+    let (bw, bh) = (x1 - x0, y1 - y0);
+    // How much of each pixel the brush covers.
+    let mut cover = vec![0.0f32; (bw * bh) as usize];
+    for pair in points.windows(2).chain(if points.len() == 1 { Some(&points[..]) } else { None }) {
+        let (a, b) = (pair[0], pair[pair.len() - 1]);
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let long = (dx * dx + dy * dy).max(1e-6);
+        let reach = |p: f32, q: f32, from: u32, to: u32| ((p.min(q) - r - 1.0).max(from as f32) as u32, ((p.max(q) + r + 2.0).max(0.0) as u32).min(to));
+        let ((ax, bx), (ay, by)) = (reach(a.0, b.0, x0, x1), reach(a.1, b.1, y0, y1));
+        for y in ay..by { for x in ax..bx {
+            let (px, py) = (x as f32 + 0.5 - a.0, y as f32 + 0.5 - a.1);
+            let k = ((px * dx + py * dy) / long).clamp(0.0, 1.0);
+            let c = (r + 0.5 - (px - k * dx).hypot(py - k * dy)).clamp(0.0, 1.0);
+            let had = &mut cover[((y - y0) * bw + x - x0) as usize];
+            *had = had.max(c);
+        } }
+    }
+    let size = coarse(w, h, s.size);
+    // What's there before the brush, with a margin: a blur reaches out, and squares start from the photo's corner.
+    let (mx, my, step) = if s.pixels { let step = size.round() as u32; (x0 / step * step, y0 / step * step, step) } else { let m = (size * 3.0) as u32; (x0.saturating_sub(m), y0.saturating_sub(m), 0) };
+    let (ex, ey) = if s.pixels { (x1.next_multiple_of(step).min(w), y1.next_multiple_of(step).min(h)) } else { let m = (size * 3.0) as u32; ((x1 + m).min(w), (y1 + m).min(h)) };
+    let mut part = imageops::crop_imm(on, mx, my, ex - mx, ey - my).to_image();
+    // What's see-through has no colour to give.
+    for p in part.pixels_mut() { let a = p[3] as u32; for c in &mut p.0[..3] { *c = (*c as u32 * a / 255) as u8; } }
+    let soft = if s.pixels {
+        let (cw, ch) = (part.width().div_ceil(step), part.height().div_ceil(step));
+        let mut sums = vec![[0u64; 5]; (cw * ch) as usize];
+        for (x, y, p) in part.enumerate_pixels() { let t = &mut sums[(y / step * cw + x / step) as usize]; for c in 0..4 { t[c] += p[c] as u64; } t[4] += 1; }
+        RgbaImage::from_fn(part.width(), part.height(), |x, y| { let t = sums[(y / step * cw + x / step) as usize]; Rgba([0, 1, 2, 3].map(|c| (t[c] / t[4].max(1)) as u8)) })
+    } else {
+        // Blurring a small copy looks the same and is far quicker.
+        let k = (4.0 / size).min(1.0);
+        let small = imageops::resize(&part, ((part.width() as f32 * k) as u32).max(1), ((part.height() as f32 * k) as u32).max(1), FilterType::Triangle);
+        imageops::resize(&imageops::blur(&small, size * k), part.width(), part.height(), FilterType::Triangle)
+    };
+    for y in y0..y1 { for x in x0..x1 {
+        let c = cover[((y - y0) * bw + x - x0) as usize];
+        if c == 0.0 { continue }
+        let (s, p) = (soft.get_pixel(x - mx, y - my), on.get_pixel_mut(x, y));
+        let a = (s[3] as u32).max(1);
+        for i in 0..4 { let to = if i < 3 { (s[i] as u32 * 255 / a).min(255) as f32 } else { s[3] as f32 }; p[i] = (p[i] as f32 * (1.0 - c) + to * c).round() as u8; }
+    } }
+}
+
 fn stamp(on: &mut RgbaImage, m: &Mark) -> Res {
     use resvg::{tiny_skia, usvg};
     let (w, h) = on.dimensions();
     let size = (w.min(h) as f32 * m.size.clamp(1.0, 40.0) / 100.0).max(6.0);
+    // Counted before it's made safe for XML, where an & takes five letters.
+    let letters = m.text.trim().chars().count() as f32;
     let text: String = m.text.trim().chars().map(|c| match c { '&' => "&amp;".into(), '<' => "&lt;".into(), '>' => "&gt;".into(), c if c.is_control() => " ".into(), c => c.to_string() }).collect();
     let edge = size * 0.7;
     // White with a thin dark outline can be read on anything.
@@ -105,7 +219,7 @@ fn stamp(on: &mut RgbaImage, m: &Mark) -> Res {
     let tiled = m.place == "tile";
     let tall = if tiled { h } else { (size * 1.5).ceil() as u32 };
     let body = if tiled {
-        let (step_x, step_y) = (text.chars().count() as f32 * size * 0.6 + size * 2.5, size * 3.4);
+        let (step_x, step_y) = (letters * size * 0.6 + size * 2.5, size * 3.4);
         let reach = (w + h) as f32;
         let mut all = String::new();
         let (mut y, mut n) = (-reach, 0);
@@ -146,49 +260,89 @@ pub fn set_home(dir: PathBuf) { let _ = HOME.set(plain(&dir)); }
 fn model() -> PathBuf { HOME.get().cloned().unwrap_or_else(|| std::env::temp_dir().join("decant-photos")).join(MODEL.0) }
 pub fn model_ready() -> bool { model().exists() }
 pub fn forget_model() -> Res {
-    *KEPT.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    { let _com = Com::start(); let mut k = kept(); k.mind = None; k.masks.clear(); }
     std::fs::remove_file(model()).map_err(|e| format!("Couldn't delete the background remover: {e}"))
 }
 
-/// Kept, because loading it takes longer than using it.
-static KEPT: Mutex<Option<LearningModelSession>> = Mutex::new(None);
-fn session(ctx: &Ctx) -> Res<LearningModelSession> {
-    let mut kept = KEPT.lock().unwrap_or_else(|p| p.into_inner());
-    if let Some(s) = &*kept { return Ok(s.clone()); }
-    let file = model();
-    if !file.exists() { net::file(&format!("{SOURCE}{}", MODEL.0), MODEL.1, MODEL.2, &file, ctx, "Downloading the background remover (one time)")?; }
-    ctx.progress(None, "Finding the subject");
-    let open = || LearningModelSession::CreateFromModel(&LearningModel::LoadFromFilePath(&HSTRING::from(file.as_os_str()))?);
-    let s = open().map_err(|e| format!("Windows couldn't run the background remover: {}", e.message()))?;
-    *kept = Some(s.clone());
-    Ok(s)
+static ABOUT: About = About {
+    open: || LearningModel::LoadFromFilePath(&HSTRING::from(model().as_os_str())).map_err(say), shape: &[1, 3, N as i64, N as i64], out: (N * N) as usize, slow: 0.3, say,
+    bad: "No clear subject was found in this photo.", best: Mutex::new(None),
+};
+fn say(e: windows::core::Error) -> String { format!("Windows couldn't run the background remover: {}", e.message()) }
+
+/// A file as it was: where, how long, and when it last changed.
+type Was = (PathBuf, u64, Option<SystemTime>);
+/// Kept between photos, because loading the model takes longer than using it, and because a photo that was just looked at is
+/// usually saved next. Neither stays for good: a game may want the memory.
+struct Kept { mind: Option<Mind>, masks: VecDeque<(Was, Arc<GrayImage>)>, used: Option<Instant>, watched: bool }
+static KEPT: Mutex<Kept> = Mutex::new(Kept { mind: None, masks: VecDeque::new(), used: None, watched: false });
+const MASKS: usize = 3;
+const MIND_STAYS: Duration = Duration::from_secs(20);
+const MASKS_STAY: Duration = Duration::from_secs(600);
+fn kept() -> MutexGuard<'static, Kept> { KEPT.lock().unwrap_or_else(|p| p.into_inner()) }
+impl Kept {
+    fn recall(&mut self, was: &Was, size: (u32, u32)) -> Option<Arc<GrayImage>> {
+        let i = self.masks.iter().position(|(w, m)| w == was && m.dimensions() == size)?;
+        let found = self.masks.remove(i)?;
+        self.masks.push_back(found.clone());
+        Some(found.1)
+    }
+    fn remember(&mut self, was: Was, mask: Arc<GrayImage>) {
+        self.masks.retain(|(w, _)| *w != was);
+        self.masks.push_back((was, mask));
+        if self.masks.len() > MASKS { self.masks.pop_front(); }
+    }
+    /// Called after every use. One thread waits for things to go quiet, then tidies up and ends.
+    fn touch(&mut self) {
+        self.used = Some(Instant::now());
+        if std::mem::replace(&mut self.watched, true) { return }
+        std::thread::spawn(|| {
+            let _com = Com::start();
+            loop {
+                std::thread::sleep(Duration::from_secs(5));
+                let mut k = kept();
+                let quiet = k.used.map_or(MASKS_STAY, |u| u.elapsed());
+                if quiet >= MIND_STAYS { k.mind = None; }
+                if quiet >= MASKS_STAY || (k.mind.is_none() && k.masks.is_empty()) { k.masks.clear(); k.watched = false; return }
+            }
+        });
+    }
 }
 
+/// How much each pixel of a photo belongs to the subject. Worked out once for each photo.
+fn outline(src: &Path, img: &DynamicImage, ctx: &Ctx) -> Res<Arc<GrayImage>> {
+    let was = std::fs::metadata(src).ok().map(|m| (src.to_path_buf(), m.len(), m.modified().ok()));
+    if let Some(found) = was.as_ref().and_then(|w| kept().recall(w, (img.width(), img.height()))) { return Ok(found) }
+    let made = Arc::new(subject(img, ctx)?);
+    let mut k = kept();
+    if let Some(w) = was { k.remember(w, made.clone()); }
+    k.touch();
+    Ok(made)
+}
+
+/// The side of the picture the model looks at, and of its answer.
+const N: u32 = 320;
 /// How much each pixel belongs to the subject.
-pub fn subject(img: &DynamicImage, ctx: &Ctx) -> Res<GrayImage> {
-    const N: u32 = 320;
-    unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
-    let s = session(ctx)?;
-    ctx.check()?;
-    ctx.progress(None, "Finding the subject");
+fn subject(img: &DynamicImage, ctx: &Ctx) -> Res<GrayImage> {
+    let _com = Com::start();
     let small = images::on_white(&img.resize_exact(N, N, FilterType::Triangle));
     let top = small.as_raw().iter().copied().max().unwrap_or(1).max(1) as f32;
     let mut data = Vec::with_capacity((N * N * 3) as usize);
     for (c, (mean, spread)) in [(0.485, 0.229), (0.456, 0.224), (0.406, 0.225)].into_iter().enumerate() {
         data.extend(small.pixels().map(|p| (p[c] as f32 / top - mean) / spread));
     }
-    let find = || -> windows::core::Result<Vec<f32>> {
-        let about = s.Model()?;
-        let input = TensorFloat::CreateFromShapeArrayAndDataArray(&[1, 3, N as i64, N as i64], &data)?;
-        let bind = LearningModelBinding::CreateFromSession(&s)?;
-        bind.Bind(&about.InputFeatures()?.GetAt(0)?.Name()?, &input)?;
-        let out = s.Evaluate(&bind, &HSTRING::new())?.Outputs()?.Lookup(&about.OutputFeatures()?.GetAt(0)?.Name()?)?;
-        let view = out.cast::<TensorFloat>()?.GetAsVectorView()?;
-        let mut all = vec![0.0; view.Size()? as usize];
-        view.GetMany(0, &mut all)?;
-        Ok(all)
+    let found = {
+        // Two at once shouldn't both fetch it.
+        let mut k = kept();
+        ctx.check()?;
+        let file = model();
+        if !file.exists() { net::file(&format!("{SOURCE}{}", MODEL.0), MODEL.1, MODEL.2, &file, ctx, "Downloading the background remover (one time)")?; }
+        ctx.progress(None, "Finding the subject");
+        let found = k.mind.get_or_insert_with(|| Mind::new(&ABOUT)).run(&data);
+        k.touch();
+        found?
     };
-    let found = find().map_err(|e| format!("Windows couldn't run the background remover: {}", e.message()))?;
+    ctx.check()?;
     let (low, high) = found.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
     if !(high - low > 0.05) { return Err("No clear subject was found in this photo.".into()); }
     let rough: Vec<f32> = found[..(N * N) as usize].iter().map(|v| (v - low) / (high - low)).collect();
@@ -252,9 +406,7 @@ fn colour(hex: &str) -> Option<[u8; 3]> {
     Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
 }
 
-fn rebuild(img: &DynamicImage, back: &str, ctx: &Ctx) -> Res<DynamicImage> {
-    let mask = subject(img, ctx)?;
-    ctx.check()?;
+fn rebuild(img: &DynamicImage, mask: &GrayImage, back: &str) -> Res<DynamicImage> {
     let mut top = img.to_rgba8();
     for (p, m) in top.pixels_mut().zip(mask.pixels()) { p[3] = (p[3] as u32 * m[0] as u32 / 255) as u8; }
     if back == "clear" { return Ok(top.into()); }
@@ -278,11 +430,84 @@ pub fn preview(src: &Path, cut: bool, ctx: &Ctx) -> Res<Vec<u8>> {
     let st = Staging::new(&std::env::temp_dir())?;
     let img = images::load(src, &st, ctx)?.plain();
     let small = if img.width().max(img.height()) > 1600 { img.resize(1600, 1600, FilterType::Triangle) } else { img.clone() };
-    let small = if cut { rebuild(&small, "clear", ctx)? } else { small };
+    // Found in the whole photo, so that saving it needs nothing more.
+    let small = if cut { let m = outline(src, &img, ctx)?; rebuild(&small, &imageops::resize(&*m, small.width(), small.height(), FilterType::Triangle), "clear")? } else { small };
     let mut out = [img.width().to_le_bytes(), img.height().to_le_bytes()].concat();
     let mut file = std::io::Cursor::new(vec![]);
     if small.color().has_alpha() { small.to_rgba8().write_to(&mut file, image::ImageFormat::Png) }
     else { image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 90).encode_image(&small.to_rgb8()) }.map_err(|e| e.to_string())?;
     out.extend(file.into_inner());
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn photo() -> DynamicImage { image::RgbImage::from_fn(320, 200, |x, y| if (x / 2 + y / 2) % 2 == 0 { image::Rgb([20, 20, 20]) } else { image::Rgb([220, 220, 220]) }).into() }
+
+    /// The page shows the same numbers: see tests/photo.test.ts.
+    #[test]
+    fn light_changes_as_the_preview_says() {
+        let at = |exposure, brightness, contrast, v: u32| { let e = Edit { exposure, brightness, contrast, ..Default::default() }; (lit(v as f32 / 255.0, &e) * 255.0).round() as u8 };
+        assert_eq!([at(0.0, 0.0, 0.0, 77), at(1.0, 0.0, 0.0, 100), at(-1.0, 0.0, 0.0, 100), at(0.0, 50.0, 0.0, 100), at(0.0, 0.0, 50.0, 100), at(0.0, 0.0, -50.0, 100), at(0.5, -20.0, 30.0, 180)], [77, 138, 71, 151, 79, 111, 218]);
+        let bright = apply(photo(), &Edit { brightness: 25.0, ..Default::default() }, None).unwrap().to_rgb8();
+        assert_eq!((bright.get_pixel(0, 0)[0], bright.get_pixel(2, 0)[0]), (46, 246));
+        // 16-bit photos stay 16-bit, and see-through stays see-through.
+        let deep = apply(photo().to_rgba16().into(), &Edit { exposure: 1.0, ..Default::default() }, None).unwrap();
+        assert!(matches!(&deep, DynamicImage::ImageRgba16(i) if i.get_pixel(0, 0)[3] == u16::MAX && i.get_pixel(0, 0)[0] > 20 * 257));
+    }
+
+    #[test]
+    fn the_brush_hides_what_it_touches_and_nothing_else() {
+        let was = photo().to_rgb8();
+        for pixels in [false, true] {
+            let edit = Edit { hide: vec![Stroke { points: vec![[0.25, 0.5], [0.5, 0.5]], size: 0.3, pixels }], ..Default::default() };
+            let now = apply(photo(), &edit, None).unwrap().to_rgb8();
+            // The brush is 60 pixels wide, from 80 to 160 along the middle.
+            for (x, y) in [(80, 100), (120, 80), (120, 125), (160, 100), (55, 100)] { let v = now.get_pixel(x, y)[0]; assert!((90..=150).contains(&v), "{pixels} {x},{y}: {v}"); }
+            for (x, y) in [(0, 0), (120, 65), (120, 135), (45, 100), (195, 100), (319, 199)] { assert_eq!(now.get_pixel(x, y), was.get_pixel(x, y), "{pixels} {x},{y}"); }
+        }
+        // A single tap, and one that runs off the photo.
+        for points in [vec![[0.5, 0.5]], vec![[0.9, 0.9], [1.4, 1.5]]] { assert_ne!(apply(photo(), &Edit { hide: vec![Stroke { points, size: 0.1, pixels: true }], ..Default::default() }, None).unwrap().to_rgb8(), was); }
+        for points in [vec![], vec![[f32::NAN, 0.5]], vec![[1.9, 1.9]]] { assert_eq!(apply(photo(), &Edit { hide: vec![Stroke { points, size: 0.1, pixels: false }], ..Default::default() }, None).unwrap().to_rgb8(), was); }
+    }
+
+    /// Repeated marks are as far apart as their letters need, and an & is one letter. In XML it's five.
+    #[test]
+    fn a_tiled_mark_counts_letters_as_they_look() {
+        let ink = |text: &str| {
+            let mut on = RgbaImage::from_pixel(900, 600, Rgba([0, 0, 0, 255]));
+            stamp(&mut on, &Mark { text: text.into(), place: "tile".into(), size: 5.0, strength: 100.0 }).unwrap();
+            on.pixels().filter(|p| p[0] > 128).count() as f32
+        };
+        // As wide as each other in this font, more or less. With the bug there'd be less than half as many.
+        let (and, plain) = (ink("&&&&&&&&"), ink("GGGGGGGG"));
+        assert!((0.7..1.6).contains(&(and / plain)), "{and} {plain}");
+    }
+
+    /// A job from before there was any of this.
+    #[test]
+    fn old_edits_still_open() {
+        let e: Edit = serde_json::from_str(r#"{"flip":false,"turn":1,"crop":null,"longest":null,"mark":null,"back":null,"target":"same","quality":90}"#).unwrap();
+        assert!(e.hide.is_empty() && e.exposure == 0.0 && e.turn == 1);
+    }
+
+    #[test]
+    fn only_the_last_outlines_are_kept() {
+        let mut k = Kept { mind: None, masks: VecDeque::new(), used: None, watched: true };
+        let was = |n: u64| (PathBuf::from("a.jpg"), n, None);
+        for n in 0..3 { k.remember(was(n), Arc::new(GrayImage::new(4, 4))); }
+        assert!(k.recall(&was(0), (4, 4)).is_some() && k.recall(&was(0), (5, 4)).is_none());
+        k.remember(was(3), Arc::new(GrayImage::new(4, 4)));
+        assert!(k.recall(&was(0), (4, 4)).is_some() && k.recall(&was(1), (4, 4)).is_none() && k.recall(&was(3), (4, 4)).is_some());
+    }
+
+    #[test]
+    #[ignore = "needs the model"]
+    fn the_model_is_timed() {
+        set_home(PathBuf::from(std::env::var_os("DECANT_MODEL").unwrap()));
+        let _com = Com::start();
+        Mind::time(&ABOUT, &vec![0.1; (3 * N * N) as usize]);
+    }
 }

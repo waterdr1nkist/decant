@@ -44,6 +44,7 @@ pub struct Place {
 }
 
 impl Place {
+    pub fn length(&self) -> usize { self.length }
     pub fn read(&self) -> Result<Arc<[u8]>> {
         let mut data = vec![0; self.length];
         let mut done = 0;

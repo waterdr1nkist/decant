@@ -63,6 +63,9 @@ pub struct Options {
     /// Also keeps the PC and the microphone on audio tracks of their own.
     #[serde(default)]
     pub separate: bool,
+    /// Records only what this program plays, by its file name.
+    #[serde(default)]
+    pub app: String,
 }
 
 /// Performance counter time in 100 ns.
@@ -94,9 +97,9 @@ impl Drop for Media { fn drop(&mut self) { unsafe { let _ = MFShutdown(); } } }
 pub struct Screen { pub id: String, pub name: String, pub w: i32, pub h: i32, pub main: bool, #[serde(skip)] monitor: isize }
 impl Screen { fn handle(&self) -> HMONITOR { HMONITOR(self.monitor as _) } }
 #[derive(Serialize, Clone, Debug)]
-pub struct Window { pub id: isize, pub title: String, pub app: String, /** Minimised. */ away: bool }
+pub struct Window { pub id: isize, pub title: String, pub app: String, /** Minimised. */ away: bool, #[serde(skip)] process: u32 }
 #[derive(Serialize)]
-pub struct Sources { screens: Vec<Screen>, windows: Vec<Window>, mics: Vec<(String, String)>, /** Windows draws a border around a window that's recorded. */ border: bool }
+pub struct Sources { screens: Vec<Screen>, windows: Vec<Window>, mics: Vec<(String, String)>, /** Programs that may play something: their file name, and what they're called. */ apps: Vec<(String, String)>, /** Windows draws a border around a window that's recorded. */ border: bool }
 
 pub fn screens() -> Vec<Screen> {
     unsafe extern "system" fn each(m: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {
@@ -136,7 +139,7 @@ fn windows() -> Vec<Window> {
             let app = game::file_name(process).unwrap_or_default();
             // "Program Manager" is the desktop.
             if n == 0 || (!away && (r.right - r.left < 120 || r.bottom - r.top < 90)) || (app == "explorer" && String::from_utf16_lossy(&text[..n]) == "Program Manager") { return true.into(); }
-            list.push(Window { id: w.0 as isize, title: String::from_utf16_lossy(&text[..n]), app, away });
+            list.push(Window { id: w.0 as isize, title: String::from_utf16_lossy(&text[..n]), app, away, process });
         }
         true.into()
     }
@@ -145,9 +148,51 @@ fn windows() -> Vec<Window> {
     list
 }
 
+/// What's open or has used the speakers, without what belongs to Windows.
+fn apps(windows: &[Window]) -> Vec<(String, String)> {
+    const NOT: [&str; 7] = ["explorer", "applicationframehost", "svchost", "audiodg", "msedgewebview2", "textinputhost", "shellexperiencehost"];
+    let own = std::process::id();
+    let mut all: Vec<(String, String)> = vec![];
+    for p in audio::speakers().unwrap_or_default().into_iter().chain(windows.iter().map(|w| w.process)).filter(|p| *p != own) {
+        let Some(exe) = game::path(p) else { continue };
+        let file = exe.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let id = file.to_lowercase();
+        if NOT.contains(&&*id) || all.iter().any(|a| a.0 == id) { continue }
+        all.push((id, game::friendly(&exe).unwrap_or(file)));
+    }
+    all.sort_by_key(|a| a.1.to_lowercase());
+    all
+}
+
+/// What the page shows while the replay is on.
+#[derive(Serialize, Clone, Debug)]
+pub struct Kept { seconds: f64, bytes: u64, disk: bool }
+#[derive(Serialize, Clone, Debug)]
+pub struct Status { game: Option<String>, /** Nothing while it waits for a game. */ kept: Option<Kept> }
+pub fn status() -> Status {
+    let game = game::around().map(|(name, exe)| { if let Some(exe) = exe { badge::remember(&name, &exe); } name });
+    // While it's starting or ending there's nothing to say yet, and nobody should wait for it.
+    let shared = lock(&CLIPS).as_ref().and_then(|c| c.engine.try_lock().ok()?.as_ref().map(|e| e.shared.clone()));
+    let kept = shared.map(|s| { let (seconds, memory, drive) = lock(&s).held(); Kept { seconds, bytes: memory + drive, disk: drive > 0 } });
+    Status { game, kept }
+}
+
+static METER: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+pub use audio::{Hear, Levels};
+/// Says how loud it is until the next time this is called, or until `tell` has had enough.
+pub fn watch_levels(want: Option<Hear>, tell: impl FnMut(Levels) -> bool + Send + 'static) {
+    let mut now = lock(&METER);
+    if let Some(old) = now.take() { old.store(true, Ordering::Relaxed); }
+    let Some(want) = want else { return };
+    let stop = Arc::new(AtomicBool::new(false));
+    *now = Some(stop.clone());
+    std::thread::spawn(move || { com(); audio::meter(&want, &stop, tell); });
+}
+
 pub fn sources() -> Sources {
     com();
-    Sources { screens: screens(), windows: windows(), mics: audio::microphones().unwrap_or_default(), border: feed::has_border() }
+    let windows = windows();
+    Sources { screens: screens(), apps: apps(&windows), windows, mics: audio::microphones().unwrap_or_default(), border: feed::has_border() }
 }
 
 // ---------------------------------------------------------------- the two machines
@@ -321,7 +366,7 @@ mod tests {
     use super::*;
 
     fn options(source: Source) -> Options {
-        Options { source, area: None, fps: 30, max_height: 0, quality: 1, hevc: false, cursor: true, sound: true, game_only: false, separate: false, mic: false, mic_device: String::new(), mic_volume: 100 }
+        Options { source, area: None, fps: 30, max_height: 0, quality: 1, hevc: false, cursor: true, sound: true, game_only: false, separate: false, mic: false, mic_device: String::new(), mic_volume: 100, app: String::new() }
     }
 
     #[test]
@@ -337,6 +382,13 @@ mod tests {
         assert_eq!(size(&o, 1920, 1080), (960, 540, 481, 270, 480, 270));
         o.area = Some(Area { x: 0.99, y: 0.99, w: 0.001, h: 0.001 });
         assert_eq!(size(&o, 1920, 1080), (1760, 960, 160, 120, 160, 128));
+    }
+
+    /// Settings saved before there was a choice of program.
+    #[test]
+    fn older_options_still_open() {
+        let o: Options = serde_json::from_str(r#"{"source":{"kind":"screen","id":""},"area":null,"fps":60,"maxHeight":0,"quality":1,"hevc":false,"cursor":true,"sound":true,"gameOnly":false,"mic":false,"micDevice":"","micVolume":100}"#).unwrap();
+        assert!(o.app.is_empty() && !o.separate);
     }
 
     /// Records this PC's own screen for a few seconds, so it only runs when asked. Nothing is kept.

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '../lang/index.svelte'
-  import { FlipVertical2, Plus, RotateCw, X } from '../look/icons'
-  import { api, type PhotoEdit } from '../lib/api'
+  import { EyeOff, FlipVertical2, Plus, Redo2, RotateCcw, RotateCw, SquareSplitHorizontal, Undo2, X, ZoomIn, ZoomOut } from '../look/icons'
+  import { api, type PhotoEdit, type Stroke } from '../lib/api'
   import { app, Job, loaded, queue, say } from '../lib/app.svelte'
   import CropBox from '../lib/CropBox.svelte'
   import Drop from '../lib/Drop.svelte'
@@ -14,7 +14,10 @@
   import Thumb from '../lib/Thumb.svelte'
   import { bench, type Photo } from '../photo/bench.svelte'
   import { draw } from '../photo/draw'
-  import { ratioOf, SHAPES, type Shape } from '../edit/edit.svelte'
+  import { back } from '../photo/tone'
+  import { ratioOf, SHAPES, type Shape } from '../lib/crop'
+  import { letter } from '../lib/keynames'
+  import Seg from '../lib/Seg.svelte'
 
   const PLACES = [['br', 'Bottom right'], ['bl', 'Bottom left'], ['b', 'Bottom'], ['c', 'Centre'], ['tl', 'Top left'], ['tr', 'Top right'], ['t', 'Top'], ['tile', 'Tile']]
   const o = $derived(settings.photo)
@@ -29,11 +32,96 @@
   look()
   let agreed = $state(false)
   const cutting = $derived(o.back !== 'keep' && (ready || agreed))
-  const fit = $derived.by(() => {
+  /** How large it's shown: as large as fits, times the zoom, and how far it's been moved from the middle. */
+  let zoom = $state(1)
+  let pan = $state({ x: 0, y: 0 })
+  const whole = $derived.by(() => {
     if (!p?.pic) return { w: 0, h: 0 }
     const { w, h } = p.size, k = Math.min(stage.w / w, stage.h / h)
     return { w: w * k, h: h * k }
   })
+  const fit = $derived({ w: whole.w * zoom, h: whole.h * zoom })
+  const room = (v: number, size: number, stage: number) => { const r = Math.max(0, (size - stage) / 2 + 12); return size > stage ? Math.max(-r, Math.min(r, v)) : 0 }
+  const shift = $derived({ x: room(pan.x, fit.w, stage.w), y: room(pan.y, fit.h, stage.h) })
+  /** What's under `at`, measured from the middle of the stage, stays there. */
+  function closer(k: number, at = { x: 0, y: 0 }) {
+    const to = Math.min(8, Math.max(1, zoom * k)), by = to / zoom
+    pan = { x: at.x - (at.x - shift.x) * by, y: at.y - (at.y - shift.y) * by }
+    zoom = to
+  }
+  const unzoom = () => { zoom = 1; pan = { x: 0, y: 0 } }
+  const id = $derived(p?.id)
+  $effect(() => { void id; unzoom(); before = false })
+  function wheel(e: WheelEvent) {
+    if (!p?.pic || (!e.ctrlKey && zoom === 1)) return
+    e.preventDefault()
+    const r = (e.currentTarget as Element).getBoundingClientRect()
+    if (e.ctrlKey) closer(e.deltaY < 0 ? 1.2 : 1 / 1.2, { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 })
+    else pan = { x: shift.x - (e.shiftKey ? e.deltaY : e.deltaX), y: shift.y - (e.shiftKey ? 0 : e.deltaY) }
+  }
+
+  /** The photo as it was, for comparing. */
+  let before = $state(false)
+  /** The brush that hides things, and where it is. */
+  let brush = $state({ on: false, pixels: false, size: 8 })
+  let tip = $state<{ x: number; y: number } | null>(null)
+  let frame = $state<HTMLElement>()
+  let drag: { x: number; y: number; from: { x: number; y: number } } | null = null
+  let stroke: Stroke | null = null
+  /** Where the pointer is on the picture, as fractions of it. */
+  const spot = (e: PointerEvent): [number, number] => { const r = frame!.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] }
+  function press(e: PointerEvent) {
+    if (!p?.pic || !frame || before || (e.target as Element).closest('.wait')) return
+    const painting = brush.on && e.button === 0
+    if (!painting && (zoom === 1 || e.button > 1)) return
+    e.preventDefault()
+    ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+    if (!painting) { drag = { x: e.clientX, y: e.clientY, from: { ...shift } }; return }
+    p.hold()
+    stroke = { points: [back(spot(e), p.look.flip, p.look.turn)], size: brush.size / 100, pixels: brush.pixels }
+    p.put({ hide: [...p.look.hide, stroke] })
+  }
+  function move(e: PointerEvent) {
+    if (drag) { pan = { x: drag.from.x + e.clientX - drag.x, y: drag.from.y + e.clientY - drag.y }; return }
+    if (!p || !frame || !brush.on) return
+    const [x, y] = spot(e)
+    tip = { x, y }
+    if (!stroke) return
+    const at = back([x, y], p.look.flip, p.look.turn), last = stroke.points.at(-1)!, { w, h } = p.pic!, short = Math.min(w, h)
+    // Closer together than this adds nothing but work.
+    if (Math.hypot((at[0] - last[0]) * w, (at[1] - last[1]) * h) < (stroke.size * short) / 8) return
+    stroke = { ...stroke, points: [...stroke.points, at] }
+    p.put({ hide: [...p.look.hide.slice(0, -1), stroke] })
+  }
+  function lift() { drag = null; if (stroke) { stroke = null; p?.release() } }
+
+  function keys(e: KeyboardEvent) {
+    const on = e.target as Element
+    if (!p || e.altKey || on.closest('input:not([type=checkbox], [type=range], [type=radio]), textarea, dialog')) return
+    const key = letter(e).toLowerCase()
+    if (e.ctrlKey) {
+      if (key === 'z') { e.preventDefault(); if (e.shiftKey) p.redo(); else p.undo() }
+      if (key === 'y') { e.preventDefault(); p.redo() }
+      return
+    }
+    if (key === ' ' && !on.closest('button, select, [type=checkbox]')) { e.preventDefault(); before = true }
+    if (on.closest('select')) return
+    if (key === '+' || key === '=') closer(1.4)
+    else if (key === '-') closer(1 / 1.4)
+    else if (key === '0') unzoom()
+    else if (key === 'b') brush.on = !brush.on
+    else if (key === 'escape' && brush.on) brush.on = false
+  }
+  const LIGHT = [['exposure', 'Exposure', 3, 0.1], ['brightness', 'Brightness', 100, 1], ['contrast', 'Contrast', 100, 1]] as const
+  const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}`
+  /** How many pixels the crop keeps, and how many are saved. */
+  const pixels = $derived.by(() => {
+    if (!p?.pic) return ''
+    const { w, h } = p.size, c = p.crop ?? { x: 0, y: 0, w: 1, h: 1 }, a = Math.round(c.w * w), b = Math.round(c.h * h), k = o.longest ? Math.min(1, o.longest / Math.max(a, b)) : 1
+    return [1, k].slice(k < 1 ? 0 : 1).map((k) => `${Math.round(a * k)} × ${Math.round(b * k)} px`).join(' → ')
+  })
+  /** A JPG can't be see-through, so it's saved as something that can. */
+  const asPng = $derived(!!p && o.back === 'clear' && (o.target === 'jpg' || (o.target === 'same' && !/\.(png|webp|avif|tiff?|gif|svg|ico)$/i.test(p.path))))
 
   $effect(() => {
     if (!app.incoming.length) return
@@ -51,25 +139,35 @@
     for (const x of bench.all) if (x !== now && !x.wait) x.drop()
     now?.load()
   })
-  $effect(() => { if (p?.pic && cutting && !p.wait && !p.trouble) p.cutOut().then(look) })
+  $effect(() => {
+    const now = p
+    if (!now?.pic || now.alone || !cutting || now.wait || now.trouble) return
+    void now.cutOut().then(async () => {
+      await look()
+      // Without the download there's nothing to try again yet, so the offer comes back.
+      if (now.trouble && !ready) { agreed = false; if (now.trouble === 'Cancelled') now.trouble = '' }
+    })
+  })
   $effect(() => {
     if (!canvas || !p?.pic || !fit.w) return
-    const k = devicePixelRatio
-    draw(canvas, p, Math.round(fit.w * k), Math.round(fit.h * k), { kind: cutting ? o.back : 'keep', colour: o.colour }, o.marked ? o.mark : null)
+    // Past a point, a closer look only needs the same pixels drawn larger.
+    const k = Math.min(devicePixelRatio * zoom, Math.max(devicePixelRatio, 2400 / Math.max(whole.w, whole.h)))
+    draw(canvas, p, Math.round(whole.w * k), Math.round(whole.h * k), { kind: cutting ? o.back : 'keep', colour: o.colour }, o.marked ? o.mark : null, before)
   })
 
   /** The same crop on every photo. A shape is fitted to each; a box drawn by hand keeps its place. */
   function everywhere() {
     for (const x of bench.all) {
       if (x === p) continue
-      if (ratioOf(p!.shape)) x.setShape(p!.shape); else { x.shape = p!.shape; x.crop = p!.crop && { ...p!.crop } }
+      if (ratioOf(p!.look.shape)) x.setShape(p!.look.shape); else x.put({ shape: p!.look.shape, crop: p!.crop })
     }
     say(`Crop applied to all ${bench.all.length} photos.`)
   }
   const shared = $derived((o.marked && o.mark.text.trim() !== '') || o.longest > 0 || o.back !== 'keep' || o.target !== 'same')
   function edit(x: Photo): PhotoEdit {
     const back = o.back === 'colour' ? o.colour : o.back === 'keep' ? null : o.back
-    return { flip: x.flip, turn: x.turn, crop: x.crop, longest: o.longest || null, mark: o.marked && o.mark.text.trim() ? { ...o.mark } : null, back, target: o.target, quality: settings.imageQuality }
+    const { shape: _, hide, ...look } = x.look
+    return { ...look, hide: [...hide], longest: o.longest || null, mark: o.marked && o.mark.text.trim() ? { ...o.mark } : null, back, target: o.target, quality: settings.imageQuality }
   }
   function make(which: Photo[]) {
     const changed = shared ? which : which.filter((x) => x.touched)
@@ -84,9 +182,13 @@
   }
 </script>
 
+<svelte:window onkeydown={keys} onkeyup={(e) => { if (e.key === ' ') before = false }} onblur={() => (before = false)} />
+
 <Page wide title="Edit photos">
   {#snippet actions()}
-    {#if bench.all.length}
+    {#if p}
+      <button class="btn bare icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!p.canUndo} onclick={() => p.undo()}><Undo2 size={18} /></button>
+      <button class="btn bare icon" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!p.canRedo} onclick={() => p.redo()}><Redo2 size={18} /></button>
       {#if bench.all.length > 1}<button class="btn bare" onclick={() => { for (const x of [...bench.all]) bench.remove(x) }}>Close all</button>{/if}
       <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add photos</button>
     {/if}
@@ -97,16 +199,26 @@
         <div class="tools">
           <button class="btn" title="Rotate 90° clockwise" onclick={() => p.rotate()}><RotateCw size={16} />Rotate</button>
           <button class="btn" title="Flip horizontally" onclick={() => p.mirror()}><FlipVertical2 size={16} />Flip</button>
-          <label>Crop<select value={p.shape} disabled={!p.pic} onchange={(e) => p.setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>
+          <label>Crop<select value={p.look.shape} disabled={!p.pic} onchange={(e) => p.setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>
           {#if p.crop && bench.all.length > 1}<button class="link" onclick={everywhere}>Apply crop to all</button>{/if}
+          <button class="btn" title="Brush over faces, names or numbers to hide them (B)" aria-pressed={brush.on} disabled={!p.pic} onclick={() => (brush.on = !brush.on)}><EyeOff size={16} />Privacy brush</button>
+          <button class="btn" title="Show the photo as it was. You can also hold Space." aria-pressed={before} disabled={!p.pic} onclick={() => (before = !before)}><SquareSplitHorizontal size={16} />Before / after</button>
+          <button class="btn" title="Undo everything you’ve done to this photo" disabled={!p.touched} onclick={() => p.reset()}><RotateCcw size={16} />Reset</button>
+          <div class="see"><span class="num soft">{pixels}</span>
+            <button class="btn bare icon" aria-label="Zoom out" title="Zoom out (−)" disabled={zoom === 1} onclick={() => closer(1 / 1.4)}><ZoomOut size={17} /></button>
+            {#if zoom > 1}<button class="link num" title="Fit to window (0)" onclick={unzoom}>{Math.round(zoom * 100)}%</button>{/if}
+            <button class="btn bare icon" aria-label="Zoom in" title="Zoom in (+ or Ctrl+scroll)" disabled={!p.pic || zoom >= 8} onclick={() => closer(1.4)}><ZoomIn size={17} /></button></div>
         </div>
-        <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
-          <div class={['picture', { clear: cutting && o.back === 'clear' && p.alone }]} style="width:{fit.w}px;height:{fit.h}px">
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class={['stage', { near: zoom > 1, brushing: brush.on && !before }]} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheel={wheel} onpointerdown={press} onpointermove={move} onpointerup={lift} onpointercancel={lift} onpointerleave={() => (tip = null)}>
+          <div class={['picture', { clear: cutting && o.back === 'clear' && p.alone && !before }]} bind:this={frame} style="width:{fit.w}px;height:{fit.h}px;translate:{shift.x}px {shift.y}px">
             <canvas bind:this={canvas}></canvas>
-            {#if p.crop && p.pic}<CropBox bind:area={p.crop} w={fit.w} h={fit.h} ratio={ratioOf(p.shape)} />{/if}
+            {#if p.crop && p.pic && !before}<div class={{ idle: brush.on }}><CropBox bind:area={p.crop} w={fit.w} h={fit.h} ratio={ratioOf(p.look.shape)} begin={() => p.hold()} end={() => p.release()} /></div>{/if}
+            {#if brush.on && tip && !before}<i class="tip" style="left:{tip.x * 100}%;top:{tip.y * 100}%;width:{(brush.size / 100) * Math.min(fit.w, fit.h)}px"></i>{/if}
           </div>
-          {#if p.wait}<div class="wait lg-thick" role="status"><Jar size={38} level={0.6} state="running" /><span class="num">{t(p.wait)}</span></div>
-          {:else if p.trouble}<div class="wait lg-thick" role="alert"><span>{t(p.trouble)}</span></div>{/if}
+          {#if before}<b class="then">Before</b>{/if}
+          {#if p.wait}<div class="wait lg-thick" role="status"><Jar size={38} level={0.6} state="running" /><span class="num">{t(p.wait)}</span>{#if p.cutting}<button class="btn" onclick={() => p.stop()}>Cancel</button>{/if}</div>
+          {:else if p.trouble}<div class="wait lg-thick" role="alert"><span>{t(p.trouble)}</span>{#if cutting && p.pic}<button class="btn" onclick={() => (p.trouble = '')}>Try again</button>{/if}</div>{/if}
         </div>
         <ol class="glide ring">
           {#each bench.all as x, i (x.id)}
@@ -117,10 +229,19 @@
           {/each}
         </ol>
         {#if jobs.length}
+          {@render made()}
           <Rows {jobs}>{#snippet row(job)}<Row {job} label={(job.outputs[0] ?? job.name).split('.').pop() ?? ''} retry={() => queue.again(job)} />{/snippet}</Rows>
         {/if}
       </div>
       <aside>
+        {#if brush.on}
+          <div class="group"><Seg label="Privacy brush" bind:value={() => (brush.pixels ? 'pixels' : 'blur'), (v) => (brush.pixels = v === 'pixels')} options={[['blur', 'Blur'], ['pixels', 'Pixelate']]} />
+            <label><span>Brush size</span><input type="range" min="2" max="30" bind:value={brush.size} style="--at:{((brush.size - 2) / 28) * 100}%" /></label>
+            <p class="soft">Brush over what nobody should see. It can’t be brought back from the saved photo.</p></div>
+        {/if}
+        {#each LIGHT as [key, name, most, step]}
+          <label><span>{t(name)} <b class="num">{signed(p.look[key])}</b></span><input type="range" min={-most} max={most} {step} value={p.look[key]} disabled={!p.pic} onpointerdown={() => p.hold()} oninput={(e) => { p.hold(); p.put({ [key]: +e.currentTarget.value }) }} onchange={() => p.release()} ondblclick={() => p.put({ [key]: 0 })} style="--at:{((p.look[key] + most) / most / 2) * 100}%" /></label>
+        {/each}
         <label><span>Background</span>
           <select bind:value={o.back} onchange={() => { if (p) p.trouble = '' }}><option value="keep">Original</option><option value="clear">Remove</option><option value="colour">Solid colour</option><option value="blur">Blur</option></select>
         </label>
@@ -140,11 +261,13 @@
         </label>
         <label><span>Format</span>
           <select bind:value={o.target}><option value="same">Same as original</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="avif">AVIF</option><option value="tiff">TIFF</option></select>
+          {#if asPng}<small class="png">PNG (required for transparency)</small>{/if}
         </label>
-        {#if bench.all.length > 1}<p class="soft">These settings apply to all {bench.all.length} photos. Rotate, flip and crop change one photo at a time.</p>{/if}
+        {#if bench.all.length > 1}<p class="soft">These settings apply to all {bench.all.length} photos. Everything you do to the photo itself changes one at a time.</p>{/if}
       </aside>
     </div>
   {:else if jobs.length}
+    {@render made()}
     <Rows {jobs}>{#snippet row(job)}<Row {job} label={(job.outputs[0] ?? job.name).split('.').pop() ?? ''} retry={() => queue.again(job)} />{/snippet}</Rows>
   {/if}
   <div class={['empty', { hide: bench.all.length > 0 }]}>
@@ -157,11 +280,20 @@
   {/snippet}
 </Page>
 
+{#snippet made()}<div class="made"><h2>Saved photos</h2><button class="btn bare" onclick={() => queue.clear('photo')}>Clear list</button></div>{/snippet}
+
 <style>
   .split { flex: 1; margin-bottom: calc(-1 * var(--under)); min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 17.5em; gap: 1.2em; }
   .left { min-width: 0; min-height: 0; overflow: hidden auto; padding-bottom: var(--under); display: flex; flex-direction: column; gap: 0.6em; }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; padding-bottom: 3px; } .tools label { flex-direction: row; align-items: center; gap: 0.5em; margin-left: 0.4em; }
-  .stage { position: relative; flex: 1 0 14em; display: grid; place-items: center; overflow: hidden; border-radius: var(--round); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
+  .stage { position: relative; flex: 1 0 14em; display: grid; grid-template: 100% / 100%; place-items: center; overflow: hidden; border-radius: var(--round); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
+  .near { cursor: grab; } .near:active { cursor: grabbing; } .brushing, .brushing:active { cursor: none; touch-action: none; } .idle { pointer-events: none; }
+  .tip { position: absolute; z-index: 2; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1.5px #000a, inset 0 0 0 1px #0006; pointer-events: none; }
+  .then { position: absolute; top: 0.7em; left: 0.7em; padding: 0.2em 0.8em; border-radius: 99px; background: #000b; color: #fff; font-weight: 600; pointer-events: none; }
+  .see { display: flex; align-items: center; gap: 0.3em; margin-left: auto; } .see .soft { margin-right: 0.4em; }
+  .made { display: flex; align-items: center; padding-top: 0.4em; } .made h2 { flex: 1; }
+  .group { display: grid; gap: 0.9em; padding: 0.9em; border-radius: var(--round); background: var(--sunk); } .group :global(.seg) { background: var(--surface); }
+  .png { align-self: start; padding: 0.15em 0.7em; border-radius: 99px; background: color-mix(in oklch, var(--pour) 22%, var(--surface)); font-weight: 600; }
   .picture { position: relative; } canvas { display: block; width: 100%; height: 100%; }
   .clear { background: repeating-conic-gradient(#fff 0 25%, #d4d4d4 0 50%) 0 0 / 18px 18px; }
   .wait { position: absolute; display: flex; align-items: center; gap: 0.8em; max-width: 90%; padding: 0.6em 1.2em; border-radius: calc(var(--round) + 4px); font-weight: 500; }

@@ -40,19 +40,16 @@ class Drafts {
   /** Call it inside an effect: it runs again whenever the edit changes. */
   follow(edit: Edit) {
     const mark = edit.mark(), job = edit.made?.job.state, worth = settings.drafts && edit.worth, done = job === 'done' && edit.made!.mark === mark
-    for (const s of Object.values(edit.sources)) { void s.words; void s.split }
+    for (const s of Object.values(edit.sources)) void s.split
     clearTimeout(this.#timers.get(edit)?.timer)
     const go = () => {
       this.#timers.delete(edit)
       // An edit that's been exported is finished, until it's changed again.
       if (!worth || done) { this.remove(edit.draft); if (edit.empty) edit.draft = 0; return }
       if (!edit.draft) edit.draft = Date.now()
-      const data = edit.pack(), used = Object.entries(edit.sources).filter(([p]) => mark.includes(JSON.stringify(p)))
+      const all = edit.pack(), [first] = all.data.clips
       this.#keep([{
-        id: edit.draft, kind: edit.kind, at: Date.now(), name: edit.source(data.clips[0].path).name, clips: data.clips.length, length: edit.length, data,
-        names: Object.fromEntries(used.map(([p, s]) => [p, s.name])),
-        words: Object.fromEntries(used.filter(([, s]) => s.words).map(([p, s]) => [p, $state.snapshot(s.words)!])),
-        split: Object.fromEntries(used.filter(([, s]) => Object.keys(s.split).length).map(([p, s]) => [p, s.split])),
+        id: edit.draft, kind: edit.kind, at: Date.now(), name: edit.source(first.path).name, clips: all.data.clips.length, length: edit.length, ...all,
       }, ...this.all.filter((d) => d.id !== edit.draft)])
     }
     this.#timers.set(edit, { timer: setTimeout(go, 400), go })

@@ -274,3 +274,6 @@ Home End
 Plus -
 nav > .files
 :scope > section [data-find]
+{} × {} px
+{} GB
+Alt+← Alt+→

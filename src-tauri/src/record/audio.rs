@@ -170,12 +170,46 @@ impl Timeline {
     }
 }
 
+/// What the page wants to see the level of.
+#[derive(serde::Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Hear { sound: bool, #[serde(default)] game_only: bool, #[serde(default)] app: String, mic: bool, mic_device: String }
+/// The loudest moment since the last time, in decibels: 0 is as loud as it gets, and -100 is silence. Nothing if it can't be heard at all.
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq)]
+pub struct Levels { pub sound: Option<f32>, pub mic: Option<f32> }
+fn loudest<'a>(packets: impl Iterator<Item = &'a Packet>) -> f32 {
+    let top = packets.flat_map(|p| frames(&p.data)).flatten().map(|v| v.unsigned_abs()).max().unwrap_or(0);
+    if top == 0 { -100.0 } else { 20.0 * (top as f32 / 32_768.0).log10() }
+}
+
+/// Listens without keeping anything, and says how loud it is about 15 times a second. It ends when `tell` says so, or `stop`.
+pub fn meter(want: &Hear, stop: &AtomicBool, mut tell: impl FnMut(Levels) -> bool) {
+    let mut sound = want.sound.then(|| Track::new(eRender, String::new()).only(want.game_only, &want.app));
+    let mut mic = want.mic.then(|| Track::new(eCapture, want.mic_device.clone()));
+    while !stop.load(Ordering::Relaxed) {
+        for _ in 0..6 {
+            std::thread::sleep(Duration::from_millis(11));
+            if let Some(s) = sound.as_mut().filter(|s| s.game.is_some()) { let _ = s.collect(); }
+        }
+        let level = |t: &mut Option<Track>| t.as_mut().and_then(|t| { let _ = t.poll(); let l = loudest(t.packets.iter()); t.packets.clear(); t.device.is_some().then_some(l) });
+        if !tell(Levels { sound: level(&mut sound), mic: level(&mut mic) }) { return }
+    }
+}
+
+/// The programs that have something to play, or could.
+pub fn speakers() -> Result<Vec<u32>> {
+    unsafe {
+        let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let sessions = devices.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)?.GetSessionEnumerator()?;
+        Ok((0..sessions.GetCount()?).filter_map(|n| sessions.GetSession(n).ok()?.cast::<IAudioSessionControl2>().ok()?.GetProcessId().ok()).filter(|p| *p != 0).collect())
+    }
+}
+
 /// Collects what the PC plays and the microphone, mixed or apart.
 pub fn run(shared: &Shared, config: &Options, stop: &AtomicBool, report: impl Fn(&str)) {
-    let mut game = Track::new(eRender, String::new());
-    game.game_only = config.game_only;
+    let mut game = Track::new(eRender, String::new()).only(config.game_only, &config.app);
     let mut voice = config.mic.then(|| Track::new(eCapture, config.mic_device.clone()));
-    if config.game_only {
+    if config.game_only || !config.app.is_empty() {
         // A busy game must not make this late, see `wait`.
         let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) };
     }
@@ -243,6 +277,8 @@ struct Track {
     wanted: String,
     /// Records only the game instead of the device, as long as one is running.
     game_only: bool,
+    /// Records only this program, by its file name. Comes before the game.
+    app: String,
     game: Option<Game>,
     timeline: Timeline,
     packets: VecDeque<Packet>,
@@ -258,6 +294,7 @@ impl Track {
             kind,
             wanted,
             game_only: false,
+            app: String::new(),
             game: None,
             timeline: Timeline::new(now()),
             packets: VecDeque::new(),
@@ -266,6 +303,11 @@ impl Track {
             polls: 0,
             last_error: String::new(),
         }
+    }
+
+    fn only(mut self, game: bool, app: &str) -> Self {
+        (self.game_only, self.app) = (game, app.into());
+        self
     }
 
     /// Waits 100 ms. Windows keeps a second of sound, so collecting it rarely loses nothing and saves CPU,
@@ -303,7 +345,9 @@ impl Track {
             if self.devices.is_none() {
                 self.devices = Some(unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)? });
             }
-            if self.game_only {
+            if !self.app.is_empty() {
+                self.game = self.game.take().filter(Game::is_running).or_else(|| game::running(&self.app));
+            } else if self.game_only {
                 self.game = game::heard().or(self.game.take().filter(Game::is_running));
             }
             if let Some(game) = self.game {
@@ -314,8 +358,8 @@ impl Track {
                 }
                 return self.collect();
             }
-            if self.game_only {
-                // Nobody's playing, and whatever is heard now isn't a game's.
+            if self.game_only || !self.app.is_empty() {
+                // Nobody's playing, and whatever is heard now isn't what was asked for.
                 self.device = None;
                 return Ok(());
             }
@@ -524,6 +568,26 @@ mod tests {
         // Nonsense isn't believed however often it's said.
         for n in 7400..7500 { assert!(read(&mut o, n, 2 * SECOND).is_none()); }
         assert_eq!(o.ahead, Offset::MOST);
+    }
+
+    #[test]
+    fn loudness_is_in_decibels() {
+        let p = |v: i16| Packet { pts: 0, key: false, data: [v.to_le_bytes(), 0i16.to_le_bytes()].concat().into() };
+        assert_eq!(loudest([].iter()), -100.0);
+        assert_eq!(loudest([p(0)].iter()), -100.0);
+        assert_eq!(loudest([p(3), p(i16::MIN)].iter()), 0.0);
+        assert!((loudest([p(33)].iter()) + 60.0).abs() < 0.1);
+    }
+
+    /// Listens to this PC for a moment, so it only runs when asked.
+    #[test]
+    #[ignore]
+    fn this_pc_is_heard() {
+        super::super::com();
+        println!("{:?}", speakers().map(|s| s.into_iter().filter_map(game::path).collect::<Vec<_>>()));
+        let (start, mut all) = (std::time::Instant::now(), vec![]);
+        meter(&Hear { sound: true, game_only: false, app: String::new(), mic: false, mic_device: String::new() }, &AtomicBool::new(false), |l| { all.push(l); all.len() < 30 });
+        println!("{:.1} a second, {:?}", 30.0 / start.elapsed().as_secs_f64(), &all[..5]);
     }
 
     /// A tone as a device with a clock of its own would send it: packets come every `every` instead of 10 ms.

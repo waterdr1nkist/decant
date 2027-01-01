@@ -1,29 +1,96 @@
-import type { Mark } from '../lib/api'
+import type { Mark, Stroke } from '../lib/api'
 import type { Photo } from './bench.svelte'
+import { coarse, isLit, tones } from './tone'
 
 export type Back = { kind: 'keep' | 'clear' | 'colour' | 'blur'; colour: string }
 
-/** Draws a photo as it will be saved, w by h real pixels. The mark goes on the part that's kept. */
-export function draw(el: HTMLCanvasElement, p: Photo, w: number, h: number, back: Back, mark: Mark | null) {
+const sheet = (w: number, h: number, read = false) => { const el = new OffscreenCanvas(Math.max(1, w), Math.max(1, h)); return { el, g: el.getContext('2d', { willReadFrequently: read })! } }
+
+/** What one photo looks like under the brush, and with its strokes so far. Only one is on the bench, so only one is kept. */
+let kept: { img: ImageBitmap; w: number; h: number; coarse: Map<string, OffscreenCanvas>; done: Stroke[]; on: ReturnType<typeof sheet> } | null = null
+/** The whole picture in squares, or blurred, as hide() in photos.rs makes it. */
+function rough(img: ImageBitmap, w: number, h: number, s: Stroke) {
+  const size = coarse(w, h, s.size), step = s.pixels ? Math.round(size) : Math.max(1, size / 4)
+  const cols = Math.ceil(w / step), rows = Math.ceil(h / step), small = sheet(cols, rows), out = sheet(w, h)
+  small.g.imageSmoothingQuality = 'high'
+  if (!s.pixels) small.g.filter = 'blur(4px)'
+  // Once a little too large, so that the edges don't fade.
+  const over = s.pixels ? 1 : 12
+  small.g.drawImage(img, -over, -over, cols + over * 2, rows + over * 2)
+  small.g.drawImage(img, 0, 0, w / step, h / step)
+  out.g.imageSmoothingEnabled = !s.pixels
+  out.g.drawImage(small.el, 0, 0, cols * step, rows * step)
+  return out.el
+}
+function brush(g: OffscreenCanvasRenderingContext2D, img: ImageBitmap, w: number, h: number, s: Stroke, had: Map<string, OffscreenCanvas>) {
+  const key = `${s.pixels} ${s.size}`, mask = sheet(w, h), m = mask.g
+  if (!had.has(key)) had.set(key, rough(img, w, h, s))
+  m.lineCap = m.lineJoin = 'round'
+  m.lineWidth = s.size * Math.min(w, h)
+  m.beginPath()
+  // A line that goes nowhere still leaves a dot.
+  s.points.forEach(([x, y], i) => { if (!i) m.moveTo(x * w, y * h); m.lineTo(x * w, y * h) })
+  m.stroke()
+  m.globalCompositeOperation = 'source-in'
+  m.drawImage(had.get(key)!, 0, 0)
+  g.drawImage(mask.el, 0, 0)
+}
+/** The photo as it came, with what's hidden and its light. Turning, cropping and everything else comes after that. */
+function ground(p: Photo, w: number, h: number): CanvasImageSource {
+  const { hide } = p.look, img = p.pic!.img
+  let on: CanvasImageSource = img
+  if (hide.length) {
+    const before = hide.slice(0, -1)
+    if (kept?.img !== img || kept.w !== w || kept.h !== h || kept.done.length > before.length || kept.done.some((s, i) => s !== before[i])) {
+      kept = { img, w, h, coarse: kept?.img === img && kept.w === w && kept.h === h ? kept.coarse : new Map(), done: [], on: sheet(w, h) }
+      kept.on.g.drawImage(img, 0, 0, w, h)
+    }
+    // Every stroke but the last, which may still be growing.
+    for (const s of before.slice(kept.done.length)) { brush(kept.on.g, img, w, h, s, kept.coarse); kept.done.push(s) }
+    const all = sheet(w, h)
+    all.g.drawImage(kept.on.el, 0, 0)
+    brush(all.g, img, w, h, hide.at(-1)!, kept.coarse)
+    on = all.el
+  } else kept = null
+  if (!isLit(p.look)) return on
+  const lit = sheet(w, h, true), t = tones(p.look)
+  lit.g.drawImage(on, 0, 0, w, h)
+  const all = lit.g.getImageData(0, 0, lit.el.width, lit.el.height), d = all.data
+  for (let i = 0; i < d.length; i += 4) { d[i] = t[d[i]]; d[i + 1] = t[d[i + 1]]; d[i + 2] = t[d[i + 2]] }
+  lit.g.putImageData(all, 0, 0)
+  return lit.el
+}
+
+/** Draws a photo as it will be saved, w by h real pixels. The mark goes on the part that's kept. `before` is how it was, only turned the same way. */
+export function draw(el: HTMLCanvasElement, p: Photo, w: number, h: number, back: Back, mark: Mark | null, before = false) {
   el.width = w; el.height = h
-  const g = el.getContext('2d')!
-  const put = (img: ImageBitmap) => {
+  const g = el.getContext('2d')!, { turn, flip, crop } = p.look, img = p.pic!.img
+  const [a, b] = turn % 2 ? [h, w] : [w, h]
+  const put = (what: CanvasImageSource) => {
     g.save()
     g.translate(w / 2, h / 2)
-    g.rotate((p.turn * Math.PI) / 2)
-    if (p.flip) g.scale(-1, 1)
-    const [a, b] = p.turn % 2 ? [h, w] : [w, h]
-    g.drawImage(img, -a / 2, -b / 2, a, b)
+    g.rotate((turn * Math.PI) / 2)
+    if (flip) g.scale(-1, 1)
+    g.drawImage(what, -a / 2, -b / 2, a, b)
     g.restore()
   }
   g.imageSmoothingQuality = 'high'
-  const cut = back.kind !== 'keep' && p.alone
-  if (cut) {
+  if (before) return put(img)
+  // No larger than what there is to draw from.
+  const k = Math.min(1, img.width / a), gw = Math.max(1, Math.round(a * k)), gh = Math.max(1, Math.round(b * k)), on = ground(p, gw, gh)
+  if (back.kind !== 'keep' && p.alone) {
     if (back.kind === 'colour') { g.fillStyle = back.colour; g.fillRect(0, 0, w, h) }
-    if (back.kind === 'blur') { g.filter = `blur(${Math.max(w, h) / 60}px)`; put(p.pic!.img); g.filter = 'none' }
-    put(p.alone!)
-  } else put(p.pic!.img)
-  if (mark?.text.trim()) stamp(g, mark, p.crop ? [p.crop.x * w, p.crop.y * h, p.crop.w * w, p.crop.h * h] : [0, 0, w, h])
+    if (back.kind === 'blur') { g.filter = `blur(${Math.max(w, h) / 60}px)`; put(on); g.filter = 'none' }
+    if (on === img) put(p.alone)
+    else {
+      const top = sheet(gw, gh)
+      top.g.drawImage(on, 0, 0, gw, gh)
+      top.g.globalCompositeOperation = 'destination-in'
+      top.g.drawImage(p.alone, 0, 0, gw, gh)
+      put(top.el)
+    }
+  } else put(on)
+  if (mark?.text.trim()) stamp(g, mark, crop ? [crop.x * w, crop.y * h, crop.w * w, crop.h * h] : [0, 0, w, h])
 }
 
 /** The same sums as stamp() in photos.rs, so what you see is what's saved. */

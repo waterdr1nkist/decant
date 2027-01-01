@@ -11,7 +11,7 @@
   import { lens } from '../lib/glass'
   import { compressWith, discord, settings } from '../lib/settings.svelte'
   import Film from '../edit/Film.svelte'
-  import { open, type Source } from '../edit/source.svelte'
+  import { holds, open, type Source } from '../edit/source.svelte'
   import Wave from '../edit/Wave.svelte'
   import { letter } from '../lib/keynames'
   let { clip, step, remove, copy }: { clip: Clip; step: (by: number) => void; remove: () => void; copy: () => void } = $props()
@@ -28,6 +28,7 @@
   const long = $derived(src?.info.duration ?? 0)
   const scale = $derived(long ? wide / long : 0)
   const name = untrack(() => clip.name)
+  onDestroy(holds(() => (src ? [src] : [])))
   open(untrack(() => clip.path), name, true).then((s) => {
     if (!s.video) { trouble = 'This file has no picture.'; return }
     src = s

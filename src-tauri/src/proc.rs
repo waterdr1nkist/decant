@@ -5,9 +5,10 @@ use std::io::{BufRead, BufReader, Read};
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// Errors are sentences meant for the person using the app.
@@ -80,7 +81,16 @@ impl Ctx {
 pub fn run(cmd: &mut Command, ctx: &Ctx, on_line: impl FnMut(&str)) -> Res { run_with(cmd, None, ctx, on_line) }
 
 /// The same, for a tool that's told something through its input.
-pub fn run_with(cmd: &mut Command, say: Option<&str>, ctx: &Ctx, mut on_line: impl FnMut(&str)) -> Res {
+pub fn run_with(cmd: &mut Command, say: Option<&str>, ctx: &Ctx, on_line: impl FnMut(&str)) -> Res { go(cmd, say, ctx, |out| each_line(out, on_line)) }
+
+/// The same, for a tool that answers with a file instead of lines.
+pub fn bytes(cmd: &mut Command, ctx: &Ctx) -> Res<Vec<u8>> {
+    let mut all = vec![];
+    go(cmd, None, ctx, |mut out| { let _ = out.read_to_end(&mut all); })?;
+    Ok(all)
+}
+
+fn go(cmd: &mut Command, say: Option<&str>, ctx: &Ctx, listen: impl FnOnce(std::process::ChildStdout)) -> Res {
     ctx.check()?;
     cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY);
     if say.is_some() { cmd.stdin(Stdio::piped()); }
@@ -92,14 +102,7 @@ pub fn run_with(cmd: &mut Command, say: Option<&str>, ctx: &Ctx, mut on_line: im
         .map_err(|e| format!("Couldn't start {name}: {e}"))?;
 
     full_speed(child.as_raw_handle());
-
-    // The tool and anything it starts live in one Windows job. Closing it ends them all,
-    // which also happens by itself if Decant crashes.
-    let mut limits = win32job::ExtendedLimitInfo::new();
-    limits.limit_kill_on_job_close();
-    let job = win32job::Job::create_with_limit_info(&limits)
-        .ok()
-        .filter(|j| j.assign_process(child.as_raw_handle() as isize).is_ok());
+    let job = leash(&child);
 
     let finished = Arc::new(AtomicBool::new(false));
     let watcher = std::thread::spawn({
@@ -114,19 +117,9 @@ pub fn run_with(cmd: &mut Command, say: Option<&str>, ctx: &Ctx, mut on_line: im
 
     // If it stops listening, what it prints says why.
     if let (Some(text), Some(mut input)) = (say, child.stdin.take()) { let _ = std::io::Write::write_all(&mut input, text.as_bytes()); }
-    let stderr = child.stderr.take().unwrap();
-    let errors = std::thread::spawn(move || {
-        let mut tail: VecDeque<String> = VecDeque::new();
-        each_line(stderr, |l| {
-            if !l.trim().is_empty() {
-                tail.push_back(l.trim().to_string());
-                if tail.len() > 6 { tail.pop_front(); }
-            }
-        });
-        Vec::from(tail).join("\n")
-    });
+    let errors = last_words(child.stderr.take().unwrap());
 
-    each_line(child.stdout.take().unwrap(), |l| on_line(l));
+    listen(child.stdout.take().unwrap());
     let status = child.wait();
     finished.store(true, Ordering::Relaxed);
     let _ = watcher.join();
@@ -138,6 +131,61 @@ pub fn run_with(cmd: &mut Command, say: Option<&str>, ctx: &Ctx, mut on_line: im
         _ => Err(tail),
     }
 }
+
+/// A tool and anything it starts live in one Windows job. Letting go of it ends them all, which also happens by itself if Decant crashes.
+pub fn leash(child: &Child) -> Option<win32job::Job> {
+    let mut limits = win32job::ExtendedLimitInfo::new();
+    limits.limit_kill_on_job_close();
+    win32job::Job::create_with_limit_info(&limits).ok().filter(|j| j.assign_process(child.as_raw_handle() as isize).is_ok())
+}
+
+/// Listens to what a tool complains about, and keeps the last few lines. They're there once the tool has ended.
+pub fn last_words(errors: impl Read + Send + 'static) -> JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut tail: VecDeque<String> = VecDeque::new();
+        each_line(errors, |l| {
+            if !l.trim().is_empty() {
+                tail.push_back(l.trim().to_string());
+                if tail.len() > 6 { tail.pop_front(); }
+            }
+        });
+        Vec::from(tail).join("\n")
+    })
+}
+
+/// Windows' components, for as long as a thread needs them. Anything made with them has to go first, so this is made first.
+pub struct Com(bool);
+impl Com {
+    pub fn start() -> Self {
+        use windows::Win32::System::Com::{CoIncrementMTAUsage, CoInitializeEx, COINIT_MULTITHREADED};
+        // What's shared between threads stays loaded for good. Otherwise the last thread to leave would take it from the next one.
+        static STAY: std::sync::Once = std::sync::Once::new();
+        STAY.call_once(|| { let _ = unsafe { CoIncrementMTAUsage() }; });
+        Com(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok())
+    }
+}
+impl Drop for Com { fn drop(&mut self) { if self.0 { unsafe { windows::Win32::System::Com::CoUninitialize() } } } }
+
+/// Lets a few in at a time. The others wait, and can still be cancelled while they do.
+pub struct Gate { inside: Mutex<usize>, left: Condvar, room: usize }
+pub struct Inside<'a>(&'a Gate);
+impl Gate {
+    pub const fn new(room: usize) -> Self { Gate { inside: Mutex::new(0), left: Condvar::new(), room } }
+    pub fn enter(&self, ctx: &Ctx) -> Res<Inside<'_>> {
+        let mut n = self.inside.lock().unwrap_or_else(|p| p.into_inner());
+        while *n >= self.room {
+            ctx.check()?;
+            n = self.left.wait_timeout(n, Duration::from_millis(100)).unwrap_or_else(|p| p.into_inner()).0;
+        }
+        ctx.check()?;
+        *n += 1;
+        Ok(Inside(self))
+    }
+}
+impl Drop for Inside<'_> { fn drop(&mut self) { *self.0.inside.lock().unwrap_or_else(|p| p.into_inner()) -= 1; self.0.left.notify_one(); } }
+
+/// For what the editor draws while somebody waits: film strips, waves and loudness. Ten files dropped at once would otherwise start dozens of tools.
+pub static LOOKS: Gate = Gate::new(3);
 
 /// Battery saver, or energy saver on Windows 11.
 pub fn saving_power() -> bool {
@@ -215,4 +263,23 @@ pub fn stem(path: &Path) -> String {
 
 pub fn ext(path: &Path) -> String {
     path.extension().unwrap_or_default().to_string_lossy().to_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_so_many_get_in() {
+        static GATE: Gate = Gate::new(2);
+        let ctx = Ctx::silent();
+        let (a, _b) = (GATE.enter(&ctx).unwrap(), GATE.enter(&ctx).unwrap());
+        let gone = Ctx::silent();
+        gone.cancel.store(true, Ordering::Relaxed);
+        assert_eq!(GATE.enter(&gone).err().unwrap(), CANCELLED);
+        let next = std::thread::spawn(move || GATE.enter(&ctx).is_ok());
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(!next.is_finished());
+        drop(a);
+        assert!(next.join().unwrap());
+    }
 }

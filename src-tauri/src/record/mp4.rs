@@ -491,7 +491,7 @@ mod tests {
         assert!(trouble.is_none() && made.len() == 1, "{trouble:?} {made:?}");
         let i = crate::media::probe(&made[0]).unwrap();
         assert_eq!(i.tracks, ["Mix", "PC audio", "Microphone"]);
-        let loud = |track| crate::sound::wave(&made[0], track, i.duration).unwrap()[200..800].iter().copied().max().unwrap();
+        let loud = |track| crate::sound::wave(&made[0], track, i.duration, &crate::proc::Ctx::silent()).unwrap()[200..800].iter().copied().max().unwrap();
         assert!(loud(0) > 150 && loud(1) == 0 && loud(2) > 150, "{} {} {}", loud(0), loud(1), loud(2));
         assert_eq!(chosen(&made[0]).into_iter().filter(|c| c.0).map(|c| c.1).collect::<Vec<_>>(), [true, false, false]);
         assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1, "the parts are gone");

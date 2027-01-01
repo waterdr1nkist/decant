@@ -103,12 +103,17 @@ const defaults = {
   rename: { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0, lowerExt: false } as Rule,
   record: {
     source: { kind: 'screen', id: '' }, area: null, fps: 60, maxHeight: 0, quality: 1, hevc: false, cursor: true, sound: true, gameOnly: false,
-    mic: false, micDevice: '', micVolume: 100, separate: true,
+    mic: false, micDevice: '', micVolume: 100, separate: true, app: '',
   } as Capture,
   /** Minimises Decant while it records. */
   recordHide: true,
-  /** `then` is a preset's name: a small copy is made of every clip. */
-  clips: { on: false, screen: '', seconds: 30, onDisk: false, gamesOnly: false, gameSound: false, then: '' },
+  /** Counts to three before a recording starts. */
+  countdown: false,
+  /** Programs that count as games whatever they look like, and ones that never do, by file name without .exe. */
+  gameAllow: [] as string[],
+  gameIgnore: [] as string[],
+  /** `then` is a preset's name: a small copy is made of every clip. `most` is how many GB they may take together, or 0. */
+  clips: { on: false, screen: '', seconds: 30, onDisk: false, gamesOnly: false, gameSound: false, app: '', then: '', most: 0 },
   /** How the Clips page is sorted, and how loud it plays. */
   clipSort: 'new' as 'new' | 'old' | 'game' | 'big',
   clipVolume: 1,
@@ -118,6 +123,8 @@ const defaults = {
   /** Edits save themselves until they're exported. */
   drafts: true,
   speech: 'fast' as 'fast' | 'accurate',
+  /** The language that's spoken, as a short code. 'auto' finds out. */
+  spoken: 'auto',
   /** How vocals are separated. Empty until somebody chooses. */
   vocals: '' as '' | 'ai' | 'basic',
   /** `then` is a format to convert to, or "preset:" and a preset's name. */
@@ -155,6 +162,9 @@ function load(): Settings {
     if (!['system', 'light', 'slate', 'dark', 'oled'].includes(s.mode)) s.mode = 'system'
     if (!['auto', 'high', 'normal'].includes(s.contrast)) s.contrast = 'auto'
     if (!['new', 'old', 'game', 'big'].includes(s.clipSort)) s.clipSort = 'new'
+    for (const k of ['gameAllow', 'gameIgnore'] as const) s[k] = s[k].filter((n) => typeof n === 'string' && n !== '')
+    if (!(s.clips.most >= 0)) s.clips.most = 0
+    if (!/^([a-z]{2,3}|auto)$/.test(s.spoken)) s.spoken = 'auto'
     s.clipVolume = Math.max(0, Math.min(1, s.clipVolume))
     if (typeof s.pour !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.pour)) s.pour = null
     // A window from last time is long gone, and so is what an area was drawn on.

@@ -5,14 +5,14 @@ import { api, fileName, type Area, type JobUpdate, type Word, type Work } from '
 import { say, type Job } from '../lib/app.svelte'
 import { settings } from '../lib/settings.svelte'
 import type { Draft } from './drafts.svelte'
-import { open, type Keep, type Source } from './source.svelte'
+import { pauses, SHORT, slice, srt, type Range } from './cuts'
+import { type Shape } from '../lib/crop'
+import { holds, open, release, type Keep, type Source } from './source.svelte'
 
 /** Who wants to know how each slow step is going. */
 const waiting = new Map<string, (note: string, progress: number | null) => void>()
 listen<JobUpdate>('job', ({ payload: u }) => { if (u.state === 'running') waiting.get(u.id)?.(u.text, u.progress) })
 
-export const SHAPES = { whole: 'None', free: 'Free', '16:9': '16:9 (landscape)', '9:16': '9:16 (vertical)', '1:1': '1:1 (square)', '4:5': '4:5 (portrait)' } as const
-export type Shape = keyof typeof SHAPES
 /** `start` and `end` are seconds into the file. */
 export type Clip = { id: number; path: string; start: number; end: number; gain: number; shape: Shape; crop: Area | null }
 /** A sound with a place of its own, `at` seconds into the edit. */
@@ -27,24 +27,17 @@ export type Piece = { key: string; source: Source; track: number; keep: Keep; st
 export type Track = { key: string; name: string; row: Row | Lane; lane: Lane | null; pieces: Piece[] }
 export type Line = { from: number; to: number; words: Word[]; source: Source; first: number }
 
-const SHORT = 0.05
+/** What's said in each file, by path. A list is never changed, only replaced, so steps to undo can share it. */
+type Words = Record<string, readonly Word[]>
+/** The edit as it was before a change. */
+type Step = { text: string; words: Words }
 let next = 1
-
-/** Width over height a chosen shape must keep, if any. */
-export const ratioOf = (s: Shape) => { const [a, b] = s.split(':').map(Number); return b ? a / b : null }
-/** The box a shape starts with, on a picture this big. */
-export function boxFor(s: Shape, w: number, h: number, was: Area | null): Area | null {
-  const ratio = ratioOf(s)
-  if (s === 'whole') return null
-  if (!ratio) return was ?? { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }
-  // The biggest box of that shape, in the middle.
-  const k = (ratio * h) / w, bw = Math.min(1, k), bh = Math.min(1, 1 / k)
-  return { x: (1 - bw) / 2, y: (1 - bh) / 2, w: bw, h: bh }
-}
 
 export class Edit {
   kind: 'video' | 'sound' = 'video'
   #data = $state<Data>({ clips: [], rows: [], lanes: [], captions: false })
+  /** Belongs to #data and is undone with it. It's apart because a talk has ten thousand words, and there are a hundred steps to undo. */
+  #words = $state.raw<Words>({})
   sources = $state.raw<Record<string, Source>>({})
   /** Where the marker is, in seconds into the edit. */
   now = $state(0)
@@ -58,14 +51,16 @@ export class Edit {
   levels = $state.raw<Record<string, number>>({})
   /** Something slow is being worked out: what, how far along, and how to stop it. `note` is the engine's own words for the step it's on. */
   busy = $state<{ id: string; text: string; note?: string; progress: number | null } | null>(null)
-  #past = $state.raw<string[]>([])
-  #future = $state.raw<string[]>([])
+  #past = $state.raw<Step[]>([])
+  #future = $state.raw<Step[]>([])
   #held = false
   /** Which unfinished edit this is saved as. 0 until there's something to save. See drafts.svelte.ts. */
   draft = 0
   /** What was last exported, and the job doing it. */
   made = $state.raw<{ mark: string; job: Job } | null>(null)
-  constructor(kind: 'video' | 'sound') { this.kind = kind }
+  /** The project file it was opened from or saved to. */
+  file = $state<string | null>(null)
+  constructor(kind: 'video' | 'sound') { this.kind = kind; holds(() => Object.values(this.sources)) }
 
   get clips() { return this.#data.clips }
   get lanes() { return this.#data.lanes }
@@ -141,7 +136,7 @@ export class Edit {
       const source = this.sources[c.path], shift = this.starts[i] - c.start
       let said: { w: Word; n: number }[] = []
       const end = () => { if (said.length) out.push(...share(said).map((l) => ({ from: l[0].w.from, to: l.at(-1)!.w.to, words: l.map((x) => x.w), source, first: l[0].n }))); said = [] }
-      source?.words?.forEach((w, n) => {
+      this.#words[c.path]?.forEach((w, n) => {
         const mid = (w.from + w.to) / 2
         if (mid < c.start || mid >= c.end) return end()
         const last = said.at(-1)?.w, from = Math.max(w.from, c.start) + shift
@@ -153,29 +148,60 @@ export class Edit {
     })
     return out
   })
-  heard = $derived(this.#data.clips.some((c) => this.sources[c.path]?.words))
+  heard = $derived(this.#data.clips.some((c) => this.#words[c.path]))
+  /** Whether nobody has listened to this file yet. */
+  unheard(path: string) { return !this.#words[path] }
   /** Changes what a line says. The new words share its time by how long they are. */
   rewrite(line: Line, text: string) {
-    const words = line.source.words
-    if (!words) return
+    const path = line.source.path, words = this.#words[path]
+    if (!words || text.trim() === said(line)) return
     const old = words.slice(line.first, line.first + line.words.length)
     const fresh = text.trim().split(/\s+/).filter(Boolean)
     const from = old[0].from, all = fresh.reduce((a, w) => a + w.length + 1, 0), long = old.at(-1)!.to - from
     let at = from
-    line.source.words = [...words.slice(0, line.first), ...fresh.map((w) => { const a = at; at += (long * (w.length + 1)) / all; return { from: a, to: at, text: w } }), ...words.slice(line.first + old.length)]
+    const now = [...words.slice(0, line.first), ...fresh.map((w) => { const a = at; at += (long * (w.length + 1)) / all; return { from: a, to: at, text: w } }), ...words.slice(line.first + old.length)]
+    this.do(() => (this.#words = { ...this.#words, [path]: now }))
   }
-  async listen() {
+  /**
+   * Finds out what's said in every file that hasn't been listened to, or in all of them `again`. `row` is the audio track to listen to, counted
+   * as the timeline shows them. Without one it's the microphone, when it has a track to itself: that's where the voice is clearest.
+   */
+  async listen(again = false, row: number | null = null) {
+    const fresh: Words = {}
     for (const path of new Set(this.#data.clips.map((c) => c.path))) {
       const s = this.sources[path]
-      if (s.words || !s.info.tracks.length) continue
-      // The microphone, when it has a track to itself: that's where the voice is clearest.
-      const mic = s.tracks.find((t) => t.name === 'Microphone')
-      const found = await this.#slow('Transcribing', (id) => api.hearWords(id, path, mic?.index ?? 0, settings.speech))
+      if ((!again && this.#words[path]) || !s.info.tracks.length) continue
+      const from = (row === null ? undefined : s.tracks[row]) ?? s.tracks.find((t) => t.name === 'Microphone')
+      const found = await this.#slow('Transcribing', (id) => api.hearWords(id, path, from?.index ?? 0, settings.speech, settings.spoken))
       if (!found) return false
-      s.words = found
+      fresh[path] = s.words = found
+      if (!again) this.#learn({ [path]: found })
     }
+    if (again && Object.keys(fresh).length) this.do(() => (this.#words = { ...this.#words, ...fresh }))
     return true
   }
+  /** What was found out for the first time isn't a change somebody made, so undoing the last one doesn't forget it. */
+  #learn(words: Words) {
+    const add = (w: Words) => ({ ...words, ...w })
+    this.#words = add(this.#words)
+    this.#past = this.#past.map((s) => ({ ...s, words: add(s.words) }))
+    this.#future = this.#future.map((s) => ({ ...s, words: add(s.words) }))
+  }
+
+  /** Takes several stretches out at once, as one change. Returns how many there were. */
+  cutAll(gone: Range[]) {
+    if (!gone.length) return 0
+    const at = Math.min(...gone.map((g) => g[0])), here = this.now
+    this.do(() => (this.#data.clips = slice(this.#data.clips, gone, () => next++)))
+    // The marker stays on the same picture, or goes to the cut if that's gone.
+    const before = gone.reduce((n, [a, b]) => n + Math.max(0, Math.min(here, b) - a), 0)
+    this.now = Math.max(0, Math.min(this.length, here < at ? here : here - before))
+    return gone.length
+  }
+  cutLine(line: Line) { return this.cutAll([[line.from, line.to]]) }
+  cutPauses() { return this.cutAll(pauses(this.#data.clips.map((c) => ({ start: c.start, end: c.end, words: this.#words[c.path] as Word[] | undefined })))) }
+  /** What's said as subtitles, with every correction. */
+  get srt() { return srt(this.lines.map((l) => ({ from: l.from, to: l.to, text: said(l) }))) }
   /** Takes the voice out of a track, or puts it back. Says so if the basic method can't, because both sides are the same. */
   async keep(track: Track, keep: Keep): Promise<'mono' | void> {
     let mono = false
@@ -185,7 +211,7 @@ export class Edit {
       if (p.source.split[key]) continue
       const made = await this.#slow(what === 'voice' ? 'Keeping only vocals' : 'Removing vocals', (id) => api.splitVocals(id, p.source.path, p.track, what === 'voice', how === 'ai'), (e) => (mono = /^This audio is mono/.test(e)))
       if (!made) return mono ? 'mono' : undefined
-      p.source.split = { ...p.source.split, [key]: made }
+      p.source.parted(key, made)
     }
     this.do(() => { this.#own(track).keep = keep })
   }
@@ -208,7 +234,7 @@ export class Edit {
 
   // ---------------------------------------------------------------- changing it
 
-  #keep() { return JSON.stringify($state.snapshot(this.#data)) }
+  #keep(): Step { return { text: JSON.stringify($state.snapshot(this.#data)), words: this.#words } }
   /** Makes a change that can be taken back. */
   do(change: () => void) {
     if (!this.#held) { this.#past = [...this.#past.slice(-99), this.#keep()]; this.#future = [] }
@@ -220,7 +246,8 @@ export class Edit {
   release() {
     this.#held = false
     // Picking something up and putting it back isn't a change.
-    if (this.#past.at(-1) === this.#keep()) this.#past = this.#past.slice(0, -1)
+    const was = this.#past.at(-1), now = this.#keep()
+    if (was && was.text === now.text && was.words === now.words) this.#past = this.#past.slice(0, -1)
   }
   get canUndo() { return this.#past.length > 0 }
   get canRedo() { return this.#future.length > 0 }
@@ -229,7 +256,8 @@ export class Edit {
     if (!to) return
     const was = this.#keep()
     if (from === 'past') { this.#past = list.slice(0, -1); this.#future = [...this.#future, was] } else { this.#future = list.slice(0, -1); this.#past = [...this.#past, was] }
-    this.#data = JSON.parse(to)
+    this.#data = JSON.parse(to.text)
+    this.#words = to.words
     this.now = Math.min(this.now, this.length)
   }
   undo() { this.#step('past') }
@@ -248,6 +276,8 @@ export class Edit {
     if (!good.length) return
     if (this.kind === 'video' && this.empty && !good.some((s) => s.video && how === 'join')) return say('Add a video first. Then you can drop sounds onto it.', true)
     this.sources = { ...this.sources, ...Object.fromEntries(good.map((s) => [s.path, s])) }
+    // A file somebody listened to earlier still has its words.
+    this.#learn(Object.fromEntries(good.filter((s) => s.words).map((s) => [s.path, s.words!])))
     this.do(() => {
       for (const s of good) {
         const apart = how === 'track' || (this.kind === 'video' && !s.video)
@@ -297,12 +327,7 @@ export class Edit {
         if (!lane.items.length) this.#data.lanes = this.#data.lanes.filter((l) => l !== lane)
         return
       }
-      const starts = this.starts
-      this.#data.clips = this.#data.clips.flatMap((c, n) => {
-        const a = starts[n], b = a + c.end - c.start
-        if (to <= a || from >= b) return [c]
-        return [{ ...c, end: c.start + Math.max(0, from - a) }, { ...c, id: next++, start: c.start + Math.min(b, to) - a }].filter((p) => p.end - p.start > SHORT)
-      })
+      this.#data.clips = slice(this.#data.clips, [[from, to]], () => next++)
     })
     this.now = Math.min(from, this.length)
   }
@@ -336,32 +361,62 @@ export class Edit {
       if ('at' in p) p.at += p.start - was
     } else p.end = Math.max(Math.min(long, t), p.start + 0.1)
   }
-  clear() { this.playing = false; this.do(() => (this.#data = { clips: [], rows: [], lanes: [], captions: false })); this.now = 0; this.chosen = null }
+  /** Starts over. One step back brings everything up to here back, and files only older steps knew are let go of. */
+  clear() {
+    this.playing = false
+    this.#past = []
+    this.do(() => { this.#data = { clips: [], rows: [], lanes: [], captions: false }; this.#words = {} })
+    this.now = 0
+    this.chosen = null
+    this.file = null
+    this.#tidy()
+  }
+  /** Lets go of files that no step back or forward leads to. */
+  #tidy() {
+    const all = [this.#keep(), ...this.#past, ...this.#future].map((s) => s.text), used = (p: string) => all.some((t) => t.includes(JSON.stringify(p)))
+    const gone = Object.values(this.sources).filter((s) => !used(s.path))
+    if (!gone.length) return
+    this.sources = Object.fromEntries(Object.entries(this.sources).filter(([p]) => used(p)))
+    release(gone)
+  }
 
   // ---------------------------------------------------------------- keeping it
 
   /** Everything about it as text. Two edits that read the same are the same. */
-  mark() { return this.#keep() }
-  pack() { return $state.snapshot(this.#data) as Data }
+  mark() { const s = this.#keep(); return s.text + Object.values(s.words).map(numbered).join() }
+  get words() { return this.#words }
+  /** Everything needed to carry on with it another time. */
+  pack(): Pick<Draft, 'data' | 'names' | 'words' | 'split'> {
+    const data = $state.snapshot(this.#data) as Data, paths = new Set([...data.clips, ...data.lanes.flatMap((l) => l.items)].map((p) => p.path))
+    const used = Object.entries(this.sources).filter(([p]) => paths.has(p))
+    return {
+      data, names: Object.fromEntries(used.map(([p, s]) => [p, s.name])), words: Object.fromEntries(used.filter(([p]) => this.#words[p]).map(([p]) => [p, this.#words[p] as Word[]])),
+      split: Object.fromEntries(used.filter(([, s]) => Object.keys(s.split).length).map(([p, s]) => [p, s.split])),
+    }
+  }
   /** Something has been done to it that would be a shame to lose. A file that was only opened isn't that. */
   get worth() {
     const d = this.#data, [c] = d.clips
     return !!c && (d.clips.length > 1 || d.lanes.length > 0 || !!c.crop || !!c.gain || c.start > 0.01 || c.end < (this.sources[c.path]?.info.duration ?? 0) - 0.05
-      || d.rows.some((r) => r.gain || r.mute || r.keep !== 'all') || d.clips.some((c) => this.sources[c.path]?.words))
+      || d.rows.some((r) => r.gain || r.mute || r.keep !== 'all') || d.clips.some((c) => this.#words[c.path]))
   }
   /** Carries on with an unfinished edit. Returns what couldn't be found, or nothing if it's all there. */
-  async resume(d: Draft): Promise<{ names: string[]; all: boolean } | null> {
+  async resume(d: Pick<Draft, 'data' | 'names' | 'words' | 'split'> & { id: number }): Promise<{ names: string[]; all: boolean } | null> {
     const data = structuredClone($state.snapshot(d.data)) as Data
     const paths = [...new Set([...data.clips, ...data.lanes.flatMap((l) => l.items)].map((p) => p.path))], got: Record<string, Source> = {}
     const there = await api.stillThere(paths)
     for (const [i, p] of paths.entries()) if (there[i]) try { got[p] = await open(p, d.names[p] ?? fileName(p)) } catch { /* it can't be read any more */ }
     const names = paths.filter((p) => !got[p]).map((p) => d.names[p] ?? fileName(p))
-    data.clips = data.clips.filter((c) => got[c.path])
-    for (const l of data.lanes) l.items = l.items.filter((i) => got[i.path])
+    // Something else may be in a file's place by now, and be shorter.
+    const fits = (p: Clip | Extra) => { const s = got[p.path]; if (s) p.end = Math.min(p.end, s.info.duration); return !!s && p.end - p.start > SHORT }
+    data.clips = data.clips.filter((c) => fits(c) && (this.kind === 'video' ? got[c.path].video : got[c.path].tracks.length > 0))
+    for (const l of data.lanes) l.items = l.items.filter((i) => fits(i) && got[i.path].info.tracks.length > i.track)
     data.lanes = data.lanes.filter((l) => l.items.length)
     if (!data.clips.length) return { names, all: true }
+    const words: Words = {}
     for (const [p, s] of Object.entries(got)) {
-      s.words ??= d.words[p] ?? null
+      const w = d.words[p] ?? s.words
+      if (w) words[p] = w
       // Separated vocals are only kept for a few days.
       const split = Object.entries(d.split[p] ?? {}), left = await api.stillThere(split.map(([, f]) => f))
       const good = split.filter((_, i) => left[i])
@@ -372,7 +427,10 @@ export class Edit {
     this.playing = false
     this.sources = { ...this.sources, ...got }
     this.#data = data
+    this.#words = words
     this.#past = []; this.#future = []; this.made = null
+    this.file = null
+    this.#tidy()
     this.now = 0
     this.chosen = null
     this.draft = names.length ? 0 : d.id
@@ -398,7 +456,7 @@ export class Edit {
       clips: video ? this.#data.clips.map((c) => ({ src: c.path, start: c.start, end: c.end, crop: c.crop })) : [],
       rows: this.tracks.filter((t) => !t.row.mute).map((t) => ({ duck: t.lane?.duck ?? false, pieces: t.pieces.map((p) => { const [src, track] = p.source.from(p.track, p.keep); return { src, track, start: p.start, end: p.end, at: p.at, gain: p.gain } }) })),
       length: this.length, fadeIn: video ? 0 : s.fadeIn, fadeOut: video ? 0 : s.fadeOut, even: this.even,
-      captions: video && this.captions ? this.lines.map((l) => l.words.map((w, i) => ({ ...w, text: w.text + (i < l.words.length - 1 ? gap(w.text, l.words[i + 1].text) : '') }))) : [],
+      captions: video && this.captions ? this.lines.map((l) => l.words.map((w, i) => ({ ...w, text: w.text + after(l, i) }))) : [],
       target: video ? 'mp4' : s.target, name: `${name} (${fit ? 'Discord' : this.plain ? 'trimmed' : 'edited'})`, gpu: settings.compress.gpu, fast: video && settings.fastTrim && this.plain && !fit,
     } }
   }
@@ -424,6 +482,13 @@ const free = (l: Lane, e: Extra) => l.items.every((i) => i.id === e.id || e.at >
 /** Chinese, Japanese and Thai don't put spaces between words. */
 const TIGHT = /[\u0e00-\u0e7f\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/
 export const gap = (a: string, b: string) => (TIGHT.test(a.slice(-1)) || TIGHT.test(b[0] ?? '') ? '' : ' ')
+/** What comes between a word and the next one in its line. */
+const after = (l: Line, i: number) => (l.words[i + 1] ? gap(l.words[i].text, l.words[i + 1].text) : '')
+/** A line as it reads. */
+export const said = (l: Line) => l.words.map((w, i) => w.text + after(l, i)).join('')
+/** Tells lists of words apart without reading them. */
+const numbers = new WeakMap<object, number>()
+const numbered = (w: object) => { if (!numbers.has(w)) numbers.set(w, next++); return numbers.get(w)! }
 
 export const cut = new Edit('video')
 export const mix = new Edit('sound')

@@ -5,14 +5,14 @@
 //! It works on a picture of the sound: 2560 tones by 256 moments, for both sides. It paints the music, and the voice is what's left.
 
 use crate::media;
+use crate::mind::{About, Mind};
 use crate::net;
-use crate::proc::{plain, Ctx, Res};
-use crate::vocals::{Fft, Hear, Keep, C, NONE};
+use crate::proc::{plain, Com, Ctx, Res};
+use crate::vocals::{Fft, Hear, Keep, C};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
-use std::time::Instant;
-use windows::core::HSTRING;
-use windows::AI::MachineLearning::{LearningModel, LearningModelBinding, LearningModelDevice, LearningModelDeviceKind, LearningModelSession, LearningModelSessionOptions, TensorFloat};
+use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
+use std::time::Duration;
+use windows::AI::MachineLearning::LearningModel;
 use windows::Storage::Streams::{DataWriter, InMemoryRandomAccessStream, RandomAccessStreamReference};
 
 const MODEL: (&str, u64, &str) = ("UVR-MDX-NET-Inst_HQ_4.onnx", 59_074_650, "af6de857b80f3ea7c4fd7b0380e7138f5ecf91da3e5f140c463b5aa6d927636f");
@@ -182,90 +182,46 @@ fn open(file: &Path) -> Res<LearningModel> {
     load().map_err(say)
 }
 
-struct Runner { session: LearningModelSession, input: HSTRING, output: HSTRING }
-impl Drop for Runner { fn drop(&mut self) { let _ = self.session.Close(); } }
-impl Runner {
-    fn new(file: &Path, card: bool) -> Res<Self> {
-        let model = open(file)?;
-        let make = || {
-            let device = LearningModelDevice::Create(if card { LearningModelDeviceKind::DirectXHighPerformance } else { LearningModelDeviceKind::Cpu })?;
-            let options = LearningModelSessionOptions::new()?;
-            options.SetBatchSizeOverride(1)?;
-            options.SetCloseModelOnSessionCreation(true)?;
-            let (input, output) = (model.InputFeatures()?.GetAt(0)?.Name()?, model.OutputFeatures()?.GetAt(0)?.Name()?);
-            Ok(Runner { session: LearningModelSession::CreateFromModelOnDeviceWithSessionOptions(&model, &device, &options)?, input, output })
-        };
-        make().map_err(say)
-    }
-    fn run(&self, picture: &[f32]) -> Res<Vec<f32>> {
-        let think = || -> windows::core::Result<Vec<f32>> {
-            let bind = LearningModelBinding::CreateFromSession(&self.session)?;
-            bind.Bind(&self.input, &TensorFloat::CreateFromShapeArrayAndDataArray(&[1, 4, TONES as i64, MOMENTS as i64], picture)?)?;
-            let out = self.session.Evaluate(&bind, &HSTRING::new())?.Outputs()?.Lookup(&self.output)?;
-            let view = windows::core::Interface::cast::<TensorFloat>(&out)?.GetAsVectorView()?;
-            let mut all = vec![0.0; view.Size()? as usize];
-            view.GetMany(0, &mut all)?;
-            Ok(all)
-        };
-        let all = think().map_err(say)?;
-        if all.len() != picture.len() || !all.iter().all(|v| v.is_finite()) { return Err("The AI model couldn't separate this audio. Try the basic method instead.".into()); }
-        Ok(all)
-    }
-}
+static ABOUT: About = About {
+    open: || open(&model()), shape: &[1, 4, TONES as i64, MOMENTS as i64], out: 4 * TONES * MOMENTS, slow: 1.0, say,
+    bad: "The AI model couldn't separate this audio. Try the basic method instead.", best: Mutex::new(None),
+};
 
-/// Runs the model wherever it's quicker. The graphics card gets one go to warm up. If it's still slow, the processor gets a go.
-/// Neither is kept afterwards, because it holds on to memory that a game may want.
-struct Mind { file: PathBuf, card: Option<Runner>, processor: Option<Runner>, goes: u32, took: f64 }
-impl Mind {
-    fn new(file: PathBuf) -> Self { let card = Runner::new(&file, true).ok(); Mind { file, card, processor: None, goes: 0, took: 0.0 } }
-    fn run(&mut self, picture: &mut Vec<f32>) -> Res {
-        self.goes += 1;
-        if let (Some(card), None) = (&self.card, &self.processor) {
-            let start = Instant::now();
-            match card.run(picture) {
-                Ok(out) => {
-                    self.took = start.elapsed().as_secs_f64();
-                    if self.goes == 2 && self.took > 1.0 { self.processor = Runner::new(&self.file, false).ok(); }
-                    *picture = out;
-                    return Ok(());
-                }
-                // An old card, or one that ran out of memory.
-                Err(_) => self.card = None,
-            }
+/// One at a time: two would both fetch the model and fight over the graphics card. One that was cancelled may still be finishing
+/// its last picture when the next one starts.
+fn turn(ctx: &Ctx) -> Res<MutexGuard<'static, ()>> {
+    static ONE: Mutex<()> = Mutex::new(());
+    loop {
+        match ONE.try_lock() {
+            Ok(one) => return Ok(one),
+            Err(TryLockError::Poisoned(p)) => return Ok(p.into_inner()),
+            Err(TryLockError::WouldBlock) => { ctx.check()?; std::thread::sleep(Duration::from_millis(50)); }
         }
-        if self.processor.is_none() { self.processor = Some(Runner::new(&self.file, false)?); }
-        let start = Instant::now();
-        *picture = self.processor.as_ref().unwrap().run(picture)?;
-        if self.card.is_some() { if start.elapsed().as_secs_f64() > self.took { self.processor = None; self.goes = 9 } else { self.card = None } }
-        Ok(())
     }
 }
 
 /// Writes the music and the voice of a track as two FLACs.
 pub fn split(src: &Path, track: usize, music: &Path, voice: &Path, ctx: &Ctx) -> Res {
-    unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
-    let file = model();
-    {
-        // Two files started together shouldn't both fetch it.
-        static ONE: Mutex<()> = Mutex::new(());
-        let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
-        if !file.exists() { net::file(&format!("{SOURCE}{}", MODEL.0), MODEL.1, MODEL.2, &file, ctx, "Downloading the AI vocal remover (one time)")?; }
-    }
     const LABEL: &str = "Separating vocals";
+    ctx.progress(None, LABEL);
+    let _one = turn(ctx)?;
+    let _com = Com::start();
+    let file = model();
+    if !file.exists() { net::file(&format!("{SOURCE}{}", MODEL.0), MODEL.1, MODEL.2, &file, ctx, "Downloading the AI vocal remover (one time)")?; }
     ctx.progress(None, LABEL);
     let long = media::probe(src)?.duration.max(0.1);
     let mut from = Hear::new(src, track, RATE)?;
     let (mut one, mut two) = (Keep::new(music, RATE)?, Keep::new(voice, RATE)?);
-    let mut mind = Mind::new(file);
+    let mut mind = Mind::new(&ABOUT);
     let mut done = 0;
-    let heard = through(|into| from.next(into), |picture| { ctx.check()?; mind.run(picture) }, |sound, found| {
+    let heard = through(|into| from.next(into), |picture| { ctx.check()?; *picture = mind.run(picture)?; Ok(()) }, |sound, found| {
         one.add(found.iter().copied())?;
         two.add(sound.iter().zip(found).map(|(s, f)| [s[0] - f[0], s[1] - f[1]]))?;
         done += sound.len();
         ctx.progress((done as f64 / RATE as f64 / long) as f32, LABEL);
         ctx.check()
     })?;
-    if heard == 0 { return Err(NONE.into()); }
+    if heard == 0 { return Err(from.why()); }
     one.done()?;
     two.done()
 }
@@ -273,6 +229,8 @@ pub fn split(src: &Path, track: usize, music: &Path, voice: &Path, ctx: &Ctx) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::proc::CANCELLED;
+    use std::time::Instant;
 
     fn noise(n: usize) -> Sound {
         let mut r = 7u32;
@@ -295,6 +253,20 @@ mod tests {
         }
     }
 
+    /// The second of two waits for the first, and can be cancelled while it does.
+    #[test]
+    fn splits_take_turns() {
+        let first = turn(&Ctx::silent()).unwrap();
+        let ctx = Ctx::silent();
+        let second = std::thread::spawn({ let ctx = ctx.clone(); move || turn(&ctx).map(|_| ()) });
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(!second.is_finished());
+        ctx.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(second.join().unwrap().unwrap_err(), CANCELLED);
+        drop(first);
+        assert!(turn(&Ctx::silent()).is_ok());
+    }
+
     /// A tone lands where the model expects it, on its own side.
     #[test]
     fn pictures_show_the_right_tone() {
@@ -313,7 +285,7 @@ mod tests {
         let var = |v: &str| PathBuf::from(std::env::var_os(v).unwrap());
         set_home(var("DECANT_MODEL"));
         let (song, out) = (var("DECANT_SONG"), var("DECANT_OUT"));
-        unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
+        let _com = Com::start();
         let start = Instant::now();
         let ctx = Ctx::new(Default::default(), |_, _| {});
         split(&song, 0, &out.join("music.flac"), &out.join("voice.flac"), &ctx).unwrap();
@@ -326,15 +298,10 @@ mod tests {
     #[ignore = "needs the model"]
     fn the_model_is_timed() {
         set_home(PathBuf::from(std::env::var_os("DECANT_MODEL").unwrap()));
-        unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
+        let _com = Com::start();
         let picture = vec![0.01; 4 * TONES * MOMENTS];
-        for card in [true, false] {
-            let start = Instant::now();
-            match Runner::new(&model(), card) { Err(e) => println!("card {card}: {e}"), Ok(r) => { print!("card {card}: open {:.2} s", start.elapsed().as_secs_f64()); for _ in 0..3 { let t = Instant::now(); let e = r.run(&picture).err(); print!(", {:.2} s {}", t.elapsed().as_secs_f64(), e.unwrap_or_default()); } println!(); } }
-        }
-        let (mut one, mut two) = (picture.clone(), picture);
-        Mind::new(model()).run(&mut one).unwrap();
-        Mind { file: model(), card: None, processor: None, goes: 0, took: 0.0 }.run(&mut two).unwrap();
+        Mind::time(&ABOUT, &picture);
+        let (one, two) = (Mind::new(&ABOUT).run(&picture).unwrap(), Mind::on_processor(&ABOUT).run(&picture).unwrap());
         let (apart, loud) = one.iter().zip(&two).fold((0.0f32, 0.0f32), |(a, l), (x, y)| (a.max((x - y).abs()), l.max(x.abs())));
         println!("card and processor differ by {apart:.5} at most, of {loud:.5}");
         assert!(apart < loud * 0.01);

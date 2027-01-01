@@ -1,6 +1,7 @@
 <script lang="ts">
   // A clip's pictures in their own shape, however far the timeline is zoomed in. Draws only what's on screen.
   import { onDestroy } from 'svelte'
+  import { tiles } from './pace'
   let { strip, duration, start, end, scale, view }: { strip: string; duration: number; start: number; end: number; scale: number; view: [number, number] } = $props()
   const FRAMES = 16
   let el = $state<HTMLCanvasElement>()
@@ -8,8 +9,9 @@
   let img = $state.raw<HTMLImageElement | null>(null)
   $effect(() => { if (!strip) return; const i = new Image(); i.src = strip; i.decode().then(() => (img = i), () => {}) })
   const width = $derived((end - start) * scale)
-  const left = $derived(Math.floor(Math.max(0, Math.min(width, view[0] - 60))))
-  const right = $derived(Math.ceil(Math.max(left, Math.min(width, view[1] + 60))))
+  const ends = $derived(tiles(view, width))
+  const left = $derived(Math.floor(ends[0]))
+  const right = $derived(Math.ceil(ends[1]))
   let frame = 0
   $effect(() => {
     const o = { img, duration, start, scale, left, right, tall }

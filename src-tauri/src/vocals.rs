@@ -3,10 +3,11 @@
 //! Nothing is learned or downloaded, and a song of any length uses the same little memory.
 
 use crate::media::{self, Args};
-use crate::proc::{quiet, tool, Ctx, Res};
+use crate::proc::{last_words, leash, quiet, tool, Ctx, Res};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::thread::JoinHandle;
 
 const N: usize = 4096;
 const HOP: usize = N / 4;
@@ -107,13 +108,15 @@ impl Splitter {
 }
 
 /// A track of a file as plain stereo samples, read as they're needed.
-pub struct Hear { from: std::process::Child, read: BufReader<std::process::ChildStdout>, raw: Vec<u8> }
+pub struct Hear { from: std::process::Child, _leash: Option<win32job::Job>, errors: Option<JoinHandle<String>>, read: BufReader<std::process::ChildStdout>, raw: Vec<u8> }
 impl Hear {
     pub fn new(src: &Path, track: usize, rate: usize) -> Res<Self> {
         let mut from = quiet(tool("ffmpeg.exe")).args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"]).arg(src)
-            .args(format!("-map 0:a:{track} -vn -ac 2 -ar {rate} -af aresample=async=1:first_pts=0 -f f32le pipe:1").split(' ')).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+            .args(format!("-map 0:a:{track} -vn -ac 2 -ar {rate} -af aresample=async=1:first_pts=0 -f f32le pipe:1").split(' ')).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+        let _leash = leash(&from);
+        let errors = from.stderr.take().map(last_words);
         let read = BufReader::with_capacity(1 << 18, from.stdout.take().ok_or("No sound")?);
-        Ok(Hear { from, read, raw: vec![] })
+        Ok(Hear { from, _leash, errors, read, raw: vec![] })
     }
     /// Fills `into`, with silence after the end. Says how much was real.
     pub fn next(&mut self, into: &mut [[f32; 2]]) -> Res<usize> {
@@ -125,45 +128,82 @@ impl Hear {
         into[count..].fill([0.0; 2]);
         Ok(count)
     }
+    /// Why there was nothing to hear.
+    pub fn why(mut self) -> String {
+        let _ = self.from.wait();
+        match self.errors.take().and_then(|e| e.join().ok()).unwrap_or_default() {
+            said if said.is_empty() || said.contains("matches no streams") => NONE.into(),
+            said => format!("Couldn't read the audio of this file: {said}"),
+        }
+    }
 }
 impl Drop for Hear { fn drop(&mut self) { let _ = self.from.kill(); let _ = self.from.wait(); } }
 
 /// A FLAC being made. It only gets its name once it's whole, and leaves nothing behind otherwise.
-pub struct Keep { into: std::process::Child, write: Option<BufWriter<std::process::ChildStdin>>, part: PathBuf, to: PathBuf }
+pub struct Keep { into: std::process::Child, _leash: Option<win32job::Job>, errors: Option<JoinHandle<String>>, write: Option<BufWriter<std::process::ChildStdin>>, part: PathBuf, to: PathBuf }
 impl Keep {
     pub fn new(to: &Path, rate: usize) -> Res<Self> {
         let part = to.with_extension("part");
         let args = Args::default().s(&format!("-hide_banner -loglevel error -nostdin -y -f f32le -ar {rate} -ac 2 -i pipe:0 -c:a flac -compression_level 3 -sample_fmt s16 -f flac")).one(&part);
-        let mut into = quiet(tool("ffmpeg.exe")).args(args.0).stdin(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+        let mut into = quiet(tool("ffmpeg.exe")).args(args.0).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+        let _leash = leash(&into);
+        let errors = into.stderr.take().map(last_words);
         let write = into.stdin.take().map(|w| BufWriter::with_capacity(1 << 18, w));
-        Ok(Keep { into, write, part, to: to.into() })
+        Ok(Keep { into, _leash, errors, write, part, to: to.into() })
     }
     pub fn add(&mut self, sound: impl Iterator<Item = [f32; 2]>) -> Res {
         let w = self.write.as_mut().ok_or("No sound")?;
-        for s in sound { for v in s { w.write_all(&v.clamp(-1.0, 1.0).to_le_bytes()).map_err(|_| FULL)?; } }
+        for s in sound { for v in s { if w.write_all(&v.clamp(-1.0, 1.0).to_le_bytes()).is_err() { return Err(self.why()); } } }
         Ok(())
     }
     pub fn done(mut self) -> Res {
-        self.write.take().ok_or("No sound")?.flush().map_err(|_| FULL)?;
-        if !self.into.wait().is_ok_and(|s| s.success()) { return Err(FULL.into()); }
+        let whole = self.write.take().ok_or("No sound")?.flush().is_ok();
+        if !self.into.wait().is_ok_and(|s| s.success()) || !whole { return Err(self.why()); }
         std::fs::rename(&self.part, &self.to).map_err(|e| e.to_string())
     }
+    /// Why it couldn't be saved, in the encoder's own words.
+    fn why(&mut self) -> String {
+        drop(self.write.take());
+        let _ = self.into.wait();
+        unsaved(&self.errors.take().and_then(|e| e.join().ok()).unwrap_or_default())
+    }
 }
+fn unsaved(said: &str) -> String { if said.is_empty() || said.contains("o space left") { FULL.into() } else { format!("Couldn't save the separated audio: {said}") } }
 impl Drop for Keep { fn drop(&mut self) { drop(self.write.take()); let _ = self.into.kill(); let _ = self.into.wait(); let _ = std::fs::remove_file(&self.part); } }
 const FULL: &str = "Couldn't save the separated audio. Check that the drive isn't full.";
 
+const MONO: &str = "This audio is mono, so the basic method can't separate its vocals. Try the AI model instead.";
+
+/// How different the two sides are, next to how loud they are. So a quiet song counts as much as a loud one.
+#[derive(Default)]
+struct Sides { apart: f64, all: f64 }
+impl Sides {
+    fn add(&mut self, sound: &[[f32; 2]]) {
+        for s in sound {
+            let loud = s[0].abs() + s[1].abs();
+            // What's as good as silent says nothing.
+            if loud > 1e-4 { self.apart += f64::from((s[0] - s[1]).abs()); self.all += f64::from(loud); }
+        }
+    }
+    /// Without two different sides there's no middle to tell apart.
+    fn same(&self) -> bool { self.all > 0.0 && self.apart / self.all < 1e-3 }
+}
+
 /// `voice` keeps the voice, otherwise everything else is kept. Writes a FLAC.
 pub fn split(src: &Path, track: usize, voice: bool, to: &Path, ctx: &Ctx) -> Res {
-    let long = media::probe(src)?.duration.max(0.1);
+    let about = media::probe(src)?;
+    // The file says so itself, so nobody waits for the whole song to hear it.
+    if about.mono.get(track) == Some(&true) { return Err(MONO.into()); }
+    let long = about.duration.max(0.1);
     let label = if voice { "Keeping only vocals" } else { "Removing vocals" };
     ctx.progress(0.0, label);
     let (mut from, mut into) = (Hear::new(src, track, RATE as usize)?, Keep::new(to, RATE as usize)?);
     let (mut work, mut sound) = (Splitter::new(voice), vec![[0.0f32; 2]; HOP]);
-    let (mut heard, mut skip, mut left, mut apart) = (0usize, N - HOP, 0usize, 0.0f64);
+    let (mut heard, mut skip, mut left, mut apart) = (0usize, N - HOP, 0usize, Sides::default());
     loop {
         let count = from.next(&mut sound)?;
         if count == 0 && left == 0 { break }
-        apart += sound[..count].iter().map(|s| f64::from((s[0] - s[1]).abs())).sum::<f64>();
+        apart.add(&sound[..count]);
         heard += count;
         left += count;
         work.step(&mut sound);
@@ -174,9 +214,8 @@ pub fn split(src: &Path, track: usize, voice: bool, to: &Path, ctx: &Ctx) -> Res
         left -= give;
         if heard / HOP % 24 == 0 { ctx.check()?; ctx.progress((heard as f64 / RATE as f64 / long) as f32, label); }
     }
-    if heard == 0 { return Err(NONE.into()); }
-    // Without two different sides there's no middle to tell apart.
-    if apart / (heard as f64) < 2e-4 { return Err("This audio is mono, so the basic method can't separate its vocals. Try the AI model instead.".into()); }
+    if heard == 0 { return Err(from.why()); }
+    if apart.same() { return Err(MONO.into()); }
     into.done()
 }
 pub const NONE: &str = "This file has no audio track.";
@@ -198,6 +237,23 @@ mod tests {
         let (mut a, mut b) = (0.0, 0.0);
         for (i, v) in s.iter().enumerate() { let t = i as f32 * hz * std::f32::consts::TAU / RATE; a += v[side] * t.cos(); b += v[side] * t.sin(); }
         (a * a + b * b).sqrt() * 2.0 / s.len() as f32
+    }
+    /// A song 60 dB down still has two sides, and the same sound on both is mono however loud it is.
+    #[test]
+    fn a_quiet_song_isnt_called_mono() {
+        let is_mono = |loud: f32, right: f32| {
+            let mut s = Sides::default();
+            s.add(&(0..48_000).map(|i| { let v = |hz: f32| (i as f32 * hz * std::f32::consts::TAU / RATE).sin() * loud; [v(440.0) + v(900.0), v(440.0) + v(900.0) * right] }).collect::<Vec<_>>());
+            s.same()
+        };
+        assert!(!is_mono(0.3, 0.2) && !is_mono(0.0005, 0.2));
+        assert!(is_mono(0.3, 1.0) && is_mono(0.0005, 1.0));
+        assert!(!Sides::default().same(), "silence isn't mono, there's just nothing to take out");
+    }
+    #[test]
+    fn a_failed_save_says_why() {
+        assert!(unsaved("").contains("full") && unsaved("part: No space left on device").contains("full"));
+        assert!(unsaved("Permission denied").ends_with("Permission denied"));
     }
     #[test]
     fn the_middle_is_told_from_the_sides() {

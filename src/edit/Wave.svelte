@@ -6,6 +6,7 @@
   import { cubicOut } from 'svelte/easing'
   import { still } from '../lib/feel'
   import { settings, tone } from '../lib/settings.svelte'
+  import { tiles } from './pace'
   let { wave, duration, start, end, gain, scale, view, fadeIn = 0, fadeOut = 0 }:
     { wave: Uint8Array | undefined; duration: number; start: number; end: number; gain: number; /** Pixels for each second. */ scale: number; /** What's on screen, in pixels from the left of this piece. */ view: [number, number]; fadeIn?: number; fadeOut?: number } = $props()
   let el = $state<HTMLCanvasElement>()
@@ -14,11 +15,15 @@
   const up = new Tween(gain, { duration: () => (still() ? 0 : 320), easing: cubicOut })
   $effect(() => { up.target = gain })
   const width = $derived((end - start) * scale)
-  const left = $derived(Math.floor(Math.max(0, Math.min(width, view[0] - 60))))
-  const right = $derived(Math.ceil(Math.max(left, Math.min(width, view[1] + 60))))
+  const ends = $derived(tiles(view, width))
+  const left = $derived(Math.floor(ends[0]))
+  const right = $derived(Math.ceil(ends[1]))
   /** One step of the wave is 48 dB / 255. */
   const PER_DB = 255 / 48
   let frame = 0
+  /** The colours, for a picture this high. Kept until either changes. */
+  let paint: { h: number; fill: CanvasGradient } | null = null
+  $effect(() => { void settings.glass; void settings.pour; void settings.oled; void settings.look; void tone(); paint = null })
   $effect(() => {
     void settings.glass; void settings.pour; void settings.oled; void settings.look; void tone()
     const now = { wave, duration, start, end, lift: up.current * PER_DB, scale, left, right, tall, fadeIn, fadeOut }
@@ -34,11 +39,12 @@
     const g = el.getContext('2d')!
     g.clearRect(0, 0, w, h)
     if (!o.wave?.length) return
-    const ink = getComputedStyle(el)
-    const calm = ink.getPropertyValue('--calm'), warm = ink.getPropertyValue('--warm'), hot = ink.getPropertyValue('--hot')
-    const paint = g.createLinearGradient(0, 0, 0, h)
-    for (const [at, c] of [[0, hot], [0.045, hot], [0.13, warm], [0.25, calm], [0.75, calm], [0.87, warm], [0.955, hot], [1, hot]] as const) paint.addColorStop(at, c)
-    g.fillStyle = paint
+    if (paint?.h !== h) {
+      const ink = getComputedStyle(el), calm = ink.getPropertyValue('--calm'), warm = ink.getPropertyValue('--warm'), hot = ink.getPropertyValue('--hot')
+      paint = { h, fill: g.createLinearGradient(0, 0, 0, h) }
+      for (const [at, c] of [[0, hot], [0.045, hot], [0.13, warm], [0.25, calm], [0.75, calm], [0.87, warm], [0.955, hot], [1, hot]] as const) paint.fill.addColorStop(at, c)
+    }
+    g.fillStyle = paint.fill
     const step = 4, each = o.duration / o.wave.length, long = o.end - o.start
     g.beginPath()
     // Bars keep their place in the file, so they don't shimmer while the timeline scrolls.

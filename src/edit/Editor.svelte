@@ -15,10 +15,12 @@
   import { compressWith, discord, settings } from '../lib/settings.svelte'
   import Discord from '../lib/Discord.svelte'
   import TimeBox from '../lib/TimeBox.svelte'
-  import { Captions, LoaderCircle, Music, Pause, Play, Plus, Redo2, Scissors, SquareSplitHorizontal, Trash2, Undo2, ZoomIn, ZoomOut } from '../look/icons'
+  import { Captions, FolderOpen, LoaderCircle, Music, Pause, Play, Plus, Redo2, Save, Scissors, SquareSplitHorizontal, Trash2, Undo2, ZoomIn, ZoomOut } from '../look/icons'
   import Bars from './Bars.svelte'
-  import { boxFor, gap, ratioOf, SHAPES, type Edit, type Shape } from './edit.svelte'
+  import { boxFor, ratioOf, SHAPES, type Shape } from '../lib/crop'
+  import { gap, type Edit } from './edit.svelte'
   import { Player } from './player.svelte'
+  import { projects } from './projects.svelte'
   import type { Keep } from './source.svelte'
   import Timeline from './Timeline.svelte'
   import Unfinished from './Unfinished.svelte'
@@ -92,6 +94,8 @@
   async function add(paths: string[], how: 'join' | 'track') {
     const slow = setTimeout(() => say(video ? 'Opening video' : 'Opening audio'), 500)
     try {
+      const project = paths.find((p) => /\.decant$/i.test(p))
+      if (project) return await projects.open(project)
       const files = await api.inspect(paths)
       const good = files.filter((f) => f.kind === 'audio' || f.kind === 'video')
       if (good.length < files.length || !files.length) say('Only audio and video files can be edited here.', true)
@@ -103,6 +107,12 @@
     const picked = await choose({ multiple: true, filters: [{ name: t('Supported files'), extensions: SOUNDS }] })
     if (picked) add([picked].flat(), 'track')
   }
+
+  /** What opening a project has to ask first. */
+  let asks = $state<Ask>()
+  const q = $derived(projects.question)
+  $effect(() => { const now = q; if (now && asks) void asks.ask().then(now.answer) })
+  async function openProject() { player.pause(); await projects.browse() }
 
   // ---------------------------------------------------------------- making it
 
@@ -127,6 +137,7 @@
   const clip = $derived(pick ? pick.clip : here?.clip)
 
   function keys(e: KeyboardEvent) {
+    if (e.ctrlKey && !e.altKey && letter(e).toLowerCase() === 's' && !edit.empty && !document.querySelector('dialog[open]')) { e.preventDefault(); void projects.save(edit, e.shiftKey); return }
     if ((edit.empty && !edit.canUndo) || e.altKey || (e.target as Element).closest('input:not([type=checkbox], [type=range]), textarea, dialog')) return
     const key = letter(e).toLowerCase(), on = !(e.target as Element).closest('select')
     if (e.ctrlKey) {
@@ -190,19 +201,21 @@
     {#if !edit.empty || edit.canUndo}
       <button class="btn bare icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!edit.canUndo} onclick={() => edit.undo()}><Undo2 size={18} /></button>
       <button class="btn bare icon" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!edit.canRedo} onclick={() => edit.redo()}><Redo2 size={18} /></button>
-      <button class="btn" onclick={() => drop?.browse()}><Plus size={17} /><span>{video ? 'Add clips' : 'Add files'}</span></button>
     {/if}
+    <button class="btn bare icon" aria-label="Open project" title="Open project" onclick={openProject}><FolderOpen size={18} /></button>
+    {#if !edit.empty}<button class="btn bare icon" aria-label="Save project" title="Save project (Ctrl+S)" onclick={() => projects.save(edit)}><Save size={18} /></button>{/if}
+    {#if !edit.empty || edit.canUndo}<button class="btn" onclick={() => drop?.browse()}><Plus size={17} /><span>{video ? 'Add clips' : 'Add files'}</span></button>{/if}
   {/snippet}
 
   <div class={['desk', { hide: edit.empty }]}>
-    <div class={['view', { video }]}>
+    <div class={['view', { video, wordy: voices }]}>
       <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
         {#if video}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <div class="picture" style="width:{fit.w}px;height:{fit.h}px" onclick={() => player.toggle()}>
             <div class={['screen', { off: here?.source && !here.source.plays }]} bind:this={screen}></div>
             {#if here?.source && !here.source.plays && still}<img src={still} alt="" draggable="false" />{/if}
-            {#if here?.clip.crop && !edit.playing}<CropBox bind:area={here.clip.crop} w={fit.w} h={fit.h} ratio={ratioOf(here.clip.shape)} />
+            {#if here?.clip.crop && !edit.playing}<CropBox bind:area={here.clip.crop} w={fit.w} h={fit.h} ratio={ratioOf(here.clip.shape)} begin={() => edit.hold()} end={() => edit.release()} />
             {:else if here?.clip.crop}{const a = $derived(here.clip.crop)}<i class="cropped" style="left:{a.x * 100}%;top:{a.y * 100}%;width:{a.w * 100}%;height:{a.h * 100}%"></i>{/if}
             {#if said}
               {#key said.from}<p class="said" style="font-size:{letters}px;top:{fit.h > fit.w ? 78 : 90}%">{#each said.words as w, i}<span class={{ lit: edit.now >= w.from }}>{w.text}</span>{said.words[i + 1] ? gap(w.text, said.words[i + 1].text) : ''}{/each}</p>{/key}
@@ -307,6 +320,11 @@
   </div>
 {/if}
 
+<Ask bind:this={asks} title={q?.about === 'lost' ? `Can’t find ${q.name}` : 'Replace the current edit?'} ok={q?.about === 'lost' ? 'Locate file…' : 'Replace'} danger={q?.about === 'replace'}>
+  {#if q?.about === 'lost'}<p>It may have been moved or renamed since this project was saved.</p>{:else}<p>It hasn’t been saved. To keep it, cancel and save it as a project first.</p>{/if}
+  {#snippet extra(close)}{#if q?.about === 'lost'}<button type="button" class="btn" onclick={() => close('without')}>Open without it</button>{/if}{/snippet}
+</Ask>
+
 <Ask bind:this={offer} title="Use AI to separate vocals?" ok="Download">
   {#if stuck}<p>This audio is mono, so the basic method can't separate its vocals. The AI model can.</p>
   {:else}<p>The AI model tells voices and instruments apart far better than the basic method, and works on mono audio too.</p>{/if}
@@ -316,7 +334,7 @@
 
 <style>
   .desk { display: flex; flex-direction: column; gap: 0.6em; flex: 1 0 auto; min-height: 100%; } .hide { display: none !important; }
-  .view { flex: 1 1 0; min-height: 10em; display: flex; gap: 0.6em; } .view:not(.video) { min-height: 9em; }
+  .view { flex: 1 1 0; min-height: 10em; display: flex; gap: 0.6em; } .view.wordy { min-height: min(24em, 62vh); } .view:not(.video) { min-height: 9em; }
   .stage { flex: 1; min-width: 0; position: relative; display: grid; place-items: center; overflow: hidden; border-radius: calc(var(--round) * 1.3); background: #0b0d0c; }
   .view:not(.video) .stage { background: var(--surface); border: 1px solid var(--line); }
   .picture { position: relative; overflow: clip; }
