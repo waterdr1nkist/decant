@@ -254,8 +254,8 @@ own plural rules, and every page is checked at the smallest window in every lang
 ## Slower PCs
 
 Performance mode removes live blur, wide shadows, moving light and endless animation. On Auto it's used on PCs with two processor
-cores, under 5 GB of memory or no graphics chip, in remote sessions, and while battery saver is on. Anything that repeats moves in
-steps, twenty a second at most, so a fast screen doesn't mean more work. Nothing moves when nothing is happening.
+cores, under 5 GB of memory or no graphics chip, in remote sessions, and while battery saver is on. Outside it, liquid and highlights
+move at the screen's own rate, by sliding finished layers rather than redrawing them. Nothing moves when nothing is happening.
 
 ## What can be customised
 
