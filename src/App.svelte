@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowUpCircle, AudioLines, Download, FileText, History as HistoryIcon, Image, Minimize2, MonitorDot, Repeat, Scissors, Settings2, ShieldCheck, TextCursorInput, X } from './look/icons'
+  import { ArrowUpCircle, AudioLines, Clapperboard, Download, FileText, History as HistoryIcon, Image, Minimize2, MonitorDot, Repeat, Scissors, Settings2, ShieldCheck, TextCursorInput, X } from './look/icons'
   import { listen } from '@tauri-apps/api/event'
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
@@ -19,10 +19,11 @@
   import Splash from './lib/Splash.svelte'
   import Tour from './lib/Tour.svelte'
   import { clipsTab, keepUp, rec, start as tape } from './lib/recorder.svelte'
-  import { applyLook, compressWith, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
+  import { applyLook, CAPTURE, compressWith, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
   import WindowKeys from './lib/WindowKeys.svelte'
   import { hush, tune } from './look/sound'
+  import Clips from './pages/Clips.svelte'
   import Compress from './pages/Compress.svelte'
   import Convert from './pages/Convert.svelte'
   import DownloadPage from './pages/Download.svelte'
@@ -38,9 +39,11 @@
 
   const TOOL = {
     convert: Repeat, download: Download, compress: Minimize2, video: Scissors, sound: AudioLines, photo: Image, pdf: FileText,
-    record: MonitorDot, clean: ShieldCheck, rename: TextCursorInput, history: HistoryIcon,
+    record: MonitorDot, clips: Clapperboard, clean: ShieldCheck, rename: TextCursorInput, history: HistoryIcon,
   }
-  const shown = $derived(settings.order.filter((t) => !settings.hidden.includes(t)))
+  const capture = $derived(CAPTURE.filter((t) => !settings.hidden.includes(t)))
+  const files = $derived(settings.order.filter((t) => !CAPTURE.includes(t) && !settings.hidden.includes(t)))
+  const shown = $derived([...capture, ...files])
   // Windows' transparency effects switched off, or a contrast theme in use.
   const plain = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)')
   let systemSolid = $state(plain.matches)
@@ -101,11 +104,11 @@
   let nav = $state<HTMLElement>()
   $effect.pre(() => {
     const to = app.view === 'settings' ? 999 : untrack(() => shown.indexOf(app.view as Tool))
-    if (to !== place) trip = { up: to < place, near: Math.abs(to - place) < 3, leap: place >= 0 && Math.abs(to - place) > 99 }
+    if (to !== place) trip = { up: to < place, near: Math.abs(to - place) < 3, leap: place >= 0 && (Math.abs(to - place) > 99 || (to < capture.length) !== (place < capture.length)) }
     place = to
     if (place >= 0) setTimeout(() => knock(trip.up ? -14 : 14)) // jars on the new page are still settling
   })
-  // Settings is at the far end, so the highlight doesn't cross all that empty space. It drops in from just beside where it's going.
+  // Settings is at the far end, and the keys at the top have another shape. So the highlight doesn't cross from one area to another: it drops in from just beside where it's going.
   $effect(() => {
     if (!trip.leap || still()) return
     nav?.animate([{ translate: `0 ${trip.up ? 30 : -30}px`, scale: '0.96 0.7', opacity: 0 }, { opacity: 1, offset: 0.3 }, {}],
@@ -122,7 +125,7 @@
   app.view = settings.hidden.includes(first) ? (settings.order.find((t) => !settings.hidden.includes(t)) ?? 'convert') : first
 
   /** Files dropped on these go to Convert instead. */
-  const NOFILES = ['settings', 'download', 'record', 'history']
+  const NOFILES = ['settings', 'download', 'record', 'clips', 'history']
   function take(paths: string[]) {
     if (!paths.length) return
     opening = false
@@ -276,21 +279,25 @@
 
 <svelte:window bind:innerWidth={wide} onfocus={weigh} onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault() }} />
 
+{#snippet key(tool: Tool, size: number)}
+  {const Icon = $derived(TOOL[tool])}
+  {const busy = $derived(queue.of(tool).filter((j) => j.busy).length)}
+  <button data-tool={tool} class={{ here: app.view === tool, aim: aim === tool && app.view !== tool }} aria-current={app.view === tool ? 'page' : undefined} title={slim ? t(NAMES[tool]) : undefined} aria-label={t(NAMES[tool])} onclick={() => go(tool)}>
+    <Icon {size} strokeWidth={1.9} /><span>{t(NAMES[tool])}</span>
+    {#if tool === 'record' && (rec.on || rec.clips !== null)}<b class={{ live: rec.on }} title={rec.on ? 'Recording' : 'Instant replay is on'}></b>{/if}
+    {#if busy}<i class="num" aria-label="{busy} in progress">{busy}</i>{/if}
+  </button>
+{/snippet}
+
 <div class={['frame', { slim, ...trip }]}>
   <nav class="glide fill" aria-label="Tools" data-tauri-drag-region bind:this={nav} onpointermove={shine} onpointerleave={() => nav!.style.removeProperty('--mx')}>
     <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} working={queue.overall !== null} {slim} /></div>
-    <div class="tray">
-    {#each shown as tool (tool)}
-      {const Icon = $derived(TOOL[tool])}
-      {const busy = $derived(queue.of(tool).filter((j) => j.busy).length)}
-      <button data-tool={tool} class={{ here: app.view === tool, aim: aim === tool && app.view !== tool }} aria-current={app.view === tool ? 'page' : undefined} title={slim ? t(NAMES[tool]) : undefined} aria-label={t(NAMES[tool])} onclick={() => go(tool)}>
-        <Icon size={19} strokeWidth={1.9} /><span>{t(NAMES[tool])}</span>
-        {#if tool === 'record' && (rec.on || rec.clips !== null)}<b class={{ live: rec.on }} title={rec.on ? 'Recording' : 'Instant replay is on'}></b>{/if}
-        {#if busy}<i class="num" aria-label="{busy} in progress">{busy}</i>{/if}
-      </button>
-    {/each}
-    </div>
-    <Keys {slim} />
+    <section class="studio" aria-label="Clips and recording">
+      {#if capture.length}<div class="tray">{#each capture as tool (tool)}{@render key(tool, 23)}{/each}</div>{/if}
+      <Keys {slim} part="anywhere" />
+    </section>
+    <div class="tray" role="group" aria-label="Files">{#each files as tool (tool)}{@render key(tool, 19)}{/each}</div>
+    <Keys {slim} part="here" />
     <div class="tray end">
     {#if update.version}
       <button class="new" disabled={update.state === 'getting'} title="Decant {update.version} is available" aria-label={update.state === 'ready' ? 'Restart to update' : `Update to ${update.version}`} onclick={next}>
@@ -310,6 +317,7 @@
     {:else if app.view === 'sound'}<Sound />
     {:else if app.view === 'photo'}<Photo />
     {:else if app.view === 'record'}<RecordPage />
+    {:else if app.view === 'clips'}<Clips />
     {:else if app.view === 'clean'}<Clean />
     {:else if app.view === 'rename'}<Rename />
     {:else if app.view === 'history'}<History />
@@ -322,7 +330,7 @@
 
 <WindowKeys />
 {#if opening}<Splash done={() => (opening = false)} />{/if}
-{#if guide.now === 'setup'}<Setup icons={TOOL} done={(tour) => { settings.met = true; if (tour) go(shown[0]); guide.now = tour ? 'tour' : null }} />
+{#if guide.now === 'setup'}<Setup icons={TOOL} done={(tour) => { settings.met = true; if (tour) go(files[0] ?? shown[0]); guide.now = tour ? 'tour' : null }} />
 {:else if guide.now === 'tour'}<Tour done={() => (guide.now = null)} />{/if}
 
 <Ask bind:this={askStop} title="Close Decant?" ok="Close anyway">
@@ -365,6 +373,13 @@
     background: oklch(from var(--glass) calc(l + 0.035) c h); color: var(--on-glass-soft); font-weight: 500; text-align: left;
     box-shadow: inset 0 1px 0 var(--lip), 0 2px 0 var(--deep); transition: background-color 0.14s, color 0.1s, box-shadow 0.14s;
   }
+  /* Clips and recording: used the most, so they're first, larger, and lit in the accent colour. */
+  .studio { flex: none; margin: 0 -5px 0.75em; padding: 4px 4px 0; border-radius: calc(var(--round) + 4px); background: color-mix(in oklch, var(--pour) 15%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--pour) 52%, transparent), inset 0 8px 16px -10px var(--pour); }
+  .studio .tray { flex-direction: row; margin: 0; padding: 0; background: none; box-shadow: none; gap: 5px; }
+  .studio .tray button { position: relative; flex: 1 1 0; flex-direction: column; justify-content: center; gap: 0.3em; min-width: 0; min-height: 4.5em; padding: 0.2em 0.3em 0; font-weight: 600; color: var(--on-glass); }
+  .studio .tray button.here { color: var(--on-pour); }
+  .studio .tray span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .studio b, .studio i { position: absolute; top: 7px; right: 7px; margin: 0; }
   nav button > :global(*) { translate: 0 var(--push, 0px); transition: translate 0.2s var(--spring); }
   /* Pressed into the glass: shaded under the top edge, with light catching the bottom one. */
   nav button:hover {
@@ -393,11 +408,11 @@
   nav b { margin-left: auto; width: 9px; height: 9px; border-radius: 50%; background: currentColor; } nav b + i { margin-left: 0; }
   nav b.live { background: #ff5247; box-shadow: 0 0 0 2px #fff8; animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: 0.4; } }
   .slim nav b { position: absolute; top: 6px; right: 6px; }
-  /* Eleven tools have to fit in the smallest window. */
-  @media (max-height: 760px) { nav { padding-block: 0.6em; } .brand { padding-block: 0.3em 0.9em; } }
+  /* A dozen tools have to fit in the smallest window. */
+  @media (max-height: 760px) { .studio { margin-bottom: 0.5em; } .studio .tray button { flex-direction: row; gap: 0.5em; min-height: 2.7em; padding: 0 0.4em; } .studio .tray button :global(svg) { width: 19px; height: 19px; } nav { padding-block: 0.6em; } .brand { padding-block: 0.3em 0.9em; } }
   .tray.end { flex: none; } .tray.end button { flex-basis: auto; min-height: 2.3em; }
   .slim nav { align-items: center; overflow-x: hidden; } .slim .tray { padding-inline: 4px; }
-  .slim .brand { padding-inline: 0; }
+  .slim .brand { padding-inline: 0; } .slim .studio { margin-inline: 0; } .slim .studio .tray { flex-direction: column; } .slim .studio .tray button { flex: none; min-height: 2.9em; padding: 0; }
   .slim nav button { position: relative; justify-content: center; width: 3.1em; padding: 0; }
   .slim nav span { display: none; }
   .slim nav i { position: absolute; top: 2px; right: 0; }

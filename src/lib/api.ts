@@ -8,6 +8,7 @@ export type Work =
   | { kind: 'compress'; src: string; options: { targetMb: number | null; quality: number; hevc: boolean; maxHeight: number | null; gpu: boolean } }
   | { kind: 'download'; options: { url: string; audio: string | null; maxHeight: number | null; subtitles: boolean; part: [number, number] | null } }
   | { kind: 'album'; srcs: string[] }
+  | { kind: 'clip'; cut: { src: string; start: number; end: number; /** The audio tracks that stay. null keeps them all. */ tracks: number[] | null; gpu: boolean; fast: boolean }; fit: Extract<Work, { kind: 'compress' }>['options'] | null }
   | { kind: 'edit'; fit: Extract<Work, { kind: 'compress' }>['options'] | null; edit: { from: string;
       clips: { src: string; start: number; end: number; crop: Area | null }[]
       rows: { duck: boolean; pieces: { src: string; track: number; start: number; end: number; at: number; gain: number }[] }[]
@@ -46,6 +47,8 @@ export type Item =
 export type Doc = { path: string; name: string; pages: { key: number; w: number; h: number }[]; canUndo: boolean; canRedo: boolean; dirty: boolean; locked: boolean; signed: boolean }
 /** One place the searched text is, which can run over several lines. */
 export type Hit = { page: number; areas: Area[] }
+/** A video in the recordings folder. `title` is what's before the date in its name, and `rest` what's after. */
+export type ClipFile = { path: string; title: string; rest: string; taken: string | null; changed: number; size: number }
 export type MediaInfo = { duration: number; width: number; height: number; fps: number; video: string; audio: string; /** What each audio track is called, if it has a name. */ tracks: string[] }
 /** Something that's said, in seconds. */
 export type Word = { from: number; to: number; text: string }
@@ -113,6 +116,11 @@ export const api = {
   renameFiles: (pairs: [string, string][]) => invoke('rename_files', { pairs }),
   filesIn: (paths: string[]) => invoke<string[]>('files_in', { paths }),
   stillThere: (paths: string[]) => invoke<boolean[]>('still_there', { paths }),
+  clips: {
+    all: (dir: string | null) => invoke<ClipFile[]>('clip_library', { dir }),
+    picture: (path: string, at: number) => invoke<ArrayBuffer>('clip_picture', { path, at }),
+    recycle: (paths: string[]) => invoke('recycle', { paths }),
+  },
   record: {
     sources: () => invoke<Sources>('record_sources'),
     shot: (source: Source) => invoke<ArrayBuffer>('record_shot', { source }),

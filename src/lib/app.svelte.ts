@@ -44,7 +44,7 @@ export function say(text: string, bad = false, action?: Action, ms = action ? 15
 
 export type JobState = 'ready' | 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'
 let next = 1
-export const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', video: 'Edit video', sound: 'Edit audio', photo: 'Edit photos', pdf: 'Edit PDF', record: 'Record', clean: 'Remove metadata', rename: 'Rename files', history: 'History' }
+export const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', video: 'Edit video', sound: 'Edit audio', photo: 'Edit photos', pdf: 'Edit PDF', record: 'Record', clips: 'Clips', clean: 'Remove metadata', rename: 'Rename files', history: 'History' }
 /** Opens a tool, with files for it if there are any. */
 export function show(tool: Tool, files: string[] = []) {
   app.view = settings.last = tool

@@ -21,5 +21,10 @@
  "Unknown colour.": "Unknown color.",
  "No preview. The window may be minimised or closed.": "No preview. The window may be minimized or closed.",
  "Change the style, colours, sounds and tools in Settings. You can also start this tour again from there.": "Change the style, colors, sounds and tools in Settings. You can also start this tour again from there.",
- "A soft grey, easy on the eyes": "A soft gray, easy on the eyes"
+ "A soft grey, easy on the eyes": "A soft gray, easy on the eyes",
+ "Favourite": "Favorite",
+ "Favourites": "Favorites",
+ "Add to favourites": "Add to favorites",
+ "Remove from favourites": "Remove from favorites",
+ "Not recognised": "Not recognized"
 }

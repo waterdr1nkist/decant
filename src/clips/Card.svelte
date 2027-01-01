@@ -1,0 +1,70 @@
+<script lang="ts">
+  import { convertFileSrc } from '@tauri-apps/api/core'
+  import { Copy, Star } from '../look/icons'
+  import { api, clock, size } from '../lib/api'
+  import { app, say } from '../lib/app.svelte'
+  import { library, look, type Clip, type Look } from '../lib/clips.svelte'
+  import { lite, still } from '../lib/feel'
+  let { clip, when, chosen, choosing, choose, copy }: { clip: Clip; when: string; chosen: boolean; /** Others are chosen, so a click chooses this one too. */ choosing: boolean; choose: () => void; copy: () => void } = $props()
+  let about = $state.raw<Look | null>(null)
+  let moving = $state('')
+  let wait: ReturnType<typeof setTimeout>
+  const starred = $derived(library.starred(clip))
+
+  function seen(el: HTMLElement) {
+    const file = clip
+    const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { o.disconnect(); look(file).then((l) => (about = l), () => {}) } }, { rootMargin: '300px' })
+    o.observe(el)
+    return () => { o.disconnect(); clearTimeout(wait) }
+  }
+  /** Plays without sound while the mouse rests on it. */
+  function over() {
+    if (still() || lite()) return
+    wait = setTimeout(() => api.allowPreview(clip.path).then(() => (moving = convertFileSrc(clip.path)), () => {}), 220)
+  }
+  const away = () => { clearTimeout(wait); moving = '' }
+  function carry(e: DragEvent) {
+    e.preventDefault()
+    away()
+    app.carrying = true
+    api.dragOut([clip.path]).catch((e) => say(String(e), true)).finally(() => (app.carrying = false))
+  }
+</script>
+
+<li class={{ chosen, choosing }} {@attach seen}>
+  <button class="shot" aria-label="Open {clip.name}, {when}" draggable="true" ondragstart={carry} onpointerenter={over} onpointerleave={away}
+    onclick={(e) => { if (choosing || e.ctrlKey) choose(); else library.open = clip.path }}>
+    {#if about}<img src={about.url} alt="" draggable="false" />{/if}
+    {#if moving}<video src={moving} muted autoplay loop playsinline onerror={away}></video>{/if}
+    {#if about}<span class="long num">{clock(about.info.duration) || '0:00'}</span>{/if}
+  </button>
+  <input class="pick" type="checkbox" checked={chosen} aria-label="Select {clip.name}" title="Select" onchange={choose} />
+  <button class={['star', { on: starred }]} aria-pressed={starred} aria-label="Favourite" title={starred ? 'Remove from favourites' : 'Add to favourites'} onclick={() => library.star(clip)}><Star size={16} fill={starred ? 'currentColor' : 'none'} /></button>
+  <div class="about">
+    <div><div class="name clip" title={clip.path}>{clip.name}{#if clip.rest} <span class="soft">{clip.rest}</span>{/if}</div>
+      <div class="soft num clip">{[clip.game !== clip.name && clip.game, when, size(clip.size)].filter(Boolean).join(' · ')}</div></div>
+    <button class="btn bare icon" title="Copy, to paste in a chat" aria-label="Copy {clip.name}" onclick={copy}><Copy size={16} /></button>
+  </div>
+</li>
+
+<style>
+  li { position: relative; min-width: 0; border-radius: calc(var(--round) * 1.1); background: var(--surface); box-shadow: 0 0 0 1px var(--line); overflow: clip; content-visibility: auto; contain-intrinsic-height: auto 15em; transition: box-shadow 0.15s, translate 0.22s var(--spring); }
+  li:hover { box-shadow: 0 0 0 1px color-mix(in oklch, var(--line), var(--ink) 35%), 0 6px 18px #0003; translate: 0 -2px; }
+  li.chosen { box-shadow: 0 0 0 2px var(--pour); }
+  li:has(.shot:active) { translate: 0 1px; transition-duration: 0.04s; }
+  .shot { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; background: #0b0c0e; overflow: hidden; }
+  .shot:focus-visible { outline-offset: -3px; }
+  img, video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: show 0.16s ease-out; }
+  @keyframes show { from { opacity: 0; } }
+  /* On pictures of any colour, so these bring their own background. */
+  .long, .star { position: absolute; background: #0b0c0ed9; color: #fff; border-radius: calc(var(--round) * 0.5); }
+  .long { right: 0.55em; bottom: 0.55em; padding: 0.05em 0.45em; font-size: 0.9em; font-weight: 600; }
+  .star { top: 0.55em; right: 0.55em; display: grid; place-items: center; width: 2.1em; height: 2.1em; padding: 0; border: 0; opacity: 0; transition: opacity 0.12s, scale 0.22s var(--spring); }
+  .star:active { scale: 0.88; } .star.on { color: #ffd257; }
+  .pick { appearance: none; position: absolute; top: 0.55em; left: 0.55em; width: 2.1em; height: 2.1em; margin: 0; border-radius: calc(var(--round) * 0.5); background: #0b0c0ed9; opacity: 0; transition: opacity 0.12s; }
+  .pick::after { content: ''; position: absolute; inset: 0.5em; border: 2px solid #fff; border-radius: calc(var(--round) * 0.3); }
+  .pick:checked::after { background: var(--pour); box-shadow: inset 0 0 0 2px #0b0c0e; }
+  li:hover :is(.star, .pick), .star.on, .pick:checked, .choosing .pick, :is(.star, .pick):focus-visible { opacity: 1; }
+  .about { display: flex; align-items: center; gap: 0.4em; padding: 0.55em 0.4em 0.6em 0.85em; } .about > div { flex: 1; min-width: 0; }
+  .name { font-weight: 600; } .name .soft { font-weight: 400; } .about .soft { font-size: 0.93em; }
+</style>

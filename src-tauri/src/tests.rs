@@ -1306,8 +1306,10 @@ fn clips_are_cut_quickly_and_keep_their_tracks() {
     assert!((i.duration - 4.0).abs() < 0.1, "{i:?}");
     assert_eq!(i.tracks, ["Mix", "PC", "Microphone"]);
     // From the middle, to the frame: the picture is made again, and the sound stays in time.
-    let (_, i) = cut(1.5, 3.5, None);
+    let size = |p: &Path| std::fs::metadata(p).unwrap().len();
+    let (from_middle, i) = cut(1.5, 3.5, None);
     assert!((i.duration - 2.0).abs() < 0.1 && i.tracks.len() == 3, "{i:?}");
+    assert!(size(&from_middle) < size(&src), "a part is larger than the whole");
     // Without the microphone. Its note is gone, and the PC's is still there.
     let (out, i) = cut(0.0, 6.0, Some(vec![1]));
     assert_eq!(i.tracks, ["PC"]);

@@ -180,3 +180,36 @@ Handler
 {},{},\\alpha&H00&)}}{}
 footer .pour
 UVR-MDX-NET-Inst_HQ_4.onnx
+# Games and keys
+Apex Legends
+Call of Duty
+Counter-Strike 2
+Destiny 2
+Diablo IV
+Dota 2
+ELDEN RING
+Escape from Tarkov
+FiveM
+Fortnite
+Genshin Impact
+Grand Theft Auto V
+Honkai Star Rail
+League of Legends
+Marvel Rivals
+Minecraft
+Overwatch
+Rainbow Six Siege
+Roblox
+Rocket League
+VALORANT
+World of Warcraft
+Zenless Zone Zero
+osu!
+Enter
+nav > .tray
+XboxGames
+ProgramData
+Epic/EpicGamesLauncher/Data/Manifests
+InstallLocation
+DisplayName
+{} recording

@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 import { api, fileName, type Recorder } from './api'
 import { app, Job, queue, say, show } from './app.svelte'
 import { captured } from '../look/sound'
+import { library } from './clips.svelte'
 import { past } from './history.svelte'
 import { compressWith, pourColour, settings } from './settings.svelte'
 
@@ -31,11 +32,12 @@ function made(path: string, clip: boolean) {
   Object.assign(job, { state: 'done', outputs: [path], text: clip ? 'Clip' : 'Recording' })
   queue.add(job)
   past.add({ tool: 'record', name: job.name, outputs: [path], note: job.text })
+  library.refresh().catch(() => {})
   return job
 }
 listen<string[]>('recorded', ({ payload }) => {
   payload.forEach((p) => made(p, false))
-  if (app.view !== 'record') say('Recording saved.', false, { label: 'Show', go: () => show('record') })
+  if (app.view !== 'record' && payload.length) say('Recording saved.', false, { label: 'Show', go: () => library.view(payload[0]) })
 })
 listen<string>('clipped', ({ payload: path }) => {
   made(path, true)

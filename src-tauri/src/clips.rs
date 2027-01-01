@@ -86,6 +86,9 @@ fn write(c: &Cut, info: &media::Info, start: f64, end: f64, again: Option<&str>,
     let name = stem(&c.src);
     let out = st.path(format!("{} (edited).{kind}", name.strip_suffix(" (edited)").unwrap_or(&name)));
     let mixed = info.tracks.len() > 1 && info.tracks[0] == "Mix";
+    // What's made again never needs much more than it had, or a trimmed clip could end up larger than the whole one.
+    let had = std::fs::metadata(&c.src).map_or(0.0, |m| m.len() as f64 * 0.008 / info.duration.max(0.1));
+    let most = (had * 1.1).max(1500.0) as u32;
     let mut args = Args::default().s(&format!("-ss {start:.3} -t {:.3}", end - start)).input(&c.src);
     let mut sound = String::from("-map 0:a?");
     if let Some(keep) = &c.tracks {
@@ -97,7 +100,7 @@ fn write(c: &Cut, info: &media::Info, start: f64, end: f64, again: Option<&str>,
         }
     }
     args = args.s("-map 0:v:0").s(sound.trim()).s("-c copy");
-    if let Some(codec) = again { args = args.s("-vf").one(media::EVEN.to_string() + &media::to_sdr(info)).s(codec).s("-c:a aac -b:a 192k"); } // copied sound would still have what's before the start
+    if let Some(codec) = again { args = args.s("-vf").one(media::EVEN.to_string() + &media::to_sdr(info)).s(codec).s(&format!("-maxrate {most}k -bufsize {}k -c:a aac -b:a 192k", most * 2)); } // copied sound would still have what's before the start
     else if info.video == "hevc" && kind != "mkv" { args = args.s("-tag:v hvc1"); }
     if sound.starts_with("-map [mix]") { args = args.s("-c:a:0 aac -b:a:0 192k -metadata:s:a:0 title=Mix -metadata:s:a:0 handler_name=Mix"); }
     let args = args.s("-avoid_negative_ts make_zero").s(if ["mkv", "webm"].contains(&kind) { "" } else { "-movflags +faststart" }).one(&out);

@@ -7,8 +7,10 @@ import { BLENDS, COLOURED, FOR_OLED, QUIET, RETIRED, THEMES, type ThemeId } from
 import { TILE_IDS, type TileId } from '../look/tiles'
 import type { Capture, Rule } from './api'
 
-export type Tool = 'convert' | 'download' | 'compress' | 'video' | 'sound' | 'photo' | 'pdf' | 'record' | 'clean' | 'rename' | 'history'
-export const TOOLS: Tool[] = ['convert', 'download', 'compress', 'video', 'sound', 'photo', 'pdf', 'record', 'clean', 'rename', 'history']
+export type Tool = 'convert' | 'download' | 'compress' | 'video' | 'sound' | 'photo' | 'pdf' | 'record' | 'clips' | 'clean' | 'rename' | 'history'
+export const TOOLS: Tool[] = ['convert', 'download', 'compress', 'video', 'sound', 'photo', 'pdf', 'record', 'clips', 'clean', 'rename', 'history']
+/** These have an area of their own at the top of the sidebar. The rest are for files. */
+export const CAPTURE: Tool[] = ['clips', 'record']
 
 export type Preset = { name: string; mode: 'size' | 'quality'; mb: number; quality: number; maxHeight: number; hevc: boolean }
 const preset = (name: string, p: Partial<Preset>): Preset => ({ name, mode: 'size', mb: 25, quality: 50, maxHeight: 0, hevc: false, ...p })
@@ -105,6 +107,9 @@ const defaults = {
   recordHide: true,
   /** `then` is a preset's name: a small copy is made of every clip. */
   clips: { on: false, screen: '', seconds: 30, onDisk: false, gamesOnly: false, gameSound: false, then: '' },
+  /** How the Clips page is sorted, and how loud it plays. */
+  clipSort: 'new' as 'new' | 'old' | 'game' | 'big',
+  clipVolume: 1,
   keys: { save: 'Ctrl+F10', record: 'Ctrl+F9' },
   /** Keeps a list of what Decant has made, on this PC only. */
   remember: true,
@@ -144,6 +149,8 @@ function load(): Settings {
     if (!TOOLS.includes(s.last)) s.last = 'convert'
     if (s.start !== 'last' && !TOOLS.includes(s.start)) s.start = 'last'
     if (!['system', 'light', 'slate', 'dark', 'oled'].includes(s.mode)) s.mode = 'system'
+    if (!['new', 'old', 'game', 'big'].includes(s.clipSort)) s.clipSort = 'new'
+    s.clipVolume = Math.max(0, Math.min(1, s.clipVolume))
     if (typeof s.pour !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.pour)) s.pour = null
     // A window from last time is long gone, and so is what an area was drawn on.
     if (s.record.source.kind === 'window') Object.assign(s.record, { source: fresh.record.source, area: null })
@@ -183,6 +190,8 @@ export function resetLook() {
   Object.assign(settings, { look, mode, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews })
 }
 
+/** What "Fit for Discord" means: the person's own Discord preset, if they've kept one. */
+export const discord = () => settings.presets.find((p) => /discord/i.test(p.name) && p.mode === 'size') ?? preset('Discord', { mb: 20 })
 export const compressWith = (p: Omit<Preset, 'name'>, gpu: boolean) =>
   ({ targetMb: p.mode === 'size' ? p.mb : null, quality: p.quality, hevc: p.hevc, maxHeight: p.maxHeight || null, gpu })
 

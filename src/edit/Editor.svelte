@@ -6,14 +6,14 @@
   import { api, precise } from '../lib/api'
   import { app, Job, queue, say, show } from '../lib/app.svelte'
   import Ask from '../lib/Ask.svelte'
-  import Brand from '../lib/Brand.svelte'
   import CropBox from '../lib/CropBox.svelte'
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
   import Row from '../lib/Row.svelte'
   import Rows from '../lib/Rows.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
-  import { compressWith, settings } from '../lib/settings.svelte'
+  import { compressWith, discord, settings } from '../lib/settings.svelte'
+  import Discord from '../lib/Discord.svelte'
   import TimeBox from '../lib/TimeBox.svelte'
   import { Captions, LoaderCircle, Minimize2, Music, Pause, Play, Plus, Redo2, Scissors, SquareSplitHorizontal, Trash2, Undo2, ZoomIn, ZoomOut } from '../look/icons'
   import Bars from './Bars.svelte'
@@ -48,7 +48,6 @@
   })
   const pick = $derived(edit.pick)
   const track = $derived(edit.tracks.find((x) => (pick?.lane ? x.lane?.id === pick.lane.id : x.key === edit.row)) ?? edit.tracks[0])
-  const discord = $derived(settings.presets.find((p) => /discord/i.test(p.name) && p.mode === 'size') ?? { mode: 'size' as const, mb: 20, quality: 50, hevc: false, maxHeight: 0 })
 
   // Everything a track needs to be seen and heard is fetched as soon as it's on the timeline.
   $effect(() => { for (const x of edit.tracks) for (const p of x.pieces) p.source?.want(p.track, p.keep) })
@@ -113,7 +112,7 @@
     const job = new Job(edit.kind, more ? `${first} (+${more})` : first, { duration: edit.length, badge: small ? 'Discord' : undefined })
     job.target = video ? 'mp4' : o.target
     queue.add(job)
-    queue.start(job, edit.work(small ? compressWith(discord, settings.compress.gpu) : null), video ? settings.videoDir : settings.soundDir)
+    queue.start(job, edit.work(small ? compressWith(discord(), settings.compress.gpu) : null), video ? settings.videoDir : settings.soundDir)
   }
   function setShape(s: Shape) {
     const c = pick?.clip ?? here?.clip
@@ -275,9 +274,7 @@
   {#snippet foot()}
     {#if video}<SaveTo bind:dir={settings.videoDir} />{:else}<SaveTo bind:dir={settings.soundDir} />{/if}
     {#if video}
-      <label class={['discord', { on: settings.fitDiscord }]} title="Exports one video that’s small enough for Discord’s free upload limit.">
-        <Brand of="discord" size={21} /><span><b>Fit for Discord</b><small class="num">Under {discord.mb} MB</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.fitDiscord} />
-      </label>
+      <Discord />
     {/if}
     <button class="btn pour big" disabled={edit.empty} onclick={make}>{video ? 'Export video' : 'Export audio'}</button>
   {/snippet}
@@ -326,15 +323,9 @@
   .turn { flex-basis: 100%; height: 0; margin-top: -0.7em; }
   .clear { margin-left: auto; color: var(--soft); }
   .empty { flex: 1; display: flex; min-height: 0; }
-  /* Discord's own colour, so it's recognised before it's read. */
-  .discord { display: flex; align-items: center; gap: 0.65em; flex: none; padding: 0.3em 0.7em 0.3em 0.75em; border-radius: calc(var(--round) * 0.8); transition: background 0.15s, color 0.15s; }
-  .discord span { display: grid; line-height: 1.2; } .discord b { font-weight: 600; } .discord small { opacity: 0.85; }
-  .discord:hover { background: color-mix(in oklch, #5865f2 18%, transparent); } .discord.on { background: #4752c4; color: #fff; }
-  .discord .switch:checked { background: #fff; box-shadow: none; } .discord .switch:checked::after { background: #4752c4; }
   .zones { position: absolute; z-index: 22; inset: calc(var(--top) + 0.4em) 1.9em 1.6em 1.2em; display: grid; grid-template-columns: 1fr 1fr; gap: 0.8em; pointer-events: none; animation: say 0.15s ease-out; }
   .zones div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35em; text-align: center; border-radius: calc(var(--round) * 1.6); border: 2px dashed color-mix(in oklch, var(--pour) 70%, var(--ink)); background: color-mix(in oklch, var(--bg) 88%, transparent); transition: background 0.15s, scale 0.2s var(--spring), color 0.1s; }
   .zones .on { background: var(--pour); color: var(--on-pour); border-style: solid; border-color: transparent; scale: 1.01; } .zones b { font: 600 1.35em/1.2 var(--display); }
-  @container page (width < 40em) { .discord span { display: none; } }
-  @container page (width < 58em) { .discord small { display: none; } .mini { display: none; } }
+  @container page (width < 58em) { .mini { display: none; } }
   @container page (width < 48em) { .view { flex-direction: column; } .view :global(aside) { width: auto; max-height: 15em; } .tools .group .btn span { display: none; } }
 </style>

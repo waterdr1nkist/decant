@@ -12,7 +12,7 @@
   import Seg from '../lib/Seg.svelte'
   import { guide } from '../lib/guide.svelte'
   import { check, update as newer } from '../lib/updates.svelte'
-  import { resetLook, settings, type Tool } from '../lib/settings.svelte'
+  import { CAPTURE, resetLook, settings, type Tool } from '../lib/settings.svelte'
 
   const SHORTCUTS = [['Ctrl 1–9', 'Switch tool'], ['Ctrl O', 'Choose files'], ['Ctrl V', 'Paste files or a link'], ['Ctrl S', 'Save PDF'], ['Ctrl ,', 'Open settings'], ['F11', 'Full screen']]
   const shortcuts = $derived([...SHORTCUTS, [settings.keys.record.replaceAll('+', ' '), 'Stop recording (any app)'], [settings.keys.save.replaceAll('+', ' '), 'Save clip (instant replay on)']])
@@ -47,10 +47,11 @@
   let menu = $state(false)
   api.menuShown().then((on) => (menu = on))
 
+  const files = $derived(settings.order.filter((t) => !CAPTURE.includes(t)))
   function move(i: number, by: number) {
-    const o = [...settings.order]
+    const o = [...files]
     ;[o[i], o[i + by]] = [o[i + by], o[i]]
-    settings.order = o
+    settings.order = [...CAPTURE, ...o]
   }
   function toggle(t: Tool, on: boolean) {
     settings.hidden = on ? settings.hidden.filter((x) => x !== t) : [...settings.hidden, t]
@@ -110,16 +111,17 @@
       <section>
         <h2>Tools</h2>
         <ul>
-          {#each settings.order as tool, i (tool)}
+          {#each [...CAPTURE, ...files] as tool, n (tool)}
+            {const i = $derived(n - CAPTURE.length)}
             <li>
               <label><input class="switch" type="checkbox" role="switch" checked={!settings.hidden.includes(tool)} disabled={!settings.hidden.includes(tool) && settings.hidden.length === settings.order.length - 1} onchange={(e) => toggle(tool, e.currentTarget.checked)} />{t(NAMES[tool])}</label>
-              <button class="btn bare icon" aria-label="Move {t(NAMES[tool])} up" disabled={i === 0} onclick={() => move(i, -1)}><ArrowUp size={16} /></button>
-              <button class="btn bare icon" aria-label="Move {t(NAMES[tool])} down" disabled={i === settings.order.length - 1} onclick={() => move(i, 1)}><ArrowDown size={16} /></button>
+              {#if i >= 0}<button class="btn bare icon" aria-label="Move {t(NAMES[tool])} up" disabled={i === 0} onclick={() => move(i, -1)}><ArrowUp size={16} /></button>
+              <button class="btn bare icon" aria-label="Move {t(NAMES[tool])} down" disabled={i === files.length - 1} onclick={() => move(i, 1)}><ArrowDown size={16} /></button>{/if}
             </li>
           {/each}
         </ul>
         <label class="line"><span>Start with</span>
-          <select bind:value={settings.start}><option value="last">Last used tool</option>{#each settings.order.filter((t) => !settings.hidden.includes(t)) as tool}<option value={tool}>{t(NAMES[tool])}</option>{/each}</select>
+          <select bind:value={settings.start}><option value="last">Last used tool</option>{#each [...CAPTURE, ...files].filter((t) => !settings.hidden.includes(t)) as tool}<option value={tool}>{t(NAMES[tool])}</option>{/each}</select>
         </label>
       </section>
       <section>

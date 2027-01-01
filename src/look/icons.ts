@@ -1,7 +1,7 @@
 // Every icon in the app. Each draws itself in the style of whichever look is worn, so pages import from here, never from a family.
 // Adding one: put it here and in the table in scripts/icons.mjs, then run that.
 import type { Component } from 'svelte'
-import { AppWindow as _AppWindow, ArrowDown as _ArrowDown, ArrowLeft as _ArrowLeft, ArrowRight as _ArrowRight, ArrowUp as _ArrowUp, ArrowUpCircle as _ArrowUpCircle, AudioLines as _AudioLines, Bold as _Bold, Check as _Check, ChevronDown as _ChevronDown, Circle as _Circle, ClipboardPaste as _ClipboardPaste, Copy as _Copy, Crop as _Crop, Download as _Download, ExternalLink as _ExternalLink, EyeOff as _EyeOff, FilePlus2 as _FilePlus2, FileText as _FileText, FileX as _FileX, FlipVertical2 as _FlipVertical2, FolderOpen as _FolderOpen, FolderPlus as _FolderPlus, Highlighter as _Highlighter, History as _History, Image as _Image, ImagePlus as _ImagePlus, Images as _Images, Italic as _Italic, LoaderCircle as _LoaderCircle, Lock as _Lock, LockOpen as _LockOpen, Minimize2 as _Minimize2, Minus as _Minus, Monitor as _Monitor, MonitorDot as _MonitorDot, MousePointer2 as _MousePointer2, Pause as _Pause, Pencil as _Pencil, Play as _Play, Plus as _Plus, Printer as _Printer, Redo2 as _Redo2, RefreshCw as _RefreshCw, Repeat as _Repeat, RotateCcw as _RotateCcw, RotateCw as _RotateCw, Save as _Save, Scissors as _Scissors, Search as _Search, Settings2 as _Settings2, ShieldCheck as _ShieldCheck, Signature as _Signature, Slash as _Slash, Square as _Square, TextCursorInput as _TextCursorInput, Trash2 as _Trash2, Type as _Type, Undo2 as _Undo2, X as _X, Captions as _Captions, MicVocal as _MicVocal, Music as _Music, SquareSplitHorizontal as _SquareSplitHorizontal, Volume2 as _Volume2, VolumeX as _VolumeX, ZoomIn as _ZoomIn, ZoomOut as _ZoomOut } from '@lucide/svelte'
+import { AppWindow as _AppWindow, ArrowDown as _ArrowDown, ArrowLeft as _ArrowLeft, ArrowRight as _ArrowRight, ArrowUp as _ArrowUp, ArrowUpCircle as _ArrowUpCircle, AudioLines as _AudioLines, Bold as _Bold, Check as _Check, ChevronDown as _ChevronDown, Circle as _Circle, Clapperboard as _Clapperboard, ClipboardPaste as _ClipboardPaste, Copy as _Copy, Crop as _Crop, Download as _Download, ExternalLink as _ExternalLink, EyeOff as _EyeOff, FilePlus2 as _FilePlus2, FileText as _FileText, FileX as _FileX, FlipVertical2 as _FlipVertical2, FolderOpen as _FolderOpen, FolderPlus as _FolderPlus, Highlighter as _Highlighter, History as _History, Image as _Image, ImagePlus as _ImagePlus, Images as _Images, Italic as _Italic, LoaderCircle as _LoaderCircle, Lock as _Lock, LockOpen as _LockOpen, Minimize2 as _Minimize2, Minus as _Minus, Monitor as _Monitor, MonitorDot as _MonitorDot, MousePointer2 as _MousePointer2, Pause as _Pause, Pencil as _Pencil, Play as _Play, Plus as _Plus, Printer as _Printer, Redo2 as _Redo2, RefreshCw as _RefreshCw, Repeat as _Repeat, RotateCcw as _RotateCcw, RotateCw as _RotateCw, Save as _Save, Scissors as _Scissors, Search as _Search, Settings2 as _Settings2, ShieldCheck as _ShieldCheck, Signature as _Signature, Slash as _Slash, Square as _Square, Star as _Star, TextCursorInput as _TextCursorInput, Trash2 as _Trash2, Type as _Type, Undo2 as _Undo2, X as _X, Captions as _Captions, MicVocal as _MicVocal, Music as _Music, SquareSplitHorizontal as _SquareSplitHorizontal, Volume2 as _Volume2, VolumeX as _VolumeX, ZoomIn as _ZoomIn, ZoomOut as _ZoomOut } from '@lucide/svelte'
 import Icon from './Icon.svelte'
 
 export type Props = { size?: number; color?: string; strokeWidth?: number; fill?: string; class?: string; style?: string; /** Only for previews: the look to draw it in. */ look?: string }
@@ -26,6 +26,7 @@ export const Bold = as('Bold', _Bold)
 export const Check = as('Check', _Check)
 export const ChevronDown = as('ChevronDown', _ChevronDown)
 export const Circle = as('Circle', _Circle)
+export const Clapperboard = as('Clapperboard', _Clapperboard)
 export const ClipboardPaste = as('ClipboardPaste', _ClipboardPaste)
 export const Copy = as('Copy', _Copy)
 export const Crop = as('Crop', _Crop)
@@ -70,6 +71,7 @@ export const ShieldCheck = as('ShieldCheck', _ShieldCheck)
 export const Signature = as('Signature', _Signature)
 export const Slash = as('Slash', _Slash)
 export const Square = as('Square', _Square)
+export const Star = as('Star', _Star)
 export const TextCursorInput = as('TextCursorInput', _TextCursorInput)
 export const Trash2 = as('Trash2', _Trash2)
 export const Type = as('Type', _Type)

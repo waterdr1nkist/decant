@@ -5,9 +5,9 @@
   import { still } from './feel'
   let { done }: { done: () => void } = $props()
   const STOPS = [
-    ['.tray', 'Every tool is here', 'Pick one to open it. You can also drag files onto a tool, and it opens with them.'],
+    ['.studio', 'Clips and recording', 'Turn on instant replay, then save the last moments of a game with one shortcut. Your clips are kept here, sorted by game.'],
+    ['nav > .tray', 'Every tool is here', 'Pick one to open it. You can also drag files onto a tool, and it opens with them.'],
     ['main .drop', 'Add files any way you like', 'Drop them anywhere in the window, choose them here, or copy them and press Ctrl+V. Your originals are never changed.'],
-    ['.handy', 'Shortcuts, always in sight', 'The top two also work in games and other apps while instant replay is on. The rest change with the tool you’re using.'],
     ['.tray.end', 'Make it yours', 'Change the style, colours, sounds and tools in Settings. You can also start this tour again from there.'],
   ] as const
   let at = $state(0)

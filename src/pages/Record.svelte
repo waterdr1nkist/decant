@@ -106,7 +106,7 @@
         </div>
       {/if}
       {#if jobs.length}
-        <div class="made"><h2>Recent recordings</h2><button class="btn bare" onclick={() => queue.clear('record')}>Clear list</button></div>
+        <div class="made"><h2 class="grow">Recent recordings</h2><button class="btn bare" onclick={() => show('clips')}>All clips</button><button class="btn bare" onclick={() => queue.clear('record')}>Clear list</button></div>
         <Rows {jobs}>{#snippet row(job)}
           <Row {job} label="mp4">{#snippet more()}
             <button class="btn" title="Trim or crop" aria-label="Edit {job.name}" onclick={() => show('video', job.outputs)}><Scissors size={15} /><span>Edit</span></button>
@@ -167,7 +167,7 @@
   .taping h2 { display: flex; align-items: center; gap: 0.35em; font-size: 3em; } .taping i { width: 0.36em; height: 0.36em; border-radius: 50%; background: #e53935; animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: 0.35; } }
   .clips { display: flex; align-items: center; gap: 2em; flex: 1 0 auto; padding: 2em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); }
   .clips h2 { font-size: 1.7em; } .clips p { max-width: 46ch; margin: 0.5em 0 1.3em; text-wrap: pretty; } .clips :global(b) { color: var(--ink); } .do { display: flex; flex-wrap: wrap; gap: 0.7em; }
-  .made { display: flex; align-items: center; justify-content: space-between; padding-top: 0.4em; }
+  .made .grow { flex: 1; } .made { display: flex; align-items: center; gap: 0.4em; padding-top: 0.4em; }
   .halt { background: #c62f2a; border-color: transparent; color: #fff; font-weight: 600; box-shadow: var(--shine), 0 3px 0 -0.5px #7f1a17; } .halt:hover:not(:disabled) { background: #b32823; }
   aside { display: flex; flex-direction: column; gap: 0.95em; overflow: auto; padding: 1.1em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); align-self: start; max-height: calc(100% - var(--under)); }
   aside > * { flex: none; } hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }
