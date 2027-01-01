@@ -285,12 +285,12 @@
 <style>
   .split { flex: 1; margin-bottom: calc(-1 * var(--under)); min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 17.5em; gap: 1.2em; }
   .left { min-width: 0; min-height: 0; overflow: hidden auto; padding-bottom: var(--under); display: flex; flex-direction: column; gap: 0.6em; }
-  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; padding-bottom: 3px; } .tools label { flex-direction: row; align-items: center; gap: 0.5em; margin-left: 0.4em; }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; padding-bottom: 3px; } .tools label { flex-direction: row; align-items: center; gap: 0.5em; margin-inline-start: 0.4em; }
   .stage { position: relative; flex: 1 0 14em; display: grid; grid-template: 100% / 100%; place-items: center; overflow: hidden; border-radius: var(--round); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
   .near { cursor: grab; } .near:active { cursor: grabbing; } .brushing, .brushing:active { cursor: none; touch-action: none; } .idle { pointer-events: none; }
   .tip { position: absolute; z-index: 2; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1.5px #000a, inset 0 0 0 1px #0006; pointer-events: none; }
-  .then { position: absolute; top: 0.7em; left: 0.7em; padding: 0.2em 0.8em; border-radius: 99px; background: #000b; color: #fff; font-weight: 600; pointer-events: none; }
-  .see { display: flex; align-items: center; gap: 0.3em; margin-left: auto; } .see .soft { margin-right: 0.4em; }
+  .then { position: absolute; top: 0.7em; inset-inline-start: 0.7em; padding: 0.2em 0.8em; border-radius: 99px; background: #000b; color: #fff; font-weight: 600; pointer-events: none; }
+  .see { display: flex; align-items: center; gap: 0.3em; margin-inline-start: auto; } .see .soft { margin-inline-end: 0.4em; }
   .made { display: flex; align-items: center; padding-top: 0.4em; } .made h2 { flex: 1; }
   .group { display: grid; gap: 0.9em; padding: 0.9em; border-radius: var(--round); background: var(--sunk); } .group :global(.seg) { background: var(--surface); }
   .png { align-self: start; padding: 0.15em 0.7em; border-radius: 99px; background: color-mix(in oklch, var(--pour) 22%, var(--surface)); font-weight: 600; }
@@ -300,8 +300,8 @@
   ol { list-style: none; margin: 0; padding: 4px; display: flex; flex-wrap: wrap; gap: 0.6em; flex: none; max-height: 8.6em; overflow: auto; }
   ol::before { border-radius: calc(var(--round) * 0.7 + 2px); outline-color: var(--pour-line); outline-offset: 0; }
   li { position: relative; } .pick { display: block; padding: 0; border: 0; background: none; border-radius: calc(var(--round) * 0.7); } .pick :global(.thumb) { display: block; width: 52px; height: 52px; }
-  .pick i { position: absolute; left: 4px; bottom: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--pour); box-shadow: 0 0 0 1.5px var(--on-pour); }
-  .gone { position: absolute; z-index: 3; top: -4px; right: -4px; display: grid; place-items: center; width: 19px; height: 19px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); opacity: 0; }
+  .pick i { position: absolute; inset-inline-start: 4px; bottom: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--pour); box-shadow: 0 0 0 1.5px var(--on-pour); }
+  .gone { position: absolute; z-index: 3; top: -4px; inset-inline-end: -4px; display: grid; place-items: center; width: 19px; height: 19px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); opacity: 0; }
   li:hover .gone, .gone:focus-visible, .here .gone { opacity: 1; }
   aside { display: flex; flex-direction: column; gap: 1em; overflow: auto; padding: 1.1em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); align-self: start; max-height: calc(100% - var(--under)); }
   aside > * { flex: none; }

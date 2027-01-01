@@ -1,10 +1,11 @@
 <script lang="ts">
   import { t } from '../lang/index.svelte'
-  import { Bold, ChevronDown, Circle, ArrowDown, ArrowUp, Copy, EyeOff, FilePlus2, Highlighter, ImagePlus, Images, Italic, Lock, LockOpen, Minus, MousePointer2, Pencil, Plus, Printer, Redo2, RotateCw, Save, Search, Signature, Square, Trash2, Type, Undo2, Slash, FileX, X } from '../look/icons'
+  import { Bold, ChevronDown, Circle, ArrowDown, ArrowUp, Copy, EyeOff, FilePlus2, FileText, Highlighter, ImagePlus, Images, Italic, Lock, LockOpen, Minus, MousePointer2, Pencil, Plus, Printer, Redo2, RotateCw, Save, Search, Signature, Square, Trash2, Type, Undo2, Slash, FileX, X } from '../look/icons'
   import { listen } from '@tauri-apps/api/event'
   import { open, save as saveAs } from '@tauri-apps/plugin-dialog'
   import { onMount, tick } from 'svelte'
   import { api, type Edit } from '../lib/api'
+  import { context, type Choice } from '../lib/ContextMenu.svelte'
   import { lens } from '../lib/glass'
   import { arrows, ready } from '../lib/menu'
   import { app, say } from '../lib/app.svelte'
@@ -129,6 +130,10 @@
 
   // --- finding text
   let finding = $state(false), what = $state(''), looked = $state('')
+  /** What's looked for: the words that are typed, or everything of one kind. */
+  let kind = $state('text'), unread = $state('')
+  const KINDS: [string, string][] = [['text', 'Text'], ['email', 'Email addresses'], ['phone', 'Phone numbers'], ['card', 'Credit cards'], ['id', 'ID numbers'], ['custom', 'Regular expression']]
+  const typed = $derived(kind === 'text' || kind === 'custom')
   let box = $state<HTMLInputElement>()
   async function find() {
     finding = true
@@ -136,18 +141,20 @@
     box?.focus()
     box?.select()
   }
-  function endFind() { finding = false; looked = ''; ed.hits = [] }
+  function endFind() { finding = false; looked = unread = ''; ed.hits = [] }
   $effect(() => {
-    const text = what.trim(), on = finding && !!doc // and again whenever the PDF changes
-    if (!on || !text) { ed.hits = []; looked = ''; return }
-    const wait = setTimeout(() => api.pdf.find(text).then((hits) => {
-      if (!finding || what.trim() !== text) return
-      const fresh = looked !== text
+    const text = typed ? what.trim() : '', on = finding && !!doc, of = kind, key = `${of} ${text}` // and again whenever the PDF changes
+    if (!on || (typed && !text)) { ed.hits = []; looked = unread = ''; return }
+    let gone = false
+    const wait = setTimeout(() => api.pdf.find(text, of === 'text' ? null : of).then((hits) => {
+      if (gone) return
+      const fresh = looked !== key
       ed.hits = hits
-      looked = text
+      looked = key
+      unread = ''
       if (fresh) { ed.hit = Math.max(0, hits.findIndex((h) => h.page >= ed.current)); look(0) } else ed.hit = Math.min(ed.hit, Math.max(0, hits.length - 1))
-    }, () => {}), 180)
-    return () => clearTimeout(wait)
+    }, (e) => { if (!gone) { ed.hits = []; looked = ''; unread = String(e) } }), 180)
+    return () => { gone = true; clearTimeout(wait) }
   })
   /** Goes to the next place it's found, or the one before. */
   function look(by: number) {
@@ -365,6 +372,19 @@
   const all = $derived(!!doc && target.length >= doc.pages.length)
   const remove = () => all ? close() : ed.edit({ op: 'deletePages', pages: target }).then((ok) => { if (ok) ed.picked = [] })
   const turn = () => ed.edit({ op: 'rotate', pages: target, degrees: 90 })
+  /** A thumbnail's menu. It's about the pages that are picked, if this is one of them. */
+  const choices = (i: number) => (): Choice[] => {
+    if (!ed.picked.includes(i)) { ed.picked = [i]; go(i) }
+    const n = target.length
+    return [
+      { label: n > 1 ? `Rotate ${n} pages` : 'Rotate page', icon: RotateCw, go: turn }, { label: n > 1 ? `Extract ${n} pages…` : 'Extract page…', icon: FileText, go: extract },
+      ...(n > 1 ? [] : [{ label: 'Move up', icon: ArrowUp, off: i === 0, go: () => shift(i, i - 1) }, { label: 'Move down', icon: ArrowDown, off: i === doc!.pages.length - 1, go: () => shift(i, i + 1) }]),
+      null, { label: 'Add pages from another PDF…', icon: FilePlus2, go: addPdf }, { label: 'Add blank page', icon: Plus, go: addBlank },
+      null, { label: all ? 'Close PDF' : n > 1 ? `Delete ${n} pages` : 'Delete page', icon: Trash2, go: remove },
+    ]
+  }
+  const addBlank = () => ed.edit({ op: 'addBlank', at: Math.max(...target) + 1 })
+  const shift = (from: number, to: number) => ed.edit({ op: 'movePage', from, to }).then((ok) => { if (ok) ed.picked = [to] })
   async function redact() {
     const by = Map.groupBy($state.snapshot(ed.redactions), (r) => r.page)
     if (!(await ed.edit({ op: 'redactMany', pages: [...by].map(([page, rs]) => ({ page, areas: rs.map((r) => r.area) })) }))) return false
@@ -395,7 +415,7 @@
     if (!c) return
     if (!c.on) { ed.picked = [i]; go(i); return }
     const to = c.to > c.from ? c.to - 1 : c.to
-    if (to !== c.from) ed.edit({ op: 'movePage', from: c.from, to }).then((ok) => { if (ok) ed.picked = [to] })
+    if (to !== c.from) void shift(c.from, to)
   }
   // One page up or down glides. Anything further just appears, both the page and its marker.
   let hop = $state(true)
@@ -496,7 +516,7 @@
       <button class="btn" popovertarget="pages-menu" aria-haspopup="menu">Pages</button>
       <div id="pages-menu" class="menu lg-thick" popover role="menu" tabindex="-1" aria-label="Pages" data-tauri-drag-region="false" bind:this={menu} onkeydown={arrows} ontoggle={ready}>
         <button role="menuitem" onclick={act(addPdf)}>Add pages from another PDF…</button>
-        <button role="menuitem" onclick={act(() => ed.edit({ op: 'addBlank', at: Math.max(...target) + 1 }))}>Add blank page</button>
+        <button role="menuitem" onclick={act(addBlank)}>Add blank page</button>
         <button role="menuitem" onclick={act(() => askNumbers!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'pageNumbers', ...$state.snapshot(numbers) }) }))}>Add page numbers…</button>
         <button role="menuitem" onclick={act(() => askMark!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'watermark', text: mark.text, color: mark.color, opacity: mark.opacity / 100 }) }))}>Add watermark…</button>
         <button role="menuitem" onclick={act(readScans)}>Make scans searchable (OCR)</button>
@@ -521,7 +541,7 @@
     </div>
     {#if ed.mode === 'redact' || ed.redactions.length}
       <div class="notice care" role="status">
-        <span>Draw a box over anything you want to redact. Those pages are turned into images, so the hidden text can’t be copied or recovered.</span>
+        <span>Draw a box over anything you want to redact, and click a box to remove it. Those pages are turned into images, so the hidden text can’t be copied or recovered.</span>
         <button class="btn" onclick={() => { ed.redactions = []; ed.setMode('select') }}>Cancel</button>
         <button class="btn pour" disabled={!ed.redactions.length || ed.busy} onclick={redact}>{ed.redactions.length === 1 ? 'Redact 1 area' : ed.redactions.length ? `Redact ${ed.redactions.length} areas` : 'Redact'}</button>
       </div>
@@ -535,7 +555,7 @@
             {#if carry?.on && carry.to === i}<div class="gap"></div>{/if}
             <button class={['thumb', { on: ed.current === i, picked: ed.picked.includes(i), carried: carry?.on && carry.from === i }]} aria-label="Page {i + 1}" aria-current={ed.current === i ? 'page' : undefined}
               onpointerdown={(e) => press(e, i)} onpointermove={carryTo} onpointerup={() => release(i)} onpointercancel={() => (carry = null)}
-              onkeydown={(e) => { if (e.key === 'Enter') { ed.picked = [i]; go(i) } }}>
+              onkeydown={(e) => { if (e.key === 'Enter') { ed.picked = [i]; go(i) } }} {@attach context(choices(i))}>
               <span class={['mini', { here: ed.current === i }]} style="aspect-ratio:{p.w}/{p.h}" {@attach (n) => thumb(n, i)}><img alt="" draggable="false" /></span><span class="num">{i + 1}</span>
             </button>
           {/each}
@@ -578,12 +598,13 @@
         </div>
         {#if finding}
           <div class="find lg" role="search" {@attach lens}>
-            <input class="input" type="text" placeholder="Find in this PDF" aria-label="Find in this PDF" spellcheck="false" bind:this={box} bind:value={what}
-              onkeydown={(e) => { if (e.key === 'Enter') look(e.shiftKey ? -1 : 1); else if (e.key === 'Escape') { e.stopPropagation(); endFind() } }} />
-            <span class="num count" role="status">{looked ? (ed.hits.length ? `${ed.hit + 1} of ${ed.hits.length}${ed.hits.length === 1000 ? '+' : ''}` : 'Not found') : ''}</span>
+            <select aria-label="What to find" title="What to find" bind:value={kind} onchange={() => { if (typed) void tick().then(() => box?.focus()) }}>{#each KINDS as [k, name]}<option value={k}>{t(name)}</option>{/each}</select>
+            {#if typed}<input class="input" type="text" placeholder={kind === 'custom' ? 'Pattern, such as INV-\\d+' : 'Find in this PDF'} aria-label={kind === 'custom' ? 'Regular expression' : 'Find in this PDF'} aria-invalid={!!unread} spellcheck="false" bind:this={box} bind:value={what}
+              onkeydown={(e) => { if (e.key === 'Enter') look(e.shiftKey ? -1 : 1); else if (e.key === 'Escape') { e.stopPropagation(); endFind() } }} />{/if}
+            <span class="num count" role="status">{unread ? t(unread) : looked ? (ed.hits.length ? `${ed.hit + 1} of ${ed.hits.length}${ed.hits.length === 1000 ? '+' : ''}` : 'Not found') : ''}</span>
             <button class="btn bare icon" title="Previous (Shift+Enter)" aria-label="Previous" disabled={!ed.hits.length} onclick={() => look(-1)}><ArrowUp size={16} /></button>
             <button class="btn bare icon" title="Next (Enter)" aria-label="Next" disabled={!ed.hits.length} onclick={() => look(1)}><ArrowDown size={16} /></button>
-            <button class="btn bare" title="Put a redaction box over every match" disabled={!ed.hits.length} onclick={markFound}><EyeOff size={16} />Redact all</button>
+            <button class="btn bare" title="Put a redaction box over every match. Check them, and click any you want to keep, before you redact." disabled={!ed.hits.length} onclick={markFound}><EyeOff size={16} />Redact all</button>
             <button class="btn bare icon" title="Close (Esc)" aria-label="Close search" onclick={endFind}><X size={16} /></button>
           </div>
         {/if}
@@ -659,27 +680,27 @@
 
 <style>
   .editor { height: 100%; display: flex; flex-direction: column; }
-  .bar { display: flex; align-items: center; gap: 0.35em; padding: 0 1em 0 1.3em; background: var(--surface); container: bar / inline-size; }
-  .top { flex: none; height: var(--top); padding-right: var(--keys); border-bottom: 1px solid var(--line); }
+  .bar { display: flex; align-items: center; gap: 0.35em; padding-block: 0; padding-inline: 1.3em 1em; background: var(--surface); container: bar / inline-size; }
+  .top { flex: none; height: var(--top); padding-inline-end: var(--keys); border-bottom: 1px solid var(--line); }
   .desk { flex: 1; min-width: 0; position: relative; container-type: inline-size; }
   .tools, .zoom, .find { --in: 4px; position: absolute; z-index: 5; display: flex; align-items: center; padding: var(--in); border-radius: calc(var(--round) * 0.8 + var(--in)); }
-  .tools { top: 12px; left: 14px; max-width: calc(100% - 40px); flex-wrap: wrap; gap: 2px; }
-  .top { padding-left: 0.7em; } .top h2 { flex: 1; } .top .btn:not(.icon) { margin-left: 0.2em; }
+  .tools { top: 12px; inset-inline-start: 14px; max-width: calc(100% - 40px); flex-wrap: wrap; gap: 2px; }
+  .top { padding-inline-start: 0.7em; } .top h2 { flex: 1; } .top .btn:not(.icon) { margin-inline-start: 0.2em; }
   /* Next to the window's own buttons there's less room, so the words go first. */
   @container bar (max-width: 50em) { .top .btn > span { display: none; } .top .btn:has(> span) { padding: 0 0.7em; } }
   .top b { font: inherit; } @container bar (max-width: 36em) { .top b { display: none; } .top .btn.pour { padding: 0 0.7em; } }
   /* In the narrowest windows the name keeps the row beside the window's buttons, and everything else goes under it. */
-  @container page (width < 36em) { .top { height: auto; flex-wrap: wrap; padding: 0 0.9em 0.6em; } .top h2 { flex: 1 0 100%; padding-right: calc(var(--keys) / 1.3); line-height: calc(var(--top) / 1.3); } }
-  .dot { display: inline-block; width: 0.45em; height: 0.45em; margin-left: 0.4em; border-radius: 50%; background: var(--pour); vertical-align: middle; }
-  .styles { display: flex; align-items: center; gap: 0.4em; margin-left: 0.4em; padding: 0 0.5em 0 0.8em; border-left: 1px solid color-mix(in oklch, var(--ink) 22%, transparent); min-width: 0; min-height: 2.4em; } .styles:empty { display: none; }
-  @container (max-width: 46em) { .styles { margin-left: 0; padding-left: 0.4em; border: 0; } }
-  .size { width: 4.6em; } .thick { width: 9em; } .fill { display: flex; align-items: center; gap: 0.5em; margin-left: 0.5em; }
+  @container page (width < 36em) { .top { height: auto; flex-wrap: wrap; padding: 0 0.9em 0.6em; } .top h2 { flex: 1 0 100%; padding-inline-end: calc(var(--keys) / 1.3); line-height: calc(var(--top) / 1.3); } }
+  .dot { display: inline-block; width: 0.45em; height: 0.45em; margin-inline-start: 0.4em; border-radius: 50%; background: var(--pour); vertical-align: middle; }
+  .styles { display: flex; align-items: center; gap: 0.4em; margin-inline-start: 0.4em; padding-block: 0; padding-inline: 0.8em 0.5em; border-inline-start: 1px solid color-mix(in oklch, var(--ink) 22%, transparent); min-width: 0; min-height: 2.4em; } .styles:empty { display: none; }
+  @container (max-width: 46em) { .styles { margin-inline-start: 0; padding-inline-start: 0.4em; border: 0; } }
+  .size { width: 4.6em; } .thick { width: 9em; } .fill { display: flex; align-items: center; gap: 0.5em; margin-inline-start: 0.5em; }
   input[type='color'] { appearance: none; width: 2em; height: 2em; flex: none; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: none; overflow: hidden; }
   input[type='color']::-webkit-color-swatch-wrapper { padding: 0; } input[type='color']::-webkit-color-swatch { border: 0; }
   .swatch { width: 1.9em; height: 1.9em; border-radius: 50%; border: 1px solid #0003; padding: 0; } .inks { display: flex; gap: 0.5em; } .inks::before { border-radius: 50%; }
-  .notice { display: flex; align-items: center; gap: 0.6em; padding: 0.6em 1em 0.6em 1.3em; background: var(--sunk); } .notice span { flex: 1; } .care { background: var(--warn-bg); box-shadow: inset 3px 0 0 var(--warn); }
+  .notice { display: flex; align-items: center; gap: 0.6em; padding-block: 0.6em; padding-inline: 1.3em 1em; background: var(--sunk); } .notice span { flex: 1; } .care { background: var(--warn-bg); box-shadow: inset calc(var(--way) * 3px) 0 0 var(--warn); }
   .work { flex: 1; min-height: 0; display: flex; position: relative; }
-  .side { width: 9.5em; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--surface); }
+  .side { width: 9.5em; display: flex; flex-direction: column; border-inline-end: 1px solid var(--line); background: var(--surface); }
   .strip { flex: 1; min-height: 0; overflow: auto; padding: 0.9em 0.6em; display: flex; flex-direction: column; gap: 0.5em; }
   .thumb { display: grid; justify-items: center; gap: 0.3em; padding: 0.5em; border: 0; border-radius: var(--round); background: none; font-size: 0.9em; color: var(--soft); touch-action: none; }
   .thumb:hover { background: var(--sunk); } .thumb.picked { background: var(--sunk); color: var(--ink); }
@@ -690,10 +711,10 @@
   .pageacts { display: flex; justify-content: center; gap: 0.2em; padding: 0.4em; border-top: 1px solid var(--line); }
   .view { height: 100%; scroll-padding-top: calc(var(--bars) - 10px); overflow: auto scroll; overflow-anchor: none; background: var(--sunk); }
   .sheets { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: var(--bars) 28px 80px; width: max-content; min-width: 100%; }
-  .find { left: 14px; bottom: 1.1em; gap: 2px; max-width: calc(100% - 15em); } .find .input { width: 14em; min-width: 6em; flex-shrink: 1; border-color: transparent; background: color-mix(in oklch, var(--surface) 70%, transparent); } .count { min-width: 5.4em; padding: 0 0.6em; white-space: nowrap; }
+  .find { inset-inline-start: 14px; bottom: 1.1em; gap: 2px; max-width: calc(100% - 15em); } .find .input { width: 12em; min-width: 6em; flex-shrink: 1; border-color: transparent; background: color-mix(in oklch, var(--surface) 70%, transparent); } .find select { min-height: 2.1em; } .count { min-width: 5.4em; max-width: 19em; padding: 0 0.6em; text-wrap: balance; }
   @container (max-width: 46em) { .find { bottom: 4.2em; max-width: calc(100% - 28px); } }
-  .at { display: flex; align-items: center; gap: 0.45em; padding: 0 0.9em 0 0.7em; margin-right: 4px; border-right: 1px solid var(--line); font-weight: 500; } .at .input { min-height: 1.9em; padding: 0 0.3em; text-align: center; }
-  .zoom { right: 1.6em; bottom: 1.1em; } .zoom .num { min-width: 4.2em; padding: 0; }
+  .at { display: flex; align-items: center; gap: 0.45em; padding-block: 0; padding-inline: 0.7em 0.9em; margin-inline-end: 4px; border-inline-end: 1px solid var(--line); font-weight: 500; } .at .input { min-height: 1.9em; padding: 0 0.3em; text-align: center; }
+  .zoom { inset-inline-end: 1.6em; bottom: 1.1em; } .zoom .btn.num { min-width: 4.2em; padding: 0; }
   .opt { display: flex; align-items: center; justify-content: space-between; gap: 1.5em; font-weight: 500; } .opt input[type='range'] { max-width: 65%; }
   .bad { color: var(--bad); }
   canvas { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: var(--round); touch-action: none; cursor: crosshair; }

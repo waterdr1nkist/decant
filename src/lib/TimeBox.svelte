@@ -9,7 +9,7 @@
   }
 </script>
 
-<label>{label}<input class="input num" value={precise(value)} {title} onchange={(e) => typed(e.currentTarget)} /></label>
+<label>{label}<input class="input num" dir="ltr" value={precise(value)} {title} onchange={(e) => typed(e.currentTarget)} /></label>
 
 <style>
   label { display: flex; align-items: center; gap: 0.5em; font-weight: 500; } input { width: 6.4em; }

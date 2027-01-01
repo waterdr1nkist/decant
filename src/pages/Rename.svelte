@@ -84,7 +84,7 @@
       <ul>
         {#each plan as n, i (n.from)}
           <li class={{ bad: n.problem, same: n.to === fileName(n.from) }}>
-            <span class="clip" title={n.from}>{fileName(n.from)}</span><ArrowRight size={15} />
+            <span class="clip" title={n.from}>{fileName(n.from)}</span><ArrowRight class="onwards" size={15} />
             <span class="to"><b class="clip" title={n.to}>{n.to}</b>{#if n.problem}<small>{t(n.problem)}</small>{/if}</span>
             <button class="btn bare icon" aria-label="Remove {fileName(n.from)} from the list" title="Remove from list" onclick={() => bench.files.splice(i, 1)}><X size={15} /></button>
           </li>
@@ -126,7 +126,7 @@
 <style>
   .split { flex: 1; margin-bottom: calc(-1 * var(--under)); min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 18.5em; gap: 1.2em; }
   ul { list-style: none; margin: 0; padding: 0 0 var(--under); min-height: 0; overflow: auto; }
-  li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr) auto; align-items: center; gap: 0.8em; min-height: calc(2.9em * var(--gap) + 0.4em); padding: 0 0.3em 0 0.9em; border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-height: auto 3.2em; }
+  li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr) auto; align-items: center; gap: 0.8em; min-height: calc(2.9em * var(--gap) + 0.4em); padding-block: 0; padding-inline: 0.9em 0.3em; border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-height: auto 3.2em; }
   li > :global(svg), li > .clip { color: var(--soft); } b { display: block; font-weight: 600; } .same b { font-weight: 400; color: var(--soft); }
   .to { min-width: 0; } .bad b, small { color: var(--bad); } small { display: block; }
   aside { display: flex; flex-direction: column; gap: 1em; overflow: auto; padding: 1.1em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); align-self: start; max-height: calc(100% - var(--under)); }

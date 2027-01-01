@@ -49,6 +49,6 @@ class History {
   remove(...gone: Past[]) { const ids = new Set(gone.map((p) => p.id)); this.#keep(this.all.filter((x) => !ids.has(x.id))) }
   /** Puts back what was removed, where it was. */
   restore(items: Past[]) { this.#keep(joined(this.all, items)) }
-  clear() { this.#keep([]); localStorage.removeItem('decant.pages') }
+  clear() { this.#keep([]); settings.projects = []; localStorage.removeItem('decant.pages') }
 }
 export const past = new History()

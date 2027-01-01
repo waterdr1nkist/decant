@@ -20,7 +20,7 @@
   .line > :global(:not(span:first-child)) { flex: none; max-width: 60%; }
   .line > :global(input[type='range']) { flex: 0 1 15em; min-width: 6em; }
   /* As wide as its longest number, so the slider stays put while it's dragged. */
-  .line > output { min-width: 3.1em; text-align: right; font-weight: 600; }
+  .line > output { min-width: 3.1em; text-align: end; font-weight: 600; }
   .line > :global(.to) { flex: 0 1 auto; justify-content: flex-end; } .line :global(.to > .soft:first-child) { display: none; }
   @container page (width < 34em) { .line:has(> :global(:is(select, .seg, .to))) { flex-wrap: wrap; row-gap: 0.35em; } .line > :global(:not(span:first-child)) { max-width: 100%; } }
 </style>

@@ -15,19 +15,40 @@ pub fn set_home(dir: PathBuf) {
     let _ = HOME.set(dir);
 }
 
-/// YouTube changes often and yt-dlp updates itself to keep up, so it runs from a copy in the
-/// app's data folder, where it's allowed to replace its own file.
-fn ytdlp() -> Res<PathBuf> {
+/// The one Decant came with, until there's a newer one. YouTube changes often and yt-dlp updates itself to keep up, which it can only
+/// do in the app's data folder, where it's allowed to replace its own file.
+fn ytdlp() -> PathBuf {
     let bundled = tool("yt-dlp.exe");
-    let Some(home) = HOME.get() else { return Ok(bundled) };
-    let _guard = INSTALL.lock().unwrap();
+    let Some(home) = HOME.get() else { return bundled };
+    let _guard = INSTALL.lock().unwrap_or_else(|p| p.into_inner());
+    newest(bundled, home, released)
+}
+fn newest(bundled: PathBuf, home: &Path, released: impl Fn(&Path) -> Vec<u32>) -> PathBuf {
     let (exe, stamp) = (home.join("yt-dlp.exe"), home.join("yt-dlp.bundled"));
-    let shipped = std::fs::metadata(&bundled).map(|m| m.len().to_string()).unwrap_or_default();
-    if !exe.exists() || std::fs::read_to_string(&stamp).unwrap_or_default() != shipped {
-        std::fs::create_dir_all(home).map_err(|e| e.to_string())?;
-        // It may have updated itself since, to one that's newer than what this Decant came with.
-        if !exe.exists() || released(&exe) < released(&bundled) { std::fs::copy(&bundled, &exe).map_err(|e| format!("Couldn't set up the downloader: {e}"))?; }
-        let _ = std::fs::write(&stamp, shipped);
+    let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).ok();
+    let Some(own) = size(&exe) else { return bundled };
+    let shipped = size(&bundled).unwrap_or_default();
+    // Decant 0.8.0 and older made a copy whether it was needed or not.
+    let needless = own == shipped || {
+        // Asking both takes a moment, so it's done once for every Decant.
+        std::fs::read_to_string(&stamp).unwrap_or_default() != shipped.to_string() && bundled.exists() && released(&exe) < released(&bundled)
+    };
+    if needless {
+        // If it's in use just now, it goes the next time.
+        for f in [&exe, &stamp] { let _ = std::fs::remove_file(f); }
+        return bundled;
+    }
+    let _ = std::fs::write(&stamp, shipped.to_string());
+    exe
+}
+/// The one that may replace itself, which is a copy of the one in use if there isn't one yet.
+fn own_copy() -> Res<PathBuf> {
+    let now = ytdlp();
+    let Some(home) = HOME.get() else { return Ok(now) };
+    let (exe, failed) = (home.join("yt-dlp.exe"), |e: std::io::Error| format!("Couldn't set up the downloader: {e}"));
+    if now != exe {
+        std::fs::create_dir_all(home).map_err(failed)?;
+        std::fs::copy(&now, &exe).map_err(failed)?;
     }
     Ok(exe)
 }
@@ -38,10 +59,10 @@ fn released(exe: &Path) -> Vec<u32> {
     said.split('.').filter_map(|n| n.parse().ok()).collect()
 }
 
-fn command() -> Res<Command> {
-    let mut c = quiet(ytdlp()?);
+fn command(ctx: &Ctx) -> Res<Command> {
+    let mut c = quiet(ytdlp());
     let mut deno = std::ffi::OsString::from("deno:");
-    deno.push(tool("deno.exe"));
+    deno.push(crate::extras::DENO.get(ctx)?);
     c.args(["--ignore-config", "--no-warnings", "--encoding", "utf-8", "--js-runtimes"]).arg(deno)
         .arg("--ffmpeg-location").arg(tool("ffmpeg.exe"));
     Ok(c)
@@ -98,7 +119,7 @@ pub fn lookup(url: &str, whole_playlist: bool, ctx: &Ctx) -> Res<Found> { with_n
 fn find(url: &str, whole_playlist: bool, ctx: &Ctx) -> Res<Found> {
     let url = check_url(url)?;
     let mut json = String::new();
-    let mut cmd = command()?;
+    let mut cmd = command(ctx)?;
     cmd.args(["--dump-single-json", "--flat-playlist", if whole_playlist { "--yes-playlist" } else { "--no-playlist" }, "--", url]);
     run(&mut cmd, ctx, |l| json.push_str(l)).map_err(explain)?;
     let v: Value = serde_json::from_str(&json).map_err(|_| "The site sent an unexpected response. Try again later.".to_string())?;
@@ -188,8 +209,8 @@ pub fn download(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
 
 fn fetch(opt: &Download, known: Option<&Path>, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
     let url = check_url(&opt.url)?;
+    let mut cmd = command(ctx)?;
     ctx.progress(None, "Getting video info");
-    let mut cmd = command()?;
     cmd.args(["--no-playlist", "--newline", "--progress", "--no-simulate", "--windows-filenames", "--embed-metadata",
               "--retries", "5", "--concurrent-fragments", "4", "-o", if opt.part.is_some() { "%(title).150B (part).%(ext)s" } else { "%(title).150B.%(ext)s" },
               "--progress-template", "download:DL|%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s|%(progress._speed_str)s|%(progress._eta_str)s",
@@ -281,14 +302,17 @@ fn written_subtitles_come_before_made_ones() {
 }
 
 pub fn version() -> Res<String> {
-    let out = quiet(ytdlp()?).arg("--version").output().map_err(|e| e.to_string())?;
+    let out = quiet(ytdlp()).arg("--version").output().map_err(|e| e.to_string())?;
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 pub fn update(ctx: &Ctx) -> Res<String> {
-    let mut cmd = quiet(ytdlp()?);
-    run(cmd.arg("-U"), ctx, |_| {}).map_err(|e| if e == CANCELLED { e } else { format!("Couldn't update the downloader.\n{e}") })?;
-    version()
+    let mut cmd = quiet(own_copy()?);
+    let done = run(cmd.arg("-U"), ctx, |_| {}).map_err(|e| if e == CANCELLED { e } else { format!("Couldn't update the downloader.\n{e}") });
+    // Looked at again either way: if nothing newer came, the copy isn't needed.
+    let now = version();
+    done?;
+    now
 }
 
 /// yt-dlp's "5.23MiB/s", the way people are used to seeing it: "5.5 MB/s".
@@ -297,6 +321,32 @@ fn speed(s: &str) -> Option<String> {
     let (n, unit) = (s[..at].trim().parse::<f64>().ok()?, &s[at..]);
     let bytes = n * match unit { "B/s" => 1.0, "KiB/s" => 1024.0, "MiB/s" => 1048576.0, "GiB/s" => 1073741824.0, _ => return None };
     Some(if bytes >= 1e6 { format!("{:.1} MB/s", bytes / 1e6) } else { format!("{:.0} KB/s", bytes / 1e3) })
+}
+#[test]
+fn the_downloader_is_only_copied_to_be_updated() {
+    let d = tempfile::tempdir().unwrap();
+    let (bundled, home) = (d.path().join("bundled.exe"), d.path().join("downloader"));
+    let put = |p: &Path, text: &str| std::fs::write(p, text).unwrap();
+    // The version is what's written in it.
+    let asked = std::cell::Cell::new(0);
+    let now = || newest(bundled.clone(), &home, |p| { asked.set(asked.get() + 1); vec![std::fs::read_to_string(p).unwrap().trim().parse().unwrap()] });
+    put(&bundled, "20");
+    assert_eq!(now(), bundled);
+    assert!(!home.exists(), "nothing is copied");
+    let exe = home.join("yt-dlp.exe");
+    std::fs::create_dir(&home).unwrap();
+    // It updated itself to a newer one, and that's the one to use.
+    put(&exe, "30 ");
+    assert_eq!((now(), now(), asked.get()), (exe.clone(), exe.clone(), 2));
+    // A later Decant comes with one that's newer still.
+    put(&bundled, "40  ");
+    assert_eq!(now(), bundled);
+    assert!(!exe.exists());
+    // Left by an older Decant, and the very same.
+    put(&exe, "40  ");
+    put(&home.join("yt-dlp.bundled"), "4");
+    assert_eq!(now(), bundled);
+    assert!(!exe.exists() && std::fs::read_dir(&home).unwrap().count() == 0);
 }
 #[test]
 fn speeds_are_written_the_usual_way() {

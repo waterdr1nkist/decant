@@ -12,6 +12,7 @@ mod encoder;
 mod feed;
 pub mod game;
 pub mod keys;
+pub mod markers;
 pub(crate) mod mp4;
 pub mod preview;
 mod toast;
@@ -66,6 +67,9 @@ pub struct Options {
     /// Records only what this program plays, by its file name.
     #[serde(default)]
     pub app: String,
+    /// Marks moments that are suddenly much louder.
+    #[serde(default)]
+    pub auto_mark: bool,
 }
 
 /// Performance counter time in 100 ns.
@@ -269,6 +273,7 @@ pub fn start(o: Options, folder: &Path, report: impl Fn(&str, &str) + Send + Syn
     if !o.source.is_there() { return Err("That window has been closed. Choose another one.".into()); }
     if o.source.is_away() { return Err("The window is minimised. Restore it, then start recording.".into()); }
     std::fs::create_dir_all(folder).map_err(|e| format!("Can't save to {}: {e}", folder.display()))?;
+    if clips_on().is_none() { markers::forget(); }
     // Recording goes straight to the file. Only a moment is held in memory.
     let mut buffer = Buffer::new(1, o.mic && o.separate);
     let (send, events) = mpsc::channel();
@@ -305,6 +310,7 @@ pub fn clips_on() -> Option<u32> { lock(&CLIPS).as_ref().map(|c| c.seconds) }
 
 pub fn start_clips(o: Options, seconds: u32, folder: PathBuf, on_disk: bool, games_only: bool, report: impl Fn(&str, &str) + Send + Sync + Clone + 'static) -> Res {
     stop_clips();
+    if recording().is_none() { markers::forget(); }
     std::fs::create_dir_all(&folder).map_err(|e| format!("Can't save to {}: {e}", folder.display()))?;
     let seconds = seconds.clamp(5, 1200);
     // Decant 0.8.0 and older kept the replay here, and a power cut could leave some of it behind.
@@ -340,6 +346,20 @@ pub fn stop_clips() {
     if let Some(e) = engine { e.end(); }
 }
 
+/// Marks this moment in whatever is being recorded, and says so on the screen. What's saved later has it in the right place.
+pub fn mark() -> Res {
+    let replay = lock(&CLIPS).as_ref().is_some_and(|c| lock(&c.engine).is_some());
+    let taping = recording().is_some();
+    if !replay && !taping { return Err("Nothing is being recorded, so there's nothing to mark.".into()) }
+    if !replay && paused() { return Err("The recording is paused, so there's nothing to mark.".into()) }
+    if markers::add(now(), false) {
+        // How far in it is says more than what time it is, if there's only the one recording.
+        let at = recording().map(|s| format!("{}:{:02}", s as u64 / 60, s as u64 % 60)).unwrap_or_default();
+        tell(Kind::Done, &say("Moment marked"), &at, None);
+    }
+    Ok(())
+}
+
 /// Saves what just happened, and says so on the screen.
 pub fn save_clip() -> Res<PathBuf> {
     let (shot, folder) = {
@@ -366,7 +386,7 @@ mod tests {
     use super::*;
 
     fn options(source: Source) -> Options {
-        Options { source, area: None, fps: 30, max_height: 0, quality: 1, hevc: false, cursor: true, sound: true, game_only: false, separate: false, mic: false, mic_device: String::new(), mic_volume: 100, app: String::new() }
+        Options { source, area: None, fps: 30, max_height: 0, quality: 1, hevc: false, cursor: true, sound: true, game_only: false, separate: false, mic: false, mic_device: String::new(), mic_volume: 100, app: String::new(), auto_mark: false }
     }
 
     #[test]
@@ -388,7 +408,7 @@ mod tests {
     #[test]
     fn older_options_still_open() {
         let o: Options = serde_json::from_str(r#"{"source":{"kind":"screen","id":""},"area":null,"fps":60,"maxHeight":0,"quality":1,"hevc":false,"cursor":true,"sound":true,"gameOnly":false,"mic":false,"micDevice":"","micVolume":100}"#).unwrap();
-        assert!(o.app.is_empty() && !o.separate);
+        assert!(o.app.is_empty() && !o.separate && !o.auto_mark);
     }
 
     /// Records this PC's own screen for a few seconds, so it only runs when asked. Nothing is kept.

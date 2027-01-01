@@ -8,8 +8,10 @@ import { BLENDS, COLOURED, FOR_OLED, QUIET, RETIRED, THEMES, type ThemeId } from
 import { TILE_IDS, type TileId } from '../look/tiles'
 import type { Capture, Rule } from './api'
 import { CAPTURE, ordered, TOOLS, type Tool } from './order'
+import { fromOne, rulesFrom, type WatchRule } from './rules'
+import { recipesFrom, type Recipe } from './steps'
 
-export { CAPTURE, TOOLS, type Tool }
+export { CAPTURE, TOOLS, type Tool, type Recipe, type WatchRule }
 
 export type Preset = { name: string; mode: 'size' | 'quality'; mb: number; quality: number; maxHeight: number; hevc: boolean }
 const preset = (name: string, p: Partial<Preset>): Preset => ({ name, mode: 'size', mb: 25, quality: 50, maxHeight: 0, hevc: false, ...p })
@@ -30,7 +32,7 @@ export const MODES: [Mode, string][] = [['light', 'Light'], ['slate', 'Ash'], ['
 
 const defaults = {
   /** Goes up when saved settings need a one-time change. See load(). */
-  rev: 3,
+  rev: 4,
   /** null follows Windows. */
   language: null as Language | null,
   mode: 'system' as Mode,
@@ -103,8 +105,10 @@ const defaults = {
   rename: { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0, lowerExt: false } as Rule,
   record: {
     source: { kind: 'screen', id: '' }, area: null, fps: 60, maxHeight: 0, quality: 1, hevc: false, cursor: true, sound: true, gameOnly: false,
-    mic: false, micDevice: '', micVolume: 100, separate: true, app: '',
+    mic: false, micDevice: '', micVolume: 100, separate: true, app: '', autoMark: false,
   } as Capture,
+  /** What's done with every recording, as in `clips.then`. */
+  recordThen: '',
   /** Minimises Decant while it records. */
   recordHide: true,
   /** Counts to three before a recording starts. */
@@ -112,12 +116,13 @@ const defaults = {
   /** Programs that count as games whatever they look like, and ones that never do, by file name without .exe. */
   gameAllow: [] as string[],
   gameIgnore: [] as string[],
-  /** `then` is a preset's name: a small copy is made of every clip. `most` is how many GB they may take together, or 0. */
+  /** `then` is a preset's name, or "recipe:" and its id: a copy is made of every clip. `most` is how many GB they may take together, or 0. */
   clips: { on: false, screen: '', seconds: 30, onDisk: false, gamesOnly: false, gameSound: false, app: '', then: '', most: 0 },
   /** How the Clips page is sorted, and how loud it plays. */
   clipSort: 'new' as 'new' | 'old' | 'game' | 'big',
   clipVolume: 1,
-  keys: { save: 'Ctrl+F10', record: 'Ctrl+F9' },
+  /** An empty one isn't set. */
+  keys: { save: 'Ctrl+F10', record: 'Ctrl+F9', mark: '' },
   /** Keeps a list of what Decant has made, on this PC only. */
   remember: true,
   /** Edits save themselves until they're exported. */
@@ -127,8 +132,12 @@ const defaults = {
   spoken: 'auto',
   /** How vocals are separated. Empty until somebody chooses. */
   vocals: '' as '' | 'ai' | 'basic',
-  /** `then` is a format to convert to, or "preset:" and a preset's name. */
-  watch: { on: false, dir: null as string | null, then: 'jpg' },
+  /** A few steps with a name of their own. See steps.ts. */
+  recipes: [] as Recipe[],
+  /** Folders whose new files are seen to. See rules.ts. */
+  watches: [] as WatchRule[],
+  /** Projects opened or saved last, the newest first, for the list on the taskbar. */
+  projects: [] as { path: string; at: number }[],
   clipboard: false,
   checkUpdates: true,
   signature: null as string | null,
@@ -183,7 +192,11 @@ function load(): Settings {
     if (!(saved.rev >= 2)) {
       for (const p of s.presets) if (p.name === 'WhatsApp' && p.mb === 16) p.mb = 64; else if (p.name === 'Email' && p.mb === 25) p.mb = 18
     }
-    s.rev = Math.max(s.rev, 3)
+    // Several folders can be watched since rev 4. What was saved about the one before stays in the file, for an older Decant.
+    s.watches = Number(saved.rev) >= 4 ? rulesFrom(s.watches) : fromOne(saved.watch)
+    s.recipes = recipesFrom(s.recipes)
+    s.projects = s.projects.filter((p) => p && typeof p.path === 'string' && Number.isFinite(p.at))
+    s.rev = Math.max(s.rev, 4)
     if (!Object.hasOwn(LOOKS, s.look)) s.look = 'glass'
     if (Object.hasOwn(RETIRED, s.glass)) { const gone = RETIRED[s.glass]; s.glass = gone.theme as Glass; s.pour ??= gone.accent ?? null }
     if (!GLASSES.includes(s.glass)) s.glass = 'clear'

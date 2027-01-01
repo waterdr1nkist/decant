@@ -32,7 +32,8 @@ lists anything missing, no longer used, or with a `{}` or `<b>` lost. `npm run w
 
 1. Add its code and its own name to `LANGUAGES` in `src/lang/index.svelte.ts`.
 2. Make `src/lang/<code>.json`. `npm run words -- --all` lists everything there is to translate.
-3. Run `npm run dev`, pick it in Settings, and look through every page with the window as small as it goes.
+3. If it's read from right to left, check its code is in `RTL` in the same file. The layout turns round by itself.
+4. Run `npm run dev`, pick it in Settings, and look through every page with the window as small as it goes.
 
 Anything without a translation is shown in English, so a half-finished file is fine to start with. Phrases that are the same
 everywhere, such as MP4, are listed in `src/lang/same.txt`.

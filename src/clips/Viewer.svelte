@@ -2,13 +2,15 @@
   // One clip, large, with what people do to clips most: cut off the ends, mute a track, send it.
   import Badge from './Badge.svelte'
   import { onDestroy, untrack } from 'svelte'
-  import { Copy, ExternalLink, FolderOpen, Minimize2, Pause, Play, RotateCcw, Save, Scissors, Star, Trash2, Volume2, VolumeX } from '../look/icons'
+  import { ArrowRight, Copy, ExternalLink, FolderOpen, Minimize2, Pause, Play, RotateCcw, Save, Scissors, Star, Trash2, Volume2, VolumeX } from '../look/icons'
   import { t, lang } from '../lang/index.svelte'
   import { api, clock, precise, size } from '../lib/api'
   import { Job, queue, say, show } from '../lib/app.svelte'
   import { library, type Clip } from '../lib/clips.svelte'
   import Discord from '../lib/Discord.svelte'
   import { lens } from '../lib/glass'
+  import { context, type Choice } from '../lib/ContextMenu.svelte'
+  import { around, nearest, next } from './marks'
   import { compressWith, discord, settings } from '../lib/settings.svelte'
   import Film from '../edit/Film.svelte'
   import { holds, open, type Source } from '../edit/source.svelte'
@@ -83,6 +85,12 @@
   const LEAST = 0.3
   const setStart = (to: number) => { start = Math.max(0, Math.min(end - LEAST, to)); if (start < 0.05) start = 0 }
   const setEnd = (to: number) => { end = Math.min(long, Math.max(start + LEAST, to)); if (end > long - 0.05) end = long }
+  // ---- moments that were marked while recording
+  const marks = $derived(clip.marks.filter((m) => !long || m.at <= long))
+  function jump() { const m = next(marks, now); if (m) { pause(); seek(m.at) } }
+  /** Ten seconds on both sides of the marker that's nearest. */
+  function trimTo(at = nearest(marks, now)?.at) { if (at === undefined || !long) return; pause(); [start, end] = around(at, 0, long); seek(at) }
+  const pinned = (at: number) => (): Choice[] => [{ label: 'Go to marker', icon: ArrowRight, go: () => { pause(); seek(at) } }, { label: 'Trim around marker (±10 s)', icon: Scissors, go: () => trimTo(at) }]
   let held = $state<'start' | 'end' | 'now' | null>(null)
   function grab(e: PointerEvent, what: typeof held) {
     if (e.button || !long) return
@@ -110,7 +118,7 @@
     const on = e.target as HTMLElement
     if (e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || on.closest('input:not([type=checkbox], [type=range]), select, textarea')) return
     const go: Record<string, () => void> = {
-      ' ': toggle, ArrowLeft: () => seek(now - (e.shiftKey ? 5 : 1)), ArrowRight: () => seek(now + (e.shiftKey ? 5 : 1)), i: () => setStart(now), o: () => setEnd(now),
+      ' ': toggle, ArrowLeft: () => seek(now - (e.shiftKey ? 5 : 1)), ArrowRight: () => seek(now + (e.shiftKey ? 5 : 1)), i: () => setStart(now), o: () => setEnd(now), ']': jump,
       PageUp: () => step(-1), PageDown: () => step(1), Delete: remove, Escape: () => (library.open = null),
     }
     const act = go[letter(e)]
@@ -179,18 +187,23 @@
       <b class="num">{precise(now)}</b>
     </div>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class={['bar', { held }]} bind:this={bar} bind:clientWidth={wide} onpointerdown={(e) => grab(e, 'now')} onpointermove={move} onpointerup={() => (held = null)} onpointercancel={() => (held = null)}>
+    <div class={['bar', { held }]} dir="ltr" bind:this={bar} bind:clientWidth={wide} onpointerdown={(e) => grab(e, 'now')} onpointermove={move} onpointerup={() => (held = null)} onpointercancel={() => (held = null)}>
       <div class="film">{#if src}<Film strip={src.strip} duration={long} start={0} end={long} {scale} view={[0, wide]} />{/if}</div>
       <div class="out" style="left:0;width:{pct(start)}"></div><div class="out" style="right:0;width:{pct(long - end)}"></div>
       <div class="keep" style="left:{pct(start)};right:{pct(long - end)}"></div>
       <div class="grip" style="left:{pct(start)}" role="slider" tabindex="0" aria-label="Start" title="Start (I)" aria-valuemin={0} aria-valuemax={long} aria-valuenow={start} aria-valuetext={precise(start)} onpointerdown={(e) => grab(e, 'start')} onkeydown={(e) => nudge(e, setStart, start)}></div>
       <div class="grip last" style="left:{pct(end)}" role="slider" tabindex="0" aria-label="End" title="End (O)" aria-valuemin={0} aria-valuemax={long} aria-valuenow={end} aria-valuetext={precise(end)} onpointerdown={(e) => grab(e, 'end')} onkeydown={(e) => nudge(e, setEnd, end)}></div>
-      {#if long}<div class="mark" style="left:{pct(now)}"></div>{/if}
+      {#if long}<div class="mark" style="left:{pct(now)}"></div>
+        {#each marks as m (m.at)}<button class={['pin', { auto: m.auto }]} style="left:{pct(m.at)}" title={m.auto ? `Loud moment at ${precise(m.at)}` : `Marked at ${precise(m.at)}`} aria-label={m.auto ? `Loud moment at ${precise(m.at)}` : `Marked at ${precise(m.at)}`} onpointerdown={(e) => e.stopPropagation()} onclick={() => { pause(); seek(m.at) }} {@attach context(pinned(m.at))}></button>{/each}{/if}
     </div>
+    {#if marks.length}<span></span><div class="spots">
+      <button class="btn" title="Jump to next marker (])" onclick={jump}><ArrowRight size={15} />Next marker</button>
+      <button class="btn" title="Keeps 10 seconds on both sides of the nearest marker" onclick={() => trimTo()}><Scissors size={15} />Trim around marker (±10 s)</button>
+    </div>{/if}
     {#each src?.tracks ?? [] as a, i (a.index)}
       {const silent = $derived(off.includes(a.index))}
       <button class={['btn mute', { silent }]} aria-pressed={silent} title={silent ? 'Unmute this track' : 'Mute this track'} aria-label="Mute {call(a.name, i)}" onclick={() => mute(a.index)}>{#if silent}<VolumeX size={17} />{:else}<Volume2 size={17} />{/if}<span class="clip">{t(call(a.name, i))}</span></button>
-      <div class={['sound', { silent }]}>
+      <div class={['sound', { silent }]} dir="ltr">
         <Wave wave={src!.waves[`${a.index} all`]} duration={long} start={0} end={long} gain={0} {scale} view={[0, wide]} />
         <div class="out" style="left:0;width:{pct(start)}"></div><div class="out" style="right:0;width:{pct(long - end)}"></div>
         <div class="mark" style="left:{pct(now)}"></div>
@@ -216,8 +229,8 @@
   .start:hover { scale: 1.06; } .start:active { scale: 0.93; transition-duration: 0.04s; }
   aside { display: flex; flex-direction: column; gap: 0.75em; min-width: 0; overflow: auto; padding: 1px 1px 4px; }
   aside label { display: grid; gap: 0.25em; font-weight: 600; } aside .input { font-weight: 400; } .game { display: flex; align-items: center; gap: 0.55em; } .game .input { flex: 1; min-width: 0; } aside p { line-height: 1.6; }
-  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em 0.5em; } .acts .btn { justify-content: flex-start; padding: 0 0.7em; white-space: normal; text-align: left; line-height: 1.15; }
-  .line { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 0.55em 0.9em; align-items: center; flex: none; padding-right: 8px; }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em 0.5em; } .acts .btn { justify-content: flex-start; padding: 0 0.7em; white-space: normal; text-align: start; line-height: 1.15; }
+  .line { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 0.55em 0.9em; align-items: center; flex: none; padding-inline-end: 8px; }
   .head { display: flex; align-items: center; gap: 0.7em; }
   .bar { position: relative; height: 4.1em; touch-action: none; }
   .film { position: absolute; inset: 0; border-radius: calc(var(--round) * 0.6); overflow: hidden; }
@@ -228,11 +241,17 @@
   .grip::before { content: ''; position: absolute; inset: 0 6px; border-radius: 5px 0 0 5px; background: linear-gradient(var(--on-pour) 0 0) center / 2px 38% no-repeat var(--pour); } .last::before { border-radius: 0 5px 5px 0; }
   .grip:focus-visible { outline: 0; } .grip:focus-visible::before { outline: 2px solid var(--focus); outline-offset: 2px; }
   .mark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 1px var(--bg); pointer-events: none; } .sound .mark { top: 0; bottom: 0; }
+  /* A flag hanging from the top edge. What was only loud is smaller and hollow. */
+  .pin { position: absolute; z-index: 2; top: -7px; width: 20px; height: 24px; padding: 0; translate: -50% 0; border: 0; background: none; }
+  .pin::before { content: ''; position: absolute; inset: 0 4px 8px; background: var(--pour); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%); transition: translate 0.2s var(--spring); } .pin::after { content: ''; position: absolute; left: calc(50% - 0.75px); top: 12px; width: 1.5px; height: calc(4.1em - 5px); background: color-mix(in oklch, var(--pour) 75%, transparent); pointer-events: none; }
+  .pin.auto::before { inset: 0 6px 12px; background: color-mix(in oklch, var(--ink) 62%, var(--bg)); clip-path: polygon(0 0, 100% 0, 50% 100%); } .pin.auto::after { background: color-mix(in oklch, var(--ink) 35%, transparent); }
+  .pin:hover::before { translate: 0 -2px; } .pin:active::before { translate: 0 1px; transition-duration: 0.04s; } .pin:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; border-radius: 4px; }
+  .spots { display: flex; flex-wrap: wrap; gap: 0.6em 0.5em; padding-bottom: 3px; } .spots .btn { min-height: 2.1em; }
   .sound { position: relative; height: 2.6em; border-radius: calc(var(--round) * 0.6); background: var(--sunk); overflow: hidden; } .sound.silent :global(.wave) { opacity: 0.28; }
   .mute { justify-content: flex-start; min-width: 0; padding: 0 0.75em; }
   /* What's off shouldn't be the brightest thing in sight. */
   .btn.mute.silent[aria-pressed='true'], .btn.mute.silent[aria-pressed='true']:hover:not(:disabled) { background: var(--sunk) !important; box-shadow: none !important; border-color: var(--line); color: var(--soft); } .mute.silent span { text-decoration: line-through; }
-  footer { --in: 0.55em; position: sticky; z-index: 5; bottom: 0; flex: none; display: flex; align-items: center; gap: 0.9em; margin-inline: calc(-1 * var(--in)); padding: var(--in) var(--in) var(--in) 1.1em; border-radius: calc(var(--round) * 0.8 + var(--in)); }
+  footer { --in: 0.55em; position: sticky; z-index: 5; bottom: 0; flex: none; display: flex; align-items: center; gap: 0.9em; margin-inline: calc(-1 * var(--in)); padding-block: var(--in); padding-inline: 1.1em var(--in); border-radius: calc(var(--round) * 0.8 + var(--in)); }
   .loud { display: flex; align-items: center; gap: 0.6em; width: 9em; flex: none; } .len { flex: 1; white-space: nowrap; }
   @container page (width < 50em) { .top { grid-template-columns: 1fr; flex: none; } .stage { aspect-ratio: 16 / 9; } aside { overflow: visible; } .view { flex: none; } .acts { grid-template-columns: repeat(auto-fill, minmax(9.5em, 1fr)); } }
   @container page (width < 50em) { .loud { width: 6em; } .len { display: none; } footer { gap: 0.6em; } footer .bare span { display: none; } }

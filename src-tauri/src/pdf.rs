@@ -10,9 +10,11 @@ use crate::ocr;
 use crate::proc::{quiet, run_with, tool, unique, Ctx, Res, Staging, CANCELLED};
 use image::DynamicImage;
 use pdfium_render::prelude::*;
+use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::{c_int, c_ulong, c_void};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -410,7 +412,49 @@ fn use_form(pdf: &[u8], page: u16, at: (f64, f64), fill: Fill) -> Res<Vec<u8>> {
 #[derive(Clone, Default)]
 struct Gone { pages: bool, redacted: bool, words: Vec<String> }
 
-struct Snapshot { bytes: Vec<u8>, keys: Vec<u64>, gone: Gone }
+struct Snapshot { bytes: Held, keys: Vec<u64>, gone: Gone }
+
+/// A whole PDF, for undoing. Older ones are packed smaller. If that's no use, as with photos, they go to a file that Windows deletes as
+/// soon as it's let go of, even if Decant crashes.
+enum Held { Plain(Vec<u8>), Packed(Vec<u8>), Away(std::fs::File, usize) }
+impl Held {
+    fn memory(&self) -> usize { match self { Held::Plain(b) | Held::Packed(b) => b.len(), Held::Away(..) => 0 } }
+    fn disk(&self) -> usize { if let Held::Away(_, n) = self { *n } else { 0 } }
+    fn open(&mut self) -> Res<Vec<u8>> {
+        let lost = |e: std::io::Error| format!("Couldn't undo that: {e}");
+        match self {
+            Held::Plain(b) => Ok(std::mem::take(b)),
+            Held::Packed(b) => { let mut all = vec![]; flate2::read::DeflateDecoder::new(&b[..]).read_to_end(&mut all).map_err(lost)?; Ok(all) }
+            Held::Away(f, n) => { let mut all = Vec::with_capacity(*n); f.seek(SeekFrom::Start(0)).and_then(|_| f.read_to_end(&mut all)).map_err(lost)?; Ok(all) }
+        }
+    }
+    /// Takes less memory afterwards, if there's any way to.
+    fn put_away(&mut self) {
+        let Held::Plain(all) = self else { return };
+        let pack = |b: &[u8]| { let mut z = flate2::write::DeflateEncoder::new(vec![], flate2::Compression::fast()); z.write_all(b).and_then(|()| z.finish()).ok() };
+        // A piece from the middle tells whether it's worth trying, and saves seconds on a file full of photos.
+        let some = &all[all.len() / 2..(all.len() / 2 + (1 << 20)).min(all.len())];
+        if pack(some).is_some_and(|p| p.len() * 10 < some.len() * 6) {
+            if let Some(p) = pack(all).filter(|p| p.len() * 10 < all.len() * 7) { *self = Held::Packed(p); return }
+        }
+        let away = || -> std::io::Result<std::fs::File> { let mut f = tempfile::tempfile()?; f.write_all(all)?; Ok(f) };
+        // On a full drive it stays where it is.
+        if let Ok(f) = away() { *self = Held::Away(f, all.len()); }
+    }
+}
+/// Packs the oldest ones until what's left in memory fits. The last one on each side stays ready, since it's the one that's wanted next.
+fn lighten(lists: [&mut Vec<Snapshot>; 2], most: usize) {
+    let mut sum: usize = lists.iter().flat_map(|l| l.iter()).map(|s| s.bytes.memory()).sum();
+    for l in lists {
+        let ready = l.len().saturating_sub(1);
+        for s in l.iter_mut().take(ready).filter(|s| matches!(s.bytes, Held::Plain(_))) {
+            if sum <= most { return }
+            let before = s.bytes.memory();
+            s.bytes.put_away();
+            sum -= before - s.bytes.memory().min(before);
+        }
+    }
+}
 
 pub struct Session {
     doc: PdfDocument<'static>,
@@ -493,7 +537,10 @@ fn fresh() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-const UNDO_BYTES: usize = 400 * 1024 * 1024;
+/// What undoing may take: in memory before older steps are packed, in memory at the very most, and on the drive.
+const UNDO_READY: usize = 50 << 20;
+const UNDO_BYTES: usize = 400 << 20;
+const UNDO_DISK: usize = 2 << 30;
 
 impl Session {
     pub fn open(path: &Path, password: Option<String>) -> Res<Self> {
@@ -532,27 +579,36 @@ impl Session {
     }
 
     fn snapshot(&self) -> Res<Snapshot> {
-        Ok(Snapshot { bytes: self.doc.save_to_bytes().map_err(oops)?, keys: self.keys.clone(), gone: self.gone.clone() })
+        Ok(Snapshot { bytes: Held::Plain(self.doc.save_to_bytes().map_err(oops)?), keys: self.keys.clone(), gone: self.gone.clone() })
     }
 
-    fn restore(&mut self, s: Snapshot) -> Res {
+    fn restore(&mut self, mut s: Snapshot) -> Res {
+        let bytes = s.bytes.open()?;
         self.fonts.clear(); // they belong to the document being replaced
-        self.doc = lib()?.load_pdf_from_byte_vec(s.bytes, None).map_err(oops)?;
+        self.doc = lib()?.load_pdf_from_byte_vec(bytes, None).map_err(oops)?;
         self.keys = s.keys;
         self.gone = s.gone;
         Ok(())
     }
 
     pub fn undo(&mut self) -> Res {
+        if self.undo.is_empty() { return Ok(()) }
+        let now = self.snapshot()?;
         let Some(s) = self.undo.pop() else { return Ok(()) };
-        self.redo.push(self.snapshot()?);
-        self.restore(s)
+        self.restore(s)?;
+        self.redo.push(now);
+        lighten([&mut self.undo, &mut self.redo], UNDO_READY);
+        Ok(())
     }
 
     pub fn redo(&mut self) -> Res {
+        if self.redo.is_empty() { return Ok(()) }
+        let now = self.snapshot()?;
         let Some(s) = self.redo.pop() else { return Ok(()) };
-        self.undo.push(self.snapshot()?);
-        self.restore(s)
+        self.restore(s)?;
+        self.undo.push(now);
+        lighten([&mut self.undo, &mut self.redo], UNDO_READY);
+        Ok(())
     }
 
     /// Applies one edit. If it fails part way, the document goes back to how it was.
@@ -567,11 +623,13 @@ impl Session {
         // Saved further on and then undone: this edit takes the place of what was saved.
         self.clean_depth = self.clean_depth.filter(|d| *d <= self.undo.len());
         self.undo.push(before);
-        while self.undo.len() > 60 || (self.undo.len() > 1 && self.undo.iter().map(|s| s.bytes.len()).sum::<usize>() > UNDO_BYTES) {
+        self.redo.clear();
+        lighten([&mut self.undo, &mut self.redo], UNDO_READY);
+        let sum = |all: &[Snapshot], of: fn(&Held) -> usize| all.iter().map(|s| of(&s.bytes)).sum::<usize>();
+        while self.undo.len() > 60 || (self.undo.len() > 1 && (sum(&self.undo, Held::memory) > UNDO_BYTES || sum(&self.undo, Held::disk) > UNDO_DISK)) {
             self.undo.remove(0);
             self.clean_depth = self.clean_depth.and_then(|d| d.checked_sub(1));
         }
-        self.redo.clear();
         Ok(())
     }
 
@@ -640,6 +698,37 @@ impl Session {
             let search = text.search(what, &PdfSearchOptions::new()).map_err(oops)?;
             for found in search.iter(PdfSearchDirection::SearchForward) {
                 let areas: Vec<Area> = found.iter().map(|s| space.area_to_view(&s.bounds())).collect();
+                if !areas.is_empty() { hits.push(Hit { page: i, areas }); }
+                if hits.len() >= 1000 { return Ok(hits) }
+            }
+        }
+        Ok(hits)
+    }
+
+    /// The same for anything of one kind, such as every email address: see `pattern`. `text` is the pattern itself when somebody wrote their own.
+    pub fn find_pattern(&self, kind: &str, text: &str) -> Res<Vec<Hit>> {
+        let p = Pattern::of(kind, text)?;
+        let mut hits = vec![];
+        for i in 0..self.keys.len() as u16 {
+            let page = self.page(i)?;
+            let (space, words) = (Space::of(&page), page.text().map_err(oops)?);
+            let chars = words.chars();
+            // The page as one piece of text, and which letter on it each byte belongs to.
+            let (mut all, mut whose) = (String::new(), vec![]);
+            let mut joined = false;
+            for (n, c) in chars.iter().enumerate() {
+                let Some(ch) = c.unicode_char() else { continue };
+                // PDFium's mark for a word that goes on in the next line.
+                if ch == '\u{2}' { joined = true; continue }
+                if joined && (ch == '\r' || ch == '\n') { continue }
+                joined = false;
+                all.push(ch);
+                whose.resize(all.len(), n);
+            }
+            for found in p.find(&all) {
+                let mut at = whose[found].to_vec();
+                at.dedup();
+                let areas = in_lines(at.into_iter().filter_map(|n| Some(space.area_to_view(&chars.get(n).ok()?.loose_bounds().ok()?))), &space);
                 if !areas.is_empty() { hits.push(Hit { page: i, areas }); }
                 if hits.len() >= 1000 { return Ok(hits) }
             }
@@ -740,7 +829,7 @@ impl Session {
             ((b.left().value + b.right().value) as f64 / 2.0, (b.bottom().value + b.top().value) as f64 / 2.0)
         };
         let bytes = use_form(&self.doc.save_to_bytes().map_err(oops)?, i, at, fill)?;
-        self.restore(Snapshot { bytes, keys: self.keys.clone(), gone: self.gone.clone() })?;
+        self.restore(Snapshot { bytes: Held::Plain(bytes), keys: self.keys.clone(), gone: self.gone.clone() })?;
         self.touch(i);
         Ok(())
     }
@@ -1066,12 +1155,18 @@ fn style_of(t: &PdfPageTextObject) -> Style {
 /// Worked out as the page is seen, so a page that's turned has its lines across too.
 fn text_rects(page: &PdfPage, space: &Space, wanted: Area) -> Res<Vec<Area>> {
     let text = page.text().map_err(oops)?;
-    let mut lines: Vec<Area> = vec![];
-    for c in text.chars().iter() {
-        let Ok(b) = c.loose_bounds() else { continue };
-        let b = space.area_to_view(&b);
+    let inside = text.chars().iter().filter_map(|c| {
+        let b = space.area_to_view(&c.loose_bounds().ok()?);
         let (cx, cy) = (b.x + b.w / 2.0, b.y + b.h / 2.0);
-        if b.w <= 0.0 || cx < wanted.x || cx > wanted.x + wanted.w || cy < wanted.y || cy > wanted.y + wanted.h { continue; }
+        (cx >= wanted.x && cx <= wanted.x + wanted.w && cy >= wanted.y && cy <= wanted.y + wanted.h).then_some(b)
+    }).collect::<Vec<_>>();
+    let lines = in_lines(inside.into_iter(), space);
+    Ok(if lines.is_empty() { vec![wanted] } else { lines })
+}
+/// Puts letters that follow one another into one box per line.
+fn in_lines(letters: impl Iterator<Item = Area>, space: &Space) -> Vec<Area> {
+    let mut lines: Vec<Area> = vec![];
+    for b in letters.filter(|b| b.w > 0.0) {
         match lines.last_mut() {
             // Level with the line so far and next to it. Across a wide gap is another column.
             Some(l) if (l.y + l.h - b.y - b.h).abs() < b.h * 0.4 && (b.x - l.x - l.w).max(l.x - b.x - b.w) * space.w < b.h * space.h * 1.5 => {
@@ -1081,7 +1176,74 @@ fn text_rects(page: &PdfPage, space: &Space, wanted: Area) -> Res<Vec<Area>> {
             _ => lines.push(b),
         }
     }
-    Ok(if lines.is_empty() { vec![wanted] } else { lines })
+    lines
+}
+
+// ------------------------------------------------------------- things people want to hide
+
+/// What to look for, and whether something that looks right is right.
+struct Pattern { shape: Regex, right: fn(&str) -> bool, /** One somebody wrote, taken at its word. */ own: bool }
+impl Pattern {
+    fn of(kind: &str, text: &str) -> Res<Self> {
+        let (shape, right): (&str, fn(&str) -> bool) = match kind {
+            "email" => (r"[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,24}", |_| true),
+            "phone" => (r"(?:\+|00)?(?:\(\+?\d{1,5}\)|\d{1,5})(?:[ \u{a0}./\u{2011}-]{0,2}(?:\(\d{1,5}\)|\d{1,5})){1,8}", is_phone),
+            "card" => (r"\d(?:[ \u{a0}\u{2011}-]?\d){12,18}", is_card),
+            "id" => (r"(?i)\d{3}[ -]\d{2}[ -]\d{4}|[A-CEGHJ-PR-TW-Z]{2} ?\d{2} ?\d{2} ?\d{2} ?[A-D]|\d{3}\.\d{3}\.\d{3}-\d{2}|[XYZ]?-?\d{7,8}-?[A-Z]", is_id),
+            "custom" => (text, |_| true),
+            _ => return Err("Unknown pattern.".into()),
+        };
+        // What somebody types may be anything. This engine never takes long over it, and the limit keeps it small.
+        let shape = RegexBuilder::new(shape).case_insensitive(kind == "custom").multi_line(true).size_limit(4 << 20).build().map_err(|_| "This pattern can't be read. Check its brackets and special characters.")?;
+        Ok(Self { shape, right, own: kind == "custom" })
+    }
+    /// Where they are. Part of a longer word or number doesn't count, except in a pattern somebody wrote.
+    fn find(&self, all: &str) -> Vec<std::ops::Range<usize>> {
+        let alone = |r: &std::ops::Range<usize>| {
+            let (before, after) = (all[..r.start].chars().next_back(), all[r.end..].chars().next());
+            !before.is_some_and(|c| c.is_alphanumeric() || c == '_') && !after.is_some_and(|c| c.is_alphanumeric() || c == '_')
+        };
+        self.shape.find_iter(all).filter(|m| !m.as_str().trim().is_empty() && (self.own || alone(&m.range()) && (self.right)(m.as_str()))).map(|m| m.range()).collect()
+    }
+}
+fn digits(s: &str) -> Vec<u32> { s.chars().filter_map(|c| c.to_digit(10)).collect() }
+/// The last digit of a card's number follows from the others, so a random one is right one time in ten.
+fn is_card(s: &str) -> bool {
+    let d = digits(s);
+    let sum: u32 = d.iter().rev().enumerate().map(|(i, n)| if i % 2 == 1 { let n = n * 2; if n > 9 { n - 9 } else { n } } else { *n }).sum();
+    d.iter().any(|n| *n > 0) && sum % 10 == 0
+}
+/// Seven to fifteen digits, written the way people write a number to call. Dates, amounts and card numbers look alike.
+fn is_phone(s: &str) -> bool {
+    let d = digits(s);
+    let parts: Vec<&str> = s.split(|c: char| !c.is_ascii_digit()).filter(|p| !p.is_empty()).collect();
+    let lengths: Vec<usize> = parts.iter().map(|p| p.len()).collect();
+    let n = |i: usize| parts[i].parse::<u32>().unwrap_or(0);
+    let date = parts.len() == 3 && !s.contains(['+', '(']) && (lengths == [4, 2, 2] && n(1) <= 12 && n(2) <= 31 || lengths[2] == 4 && lengths[0] <= 2 && lengths[1] <= 2 && n(0) <= 31 && n(1) <= 31);
+    // 1.234.567 is an amount, and so is 1 234 567.
+    let amount = parts.len() > 1 && !s.contains(['+', '(', '-', '/']) && !s.starts_with('0') && lengths[0] <= 3 && lengths[1..].iter().all(|l| *l == 3) && d.len() < 10;
+    // Without any sign of being one, only a number that starts as they do at home.
+    let sign = s.contains(['+', '(']) || s.starts_with('0') || parts.len() > 1;
+    (7..=15).contains(&d.len()) && sign && !date && !amount && !(d.len() >= 13 && !s.starts_with('+') && is_card(s))
+}
+/// Social Security (US), National Insurance (UK), CPF (Brazil), DNI and NIE (Spain).
+fn is_id(s: &str) -> bool {
+    let d = digits(s);
+    let letters: String = s.chars().filter(|c| c.is_ascii_alphabetic()).map(|c| c.to_ascii_uppercase()).collect();
+    match (d.len(), letters.len()) {
+        (9, 0) => { let part = |r: std::ops::Range<usize>| d[r].iter().fold(0, |a, n| a * 10 + n); !matches!(part(0..3), 0 | 666 | 900..) && part(3..5) != 0 && part(5..9) != 0 }
+        (6, 3) => !["BG", "GB", "KN", "NK", "NT", "TN", "ZZ"].contains(&&letters[..2]),
+        (11, 0) => {
+            let check = |n: usize| { let sum: u32 = d[..n].iter().enumerate().map(|(i, v)| v * (n + 1 - i) as u32).sum(); sum * 10 % 11 % 10 == d[n] };
+            d.iter().any(|n| *n != d[0]) && check(9) && check(10)
+        }
+        (8, 1) | (7, 2) => {
+            let first = match (letters.len(), letters.as_bytes()[0]) { (1, _) | (2, b'X') => 0, (2, b'Y') => 1, (2, b'Z') => 2, _ => return false };
+            let n = d.iter().fold(if letters.len() == 2 { first } else { 0 }, |a, n| a * 10 + n);
+            b"TRWAGMYFPDXBNJZSQVHLCKE"[n as usize % 23] == *letters.as_bytes().last().unwrap()
+        }
+        _ => false,
+    }
 }
 
 /// Runs a PDF through qpdf. The options go in through a pipe, because other programs can see
@@ -1394,4 +1556,47 @@ pub fn with<T>(f: impl FnOnce(&mut Session) -> Res<T>) -> Res<T> {
     // A panic inside one edit shouldn't lock the editor for good.
     let mut guard = CURRENT.lock().unwrap_or_else(|p| p.into_inner());
     f(guard.as_mut().ok_or("No PDF is open.")?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn found(kind: &str, text: &str) -> Vec<String> { Pattern::of(kind, "").unwrap().find(text).into_iter().map(|r| text[r].to_string()).collect() }
+
+    #[test]
+    fn private_things_are_recognised() {
+        assert_eq!(found("email", "Write to anna.b+news@mail.example.co.uk, or (jörg@müller.de). Not @home or a@b."), ["anna.b+news@mail.example.co.uk", "jörg@müller.de"]);
+        let phones = ["+44 20 7946 0958", "(555) 010-4477", "555-010-4477", "0171/1234567", "+1 (555) 010 4477", "01 23 45 67 89", "020 7946 0958", "+48 601 234 567"];
+        for p in phones { assert_eq!(found("phone", &format!("Call {p}, please")), [p], "{p}"); }
+        for no in ["2027-01-02", "02.01.2027", "1/2/2027", "1.234.567", "12 345 678", "4111 1111 1111 1111", "Order 12345678", "page 12", "3.14159", "AB1234567890"] { assert!(found("phone", no).is_empty(), "{no}: {:?}", found("phone", no)); }
+        for c in ["4111 1111 1111 1111", "5500-0000-0000-0004", "378282246310005"] { assert_eq!(found("card", &format!("Card: {c}.")), [c]); }
+        for no in ["4111 1111 1111 1112", "0000 0000 0000 0000", "94111111111111111", "12345"] { assert!(found("card", no).is_empty(), "{no}"); }
+        for i in ["078-05-1120", "AB 12 34 56 C", "AB123456C", "529.982.247-25", "12345678Z", "X1234567L"] { assert_eq!(found("id", &format!("ID {i}, seen")), [i]); }
+        for no in ["000-12-3456", "666-12-3456", "912-12-3456", "529.982.247-26", "12345678A", "GB123456A"] { assert!(found("id", no).is_empty(), "{no}"); }
+    }
+    #[test]
+    fn a_pattern_of_ones_own_is_taken_at_its_word() {
+        let own = |p: &str, text: &str| Pattern::of("custom", p).map(|p| p.find(text).len());
+        assert_eq!(own(r"case \d+", "Case 12 and CASE 7b"), Ok(2));
+        assert_eq!(own("^", "a\nb"), Ok(0), "nothing at all isn't a place");
+        assert!(own("(", "").unwrap_err().contains("brackets") && Pattern::of("other", "").is_err());
+    }
+
+    #[test]
+    fn older_steps_make_room_and_come_back_whole() {
+        let mut n = 1u32;
+        let mut noise = || (0..3 << 20).map(|_| { n ^= n << 13; n ^= n >> 17; n ^= n << 5; n as u8 }).collect::<Vec<u8>>();
+        let text = b"BT /F1 12 Tf (The same words again) Tj ET\n".repeat(80_000);
+        let all = [text.clone(), noise(), text, noise()];
+        let snap = |b: &Vec<u8>| Snapshot { bytes: Held::Plain(b.clone()), keys: vec![], gone: Gone::default() };
+        let (mut undo, mut redo): (Vec<_>, Vec<_>) = (all.iter().map(snap).collect(), vec![snap(&all[1])]);
+        lighten([&mut undo, &mut redo], 100 << 20);
+        assert!(undo.iter().all(|s| matches!(s.bytes, Held::Plain(_))), "there's room enough");
+        lighten([&mut undo, &mut redo], 8 << 20);
+        assert!(matches!(undo[0].bytes, Held::Packed(_)) && matches!(undo[1].bytes, Held::Away(..)) && undo[1].bytes.disk() == 3 << 20);
+        assert!(matches!(undo[3].bytes, Held::Plain(_)) && matches!(redo[0].bytes, Held::Plain(_)), "the next ones are ready");
+        assert!(undo.iter().chain(&redo).map(|s| s.bytes.memory()).sum::<usize>() < 10 << 20);
+        for (s, want) in undo.iter_mut().zip(&all) { assert!(s.bytes.open().unwrap() == *want); }
+    }
 }

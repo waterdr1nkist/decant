@@ -70,6 +70,18 @@ impl Ctx {
     pub fn progress(&self, fraction: impl Into<Option<f32>>, text: &str) {
         (self.report)(fraction.into().map(|f| f.clamp(0.0, 1.0)), text)
     }
+    /// A stretch of a longer job, from one fraction of it to another. It always says how far along the whole is, even while the part can't.
+    pub fn part(&self, from: f32, to: f32, label: String) -> Self {
+        let whole = self.clone();
+        let far = Mutex::new(from);
+        let report = move |p: Option<f32>, text: &str| {
+            let mut far = far.lock().unwrap_or_else(|p| p.into_inner());
+            // Some tools go over a file twice. The jar only fills.
+            *far = far.max(from + (to - from) * p.unwrap_or(0.0));
+            whole.progress(*far, &format!("{label} · {text}"));
+        };
+        Self { cancel: self.cancel.clone(), keep: self.keep, report: Arc::new(report) }
+    }
     pub fn check(&self) -> Res {
         if self.cancel.load(Ordering::Relaxed) { Err(CANCELLED.into()) } else { Ok(()) }
     }

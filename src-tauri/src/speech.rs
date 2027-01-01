@@ -1,6 +1,6 @@
 //! Turning speech into subtitles, on this PC, with whisper.cpp.
 
-use crate::proc::{plain, quiet, run, stem, tool, Ctx, Res, Staging, CANCELLED};
+use crate::proc::{plain, quiet, run, stem, Ctx, Res, Staging, CANCELLED};
 use crate::edit::Word;
 use crate::{media, net};
 use serde::Serialize;
@@ -60,12 +60,13 @@ fn hear(src: &Path, track: usize, model: &str, language: &str, words: bool, st: 
         let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
         if !brain.exists() { net::file(&format!("{SOURCE}{}", m.file), m.size, m.sha256, &brain, ctx, "Downloading the speech model (one time)")?; }
     }
+    let tool = crate::extras::WHISPER.get(ctx)?;
     let wav = st.path("speech.wav");
     media::voice(src, track, &wav, info.duration, ctx)?;
 
     ctx.progress(0.05, "Transcribing");
     let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(2, 8));
-    let mut cmd = quiet(tool("whisper-cli.exe"));
+    let mut cmd = quiet(tool);
     cmd.arg("--model").arg(&brain).arg("--file").arg(&wav).args(["--language", tongue(language), "--no-prints", "--threads", &threads.to_string()]);
     if words { cmd.args(["--max-len", "1", "--split-on-word"]); }
     let mut cues: Vec<Cue> = vec![];

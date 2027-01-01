@@ -1,8 +1,9 @@
 <script lang="ts">
   // Everything in the edit, laid out in time. Clips on top, then their sound, then sounds that were added.
   import { tick } from 'svelte'
-  import { precise } from '../lib/api'
-  import { Plus, Scissors, Volume2, VolumeX } from '../look/icons'
+  import { api, precise } from '../lib/api'
+  import { ArrowLeft, ArrowRight, FolderOpen, Plus, Scissors, SquareSplitHorizontal, Trash2, Volume2, VolumeX } from '../look/icons'
+  import { context, type Choice } from '../lib/ContextMenu.svelte'
   import { still } from '../lib/feel'
   import { sound } from '../look/sound'
   import type { Clip, Edit, Extra, Track } from './edit.svelte'
@@ -161,6 +162,20 @@
     e.stopPropagation()
     void focus()
   }
+  /** What can be done with the piece that was clicked. It's chosen first, so what the menu is about is plain to see. */
+  function choices(on: Element): Choice[] {
+    const id = Number(on.closest<HTMLElement>('[data-id]')?.dataset.id ?? -1), p = all.find((x) => x.id === id)
+    if (!p || held) return []
+    edit.chosen = id
+    const i = edit.clips.findIndex((c) => c.id === id), here = from(p), long = p.end - p.start, mark = edit.marks.find((m) => m.clip === id)
+    return [
+      { label: 'Split at playhead', icon: SquareSplitHorizontal, hint: 'S', off: edit.now <= here + 0.05 || edit.now >= here + long - 0.05, go: () => edit.split(edit.now, i < 0 ? id : null) },
+      ...(mark ? [{ label: 'Trim around marker (±10 s)', icon: Scissors, go: () => edit.trimAround(edit.marks.filter((m) => m.clip === id).reduce((a, b) => (Math.abs(b.at - edit.now) < Math.abs(a.at - edit.now) ? b : a))) }] : []),
+      ...(edit.clips.length > 1 && i >= 0 ? [null, { label: 'Move earlier', icon: ArrowLeft, hint: 'Alt+←', off: i === 0, go: () => edit.do(() => edit.move(id, i - 1)) }, { label: 'Move later', icon: ArrowRight, hint: 'Alt+→', off: i === edit.clips.length - 1, go: () => edit.do(() => edit.move(id, i + 1)) }] : []),
+      null, { label: 'Show original in folder', icon: FolderOpen, go: () => api.reveal(p.path) },
+      { label: 'Remove', icon: Trash2, hint: 'Del', go: () => edit.remove(id) },
+    ]
+  }
   /** A click chooses a piece without moving the keyboard there, so the arrow keys still go frame by frame. */
   function press(e: MouseEvent) { if ((e.target as Element).closest('[role=option]') && !(e.target as Element).closest('.grip')) { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur() } }
   /** The names beside the tracks scroll with them, whichever of the two is scrolled. */
@@ -202,9 +217,10 @@
     <button class="more link" onclick={addSound}><Plus size={14} /><span>Add audio track</span></button>
   </div>
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
-  <div class="scroller" bind:this={scroller} bind:clientWidth={wide} onscroll={scrolled} onwheel={wheel}>
-    <div class="sheet" bind:this={sheet} style="width:{px(span) + PAD * 2}px;--low:{low}px" onmousedown={press} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { if (!held) line = null }} role="group" aria-label="Timeline">
-      <div class="ruler num">{#each marks as m (m)}<span style="left:{PAD + px(m)}px">{roomy(m) ? stamp(m) : ''}</span>{/each}</div>
+  <div class="scroller" dir="ltr" bind:this={scroller} bind:clientWidth={wide} onscroll={scrolled} onwheel={wheel}>
+    <div class="sheet" bind:this={sheet} style="width:{px(span) + PAD * 2}px;--low:{low}px" onmousedown={press} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { if (!held) line = null }} role="group" aria-label="Timeline" {@attach context(choices)}>
+      <div class="ruler num">{#each marks as m (m)}<span style="left:{PAD + px(m)}px">{roomy(m) ? stamp(m) : ''}</span>{/each}
+        {#each edit.marks as m (`${m.clip} ${m.inFile}`)}<button class={['pin', { auto: m.auto }]} style="left:{PAD + px(m.at)}px" title={m.auto ? `Loud moment at ${precise(m.at)}` : `Marked at ${precise(m.at)}`} aria-label={m.auto ? `Loud moment at ${precise(m.at)}` : `Marked at ${precise(m.at)}`} onpointerdown={(e) => { if (!edit.cutting && !e.button) e.stopPropagation() }} onclick={() => { player.pause(); edit.now = m.at }}></button>{/each}</div>
       {#if edit.kind === 'video'}
         <div class="lane film" role="listbox" aria-label="Clips" aria-orientation="horizontal">
           {#each edit.clips as c, i (c.id)}
@@ -266,10 +282,13 @@
   /* Where the sound tracks start. */
   .time { --above: calc(var(--rule) + var(--gap2)); } .time.filmed { --above: calc(var(--rule) + var(--strip) + 2 * var(--gap2)); } .time.heard { --above: calc(var(--rule) + var(--said) + 2 * var(--gap2)); } .time.filmed.heard { --above: calc(var(--rule) + var(--strip) + var(--said) + 3 * var(--gap2)); }
   .heads, .sheet { display: flex; flex-direction: column; gap: var(--gap2); padding-bottom: 10px; }
-  .heads { border-right: 1px solid var(--line); background: color-mix(in oklch, var(--surface) 55%, var(--sunk)); }
+  .heads { border-inline-end: 1px solid var(--line); background: color-mix(in oklch, var(--surface) 55%, var(--sunk)); }
   .ruler { height: var(--rule); flex: none; position: sticky; top: 0; z-index: 5; background: var(--sunk); } .heads .ruler { background: inherit; }
   .sheet .ruler { overflow: clip; cursor: ew-resize; color: var(--soft); font-size: 0.82em; height: calc(var(--rule) / 0.82); }
   .ruler span { position: absolute; bottom: 0.25em; min-height: 1.1em; padding-left: 5px; border-left: 1px solid var(--line); line-height: 1.1; }
+  /* Moments marked while recording hang from the top of the ruler. What was only loud is smaller and hollow. */
+  .pin { position: absolute; top: 0; z-index: 1; width: 16px; height: 17px; padding: 0; translate: -50% 0; border: 0; background: none; } .pin::before { content: ''; position: absolute; inset: 0 3px 4px; background: var(--pour); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%); transition: translate 0.2s var(--spring); }
+  .pin.auto::before { inset: 0 4px 9px; background: color-mix(in oklch, var(--ink) 62%, var(--bg)); clip-path: polygon(0 0, 100% 0, 50% 100%); } .pin:hover::before { translate: 0 1.5px; } .pin:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .scroller { overflow: auto hidden; min-width: 0; } .heads { scrollbar-width: none; }
   /* Past four tracks it scrolls, so the picture above keeps its place. Half a row shows there's more. */
   .tall :is(.heads, .scroller) { overflow-y: auto; max-height: min(60vh, calc(var(--rule) + var(--strip) + var(--said) + 4.5 * (var(--row) + var(--gap2)))); } .tall .sheet { padding-bottom: 3em; }
@@ -277,12 +296,12 @@
   .film { height: var(--strip); } .sound { height: var(--row); } .voices { height: var(--said); }
   .time.sound { height: auto; }
   .lane { position: relative; flex: none; }
-  .head { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 4px 0 12px; position: relative; font-weight: 500; }
-  .head .name { flex: 1; border: 0; background: none; text-align: left; padding: 0.3em 0; font-weight: inherit; }
-  .head.on .name { font-weight: 650; } .head.on::before { content: ''; position: absolute; left: 0; inset-block: 18%; width: 3px; border-radius: 3px; background: var(--pour); }
+  .head { flex: none; display: flex; align-items: center; gap: 2px; padding-block: 0; padding-inline: 12px 4px; position: relative; font-weight: 500; }
+  .head .name { flex: 1; border: 0; background: none; text-align: start; padding: 0.3em 0; font-weight: inherit; }
+  .head.on .name { font-weight: 650; } .head.on::before { content: ''; position: absolute; inset-inline-start: 0; inset-block: 18%; width: 3px; border-radius: 3px; background: var(--pour); }
   .head .icon { width: 2em; min-height: 2em; } .head.mute .name { color: var(--soft); }
-  .meter { position: absolute; left: 12px; right: 10px; bottom: 5px; height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--calm) 55%, var(--warm) 82%, var(--hot) 97%); clip-path: inset(0 calc(100% - 100% * var(--up)) 0 0 round 4px); }
-  .more { display: flex; align-items: center; gap: 0.35em; align-self: start; margin: 2px 8px 0 10px; font-size: 0.92em; white-space: nowrap; }
+  .meter { position: absolute; inset-inline-start: 12px; inset-inline-end: 10px; bottom: 5px; height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--calm) 55%, var(--warm) 82%, var(--hot) 97%); clip-path: inset(0 calc(100% - 100% * var(--up)) 0 0 round 4px); }
+  .more { display: flex; align-items: center; gap: 0.35em; align-self: start; margin-block: 2px 0; margin-inline: 10px 8px; font-size: 0.92em; white-space: nowrap; }
   .piece { position: absolute; inset-block: 0; border-radius: calc(var(--round) * 0.6); overflow: clip; background: color-mix(in oklch, var(--pour) 13%, var(--surface)); box-shadow: inset 0 0 0 1px var(--line); }
   .extra .piece { background: color-mix(in oklch, oklch(0.7 0.1 var(--h2)) 20%, var(--surface)); }
   .glides .piece:not(.lifted) { transition: left 0.2s var(--settle), width 0.2s var(--settle); }
@@ -292,7 +311,7 @@
   .film b { position: absolute; left: 6px; top: 5px; max-width: calc(100% - 12px); padding: 0.1em 0.5em; border-radius: 5px; background: #000a; color: #fff; font-weight: 500; font-size: 0.8em; pointer-events: none; }
   .piece:focus-visible { outline: 2px solid var(--focus); outline-offset: -5px; }
   .mute .piece { opacity: 0.4; filter: saturate(0); }
-  .said { position: absolute; inset-block: 1px; border: 0; border-radius: 6px; padding: 0 5px; text-align: left; font-size: 0.82em; background: color-mix(in oklch, var(--ink) 10%, var(--surface)); transition: background 0.15s; }
+  .said { position: absolute; inset-block: 1px; border: 0; border-radius: 6px; padding: 0 5px; text-align: start; font-size: 0.82em; background: color-mix(in oklch, var(--ink) 10%, var(--surface)); transition: background 0.15s; }
   .said.now { background: var(--pour); color: var(--on-pour); }
   /* A clip's handles are on its picture. Without one they span its own sound, never sounds that were added. */
   .frame { position: absolute; top: calc(var(--rule) + var(--gap2)); height: calc(var(--n, 1) * (var(--row) + var(--gap2)) - var(--gap2)); pointer-events: none; }
@@ -317,5 +336,5 @@
   .frame.extra, .gone.extra { top: calc(var(--above) + var(--n) * (var(--row) + var(--gap2))); height: var(--row); }
   .gone b { padding: 0.15em 0.6em; border-radius: 99px; background: var(--hot); color: #fff; font-weight: 600; }
   @container (width < 560px) { .more span { display: none; } }
-  @container page (width < 46em) { .time { grid-template-columns: 6.2em minmax(0, 1fr); } .head { padding-left: 9px; } .meter { left: 9px; } .more span { display: none; } }
+  @container page (width < 46em) { .time { grid-template-columns: 6.2em minmax(0, 1fr); } .head { padding-inline-start: 9px; } .meter { inset-inline-start: 9px; } .more span { display: none; } }
 </style>

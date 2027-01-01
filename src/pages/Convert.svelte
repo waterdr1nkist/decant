@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '../lang/index.svelte'
   import { ArrowRight, Images, Plus } from '../look/icons'
-  import { api, type Kind, type SpeechModel } from '../lib/api'
+  import { api, type Kind, type Missing, type SpeechModel } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
   import Batch from '../lib/Batch.svelte'
   import Drop from '../lib/Drop.svelte'
@@ -9,7 +9,8 @@
   import Row from '../lib/Row.svelte'
   import Rows from '../lib/Rows.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
-  import { settings } from '../lib/settings.svelte'
+  import { inShort, run as runRecipe, suits } from '../lib/recipes.svelte'
+  import { settings, type Recipe } from '../lib/settings.svelte'
 
   const FIRST: Record<Kind, string> = { image: 'jpg', audio: 'mp3', video: 'mp4', sheet: 'xlsx', subtitle: 'srt', document: 'pdf', slides: 'docx', pdf: 'docx' }
   const jobs = $derived(queue.of('convert'))
@@ -33,6 +34,24 @@
   $effect(() => { void jobs.filter((j) => j.state === 'done').length; api.speechModels().then((m) => (models = m)) })
   const wait = (m: SpeechModel) => (m.ready ? '' : ` (one-time ${m.mb} MB download)`)
   let drop = $state<Drop>()
+  // The smaller installer leaves out the two largest converters. They're fetched the first time, which is worth knowing beforehand.
+  let later = $state.raw<Missing[]>([])
+  $effect(() => { void jobs.filter((j) => j.state === 'done').length; api.missingTools().then((m) => (later = m), () => {}) })
+  const papers = ['document', 'slides', 'sheet'], needs = $derived(later.find((m) => (m.id === 'documents' && ready.some((j) => papers.includes(j.detail.kind!) || ['docx', 'epub', 'odt', 'html', 'md', 'rtf'].includes(j.target))) || (m.id === 'speech' && ready.some(talk))))
+
+  // ---- recipes that suit everything that's waiting
+  let recipes = $state.raw<Recipe[]>([])
+  const paths = $derived(ready.map((j) => j.detail.path!).filter(Boolean).join('|'))
+  $effect(() => {
+    const files = paths.split('|').filter(Boolean)
+    void $state.snapshot(settings.recipes)
+    if (!files.length || !settings.recipes.length) { recipes = []; return }
+    let gone = false
+    suits(files).then((r) => { if (!gone) recipes = r }, () => {})
+    return () => (gone = true)
+  })
+  /** Takes the place of what was waiting. */
+  async function cook(r: Recipe) { const these = ready; these.forEach((j) => queue.remove(j)); await runRecipe(r, these.map((j) => j.detail.path!)) }
 
   $effect(() => {
     if (!app.incoming.length) return
@@ -57,7 +76,7 @@
     job.target = t
     settings.targets[job.detail.kind!] = t
   }
-  const run = (job: Job) => queue.start(job, { kind: 'convert', src: job.detail.path!, target: job.target, quality: settings.imageQuality, model: settings.speech }, settings.convertDir)
+  const run = (job: Job) => job.detail.recipe ? queue.again(job) : queue.start(job, { kind: 'convert', src: job.detail.path!, target: job.target, quality: settings.imageQuality, model: settings.speech }, settings.convertDir)
   function combine() {
     const srcs = photos.map((j) => j.detail.path!)
     const job = new Job('convert', t(`${srcs.length} photos in one PDF`))
@@ -75,7 +94,10 @@
       <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add files</button>
     {/if}
   {/snippet}
-  {#if shared.length || kinds.length || graded || photos.length > 1 || ready.some(talk)}<div class="all">
+  {#if needs}<p class="soft">{needs.id === 'speech' ? `The first time, Decant downloads its speech tool (${needs.mb} MB).` : `The first time, Decant downloads its document converter (${needs.mb} MB).`}</p>{/if}
+  {#if shared.length || kinds.length || graded || photos.length > 1 || ready.some(talk) || recipes.length}<div class="all">
+    {#if recipes.length}<select aria-label="Run a recipe" value="" onchange={(e) => { const r = recipes.find((r) => r.id === e.currentTarget.value); e.currentTarget.value = ''; if (r) void cook(r) }}>
+      <option value="" hidden>Run a recipe</option>{#each recipes as r (r.id)}<option value={r.id} title={inShort(r)}>{r.name}</option>{/each}</select>{/if}
     {#if ready.some(talk)}
       <label><span class="soft">Speech to text</span>
         <select bind:value={settings.speech}>{#each models as m}<option value={m.id}>{m.id === 'fast' ? 'Fast' : 'Accurate'}{wait(m)}</option>{/each}</select>
@@ -101,8 +123,8 @@
     <Rows {jobs}>
       {#snippet row(job)}
         <Row {job} label={job.state === 'done' ? job.target : ext(job.name)} retry={job.target ? () => (job.detail.path ? run(job) : queue.again(job)) : undefined}>
-          {#if job.target}
-            <ArrowRight size={15} color="var(--soft)" />
+          {#if job.target && !job.detail.recipe}
+            <ArrowRight class="onwards" size={15} color="var(--soft)" />
             <select aria-label="Format for {job.name}" value={job.target} onchange={(e) => choose(job, e.currentTarget.value)}>
               {#each job.detail.targets! as to}<option value={to}>{t(name(to, job))}</option>{/each}
             </select>
@@ -124,7 +146,7 @@
 
 <style>
   .all { display: flex; align-items: center; justify-content: flex-end; gap: 0.6em 1.2em; flex-wrap: wrap; padding-bottom: 0.2em; } .all label { display: flex; align-items: center; gap: 0.6em; }
-  .all .grade { padding: 0 0.9em; min-height: 2.3em; border-radius: calc(var(--round) * 0.8); background: var(--sunk); } .grade input { width: 7em; } .grade b { min-width: 3ch; text-align: right; font-weight: 600; }
+  .all .grade { padding: 0 0.9em; min-height: 2.3em; border-radius: calc(var(--round) * 0.8); background: var(--sunk); } .grade input { width: 7em; } .grade b { min-width: 3ch; text-align: end; font-weight: 600; }
   .empty { flex: 1; display: flex; min-height: 0; }
   .hide { display: none; }
 </style>

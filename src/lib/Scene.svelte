@@ -63,7 +63,8 @@
 </div>
 
 <style>
-  .scene { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 18px; min-height: 124px; }
+  /* A picture, so it's the same whichever way people read. */
+  .scene { direction: ltr; position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 18px; min-height: 124px; }
   .scene > :global(*) { animation: set 0.32s var(--spring) backwards; } .scene > :global(:nth-child(2)) { animation-delay: 0.04s; } .scene > :global(:nth-child(3)) { animation-delay: 0.08s; }
   @keyframes set { from { opacity: 0; translate: 0 12px; } }
   .convert { flex-direction: column; align-items: center; gap: 0; } .shelf { display: flex; align-items: flex-end; gap: 14px; }

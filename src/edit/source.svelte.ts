@@ -1,5 +1,5 @@
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { api, type MediaInfo, type Word } from '../lib/api'
+import { api, type Marker, type MediaInfo, type Word } from '../lib/api'
 
 /** What's kept of a track: all of it, or what's left without the voice, or only the voice. */
 /** What's heard of a track. Found with the AI model, or the basic way. */
@@ -19,6 +19,8 @@ export class Source {
   split = $state.raw<Record<string, string>>({})
   /** What's said, as it was first written down. Corrections belong to an edit, not to the file. */
   words = $state.raw<Word[] | null>(null)
+  /** The moments that were marked while it was recorded. */
+  marks = $state.raw<Marker[]>([])
   /** Files made for this one that are played from, and what's still being worked out. */
   #copies: string[] = []
   #busy = new Set<string>()
@@ -31,6 +33,7 @@ export class Source {
   constructor(public path: string, public name: string, public info: MediaInfo) {
     const all = info.tracks.map((n, index) => ({ index, name: n }))
     this.tracks = all.length > 1 && all[0].name === 'Mix' ? all.slice(1) : all
+    if (info.video) api.clips.markers(path).then((m) => (this.marks = m), () => {})
     if (info.video) api.allowPreview(path).then(() => (this.url = convertFileSrc(path)), () => (this.plays = false))
     if (info.video) this.#look((id) => api.videoStrip(id, path, info.duration)).then((b) => { if (!this.#gone) this.strip = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })) }, () => {})
   }

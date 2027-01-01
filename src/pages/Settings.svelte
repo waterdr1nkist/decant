@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { LANGUAGES, nearest, speak, t, type Language } from '../lang/index.svelte'
+  import { lang, LANGUAGES, nearest, speak, t, type Language } from '../lang/index.svelte'
   import { ArrowDown, ArrowUp, Search, X } from '../look/icons'
-  import { open } from '@tauri-apps/plugin-dialog'
   import { tick } from 'svelte'
-  import { api, folderName, size, type SpeechModel } from '../lib/api'
+  import { api, size, type SpeechModel } from '../lib/api'
   import { app, NAMES, say } from '../lib/app.svelte'
   import { spread, still } from '../lib/feel'
   import { audition, captured } from '../look/sound'
@@ -13,6 +12,8 @@
   import KeyBox from '../lib/KeyBox.svelte'
   import { letter, shared } from '../lib/keynames'
   import Line from '../lib/Line.svelte'
+  import RecipeList from '../lib/RecipeList.svelte'
+  import Watches from '../lib/Watches.svelte'
   import { grouped } from '../lib/order'
   import Page from '../lib/Page.svelte'
   import Part from '../lib/Part.svelte'
@@ -24,7 +25,6 @@
   import { check, update as newer } from '../lib/updates.svelte'
   import { CAPTURE, resetLook, settings, TOOLS, type Tool } from '../lib/settings.svelte'
 
-  const THEN = [['jpg', 'Convert to JPG'], ['png', 'Convert to PNG'], ['webp', 'Convert to WebP'], ['pdf', 'Convert to PDF'], ['docx', 'Convert to Word (DOCX)'], ['mp4', 'Convert to MP4'], ['mp3', 'Convert to MP3'], ['srt', 'Create subtitles (SRT)']]
   let updating = $state(false)
   let looking = $state(false)
   let models = $state<SpeechModel[]>([])
@@ -45,15 +45,6 @@
     const was = kept ?? 0
     try { kept = await api.clearEdits(); say(kept ? `Freed ${size(Math.max(0, was - kept))}. What’s in use by an open edit stays.` : `Freed ${size(was)}.`) } catch (e) { say(String(e), true) } finally { clearing = false }
   }
-  async function setWatch(on: boolean) {
-    if (on && !settings.watch.dir) {
-      const dir = await open({ directory: true, title: t('Choose a folder to watch') })
-      if (!dir) { settings.watch.on = true; queueMicrotask(() => (settings.watch.on = false)); return } // flips the switch back
-      settings.watch.dir = dir
-    }
-    settings.watch.on = on
-  }
-  async function pickWatch() { settings.watch.dir = (await open({ directory: true, title: t('Choose a folder to watch'), defaultPath: settings.watch.dir ?? undefined })) ?? settings.watch.dir }
   async function lookForUpdate() {
     looking = true
     try { say((await check()) ? `Decant ${newer.version} is available. Update from the sidebar.` : 'You’re up to date.') }
@@ -61,6 +52,13 @@
   }
   let displays = $state(1), beside = $state(true)
   api.besideGames().then(([n, on]) => { displays = n; beside = on })
+  let sends = $state(false)
+  api.sendToShown().then((on) => (sends = on), () => {})
+  async function setSends(on: boolean) {
+    sends = on
+    await api.showSendTo(on).catch((e) => say(String(e), true))
+    sends = await api.sendToShown()
+  }
   let menu = $state(false)
   api.menuShown().then((on) => (menu = on))
 
@@ -73,7 +71,7 @@
   function turn(tab: typeof sift.tab) { sift.tab = tab; sift.typed = ''; panel?.parentElement?.parentElement?.scrollTo(0, 0) }
   function along(e: KeyboardEvent) {
     const at = TABS.findIndex(([id]) => id === sift.tab)
-    const to = { ArrowDown: at + 1, ArrowRight: at + 1, ArrowUp: at - 1, ArrowLeft: at - 1, Home: 0, End: -1 }[e.key]
+    const way = lang.rtl ? -1 : 1, to = { ArrowDown: at + 1, ArrowRight: at + way, ArrowUp: at - 1, ArrowLeft: at - way, Home: 0, End: -1 }[e.key]
     if (to === undefined) return
     e.preventDefault()
     turn(TABS.at(to % TABS.length)![0])
@@ -199,8 +197,9 @@
         </Line>
       </Part>
       <Part title="Keyboard shortcuts" tab="tools">
-        <Line label="Start or stop recording" hint={shared(settings.keys.record) ? 'This key still works as usual in other apps, so typing it starts or stops a recording too.' : 'Stops a recording from any app. Also starts one while instant replay is on.'} group><KeyBox label="Start or stop recording" bind:value={settings.keys.record} other={settings.keys.save} /></Line>
-        <Line label="Save clip" hint={shared(settings.keys.save) ? 'This key still works as usual in other apps, so typing it saves a clip too.' : 'Works in any app while instant replay is on.'} group><KeyBox label="Save clip" bind:value={settings.keys.save} other={settings.keys.record} /></Line>
+        <Line label="Start or stop recording" hint={shared(settings.keys.record) ? 'This key still works as usual in other apps, so typing it starts or stops a recording too.' : 'Stops a recording from any app. Also starts one while instant replay is on.'} group><KeyBox label="Start or stop recording" bind:value={settings.keys.record} others={[settings.keys.save, settings.keys.mark]} /></Line>
+        <Line label="Save clip" hint={shared(settings.keys.save) ? 'This key still works as usual in other apps, so typing it saves a clip too.' : 'Works in any app while instant replay is on.'} group><KeyBox label="Save clip" bind:value={settings.keys.save} others={[settings.keys.record, settings.keys.mark]} /></Line>
+        <Line label="Mark moment" hint="Marks this moment in a recording or the next clip, so you can jump to it later. Works in any app." group><KeyBox label="Mark moment" optional bind:value={settings.keys.mark} others={[settings.keys.save, settings.keys.record]} /></Line>
         {#each [{ name: 'In any tool', keys: ANYWHERE }, ...BY_TOOL] as g (g.name)}
           {const found = $derived(g.keys.filter(([keys, what]) => fits(t(what), `${keys} ${t(g.name)} ${t('Keyboard shortcuts')}`)))}
           {#if found.length}<div class="keys"><h3>{t(g.name)}</h3><dl>{#each found as [keys, what]}<div data-find={t(what)}><dt>{t(what)}</dt><dd><Caps {keys} /></dd></div>{/each}</dl></div>{/if}
@@ -221,8 +220,9 @@
         <Line label="Image quality" value={settings.imageQuality}><input type="range" min="40" max="100" bind:value={settings.imageQuality} style="--at:{((settings.imageQuality - 40) / 60) * 100}%" /></Line>
         <Line label="Photo metadata" hint="What new JPG, PNG and WebP files keep from the original photo."><select bind:value={settings.photoInfo}><option value="all">Keep all, including location</option><option value="noPlace">Keep date and camera</option><option value="none">Keep nothing</option></select></Line>
         <Line label="Keep original dates" hint="Converted, compressed and edited files keep the original’s created and modified dates."><input class="switch" type="checkbox" role="switch" bind:checked={settings.keepDates} /></Line>
-        <Line label="Right-click menu" hint="Adds Decant to files and folders in File Explorer. On Windows 11, it’s under Show more options."><input class="switch" type="checkbox" role="switch" checked={menu} onchange={(e) => setMenu(e.currentTarget.checked)} /></Line>
-        <Line label="Save history" hint="Keeps a list of finished files on the History page. The list stays on this PC."><input class="switch" type="checkbox" role="switch" bind:checked={settings.remember} /></Line>
+        <Line label="Right-click menu" hint="Adds Decant to files and folders in File Explorer, and to Open with. On Windows 11, its tools are under Show more options."><input class="switch" type="checkbox" role="switch" checked={menu} onchange={(e) => setMenu(e.currentTarget.checked)} /></Line>
+        <Line label="Send to menu" hint="Adds Decant to Send to in File Explorer."><input class="switch" type="checkbox" role="switch" checked={sends} onchange={(e) => setSends(e.currentTarget.checked)} /></Line>
+        <Line label="Save history" hint="Keeps a list of finished files on the History page and under Recent on the taskbar. The list stays on this PC."><input class="switch" type="checkbox" role="switch" bind:checked={settings.remember} /></Line>
         <Line label="Save unfinished edits" hint="Keeps your last five video and audio edits until you export them. They stay on this PC."><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.drafts, (on) => { settings.drafts = on; if (!on) drafts.discard(drafts.all, () => (settings.drafts = true)) }} /></Line>
         <Line label="Editing cache" hint={kept ? `${size(kept)}. Separated vocals and audio copied out of videos. Decant makes them again when needed.` : 'Empty. Holds separated vocals and audio copied out of videos, up to 1 GB.'} group><button class="btn" disabled={!kept || clearing} onclick={clearKept}>Clear cache</button></Line>
         <Line label="Files at once"><select bind:value={settings.parallel}>{#each [1, 2, 3, 4, 6] as n}<option value={n}>{n}</option>{/each}</select></Line>
@@ -235,15 +235,13 @@
         {#if singer}<Line label="AI vocal remover" hint="59 MB. Downloads again when needed." group><button class="btn" onclick={() => api.forgetVocals().then(readSinger, (e) => say(String(e), true))}>Remove</button></Line>{/if}
       </Part>{/if}
 
+      <Part title="Watch folders" tab="auto">
+        {#if fits(t('Watch folders'))}<div class="stack" data-find={t('Watch folders')}><p class="soft">New files are processed while Decant is open. Results go in a Decant subfolder, and the originals are kept.</p><Watches /></div>{/if}
+      </Part>
+      <Part title="Recipes" tab="auto">
+        {#if fits(t('Recipes'))}<div class="stack" data-find={t('Recipes')}><p class="soft">Up to three steps that run as one job, and only the result is saved. Use them in Search everything (Ctrl+K), with watch folders, or after each recording.</p><RecipeList /></div>{/if}
+      </Part>
       <Part title="Automation" tab="auto">
-        <Line label="Watch folder" hint="Processes new files in it while Decant is open. Results go in a Decant subfolder."><input class="switch" type="checkbox" role="switch" checked={settings.watch.on} onchange={(e) => setWatch(e.currentTarget.checked)} /></Line>
-        {#if settings.watch.on && fits(t('Watch folder'))}
-          <div class="watch"><button class="link clip" title={settings.watch.dir} onclick={pickWatch}>{folderName(settings.watch.dir ?? '')}</button>
-            <select aria-label="What to do with new files" bind:value={settings.watch.then}>
-              {#each THEN as [v, name]}<option value={v}>{t(name)}</option>{/each}
-              {#each settings.presets as p}<option value="preset:{p.name}">Compress: {t(p.name)}</option>{/each}
-            </select></div>
-        {/if}
         <Line label="Detect copied links" hint="Copy a YouTube link in any app and Decant offers to download it."><input class="switch" type="checkbox" role="switch" bind:checked={settings.clipboard} /></Line>
         <Line label="Check for updates automatically" hint="Checks GitHub when Decant opens."><input class="switch" type="checkbox" role="switch" bind:checked={settings.checkUpdates} /></Line>
       </Part>
@@ -261,16 +259,16 @@
 </Page>
 
 <style>
-  .look { position: relative; display: flex; align-items: center; width: 17em; min-width: 0; } .look > :global(svg) { position: absolute; left: 0.75em; color: var(--soft); pointer-events: none; }
-  .look .input { width: 100%; padding-inline: 2.3em; } .look .btn { position: absolute; right: 2px; width: 2em; min-height: 2em; }
+  .look { position: relative; display: flex; align-items: center; width: 17em; min-width: 0; } .look > :global(svg) { position: absolute; inset-inline-start: 0.75em; color: var(--soft); pointer-events: none; }
+  .look .input { width: 100%; padding-inline: 2.3em; } .look .btn { position: absolute; inset-inline-end: 2px; width: 2em; min-height: 2em; }
   .tabs { display: grid; grid-template-columns: max-content minmax(0, 60em); gap: 1.4em; align-items: start; }
   .rail { position: sticky; top: 0; display: flex; flex-direction: column; gap: 3px; min-width: 10.5em; max-width: 15em; outline: 0; }
-  .rail button { min-height: 2.5em; padding: 0.3em 0.95em; border: 0; border-radius: calc(var(--round) * 0.8); background: none; color: var(--soft); font-weight: 500; text-align: left; transition: background-color 0.12s, color 0.1s, scale 0.2s var(--spring); }
+  .rail button { min-height: 2.5em; padding: 0.3em 0.95em; border: 0; border-radius: calc(var(--round) * 0.8); background: none; color: var(--soft); font-weight: 500; text-align: start; transition: background-color 0.12s, color 0.1s, scale 0.2s var(--spring); }
   .rail button:hover { background: color-mix(in oklch, var(--ink) 7%, transparent); color: var(--ink); } .rail button:active { scale: 0.97; transition-duration: 0.04s; }
   .rail .here, .rail .here:hover { background: none; color: var(--on-pour); font-weight: 600; }
   .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1em; }
   .none { text-align: center; } .none h2 { padding: 2.4em 0 0.4em; }
-  .watch { display: flex; align-items: center; justify-content: space-between; gap: 1em; } .watch select { max-width: 60%; }
+  .stack { display: grid; gap: 0.9em; }
   h3 { font: 600 1.02em/1.3 var(--ui); padding: 0.7em 0 0.35em; } .keys { border-top: 1px solid var(--line); }
   dl, dd { margin: 0; } dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21em), 1fr)); gap: 0 2.2em; } dl div { display: flex; align-items: center; justify-content: space-between; gap: 1em; min-height: 2.1em; }
   ul { list-style: none; margin: 0; padding: 0; } li { position: relative; min-height: 2.7em; display: flex; align-items: center; padding: calc(0.15em * var(--gap)) 0; border-radius: calc(var(--round) * 0.8); }

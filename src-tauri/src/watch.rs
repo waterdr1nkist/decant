@@ -2,6 +2,7 @@
 //! noticing when a YouTube link is copied. Both only run while Decant is open.
 
 use regex::Regex;
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -17,16 +18,20 @@ fn swap(slot: &Mutex<Option<Arc<AtomicBool>>>, on: bool) -> Option<Arc<AtomicBoo
 }
 
 /// Finds files that turn up in a folder and are finished being written.
-pub struct Folder { dir: PathBuf, known: HashMap<PathBuf, u64> }
+pub struct Folder { dir: PathBuf, known: HashMap<PathBuf, u64>, /** It could be read at least once. */ met: bool }
 
 const DONE: u64 = u64::MAX;
 
 impl Folder {
     /// Files already there are left alone.
     pub fn new(dir: &Path) -> Self {
-        let mut f = Self { dir: dir.into(), known: HashMap::new() };
-        f.known = f.list().unwrap_or_default().into_iter().map(|(p, _)| (p, DONE)).collect();
+        let mut f = Self { dir: dir.into(), known: HashMap::new(), met: false };
+        if let Some(now) = f.list() { f.meet(now); }
         f
+    }
+    fn meet(&mut self, now: Vec<(PathBuf, u64)>) {
+        self.known = now.into_iter().map(|(p, _)| (p, DONE)).collect();
+        self.met = true;
     }
     /// None while the folder can't be read, as when its drive was unplugged.
     fn list(&self) -> Option<Vec<(PathBuf, u64)>> {
@@ -38,9 +43,12 @@ impl Folder {
         }).collect())
     }
     /// A file counts once its size has settled and no other program is still writing it.
-    pub fn look(&mut self) -> Vec<PathBuf> {
+    /// None while the folder isn't there.
+    pub fn look(&mut self) -> Option<Vec<PathBuf>> {
         // What was seen is remembered, or everything would be new again once the drive is back.
-        let Some(now) = self.list() else { return vec![] };
+        let now = self.list()?;
+        // On a drive that's only plugged in now, what's there was there before.
+        if !self.met { self.meet(now); return Some(vec![]) }
         let mut ready = vec![];
         for (path, size) in &now {
             let before = self.known.insert(path.clone(), *size);
@@ -54,18 +62,50 @@ impl Folder {
         }
         // Forget files that were taken away, so the same name can come back later.
         self.known.retain(|p, _| now.iter().any(|(n, _)| n == p));
-        ready
+        Some(ready)
     }
 }
 
-pub fn folder(dir: Option<PathBuf>, found: impl Fn(PathBuf) + Send + 'static) {
+/// A folder to watch. `id` is whose rule it is.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct Place { pub id: String, pub dir: PathBuf }
+/// A new file in one of them, or the folders that can't be found just now.
+#[derive(Debug, PartialEq)]
+pub enum News { File(String, PathBuf), Gone(Vec<String>) }
+
+/// All of them together, in one thread.
+#[derive(Default)]
+struct Watch { all: Vec<(Place, Folder)>, gone: Option<Vec<String>> }
+impl Watch {
+    /// One that was watched already goes on where it was, so changing one rule doesn't lose a file that's just arriving for another.
+    fn set(&mut self, places: Vec<Place>) {
+        let mut old = std::mem::take(&mut self.all);
+        self.all = places.into_iter().map(|p| match old.iter().position(|(o, _)| *o == p) { Some(i) => old.swap_remove(i), None => { let f = Folder::new(&p.dir); (p, f) } }).collect();
+        self.gone = None;
+    }
+    fn look(&mut self) -> Vec<News> {
+        let (mut news, mut gone) = (vec![], vec![]);
+        for (p, f) in &mut self.all {
+            match f.look() { Some(new) => news.extend(new.into_iter().map(|n| News::File(p.id.clone(), n))), None => gone.push(p.id.clone()) }
+        }
+        // Said once, and again when it changes.
+        if self.gone.as_ref() != Some(&gone) { news.push(News::Gone(gone.clone())); self.gone = Some(gone); }
+        news
+    }
+}
+pub fn folders(places: Vec<Place>, tell: impl Fn(News) + Send + 'static) {
     static RUNNING: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
-    let Some((stop, dir)) = swap(&RUNNING, dir.is_some()).zip(dir) else { return };
-    let mut folder = Folder::new(&dir);
-    std::thread::spawn(move || while !stop.load(Ordering::Relaxed) {
+    static WATCH: LazyLock<Mutex<Watch>> = LazyLock::new(Mutex::default);
+    let on = !places.is_empty();
+    let stop = swap(&RUNNING, on);
+    let watch = || WATCH.lock().unwrap_or_else(|p| p.into_inner());
+    watch().set(places);
+    let Some(stop) = stop else { return };
+    std::thread::spawn(move || loop {
+        // The one before this one may still be at it, and then it's that one's last time.
+        let news = { let mut w = watch(); if stop.load(Ordering::Relaxed) { break } w.look() };
+        news.into_iter().for_each(&tell);
         std::thread::sleep(Duration::from_millis(1200));
-        if stop.load(Ordering::Relaxed) { break; }
-        folder.look().into_iter().for_each(&found);
     });
 }
 
@@ -141,7 +181,9 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = |n: &str| d.path().join(n);
         std::fs::write(p("old.png"), "x").unwrap();
-        let mut f = Folder::new(d.path());
+        struct Plain(Folder);
+        impl Plain { fn look(&mut self) -> Vec<PathBuf> { self.0.look().unwrap_or_default() } }
+        let mut f = Plain(Folder::new(d.path()));
         std::fs::write(p("new.png"), "x").unwrap();
         std::fs::write(p("half.mp4.crdownload"), "x").unwrap();
         std::fs::create_dir(p("Decant")).unwrap();
@@ -164,6 +206,34 @@ mod tests {
         assert!(f.look().is_empty() && f.look().is_empty());
         std::fs::rename(&gone, &here).unwrap();
         assert!(f.look().is_empty() && f.look().is_empty(), "everything would be converted again");
+    }
+
+    #[test]
+    fn several_folders_are_watched_side_by_side() {
+        let d = tempfile::tempdir().unwrap();
+        let place = |id: &str| Place { id: id.into(), dir: d.path().join(id) };
+        for id in ["a", "b"] { std::fs::create_dir(d.path().join(id)).unwrap(); }
+        let mut w = Watch::default();
+        w.set(vec![place("a"), place("b"), place("usb")]);
+        assert_eq!(w.look(), [News::Gone(vec!["usb".into()])]);
+        assert_eq!(w.look(), [], "said once");
+        let (one, two) = (d.path().join("a").join("1.png"), d.path().join("b").join("2.png"));
+        for p in [&one, &two] { std::fs::write(p, "x").unwrap(); }
+        assert_eq!(w.look(), []);
+        // Another rule changes just then, and the file still arriving isn't missed.
+        w.set(vec![place("b"), place("a")]);
+        assert_eq!(w.look(), [News::File("b".into(), two), News::File("a".into(), one), News::Gone(vec![])]);
+        // A drive that's plugged in later brings what was on it all along.
+        w.set(vec![place("usb")]);
+        w.look();
+        std::fs::create_dir(d.path().join("usb")).unwrap();
+        std::fs::write(d.path().join("usb").join("old.png"), "x").unwrap();
+        assert_eq!(w.look(), [News::Gone(vec![])]);
+        assert_eq!((w.look(), w.look()), (vec![], vec![]));
+        let new = d.path().join("usb").join("new.png");
+        std::fs::write(&new, "x").unwrap();
+        w.look();
+        assert_eq!(w.look(), [News::File("usb".into(), new)]);
     }
 
     #[test]

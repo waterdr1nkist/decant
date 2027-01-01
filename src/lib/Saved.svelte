@@ -17,5 +17,5 @@
 <style>
   .saved { display: flex; align-items: flex-end; gap: 0.35em; min-width: 0; }
   .saved > :global(.jar:first-child) { --pour: color-mix(in oklch, var(--soft) 60%, var(--surface)); }
-  span { margin-left: 0.4em; line-height: 1.2; } b { font-weight: 600; } small { display: block; font-size: 0.88em; }
+  span { margin-inline-start: 0.4em; line-height: 1.2; } b { font-weight: 600; } small { display: block; font-size: 0.88em; }
 </style>

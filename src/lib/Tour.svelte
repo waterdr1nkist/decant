@@ -1,7 +1,7 @@
 <script lang="ts">
   // Points at five things worth knowing and gets out of the way. Escape, Skip or a click outside ends it.
   import { onMount, tick } from 'svelte'
-  import { t } from '../lang/index.svelte'
+  import { lang, t } from '../lang/index.svelte'
   import { still } from './feel'
   let { done: over }: { done: () => void } = $props()
   let ended = false
@@ -40,13 +40,13 @@
   }
   // Beside what it's about, and always inside the window.
   const spot = $derived.by(() => {
-    const beside = box.x + box.w + 16 + size.w < view.w
-    const x = beside ? box.x + box.w + 16 : box.x + (box.w - size.w) / 2, y = beside ? box.y + Math.min(24, box.h / 2) : box.y + 20
+    const after = lang.rtl ? box.x - 16 - size.w : box.x + box.w + 16, beside = after > 0 && after + size.w < view.w
+    const x = beside ? after : box.x + (box.w - size.w) / 2, y = beside ? box.y + Math.min(24, box.h / 2) : box.y + 20
     return { x: Math.max(12, Math.min(view.w - size.w - 12, x)), y: Math.max(12, Math.min(view.h - size.h - 12, y)) }
   })
   // Closing it puts the keyboard back where it was.
   onMount(() => { measure(); card!.showModal(); card!.querySelector<HTMLElement>('.pour')?.focus(); const again = setTimeout(measure, 300); return () => clearTimeout(again) })
-  function keys(e: KeyboardEvent) { if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1) }
+  function keys(e: KeyboardEvent) { const way = lang.rtl ? -1 : 1; if (e.key === 'ArrowRight') step(way); else if (e.key === 'ArrowLeft') step(-way) }
 </script>
 
 <svelte:window onresize={measure} />

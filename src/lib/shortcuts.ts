@@ -11,11 +11,11 @@ export const ANYWHERE: Shortcut[] = [
 const MARKS: Shortcut[] = [['I', 'Set start'], ['O', 'Set end']]
 export const BY_TOOL: Group[] = [
   { name: 'Clips', tools: ['clips'], keys: [
-    ['Space', 'Play or pause'], ['← →', 'Back or forward 1 second'], ['Shift+← Shift+→', 'Back or forward 5 seconds'], ...MARKS,
+    ['Space', 'Play or pause'], ['← →', 'Back or forward 1 second'], ['Shift+← Shift+→', 'Back or forward 5 seconds'], ...MARKS, [']', 'Jump to next marker'],
     ['PgUp PgDn', 'Previous or next clip'], ['Del', 'Delete clip'], ['Esc', 'Close clip'],
   ] },
   { name: 'Edit video and audio', tools: ['video', 'sound'], keys: [
-    ['Space', 'Play or pause'], ['S', 'Split'], ['C', 'Cut tool'], ...MARKS, ['Del', 'Remove selection'], ['← →', 'Back or forward 1 frame'], ['Shift+← Shift+→', 'Back or forward 1 second'],
+    ['Space', 'Play or pause'], ['S', 'Split'], ['C', 'Cut tool'], ...MARKS, [']', 'Jump to next marker'], ['Del', 'Remove selection'], ['← →', 'Back or forward 1 frame'], ['Shift+← Shift+→', 'Back or forward 1 second'],
     ['Home End', 'Go to start or end'], ['Plus -', 'Zoom in or out'], ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo'],
     ['Alt+← Alt+→', 'Move the selected clip'], ['Ctrl+S', 'Save project'], ['Ctrl+Shift+S', 'Save project as'],
   ] },

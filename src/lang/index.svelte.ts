@@ -26,6 +26,10 @@ export function nearest(wanted: readonly string[]): Language {
   return 'en-GB'
 }
 
+/** Languages read from right to left. None has a translation yet. When one does, the whole window turns round for it, apart from timelines. */
+const RTL = new Set(['ar', 'dv', 'fa', 'he', 'ps', 'ug', 'ur', 'yi'])
+const leftward = (code: string) => RTL.has(code.split('-')[0])
+
 let code = $state<Language>('en-GB')
 let words = $state.raw<Words | null>(null)
 let sentence = finder({})
@@ -35,7 +39,7 @@ const known = new Map<string, string>()
 const region = $derived(navigator.languages.find((l) => l.split('-')[0] === code.split('-')[0]) ?? code)
 const point = $derived(new Intl.NumberFormat(region).format(1.5)[1])
 const count = $derived(new Intl.PluralRules(code))
-export const lang = { get code() { return code }, get region() { return region }, get point() { return point } }
+export const lang = { get code() { return code }, get region() { return region }, get point() { return point }, get rtl() { return leftward(code) } }
 
 let asked = 0
 /** null follows Windows. */
@@ -48,6 +52,7 @@ export async function speak(choice: Language | null) {
   code = to
   words = next
   document.documentElement.lang = to
+  document.documentElement.dir = leftward(to) ? 'rtl' : 'ltr'
   // For the parts of Decant that Windows shows: the menu by the clock, notifications and the right-click menu. Plurals are only used on pages.
   const plain = Object.fromEntries(Object.entries(next ?? {}).filter(([, w]) => typeof w === 'string'))
   invoke('speak', { code: to, words: plain }).catch(() => {})

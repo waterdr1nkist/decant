@@ -4,6 +4,7 @@
 use super::buffer::{Packet, SECOND, Shared};
 use super::Options;
 use super::game::{self, Game};
+use super::markers::{self, Loud};
 use super::now;
 use std::collections::VecDeque;
 use std::mem::ManuallyDrop;
@@ -209,6 +210,7 @@ pub fn speakers() -> Result<Vec<u32>> {
 pub fn run(shared: &Shared, config: &Options, stop: &AtomicBool, report: impl Fn(&str)) {
     let mut game = Track::new(eRender, String::new()).only(config.game_only, &config.app);
     let mut voice = config.mic.then(|| Track::new(eCapture, config.mic_device.clone()));
+    let mut loud = config.auto_mark.then(Loud::new);
     if config.game_only || !config.app.is_empty() {
         // A busy game must not make this late, see `wait`.
         let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) };
@@ -239,6 +241,15 @@ pub fn run(shared: &Shared, config: &Options, stop: &AtomicBool, report: impl Fn
                 }
                 Some(v) => (mix(p, &mut v.packets, config.mic_volume), None),
             };
+            if let Some(l) = &mut loud {
+                // The microphone counts as much as the game does, wherever it's kept.
+                let both = |(a, b): ([i16; 2], [i16; 2])| [a[0].saturating_add(b[0]), a[1].saturating_add(b[1])];
+                let at = match &sound {
+                    (p, None) => l.hear(frames(&p.data).flatten()),
+                    (p, Some(m)) => l.hear(frames(&p.data).zip(frames(&m.data)).flat_map(both)),
+                };
+                if let Some(n) = at { markers::add(sound.0.pts + n as i64 / 2 * SECOND / RATE, true); }
+            }
             shared.lock().unwrap().push_audio(sound);
         }
     }

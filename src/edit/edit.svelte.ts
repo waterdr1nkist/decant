@@ -6,6 +6,7 @@ import { say, type Job } from '../lib/app.svelte'
 import { settings } from '../lib/settings.svelte'
 import type { Draft } from './drafts.svelte'
 import { pauses, SHORT, slice, srt, type Range } from './cuts'
+import { around, nearest, next as following, placed } from '../clips/marks'
 import { type Shape } from '../lib/crop'
 import { holds, open, release, type Keep, type Source } from './source.svelte'
 
@@ -94,6 +95,20 @@ export class Edit {
     for (const lane of this.#data.lanes) { const extra = lane.items.find((i) => i.id === this.chosen); if (extra) return { clip: null, extra, lane, piece: extra, source: this.sources[extra.path] } }
     return null
   })
+
+  /** The moments that were marked while recording, where they are in the edit. */
+  marks = $derived(placed(this.#data.clips, this.starts, (path) => this.sources[path]?.marks ?? []).sort((a, b) => a.at - b.at))
+  /** On to the next of them, and from the last one back to the first. */
+  toMark() { const m = following(this.marks, this.now); if (m) this.now = m.at }
+  /** Leaves ten seconds on both sides of one of them, and the other clips as they are. */
+  trimAround(m = nearest(this.marks, this.now)) {
+    const c = m && this.#data.clips.find((c) => c.id === m.clip)
+    if (!m || !c) return
+    const [from, to] = around(m.inFile, c.start, c.end)
+    this.do(() => { this.trim(c, 'end', to); this.trim(c, 'start', from) })
+    this.chosen = c.id
+    this.now = this.starts[this.#data.clips.indexOf(c)] + m.inFile - c.start
+  }
 
   tracks = $derived.by((): Track[] => {
     const d = this.#data

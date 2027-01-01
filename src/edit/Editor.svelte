@@ -15,7 +15,7 @@
   import { compressWith, discord, settings } from '../lib/settings.svelte'
   import Discord from '../lib/Discord.svelte'
   import TimeBox from '../lib/TimeBox.svelte'
-  import { Captions, FolderOpen, LoaderCircle, Music, Pause, Play, Plus, Redo2, Save, Scissors, SquareSplitHorizontal, Trash2, Undo2, ZoomIn, ZoomOut } from '../look/icons'
+  import { ArrowRight, Captions, FolderOpen, LoaderCircle, Music, Pause, Play, Plus, Redo2, Save, Scissors, SquareSplitHorizontal, Trash2, Undo2, ZoomIn, ZoomOut } from '../look/icons'
   import Bars from './Bars.svelte'
   import { boxFor, ratioOf, SHAPES, type Shape } from '../lib/crop'
   import { gap, type Edit } from './edit.svelte'
@@ -151,7 +151,7 @@
     const did = {
       s: () => edit.split(), c: () => (edit.cutting = !edit.cutting), escape: () => (edit.cutting = false), delete: () => edit.remove(), backspace: () => edit.remove(),
       arrowleft: () => (edit.now = Math.max(0, edit.now - (e.shiftKey ? 1 : 1 / 30))), arrowright: () => (edit.now = Math.min(edit.length, edit.now + (e.shiftKey ? 1 : 1 / 30))),
-      home: () => (edit.now = 0), end: () => (edit.now = edit.length), '+': () => line?.closer(1.4), '=': () => line?.closer(1.4), '-': () => line?.closer(0.7),
+      ']': () => edit.toMark(), home: () => (edit.now = 0), end: () => (edit.now = edit.length), '+': () => line?.closer(1.4), '=': () => line?.closer(1.4), '-': () => line?.closer(0.7),
       // The marker becomes the start or the end of whatever is chosen.
       i: () => { if (p) { const at = pick.extra ? pick.extra.at : edit.starts[edit.clips.indexOf(pick.clip!)]; edit.do(() => edit.trim(p, 'start', p.start + edit.now - at)); if (pick.clip) edit.now = at } },
       o: () => { if (p) { const at = pick.extra ? pick.extra.at : edit.starts[edit.clips.indexOf(pick.clip!)]; edit.do(() => edit.trim(p, 'end', p.start + edit.now - at)) } },
@@ -234,10 +234,14 @@
       <span class="num at">{precise(edit.now)}<small class="soft">{` / ${precise(edit.length)}`}</small></span>
       {#if video}<div class="mini"><Bars {player} playing={edit.playing} /></div>{/if}
       <div class="group">
-        <button class="btn" title="Split at the marker (S)" onclick={() => edit.split()}><SquareSplitHorizontal size={16} /><span>Split</span></button>
+        <button class="btn" title="Split at playhead (S)" onclick={() => edit.split()}><SquareSplitHorizontal size={16} /><span>Split</span></button>
         <button class="btn" title="Click the timeline to split it there. Drag across it to cut a part out. (C)" aria-pressed={edit.cutting} onclick={() => (edit.cutting = !edit.cutting)}><Scissors size={16} /><span>Cut tool</span></button>
         <button class="btn icon" aria-label="Remove" title="Remove what’s selected (Delete)" disabled={edit.chosen === null} onclick={() => edit.remove()}><Trash2 size={16} /></button>
       </div>
+      {#if edit.marks.length}<div class="group">
+        <button class="btn" title="Jump to next marker (])" onclick={() => { player.pause(); edit.toMark() }}><ArrowRight size={16} /><span>Next marker</span></button>
+        <button class="btn" title="Keeps 10 seconds on both sides of the nearest marker" aria-label="Trim around marker (±10 s)" onclick={() => { player.pause(); edit.trimAround() }}><Scissors size={16} /><span>Trim around marker (±10 s)</span></button>
+      </div>{/if}
       <div class="group end">
         <button class="btn bare icon" aria-label="Zoom out" title="Zoom out (−)" onclick={() => line?.closer(0.7)}><ZoomOut size={17} /></button>
         <button class="btn bare icon" aria-label="Zoom in" title="Zoom in (+ or Ctrl+scroll)" onclick={() => line?.closer(1.4)}><ZoomIn size={17} /></button>
@@ -353,16 +357,16 @@
   .play { border-radius: 50%; width: 2.7em; min-height: 2.7em; }
   .at { min-width: 9.4em; font: 600 1.15em/1 var(--display); } .at small { font: 500 0.8em/1 var(--ui); }
   .mini { width: 9.5em; height: 2em; flex: 0 1 auto; min-width: 4em; }
-  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 0.9em; min-width: 0; } .tools .group { gap: 0.4em; } .end { margin-left: auto; }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 0.9em; min-width: 0; } .tools .group { gap: 0.4em; } .end { margin-inline-start: auto; }
   .tip { font-size: 0.92em; }
   .panel { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7em 1.4em; padding: 0.75em 1em 0.9em; border-radius: calc(var(--round) * 1.3); background: var(--surface); border: 1px solid var(--line); }
   .panel label { display: flex; align-items: center; gap: 0.55em; font-weight: 500; } .panel input[type='range'] { width: 7.5em; } .db { min-width: 3.7em; font-weight: 400; }
   .what { display: flex; align-items: center; gap: 0.4em; max-width: 13em; font-weight: 650; }
   .busy { display: flex; align-items: center; gap: 0.5em; } .busy :global(.spin) { animation: turn 1s linear infinite; } @keyframes turn { to { rotate: 360deg; } }
   .turn { flex-basis: 100%; height: 0; margin-top: -0.7em; }
-  .clear { margin-left: auto; color: var(--soft); }
+  .clear { margin-inline-start: auto; color: var(--soft); }
   .empty { flex: 1; display: flex; flex-direction: column; gap: 0.9em; min-height: 0; }
-  .zones { position: absolute; z-index: 22; inset: calc(var(--top) + 0.4em) 1.9em 1.6em 1.2em; display: grid; grid-template-columns: 1fr 1fr; gap: 0.8em; pointer-events: none; animation: say 0.15s ease-out; }
+  .zones { position: absolute; z-index: 22; inset-block: calc(var(--top) + 0.4em) 1.6em; inset-inline: 1.2em 1.9em; display: grid; grid-template-columns: 1fr 1fr; gap: 0.8em; pointer-events: none; animation: say 0.15s ease-out; }
   .zones div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35em; text-align: center; border-radius: calc(var(--round) * 1.6); border: 2px dashed color-mix(in oklch, var(--pour) 70%, var(--ink)); background: color-mix(in oklch, var(--bg) 88%, transparent); transition: background 0.15s, scale 0.2s var(--spring), color 0.1s; }
   .zones .on { background: var(--pour); color: var(--on-pour); border-style: solid; border-color: transparent; scale: 1.01; } .zones b { font: 600 1.35em/1.2 var(--display); }
   @container page (width < 58em) { .mini { display: none; } }

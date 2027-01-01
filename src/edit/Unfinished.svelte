@@ -32,6 +32,6 @@
 <style>
   section { flex: none; } h2 { padding: 0.2em 0 0.6em; font-size: 1.1em; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(30em, 100%), 1fr)); gap: 0.5em; }
-  li { display: flex; align-items: center; gap: 0.8em; padding: 0.55em 0.55em 0.55em 0.8em; border-radius: var(--round); background: var(--surface); border: 1px solid var(--line); }
+  li { display: flex; align-items: center; gap: 0.8em; padding-block: 0.55em; padding-inline: 0.8em 0.55em; border-radius: var(--round); background: var(--surface); border: 1px solid var(--line); }
   .what { flex: 1; min-width: 4em; } .name { font-weight: 600; } .what .soft { font-size: 0.93em; }
 </style>

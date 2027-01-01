@@ -528,6 +528,9 @@ fn right_click_launches_name_their_tool_and_only_real_files() {
     assert_eq!(go(&["--compress", path]), Opened { tool: Some("compress"), paths: vec![f.clone()] });
     assert_eq!(go(&["--video", path]).tool, Some("video"));
     assert_eq!(go(&[path, "nothing.txt", "--unknown"]), Opened { tool: None, paths: vec![f.clone()] });
+    // Chosen from the list on the taskbar.
+    for (_, flag) in crate::shell::TASKS { assert!(go(&[flag]).tool.is_some(), "{flag}"); }
+    assert_eq!(go(&["--recent", path]), Opened { tool: Some("recent"), paths: vec![f.clone()] });
     // A folder stands for what's in it.
     assert_eq!(go(&["--rename", d.path().to_str().unwrap()]), Opened { tool: Some("rename"), paths: vec![d.path().to_path_buf()] });
 }
@@ -794,6 +797,30 @@ fn undoing_back_to_the_saved_file_leaves_nothing_to_save() {
     for _ in 0..61 { s.edit(Edit::Rotate { pages: vec![0], degrees: 90 }).unwrap(); }
     while s.state().unwrap().can_undo { s.undo().unwrap(); }
     assert!(dirty(&s));
+}
+
+#[test]
+fn what_a_pattern_finds_can_be_redacted_at_once() {
+    let d = dir();
+    let mut s = blank(d.path());
+    s.edit(Edit::AddBlank { at: 1 }).unwrap();
+    let add = |s: &mut Session, page: u16, y: f32, text: &str| s.edit(Edit::AddText { page, x: 0.1, y, text: text.into(), style: style(14.0) }).unwrap();
+    add(&mut s, 0, 0.1, "Write to anna@example.com or call +44 20 7946 0958.");
+    add(&mut s, 0, 0.3, "Nothing to hide here.");
+    add(&mut s, 1, 0.5, "Card 4111 1111 1111 1111, and bob@example.org too.");
+    let mails = s.find_pattern("email", "").unwrap();
+    assert_eq!(mails.iter().map(|h| h.page).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(mails[0].areas.len(), 1);
+    let a = mails[0].areas[0];
+    assert!((a.y - 0.1).abs() < 0.03 && a.x > 0.15 && a.w > 0.1 && a.w < 0.4, "{a:?}");
+    assert_eq!((s.find_pattern("phone", "").unwrap().len(), s.find_pattern("card", "").unwrap().len(), s.find_pattern("id", "").unwrap().len()), (1, 1, 0));
+    assert_eq!(s.find_pattern("custom", r"\b(anna|bob)@").unwrap().len(), 2);
+    assert!(s.find_pattern("custom", "[").is_err());
+    let pages = mails.into_iter().map(|h| pdf::Marked { page: h.page, areas: h.areas }).collect();
+    s.edit(Edit::RedactMany { pages }).unwrap();
+    assert!(s.find_pattern("email", "").unwrap().is_empty());
+    s.undo().unwrap();
+    assert_eq!(s.find_pattern("email", "").unwrap().len(), 2);
 }
 
 #[test]

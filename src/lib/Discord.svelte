@@ -10,7 +10,7 @@
 
 <style>
   /* Its mark, its edge and its switch are in Discord's colour. The rest is the page's own, so Export stays the one button that stands out. */
-  .discord { --blurple: #4752c4; display: flex; align-items: center; gap: 0.65em; flex: none; padding: 0.3em 0.7em 0.3em 0.75em; border: 1px solid color-mix(in oklch, var(--blurple) 45%, transparent); border-radius: calc(var(--round) * 0.8); transition: background 0.15s, border-color 0.15s; }
+  .discord { --blurple: #4752c4; display: flex; align-items: center; gap: 0.65em; flex: none; padding-block: 0.3em; padding-inline: 0.75em 0.7em; border: 1px solid color-mix(in oklch, var(--blurple) 45%, transparent); border-radius: calc(var(--round) * 0.8); transition: background 0.15s, border-color 0.15s; }
   :global([data-mode='dark']) .discord { --blurple: #98a1ff; }
   .discord > :global(svg) { color: var(--blurple); } .discord span { display: grid; line-height: 1.2; } .discord b { font-weight: 600; } .discord small { color: var(--soft); }
   .discord:hover { background: color-mix(in oklch, var(--blurple) 9%, transparent); } .discord.on { border-color: var(--blurple); background: color-mix(in oklch, var(--blurple) 13%, transparent); }

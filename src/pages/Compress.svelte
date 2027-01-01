@@ -2,6 +2,8 @@
   import { t } from '../lang/index.svelte'
   import { Plus } from '../look/icons'
   import { api } from '../lib/api'
+  import { add } from '../lib/recipes.svelte'
+  import { go as spot } from '../lib/seek.svelte'
   import { app, askGpu, Job, queue, loaded, say } from '../lib/app.svelte'
   import Batch from '../lib/Batch.svelte'
   import Drop from '../lib/Drop.svelte'
@@ -83,7 +85,7 @@
             <input class="input" autofocus maxlength="24" placeholder="Preset name" aria-label="Preset name" bind:value={naming} onkeydown={(e) => { if (e.key === 'Escape') naming = null }} />
             <button class="btn">Save</button>
           </form>
-        {:else if chosen}<button class="link soft" onclick={() => (settings.presets = settings.presets.filter((p) => p !== chosen))}>Delete preset</button>
+        {:else if chosen}<button class="link soft" onclick={() => (settings.presets = settings.presets.filter((p) => p !== chosen))}>Delete preset</button><button class="link soft" title="Converts, compresses or removes metadata in one go, starting with this preset" onclick={() => { const r = add(); r.steps = [{ do: 'compress', preset: chosen!.name }, { do: 'clean' }]; void spot('Recipes') }}>Use in a recipe</button>
         {:else}<button class="link" onclick={() => (naming = '')}>Save as preset</button>{/if}
       </div>
       <Seg label="Compress by" bind:value={o.mode} options={[['size', 'Target size'], ['quality', 'Quality']]} />
@@ -129,7 +131,7 @@
   .target input::-webkit-inner-spin-button { appearance: none; }
   .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7em 0.45em; }
   .presets > .btn { flex-direction: column; gap: 0; padding: 0.4em; min-width: 0; } .presets > .btn span { max-width: 100%; }
-  .presets .link, .presets form { grid-column: 1 / -1; justify-self: start; margin-top: 0.2em; } .presets form { display: flex; gap: 0.4em; } .presets .input { flex: 1; }
+  .presets .link, .presets form { justify-self: start; margin-top: 0.2em; } .presets form, .presets .link:not(.soft) { grid-column: 1 / -1; } .presets form { display: flex; gap: 0.4em; } .presets .input { flex: 1; }
   small { font-weight: 400; font-size: 0.86em; opacity: 0.85; display: block; }
   .hint { text-wrap: pretty; }
   .ends { display: flex; justify-content: space-between; font-size: 0.9em; }

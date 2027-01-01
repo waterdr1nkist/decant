@@ -5,6 +5,7 @@ mod clips;
 mod docs;
 mod edit;
 mod download;
+mod extras;
 mod formats;
 mod frame;
 mod icon;
@@ -19,10 +20,12 @@ mod outside;
 mod pdf;
 mod photos;
 mod proc;
+mod recipe;
 mod record;
 mod recorder;
 mod rename;
 mod sheets;
+mod shell;
 mod sound;
 mod speech;
 #[cfg(test)]
@@ -59,6 +62,8 @@ enum Work {
     Photo { src: PathBuf, edit: photos::Edit },
     /// Taking hidden details out.
     Clean { src: PathBuf },
+    /// Up to three of the above, one after another.
+    Recipe { src: PathBuf, name: String, steps: Vec<recipe::Step> },
     /// Fetching a newer Decant.
     Update,
 }
@@ -146,7 +151,11 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             if !cut.src.exists() { return Err("This clip was moved or deleted.".into()); }
             let st = Staging::new(&beside(&cut.src)?)?;
             let made = clips::cut(cut, &st, ctx)?;
-            fitted(made, fit.as_ref(), &st, ctx)
+            let done = fitted(made, fit.as_ref(), &st, ctx)?;
+            // What was marked in this part is still marked in the copy.
+            let marks = record::markers::part(&record::markers::of(&cut.src), cut.start.max(0.0), cut.end);
+            if let Some(out) = done.outputs.first() { let _ = record::markers::write(out, &marks); }
+            Ok(done)
         }
         Work::Photo { src, edit } => {
             if !src.exists() { return Err("This photo was moved or deleted.".into()); }
@@ -162,6 +171,7 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
                 None => Done { note: "No metadata found, so no copy was needed".into(), ..Default::default() },
             })
         }
+        Work::Recipe { src, name, steps } => recipe::run(src, name, steps, &beside(src)?, ctx),
         Work::Update => updates::fetch(ctx).map(|()| Done::default()),
     }
 }
@@ -301,7 +311,7 @@ fn pdf_render(page: u16, width: u32) -> Res<tauri::ipc::Response> { pdf::with(|s
 #[tauri::command(async)]
 fn pdf_items(page: u16) -> Res<Vec<pdf::Item>> { pdf::with(|s| s.items(page)) }
 #[tauri::command(async)]
-fn pdf_find(text: String) -> Res<Vec<pdf::Hit>> { pdf::with(|s| s.find(&text)) }
+fn pdf_find(text: String, pattern: Option<String>) -> Res<Vec<pdf::Hit>> { pdf::with(|s| match &pattern { Some(kind) => s.find_pattern(kind, &text), None => s.find(&text) }) }
 #[tauri::command(async)]
 fn pdf_edit(edit: pdf::Edit) -> Res<pdf::State> { pdf::with(|s| { s.edit(edit)?; s.state() }) }
 #[tauri::command(async)]
@@ -430,12 +440,10 @@ fn clip_library(app: AppHandle, dir: Option<PathBuf>) -> Res<Vec<clips::Found>> 
 #[tauri::command(async)]
 fn game_icon(game: String) -> tauri::ipc::Response { tauri::ipc::Response::new(record::badge::of(&game).unwrap_or_default()) }
 #[tauri::command(async)]
-fn clip_look(path: PathBuf) -> Res<tauri::ipc::Response> {
-    let (info, picture) = clips::look(&path)?;
-    // Together in one answer: how long the description is, the description, and the picture.
-    let about = serde_json::to_vec(&info).map_err(|e| e.to_string())?;
-    Ok(tauri::ipc::Response::new([&(about.len() as u32).to_le_bytes()[..], &about, &picture].concat()))
-}
+fn clip_look(path: PathBuf) -> Res<tauri::ipc::Response> { clips::card(&path).map(tauri::ipc::Response::new) }
+/// Moments marked in these clips, for the editor.
+#[tauri::command(async)]
+fn clip_markers(path: PathBuf) -> Vec<record::markers::Marker> { record::markers::of(&path) }
 #[tauri::command(async)]
 fn recycle(paths: Vec<PathBuf>) -> Res { clips::recycle(&paths) }
 #[tauri::command(async)]
@@ -488,6 +496,11 @@ fn opened(args: impl Iterator<Item = String>) -> Opened {
             "--sound" => o.tool = Some("sound"),
             "--clean" => o.tool = Some("clean"),
             "--rename" => o.tool = Some("rename"),
+            // From the list on the taskbar.
+            "--clips" => o.tool = Some("clips"),
+            "--record" => o.tool = Some("record"),
+            "--save-clip" => o.tool = Some("saveClip"),
+            shell::RECENT => o.tool = Some("recent"),
             _ => o.paths.extend(Some(PathBuf::from(a)).filter(|p| p.is_file() || p.is_dir())),
         }
     }
@@ -519,7 +532,9 @@ fn video_frame(path: PathBuf, at: f64) -> Res<tauri::ipc::Response> { video::fra
 fn video_strip(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, seconds: f64) -> Res<tauri::ipc::Response> { aside(&app, &jobs, id, |c| video::strip(&path, seconds, c)).map(tauri::ipc::Response::new) }
 
 #[tauri::command]
-fn watch_folder(app: AppHandle, dir: Option<PathBuf>) { watch::folder(dir, move |p| { let _ = app.emit("watched-file", p); }) }
+fn watch_folders(app: AppHandle, places: Vec<watch::Place>) {
+    watch::folders(places, move |n| { let _ = match n { watch::News::File(rule, path) => app.emit("watched-file", (rule, path)), watch::News::Gone(rules) => app.emit("watch-gone", rules) }; })
+}
 #[tauri::command]
 fn dress_window(window: tauri::WebviewWindow, line: Option<[u8; 3]>, back: [u8; 3], faces: [frame::Face; 2]) -> Res { frame::dress(&window, line, back, faces) }
 /// Carries on out of sight, with an icon by the clock.
@@ -573,6 +588,19 @@ fn open_page(app: AppHandle, path: &str) -> Res {
 fn menu_shown() -> bool { menu::is_on() }
 #[tauri::command(async)]
 fn show_menu(on: bool) -> Res { menu::set(on) }
+#[tauri::command(async)]
+fn send_to_shown() -> bool { shell::sends() }
+#[tauri::command(async)]
+fn show_send_to(on: bool) -> Res { shell::set_sends(on) }
+/// What to list under "Recent" on the taskbar.
+#[tauri::command(async)]
+fn recent_files(paths: Vec<PathBuf>) { shell::remember(paths) }
+/// What's wrong with doing this to a file, if anything is.
+#[tauri::command(async)]
+fn recipe_trouble(src: PathBuf, steps: Vec<recipe::Step>) -> Option<String> { recipe::check(&src, &steps).err() }
+/// The large tools this copy of Decant came without.
+#[tauri::command(async)]
+fn missing_tools() -> Vec<extras::Missing> { extras::missing() }
 /// Few processor cores, little memory, no graphics chip, a remote session or battery saver: any of these, and the page draws less.
 #[tauri::command(async)]
 fn slow_pc() -> bool { proc::saving_power() || frame::weak() }
@@ -583,6 +611,7 @@ fn show_window(window: tauri::WebviewWindow) { frame::show(&window) }
 fn speak(app: AppHandle, code: String, words: std::collections::HashMap<String, String>) {
     words::learn(code, words);
     menu::relabel();
+    shell::refresh();
     recorder::retell(&app);
 }
 
@@ -598,8 +627,11 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            let asked = opened(args.into_iter().skip(1));
+            // Somebody in the middle of a game wants the clip, not the window.
+            if recorder::from_taskbar(app, asked.tool) { return }
             recorder::open(app);
-            app.state::<Waiting>().0.lock().unwrap().push(opened(args.into_iter().skip(1)));
+            app.state::<Waiting>().0.lock().unwrap().push(asked);
             let _ = app.emit("open-files", ());
         }))
         .plugin(tauri_plugin_dialog::init())
@@ -613,6 +645,7 @@ pub fn run() {
             if !cfg!(debug_assertions) {
                 proc::set_tools_dir(&app.path().resource_dir()?.join("tools"));
             }
+            if let Ok(d) = app.path().app_local_data_dir() { clips::keep_looks_in(d.join("clip-cache")); extras::set_home(d.join("tools")); shell::set_home(d); }
             download::set_home(app.path().app_local_data_dir()?.join("downloader"));
             speech::set_home(app.path().app_local_data_dir()?.join("speech"));
             edit::set_home(app.path().app_local_data_dir()?.join("edits"));
@@ -624,10 +657,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            start_job, cancel_job, picture_size, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
+            start_job, cancel_job, picture_size, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folders, watch_clipboard, send_to_shown, show_send_to, recent_files, missing_tools, recipe_trouble, clip_markers,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, remote_thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
             photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, let_go, edits_size, clear_edits, file_stamp, write_text, read_project, beside_games, hidden_details, plan_names, rename_files, sort_files, read_history, write_history, files_in, still_there, clip_library, clip_look, game_icon, recycle,
-            recorder::record_sources, recorder::record_preview, recorder::stop_preview, recorder::watch_levels, recorder::recorder_status, recorder::game_rules, recorder::recording_soon, recorder::hold_keys, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,
+            recorder::record_sources, recorder::record_preview, recorder::stop_preview, recorder::watch_levels, recorder::recorder_status, recorder::game_rules, recorder::recording_soon, recorder::hold_keys, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::mark_moment, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_find, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])
         .build(tauri::generate_context!())

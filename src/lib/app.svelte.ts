@@ -92,7 +92,7 @@ export class Job {
   constructor(
     public tool: Tool,
     public name: string,
-    public detail: { path?: string; size?: number; kind?: string; targets?: string[]; thumbnail?: string | null; duration?: number | null; url?: string; badge?: string; /** This tool can't take it, so there's no point trying again. */ unfit?: boolean } = {},
+    public detail: { path?: string; size?: number; kind?: string; targets?: string[]; thumbnail?: string | null; duration?: number | null; url?: string; badge?: string; /** This tool can't take it, so there's no point trying again. */ unfit?: boolean; /** The recipe that's making it. */ recipe?: string } = {},
   ) {}
   /** Works out the time left from how fast it's been going since this stage began. */
   time(progress: number | null) {

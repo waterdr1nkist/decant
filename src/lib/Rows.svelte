@@ -15,7 +15,7 @@
     queueMicrotask(() => setTimeout(() => (turn = 0)))
     return { delay: wait, duration: 240, easing: backOut, css: (t: number, u: number) => `opacity:${Math.min(1, t * 1.6)};transform:translateY(${u * -14}px) scale(${1 - u * 0.03})` }
   }
-  const leave = (_: Element) => (calm() ? { duration: 0 } : { duration: 130, easing: cubicOut, css: (t: number, u: number) => `opacity:${t};transform:translateX(${u * 24}px)` })
+  const leave = (_: Element) => (calm() ? { duration: 0 } : { duration: 130, easing: cubicOut, css: (t: number, u: number) => `opacity:${t};transform:translateX(calc(var(--way) * ${u * 24}px))` })
 </script>
 
 <ul class={{ many: jobs.length > 80 }}>

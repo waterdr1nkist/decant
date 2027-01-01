@@ -1,6 +1,6 @@
 //! Documents: Pandoc reads and writes them, and Edge (part of Windows) lays out PDFs.
 
-use crate::proc::{ext, quiet, run, stem, tool, Ctx, Res, Staging, CANCELLED};
+use crate::proc::{ext, quiet, run, stem, Ctx, Res, Staging, CANCELLED};
 use crate::pdf;
 use std::path::{Path, PathBuf};
 
@@ -116,9 +116,10 @@ fn reader(e: &str) -> &str {
 }
 
 fn pandoc(src: &Path, from: &str, target: &str, out: &Path, title: &str, near: &Path, st: &Staging, ctx: &Ctx) -> Res {
+    let pandoc = crate::extras::PANDOC.get(ctx)?;
     ctx.progress(None, "Converting document");
     let to = match target { "md" => "gfm", "txt" => "plain", "epub" => "epub3", "html" => "html5", t => t };
-    let mut cmd = quiet(tool("pandoc.exe"));
+    let mut cmd = quiet(pandoc);
     for k in ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"] { cmd.env(k, NOWHERE); }
     cmd.env_remove("no_proxy").env_remove("NO_PROXY");
     cmd.current_dir(near).args(["-f", from, "-t", to, "-s", "--wrap=none", "--metadata"]).arg(format!("pagetitle={title}"));

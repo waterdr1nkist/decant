@@ -1,32 +1,26 @@
 <script lang="ts">
   // What to do next with a finished file, without having to go and find it.
   import { t } from '../lang/index.svelte'
-  import { ArrowRight, ChevronDown, Minimize2 } from '../look/icons'
-  import { NAMES, show } from './app.svelte'
+  import { ArrowRight, ChevronDown } from '../look/icons'
   import { arrows } from './menu'
   import type { Tool } from './settings.svelte'
-  import { fits, shrink, sizes, TOOL } from './tools'
+  import { fits, onward } from './tools'
   let { paths, from, name }: { paths: string[]; /** The tool that made it. */ from: Tool; name: string } = $props()
   const id = $props.id()
-  const can = $derived(fits(paths).filter((x) => x !== from))
+  const can = $derived(fits(paths).some((x) => x !== from))
   let menu = $state<HTMLElement>()
   let open = $state(false)
-  function pick(go: () => void) { menu!.hidePopover(); go() }
+  function pick(go: () => unknown) { menu!.hidePopover(); go() }
 </script>
 
-{#if can.length}
-  <button class="btn onward" popovertarget={id} aria-haspopup="menu" aria-expanded={open} aria-label="Continue with {name}" title="Continue with"><ArrowRight size={15} /><span>Continue with</span><ChevronDown size={14} /></button>
+{#if can}
+  <button class="btn onward" popovertarget={id} aria-haspopup="menu" aria-expanded={open} aria-label="Continue with {name}" title="Continue with"><ArrowRight class="onwards" size={15} /><span>Continue with</span><ChevronDown size={14} /></button>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div {id} class="menu lg-thick" popover role="menu" bind:this={menu} onkeydown={arrows} ontoggle={(e) => { open = e.newState === 'open'; if (open) menu!.querySelector('button')?.focus({ preventScroll: true }) }}>
     {#if open}
-      {#each can as tool (tool)}
-        {const Icon = $derived(TOOL[tool])}
-        <button role="menuitem" onclick={() => pick(() => show(tool, $state.snapshot(paths)))}><Icon size={16} />{t(NAMES[tool])}</button>
+      {#each onward($state.snapshot(paths), from) as c}
+        {#if c}{const Icon = $derived(c.icon)}<button role="menuitem" title={c.hint ? 'Starts straight away' : undefined} onclick={() => pick(c.go)}>{#if Icon}<Icon size={16} />{/if}{t(c.label)}{#if c.hint}<small class="num">{c.hint}</small>{/if}</button>{:else}<hr />{/if}
       {/each}
-      {#if can.includes('compress') && sizes().length}
-        <hr />
-        {#each sizes() as p (p.name)}<button role="menuitem" title="Starts straight away" onclick={() => pick(() => shrink($state.snapshot(paths), p))}><Minimize2 size={16} />{t(p.name)}<small class="num">{p.mb} MB</small></button>{/each}
-      {/if}
     {/if}
   </div>
 {/if}

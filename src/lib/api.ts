@@ -15,7 +15,10 @@ export type Work =
       length: number; fadeIn: number; fadeOut: number; even: boolean; captions: Word[][]; target: string; name: string; gpu: boolean; fast: boolean } }
   | { kind: 'photo'; src: string; edit: PhotoEdit }
   | { kind: 'clean'; src: string }
+  | { kind: 'recipe'; src: string; name: string; steps: Step[] }
   | { kind: 'update' }
+/** One step of a recipe, with everything it needs. */
+export type Step = { do: 'convert'; target: string; quality: number; model: string } | { do: 'compress'; options: Extract<Work, { kind: 'compress' }>['options'] } | { do: 'clean' }
 /** What new files take over from the old ones. Jobs made before this was kept with them go by the settings. */
 export type Keep = { photoInfo?: 'all' | 'noPlace' | 'none'; keepDates?: boolean }
 export type Mark = { text: string; place: string; size: number; strength: number }
@@ -30,7 +33,9 @@ export type Rule = { pattern: string; find: string; replace: string; case: '' | 
 export type NewName = { from: string; to: string; problem: string | null }
 export type Source = { kind: 'screen'; id: string } | { kind: 'window'; id: number }
 export type Sources = { screens: { id: string; name: string; w: number; h: number; main: boolean }[]; windows: { id: number; title: string; app: string; away: boolean }[]; mics: [string, string][]; border: boolean; /** Programs that can be heard, by file name. */ apps: [string, string][] }
-export type Capture = { source: Source; area: Area | null; fps: number; maxHeight: number; quality: number; hevc: boolean; cursor: boolean; sound: boolean; gameOnly: boolean; mic: boolean; micDevice: string; micVolume: number; separate: boolean; /** Only what this program plays, by its file name. */ app: string }
+export type Capture = { source: Source; area: Area | null; fps: number; maxHeight: number; quality: number; hevc: boolean; cursor: boolean; sound: boolean; gameOnly: boolean; mic: boolean; micDevice: string; micVolume: number; separate: boolean; /** Only what this program plays, by its file name. */ app: string; /** Marks moments that are suddenly loud. */ autoMark: boolean }
+/** A moment in a clip, in seconds. `auto` ones were only loud. */
+export type Marker = { at: number; auto?: boolean }
 export type Hearing = Pick<Capture, 'sound' | 'gameOnly' | 'app' | 'mic' | 'micDevice'>
 /** In decibels: 0 is as loud as it gets, and -100 is silence. null can't be heard at all. */
 export type Levels = { sound: number | null; mic: number | null }
@@ -61,7 +66,7 @@ export type Doc = { path: string; name: string; pages: { key: number; w: number;
 /** One place the searched text is, which can run over several lines. */
 export type Hit = { page: number; areas: Area[] }
 /** A video in the recordings folder. `title` is what's before the date in its name, and `rest` what's after. */
-export type ClipFile = { path: string; title: string; rest: string; taken: string | null; changed: number; size: number }
+export type ClipFile = { path: string; title: string; rest: string; taken: string | null; changed: number; size: number; /** The moments in it that were marked. */ marks: Marker[] }
 export type MediaInfo = { duration: number; width: number; height: number; fps: number; video: string; audio: string; /** What each audio track is called, if it has a name. */ tracks: string[] }
 /** Something that's said, in seconds. */
 export type Word = { from: number; to: number; text: string }
@@ -72,7 +77,9 @@ export type Edit = { op: string; [k: string]: unknown }
 export type Face = { back: number[]; panel: { x: number; y: number; w: number; gap: number; round: number; colour: number[] } | null }
 
 /** Files opened from outside, and the tool chosen for them if there was one. */
-export type Opened = { tool: 'convert' | 'compress' | 'video' | 'pdf' | 'photo' | 'sound' | 'clean' | 'rename' | null; paths: string[] }
+export type Opened = { tool: 'convert' | 'compress' | 'video' | 'pdf' | 'photo' | 'sound' | 'clean' | 'rename' | /** From the list on the taskbar. */ 'clips' | 'record' | 'saveClip' | 'recent' | null; paths: string[] }
+/** A large tool this copy came without. It's fetched the first time it's needed. */
+export type Missing = { id: 'documents' | 'speech' | 'downloads'; mb: number }
 
 export const api = {
   startJob: (id: string, work: Work & Keep, outDir: string | null) => invoke('start_job', { id, work, outDir }),
@@ -99,7 +106,15 @@ export const api = {
   videoStrip: (id: string, path: string, seconds: number) => invoke<ArrayBuffer>('video_strip', { id, path, seconds }),
   speechModels: () => invoke<SpeechModel[]>('speech_models'),
   forgetSpeechModel: (id: string) => invoke('forget_speech_model', { id }),
-  watchFolder: (dir: string | null) => invoke('watch_folder', { dir }),
+  /** Tells of new files in any of these, as 'watched-file' events with the folder's id. */
+  watchFolders: (places: { id: string; dir: string }[]) => invoke('watch_folders', { places }),
+  /** What's wrong with doing these steps to a file, or null. */
+  recipeTrouble: (src: string, steps: Step[]) => invoke<string | null>('recipe_trouble', { src, steps }),
+  missingTools: () => invoke<Missing[]>('missing_tools'),
+  sendToShown: () => invoke<boolean>('send_to_shown'),
+  showSendTo: (on: boolean) => invoke('show_send_to', { on }),
+  /** What the taskbar lists under "Recent", the newest first. */
+  recentFiles: (paths: string[]) => invoke('recent_files', { paths }),
   watchClipboard: (on: boolean) => invoke('watch_clipboard', { on }),
   checkUpdate: () => invoke<{ version: string } | null>('check_update'),
   installUpdate: () => invoke('install_update'),
@@ -162,6 +177,7 @@ export const api = {
     /** A PNG, or nothing. */
     icon: (game: string) => invoke<ArrayBuffer>('game_icon', { game }),
     recycle: (paths: string[]) => invoke('recycle', { paths }),
+    markers: (path: string) => invoke<Marker[]>('clip_markers', { path }),
   },
   record: {
     sources: () => invoke<Sources>('record_sources'),
@@ -178,7 +194,9 @@ export const api = {
     /** While a shortcut is being chosen, pressing one does nothing. */
     hold: (on: boolean) => invoke('hold_keys', { on }),
     now: () => invoke<Recorder>('recorder_now'),
-    look: (save: string, record: string, colour: number) => invoke('recorder_look', { save, record, colour }),
+    look: (save: string, record: string, mark: string, colour: number) => invoke('recorder_look', { save, record, mark, colour }),
+    /** Marks this moment in the recording, or in the next clip. */
+    mark: () => invoke('mark_moment'),
     start: (options: Capture, dir: string | null, hide: boolean) => invoke('start_recording', { options, dir, hide }),
     stop: () => invoke('stop_recording'),
     pause: (on: boolean) => invoke('pause_recording', { on }),
@@ -199,7 +217,8 @@ export const api = {
     close: () => invoke('pdf_close'),
     render: (page: number, width: number) => invoke<ArrayBuffer>('pdf_render', { page, width }),
     items: (page: number) => invoke<Item[]>('pdf_items', { page }),
-    find: (text: string) => invoke<Hit[]>('pdf_find', { text }),
+    /** `pattern` finds everything of one kind instead: 'email', 'phone', 'card', 'id', or 'custom' for the text as a pattern of its own. */
+    find: (text: string, pattern: string | null = null) => invoke<Hit[]>('pdf_find', { text, pattern }),
     edit: (edit: Edit) => invoke<Doc>('pdf_edit', { edit }),
     undo: () => invoke<Doc>('pdf_undo'),
     redo: () => invoke<Doc>('pdf_redo'),

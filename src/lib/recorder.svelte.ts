@@ -7,6 +7,7 @@ import { lookAgain } from '../clips/Badge.svelte'
 import { gameIn, library } from './clips.svelte'
 import { past } from './history.svelte'
 import { tooMuch } from './quota'
+import { named, start as begin } from './recipes.svelte'
 import { compressWith, pourColour, settings } from './settings.svelte'
 import { drafts } from '../edit/drafts.svelte'
 import { cut, mix } from '../edit/edit.svelte'
@@ -60,18 +61,25 @@ const room = (fresh: string[]) => void shelve(fresh).catch((e) => say(String(e),
 listen<string[]>('recorded', ({ payload }) => {
   payload.forEach((p) => made(p, false))
   room(payload)
+  payload.forEach((p) => after(p, settings.recordThen))
   if (app.view !== 'record' && payload.length) say('Recording saved.', false, { label: 'Show', go: () => library.view(payload[0]) })
 })
 listen<string>('clipped', ({ payload: path }) => {
   made(path, true)
   captured()
   room([path])
-  const p = settings.presets.find((p) => p.name === settings.clips.then)
+  after(path, settings.clips.then)
+})
+/** Makes the copy somebody wants of every recording, beside it: with a recipe, or with a compress preset. */
+function after(path: string, then: string) {
+  const r = named(then)
+  if (r) { begin(r, { path, kind: 'video' }, null); return }
+  const p = settings.presets.find((p) => p.name === then)
   if (!p) return
   const small = new Job('compress', fileName(path), { path, kind: 'video' })
   queue.add(small)
   queue.start(small, { kind: 'compress', src: path, options: compressWith(p, settings.compress.gpu) }, null)
-})
+}
 
 let ticking: ReturnType<typeof setTimeout> | undefined
 /** Counts to three. False if it's called off on the way, by pressing the same key or button again. */
@@ -98,7 +106,7 @@ export function stop() { rec.stopping = true; return api.record.stop() }
 /** Keeps the recorder in step with the settings. Call it inside an effect. */
 let timer: ReturnType<typeof setTimeout>
 export function keepUp() {
-  const { save, record } = settings.keys
+  const { save, record, mark } = settings.keys
   const colour = parseInt(pourColour().slice(1), 16)
   const c = $state.snapshot(settings.clips), r = $state.snapshot(settings.record), dir = settings.recordDir
   const { on, seconds, onDisk, gamesOnly } = c, rules = [$state.snapshot(settings.gameAllow), $state.snapshot(settings.gameIgnore)] as const
@@ -109,7 +117,7 @@ export function keepUp() {
   timer = setTimeout(async () => {
     try {
       // A shortcut that's taken goes back to the last one that worked, rather than sit there doing nothing.
-      try { await api.record.look(save, record, colour); worked = { save, record } } catch (e) { if (worked) Object.assign(settings.keys, worked); throw e }
+      try { await api.record.look(save, record, mark, colour); worked = { save, record, mark } } catch (e) { if (worked) Object.assign(settings.keys, worked); throw e }
       if (JSON.stringify(rules) !== ruled) { ruled = JSON.stringify(rules); await api.record.gameRules(...rules) }
       if (now === last) return
       last = now
@@ -121,4 +129,4 @@ export function keepUp() {
   }, 350)
 }
 let last = '', ruled = '[[],[]]'
-let worked: { save: string; record: string } | undefined
+let worked: { save: string; record: string; mark: string } | undefined

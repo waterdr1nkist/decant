@@ -6,9 +6,13 @@
   import { onMount, tick, untrack } from 'svelte'
   import { api, type Face } from './lib/api'
   import { t } from './lang/index.svelte'
-  import { app, Job, NAMES, queue, loaded, say } from './lib/app.svelte'
+  import { app, NAMES, queue, say } from './lib/app.svelte'
+  import ContextMenu from './lib/ContextMenu.svelte'
+  import { own } from './lib/menu'
+  import { arrived, keepWatch, missing } from './lib/watching.svelte'
   import { drafts } from './edit/drafts.svelte'
   import { cut, mix } from './edit/edit.svelte'
+  import { projects } from './edit/projects.svelte'
   import Ask from './lib/Ask.svelte'
   import { knock, lite, still } from './lib/feel'
   import Find from './lib/Find.svelte'
@@ -27,7 +31,7 @@
   import Toasts from './lib/Toasts.svelte'
   import { clipsTab, keepUp, rec, start as tape } from './lib/recorder.svelte'
   import { letter, nameOf, readLayout, shared } from './lib/keynames'
-  import { applyLook, CAPTURE, compressWith, inOtherTone, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
+  import { applyLook, CAPTURE, inOtherTone, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
   import { TOOL } from './lib/tools'
   import WindowKeys from './lib/WindowKeys.svelte'
@@ -151,38 +155,32 @@
   }
   async function takeOpened() {
     for (const { tool, paths } of await api.takeOpened()) {
-      if (tool && paths.length) go(tool)
-      take(paths, !tool)
+      // What's on the taskbar's list does what the buttons do.
+      if (tool === 'record') { opening = false; tape() }
+      else if (tool === 'saveClip') { opening = false; clipsTab(); go('record') }
+      else if (tool === 'clips') { opening = false; go('clips') }
+      else if (tool === 'recent') { opening = false; for (const p of paths) void (/\.decant$/i.test(p) ? projects.open(p) : api.openFile(p)) }
+      else {
+        if (tool) { go(tool); opening &&= paths.length > 0 }
+        take(paths, !tool)
+      }
     }
   }
+  /** The newest files and projects, for the taskbar. Nothing once history is off. */
+  $effect(() => {
+    const all = settings.remember ? [...past.all.slice(0, 40).filter((p) => p.tool !== 'rename').flatMap((p) => p.outputs.slice(0, 1).map((path) => ({ path, at: p.at }))), ...settings.projects] : []
+    api.recentFiles([...new Set(all.sort((a, b) => b.at - a.at).map((p) => p.path))].slice(0, 12)).catch(() => {})
+  })
 
   // --- things that can happen by themselves, when switched on in Settings
   $effect(() => { api.keepFromOriginals(settings.photoInfo, settings.keepDates) })
-  $effect(() => { api.watchFolder(settings.watch.on ? settings.watch.dir : null) })
+  $effect(keepWatch)
   $effect(() => { api.watchClipboard(settings.clipboard) })
   function copied(link: string) {
     if (app.view === 'download' && document.hasFocus()) return // they're already here to paste it
     say('Video link found on the clipboard.', false, { label: 'Download', go: () => { go('download'); app.link = link } })
     getCurrentWindow().requestUserAttention(UserAttentionType.Informational).catch(() => {})
   }
-  async function arrived(path: string) {
-    const { dir, then } = settings.watch
-    const [[f]] = await Promise.all([api.inspect([path]), loaded])
-    if (!f || !dir) return
-    const out = `${dir}\\Decant`
-    const p = settings.presets.find((p) => `preset:${p.name}` === then)
-    if (p && f.kind && app.about?.shrinkable.includes(f.name.split('.').pop()!.toLowerCase())) {
-      const job = new Job('compress', f.name, { path, size: f.size, kind: f.kind })
-      queue.add(job)
-      queue.start(job, { kind: 'compress', src: path, options: compressWith(p, settings.compress.gpu) }, out)
-    } else if (!p && f.targets.includes(then)) {
-      const job = new Job('convert', f.name, { path, size: f.size, kind: f.kind!, targets: f.targets })
-      job.target = then
-      queue.add(job)
-      queue.start(job, { kind: 'convert', src: path, target: then, quality: settings.imageQuality, model: settings.speech }, out)
-    }
-  }
-
   // Nothing may fail silently: a button that seems to do nothing is worse than a message.
   addEventListener('unhandledrejection', (e) => say(typeof e.reason === 'string' ? e.reason : `Unexpected error in Decant: ${e.reason?.message ?? e.reason}`, true))
 
@@ -243,7 +241,8 @@
     beforeClosing(async () => !running || (await askStop!.ask()) === 'ok')
     getCurrentWindow().onMoved(carried)
     listen<string>('copied-link', (e) => copied(e.payload))
-    listen<string>('watched-file', (e) => arrived(e.payload))
+    listen<[string, string]>('watched-file', (e) => arrived(e.payload))
+    listen<string[]>('watch-gone', (e) => missing(e.payload))
     if (settings.checkUpdates) setTimeout(() => check().catch(() => {}), 3000)
     listen('open-files', takeOpened).then(takeOpened)
     getCurrentWebview().onDragDropEvent(({ payload: p }) => {
@@ -318,7 +317,7 @@
   }
 </script>
 
-<svelte:window bind:innerWidth={wide} onfocus={weigh} onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault() }} />
+<svelte:window bind:innerWidth={wide} onfocus={weigh} onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!own(e.target as Element)) e.preventDefault() }} />
 
 {#snippet key(tool: Tool, size: number)}
   {const Icon = $derived(TOOL[tool])}
@@ -367,6 +366,7 @@
 <p class="heard" role="status">{app.news}</p>
 <Shortcuts id="shortcuts" />
 <WindowKeys hidden={opening} />
+<ContextMenu />
 <Find {browse} {paste} />
 {#if opening}<Splash done={() => { opening = false; welcome() }} />{/if}
 {#if guide.now === 'setup'}{#await import('./lib/Setup.svelte') then { default: Setup }}<Setup icons={TOOL} done={(tour) => { settings.met = true; if (tour || (app.view !== 'settings' && !shown.includes(app.view))) go(tour ? (files[0] ?? shown[0]) : shown[0]); guide.now = tour ? 'tour' : null }} />{/await}
@@ -392,7 +392,7 @@
     box-shadow: inset 1px 1px 0.5px -0.2px oklch(0.95 0.04 var(--h) / 0.55), inset -1px -1px 1px -0.3px oklch(0.95 0.04 var(--h) / 0.2), 0 0 0 1px #0003, 0 2px 5px #0002, 0 8px 22px oklch(0.2 0.03 var(--h) / 0.18);
     display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: auto; }
   .brand { flex: none; display: flex; align-items: center; padding: 0.55em 0.7em 1.5em; }
-  nav .seek { --push: 0px; flex: none; margin-left: auto; width: 2.5em; height: 2.5em; min-height: 0; padding: 0; justify-content: center; border-radius: calc(var(--round) + 2px); color: var(--on-glass); }
+  nav .seek { --push: 0px; flex: none; margin-inline-start: auto; width: 2.5em; height: 2.5em; min-height: 0; padding: 0; justify-content: center; border-radius: calc(var(--round) + 2px); color: var(--on-glass); }
   .slim .brand { flex-direction: column; gap: 0.7em; } nav.glide .seek { z-index: 1; }
   /* Light that follows the mouse, as if the glass were turned towards it. */
   nav::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(10em 10em at var(--mx, -20em) var(--my, 0), oklch(0.97 0.05 var(--h2) / 0.13), transparent); }
@@ -401,7 +401,7 @@
   .tray { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; margin: 0 -5px; padding: 4px 4px 6px; border-radius: calc(var(--round) + 4px); background: oklch(0.08 0.03 var(--h) / 0.3); box-shadow: inset 0 2px 5px oklch(0.08 0.03 var(--h) / 0.55), 0 1px 0 var(--lip); }
   nav button {
     display: flex; align-items: center; gap: 0.75em; flex: 0 1 2.75em; min-height: 1.6em; padding: 0 0.85em; border: 0; border-radius: var(--round);
-    background: var(--key); color: var(--on-glass-soft); font-weight: 500; text-align: left;
+    background: var(--key); color: var(--on-glass-soft); font-weight: 500; text-align: start;
     box-shadow: inset 0 1px 0 var(--lip), 0 2px 0 var(--deep); transition: background-color 0.14s, color 0.1s, box-shadow 0.14s;
   }
   /* Clips and recording: used the most, so they're first, larger, and lit in the accent colour. */
@@ -410,7 +410,7 @@
   .studio .tray button { position: relative; flex: 1 1 0; flex-direction: column; justify-content: center; gap: 0.3em; min-width: 0; min-height: 4.5em; padding: 0.2em 0.3em 0; font-weight: 600; color: var(--on-glass); }
   .studio .tray button.here { color: var(--on-pour); }
   .studio .tray span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: normal; text-align: center; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-  .studio b, .studio i { position: absolute; top: 7px; right: 7px; margin: 0; }
+  .studio b, .studio i { position: absolute; top: 7px; inset-inline-end: 7px; margin: 0; }
   nav button > :global(*) { translate: 0 var(--push, 0px); transition: translate 0.2s var(--spring); }
   /* Pressed into the glass: shaded under the top edge, with light catching the bottom one. */
   nav button:hover {
@@ -436,17 +436,17 @@
   :global([data-solid][data-tone='oled']) nav { background: #000; }
   nav button:focus-visible { outline-color: var(--on-glass); }
   nav .new { outline: 1px solid var(--pour); outline-offset: -1px; color: var(--on-glass); }
-  nav i { margin-left: auto; min-width: 1.6em; padding: 0 0.4em; border-radius: 1em; background: color-mix(in oklch, currentColor 18%, transparent); font-style: normal; font-size: 0.86em; text-align: center; }
-  nav b { margin-left: auto; width: 9px; height: 9px; border-radius: 50%; background: currentColor; } nav b + i { margin-left: 0; }
+  nav i { margin-inline-start: auto; min-width: 1.6em; padding: 0 0.4em; border-radius: 1em; background: color-mix(in oklch, currentColor 18%, transparent); font-style: normal; font-size: 0.86em; text-align: center; }
+  nav b { margin-inline-start: auto; width: 9px; height: 9px; border-radius: 50%; background: currentColor; } nav b + i { margin-inline-start: 0; }
   nav b.live { background: #ff5247; box-shadow: 0 0 0 2px #fff8; animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: 0.4; } }
-  .slim nav b { position: absolute; top: 6px; right: 6px; }
+  .slim nav b { position: absolute; top: 6px; inset-inline-end: 6px; }
   /* A dozen tools have to fit in the smallest window. */
   @media (max-height: 760px) { .studio { margin-bottom: 0.5em; } .studio .tray button { flex-direction: row; gap: 0.35em; min-height: 2.7em; padding: 0 0.2em; font-size: 0.93em; } .studio .tray button :global(svg) { width: 16px; height: 16px; } nav { padding-block: 0.6em; } .brand { padding-block: 0.3em 0.9em; } }
   /* A short window can't fit every tool, so these scroll rather than slide under Settings. */
   .scroll { min-height: 0; display: flex; flex-direction: column; gap: inherit; margin: -4px -4px -6px; padding: 4px 4px 6px; overflow: hidden auto; overscroll-behavior: contain; scroll-padding-block: 1.8em; }
   /* Where there's more, that end fades out. The bar to scroll with is there once the mouse or the keyboard is, in the room beside the keys.
      It's only what's in the slot that fades: a fade on the slot itself would put it in front of the highlight. */
-  .scroll:global(.long) { --up: 0px; --down: 0px; padding-right: 0; mask-image: linear-gradient(#0000, #000 var(--up) calc(100% - var(--down)), #0000); } .scroll:global(.above) { --up: 2em; } .scroll:global(.below) { --down: 2em; }
+  .scroll:global(.long) { --up: 0px; --down: 0px; padding-inline-end: 0; mask-image: linear-gradient(#0000, #000 var(--up) calc(100% - var(--down)), #0000); } .scroll:global(.above) { --up: 2em; } .scroll:global(.below) { --down: 2em; }
   .scroll::-webkit-scrollbar { width: 4px; } .scroll::-webkit-scrollbar-thumb { border: 0; border-radius: 4px; background: transparent; }
   .scroll:is(:hover, :focus-within)::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--on-glass) 42%, transparent); }
   .group { display: contents; }
@@ -458,7 +458,7 @@
   .slim .brand { padding-inline: 0; } .slim .studio { margin-inline: 0; } .slim .studio .tray { flex-direction: column; } .slim .studio .tray button { flex: none; min-height: 2.9em; padding: 0; }
   .slim nav button { position: relative; justify-content: center; width: 3.1em; padding: 0; }
   .slim nav span, .slim .studio .tray span { display: none; }
-  .slim nav i { position: absolute; top: 2px; right: 0; }
+  .slim nav i { position: absolute; top: 2px; inset-inline-end: 0; }
   .slim .group .head { align-self: center; width: 1.7em; height: 1px; margin: 3px 0 2px; padding: 0; background: color-mix(in oklch, var(--on-glass-soft) 45%, transparent); font-size: 1em; text-indent: -99em; overflow: hidden; } .slim .group:first-child .head.head { display: none; }
   .slim .last { flex-direction: column; } .slim .last button:first-child { flex: none; } .slim .last .help { width: 3.1em; min-height: 1.9em; }
   @media (height < 560px) { .slim .last .help { display: none; } }

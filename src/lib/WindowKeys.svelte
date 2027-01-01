@@ -99,9 +99,9 @@
 <style>
   /* Glass is here: three little wells, and liquid rises in the one you point at. The other looks are at the end of looks.css. */
   /* Each button reaches the very top, and Close the corner, so they're easy to hit. Only the middle of each is drawn. */
-  .keys { position: fixed; z-index: 40; top: 0; right: 0; height: var(--top); display: flex; }
+  .keys { position: fixed; z-index: 40; top: 0; inset-inline-end: 0; height: var(--top); display: flex; }
   button { display: grid; place-items: center; width: 2.75em; height: 100%; padding: 0; border: 0; background: none; color: var(--ink); }
-  .shut { width: 3.6em; padding-right: 0.85em; --pour: #d8402f; --on-pour: #fff; }
+  .shut { width: 3.6em; padding-inline-end: 0.85em; --pour: #d8402f; --on-pour: #fff; }
   span {
     position: relative; display: grid; place-items: center; width: 2.15em; height: 2.15em; overflow: hidden; border-radius: calc(var(--round) * 0.75);
     background: color-mix(in oklch, var(--ink) 5%, transparent);

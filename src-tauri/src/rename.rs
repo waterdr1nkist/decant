@@ -145,7 +145,16 @@ pub fn patient<T>(mut f: impl FnMut() -> std::io::Result<T>) -> std::io::Result<
 }
 
 /// Renames every pair, or none. They step aside first, so files can swap names with each other.
-pub fn apply(pairs: &[(PathBuf, PathBuf)]) -> Res { apply_by(pairs, |a, b| patient(|| std::fs::rename(a, b))) }
+/// A clip's markers go along with it.
+pub fn apply(pairs: &[(PathBuf, PathBuf)]) -> Res {
+    let along = crate::record::markers::along(pairs);
+    for (_, to) in pairs.iter().filter(|(_, to)| !to.exists()) {
+        // Left by a clip that's gone. It would only be in the way of the ones that belong here.
+        let marks = crate::record::markers::beside(to);
+        if along.iter().any(|(_, t)| *t == marks) { let _ = std::fs::remove_file(marks); }
+    }
+    apply_by(&[pairs, &along].concat(), |a, b| patient(|| std::fs::rename(a, b)))
+}
 fn apply_by(pairs: &[(PathBuf, PathBuf)], mut go: impl FnMut(&Path, &Path) -> std::io::Result<()>) -> Res {
     let pairs: Vec<_> = pairs.iter().filter(|(a, b)| a != b).collect();
     let going: HashSet<String> = pairs.iter().map(|(a, _)| a.to_string_lossy().to_lowercase()).collect();

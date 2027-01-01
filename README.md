@@ -59,7 +59,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **Keep going.** Finished files have a **Continue with** button, so a clip can go from trimming to captions to a size that fits Discord without looking for it in a folder. Video and audio edits save themselves as you work, and wait for you if you close Decant.
 
-**By itself.** Right-click a file in Windows to convert, compress or edit it (on Windows 11, under **Show more options**). Watch a folder, and anything put in it is handled for you. Copy a YouTube link, and Decant offers to download it. The last two are off until you switch them on.
+**By itself.** Right-click a file in Windows to convert, compress or edit it (on Windows 11, under **Show more options**). Put up to three steps together as a **recipe**, such as convert, compress and remove metadata, and run them as one. Watch folders, and anything put in them is handled for you. Copy a YouTube link, and Decant offers to download it. Watching and links are off until you switch them on.
 
 **Make it yours.** Seven looks that change the materials, icons, fonts, jars, sounds and movement: Glass, Plain, Paper, Deck, Clay, Pixel and Glow. Nineteen themes, any accent colour, 23 app icons, and Light, Ash, Dark or Onyx (true black), see-through or solid bars, corner roundness, text size and spacing, and click, typing and clip sounds if you like them. Reorder the tools, or hide the ones you don't use.
 
@@ -72,7 +72,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 ## Good to know
 
 - Your originals are never changed or overwritten. The exceptions are pressing **Save** on a PDF you're editing (**Save a copy** leaves the first one alone), and Rename, which changes only the name.
-- Files are never uploaded. Decant goes online to look up and download videos, to see if there's a new version of itself (you can turn that off), to fetch updates when you ask, to fetch a speech model from Hugging Face the first time you make subtitles, to fetch the AI vocal remover from GitHub if you choose it, and to fetch the background remover from GitHub when you ask for it.
+- Files are never uploaded. Decant goes online to look up and download videos, to see if there's a new version of itself (you can turn that off), to fetch updates when you ask, to fetch tools that a smaller installer left out, to fetch a speech model from Hugging Face the first time you make subtitles, to fetch the AI vocal remover from GitHub if you choose it, and to fetch the background remover from GitHub when you ask for it.
 - A shortcut such as Ctrl+F10 is handled by Windows. If you choose a key that also types or moves something, such as `` ` `` or Insert, Decant has to listen to the keyboard while instant replay or a recording is on. It compares each key with your shortcut and keeps nothing.
 - Recording, instant replay and the microphone are off until you switch them on. While instant replay is on, the last moments are held in memory (or on your drive, if you choose that) and thrown away unless you save them. There's an icon by the clock the whole time. Ask before you record other people, and don't record what you're not allowed to.
 - On Windows 10, recording a single window shows Windows' own yellow border around it. Displays, areas and instant replay don't have it, and nor does anything on Windows 11.
@@ -95,6 +95,8 @@ npm run tools   # fetches FFmpeg, yt-dlp and the others, and checks their checks
 npm run dev     # runs the app
 npm run dist    # builds the installer
 ```
+
+For a smaller installer, run `pwsh scripts/fetch-tools.ps1 -Slim` instead of `npm run tools`. It leaves out Pandoc, whisper.cpp and Deno, and Decant downloads each of them the first time it's needed.
 
 `npm run check` checks the interface. `cargo test --lib` inside `src-tauri` tests the engine with real files. Add `-- --ignored` for the tests that use the internet or the clipboard.
 

@@ -35,7 +35,7 @@
 <style>
   .thumb { flex: none; width: 46px; height: 46px; border-radius: calc(var(--round) * 0.7); background: var(--sunk); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
   .wide { width: auto; aspect-ratio: 16 / 9; }
-  .maybe { width: 1px; margin-left: calc(-0.9em - 1px); opacity: 0; }
+  .maybe { width: 1px; margin-inline-start: calc(-0.9em - 1px); opacity: 0; }
   img { display: block; width: 100%; height: 100%; object-fit: cover; animation: show 0.18s ease-out; }
   @keyframes show { from { opacity: 0; scale: 1.08; } }
 </style>

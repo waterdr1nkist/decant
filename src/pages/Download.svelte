@@ -141,10 +141,10 @@
   .opts { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8em 1.1em; padding: 0.3em 0 0.5em; }
   .subs { display: flex; align-items: center; gap: 0.6em; }
   .time { width: 5.2em; }
-  .problem { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; padding: 0.35em 0.5em 0.35em 1em; border-radius: var(--round); background: var(--bad-bg); color: var(--bad); }
+  .problem { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; padding-block: 0.35em; padding-inline: 1em 0.5em; border-radius: var(--round); background: var(--bad-bg); color: var(--bad); }
   .problem p { padding: 0.35em 0; user-select: text; } .problem .btn { flex: none; color: inherit; }
-  .offer { display: flex; align-items: center; gap: 0.6em; padding: 0.4em 0.5em 0.4em 1em; border-radius: var(--round); background: var(--sunk); }
-  .offer .btn:first-of-type { margin-left: auto; }
+  .offer { display: flex; align-items: center; gap: 0.6em; padding-block: 0.4em; padding-inline: 1em 0.5em; border-radius: var(--round); background: var(--sunk); }
+  .offer .btn:first-of-type { margin-inline-start: auto; }
   .looking { display: flex; align-items: center; gap: 0.6em; }
   .looking :global(svg) { animation: spin 0.9s linear infinite; }
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }

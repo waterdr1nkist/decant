@@ -13,13 +13,16 @@ use tauri::{AppHandle, Emitter, Manager};
 
 const SAVE: i32 = 1;
 const RECORD: i32 = 2;
+const MARK: i32 = 3;
 const TRAY: &str = "decant";
 
 /// The shortcuts as last chosen, and whether the window went out of the way for a recording.
+#[derive(Default, Clone)]
+struct Choice { save: String, record: String, /** Empty until somebody wants it. */ mark: String, hid: bool }
 #[derive(Default)]
-pub struct Chosen(Mutex<(String, String, bool)>);
+pub struct Chosen(Mutex<Choice>);
 impl Chosen {
-    fn read(&self) -> (String, String, bool) { self.0.lock().unwrap().clone() }
+    fn read(&self) -> Choice { self.0.lock().unwrap().clone() }
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -43,8 +46,9 @@ pub fn open(app: &AppHandle) {
 
 /// After anything starts or stops: the shortcuts, the tray icon and the window all follow.
 fn changed(app: &AppHandle) {
-    let (n, (_, record, _)) = (now(), app.state::<Chosen>().read());
-    if let Err(e) = keys::set(RECORD, if n.recording.is_some() || n.clips.is_some() { &record } else { "" }) { trouble(app, &e); }
+    let (n, keys) = (now(), app.state::<Chosen>().read());
+    let on = n.recording.is_some() || n.clips.is_some();
+    for (id, key) in [(RECORD, &keys.record), (MARK, &keys.mark)] { if let Err(e) = keys::set(id, if on { key } else { "" }) { trouble(app, &e); } }
     let _ = app.emit("recorder", &n);
     let a = app.clone();
     let _ = app.run_on_main_thread(move || { let _ = tray(&a, &n); });
@@ -71,7 +75,7 @@ fn reporter(app: &AppHandle, taping: bool) -> impl Fn(&str, &str) + Send + Sync 
 fn finish(app: &AppHandle) {
     if record::recording().is_none() { return }
     let made = record::stop();
-    let hid = std::mem::take(&mut app.state::<Chosen>().0.lock().unwrap().2);
+    let hid = std::mem::take(&mut app.state::<Chosen>().0.lock().unwrap().hid);
     if hid { open(app); }
     changed(app);
     match made {
@@ -102,13 +106,14 @@ fn tray(app: &AppHandle, n: &Now) -> tauri::Result<()> {
         if app.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(true)) { open(app); }
         return Ok(());
     }
-    let (save, record, _) = app.state::<Chosen>().read();
+    let Choice { save, record, mark, .. } = app.state::<Chosen>().read();
     let menu = Menu::new(app)?;
     let item = |id: &str, text: String| MenuItem::with_id(app, id, text, true, None::<&str>);
     menu.append(&item("open", say("Open Decant"))?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     if let Some(s) = n.clips { menu.append(&item("save", format!("{}\t{save}", with("Save clip (last {})", &clock(s))))?)?; }
     menu.append(&item("record", format!("{}\t{record}", say(if n.recording.is_some() { "Stop recording" } else { "Start recording" })))?)?;
+    if !n.paused || n.clips.is_some() { menu.append(&item("mark", if mark.is_empty() { say("Mark moment") } else { format!("{}\t{mark}", say("Mark moment")) })?)?; }
     if n.recording.is_some() { menu.append(&item("pause", say(if n.paused { "Resume recording" } else { "Pause recording" }))?)?; }
     if n.clips.is_some() { menu.append(&item("off", say("Turn off instant replay"))?)?; }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -129,6 +134,7 @@ fn tray(app: &AppHandle, n: &Now) -> tauri::Result<()> {
                 "open" => open(&app),
                 "save" => self::save(&app),
                 "record" => pressed(&app, RECORD),
+                "mark" => pressed(&app, MARK),
                 "pause" => pause_recording(app.clone(), !record::paused()),
                 "off" => { let _ = app.emit("clips-off", ()); }
                 "quit" => { let _ = app.emit("quit", ()); }
@@ -175,8 +181,18 @@ fn light(px: &mut [u8], n: u32) {
 
 fn pressed(app: &AppHandle, key: i32) {
     if key == SAVE { save(app) }
+    else if key == MARK { if let Err(e) = record::mark() { trouble(app, &e); } }
     else if record::recording().is_some() { finish(app) }
     else { let _ = app.emit("record-key", ()); }
+}
+/// Something chosen from the list on the taskbar that needs no window. False if it does.
+pub fn from_taskbar(app: &AppHandle, what: Option<&str>) -> bool {
+    let app = app.clone();
+    match what {
+        Some("saveClip") if record::clips_on().is_some() => { std::thread::spawn(move || save(&app)); true }
+        Some("record") if record::recording().is_none() => { let _ = app.emit("record-key", ()); true }
+        _ => false,
+    }
 }
 pub fn listen(app: &AppHandle) {
     let app = app.clone();
@@ -204,7 +220,7 @@ pub fn recorder_status() -> record::Status { record::status() }
 pub fn game_rules(allow: Vec<String>, ignore: Vec<String>) { record::game::set_rules(&allow, &ignore) }
 /// Said before a recording that starts in a moment. It's gone by then.
 #[tauri::command(async)]
-pub fn recording_soon(app: AppHandle) { record::tell(record::Kind::Live, &say("Recording in 3 seconds"), &with("Press {} to stop", &app.state::<Chosen>().read().1), None); }
+pub fn recording_soon(app: AppHandle) { record::tell(record::Kind::Live, &say("Recording in 3 seconds"), &with("Press {} to stop", &app.state::<Chosen>().read().record), None); }
 #[tauri::command(async)]
 pub fn stop_preview(run: u32) { record::preview::stop(run) }
 #[tauri::command(async)]
@@ -213,19 +229,21 @@ pub fn hold_keys(on: bool) { keys::hold(on) }
 pub fn recorder_now() -> Now { now() }
 /// The shortcuts and the colour of messages on the screen.
 #[tauri::command(async)]
-pub fn recorder_look(app: AppHandle, save: String, record: String, colour: u32) -> Res {
+pub fn recorder_look(app: AppHandle, save: String, record: String, mark: String, colour: u32) -> Res {
     record::set_colour(colour);
-    let (old_save, old_record) = {
+    let old = {
         let state = app.state::<Chosen>();
         let mut c = state.0.lock().unwrap();
-        (std::mem::replace(&mut c.0, save.clone()), std::mem::replace(&mut c.1, record.clone()))
+        let hid = c.hid;
+        std::mem::replace(&mut *c, Choice { save: save.clone(), record: record.clone(), mark: mark.clone(), hid })
     };
     let n = now();
     // Nothing listens for a shortcut that isn't needed yet. But someone who has just chosen one should hear now if it's taken.
-    let check = |on: bool, id, old: &str, new: &str| if old == new { Ok(()) } else if on { keys::set(id, new) } else if old.is_empty() { Ok(()) } else { keys::free(new) };
+    let check = |on: bool, id, old: &str, new: &str| if old == new { Ok(()) } else if on { keys::set(id, new) } else if old.is_empty() || new.is_empty() { Ok(()) } else { keys::free(new) };
     let (taping, clips) = (n.recording.is_some(), n.clips.is_some());
-    check(clips, SAVE, &old_save, &save)?;
-    check(taping || clips, RECORD, &old_record, &record)?;
+    check(clips, SAVE, &old.save, &save)?;
+    check(taping || clips, RECORD, &old.record, &record)?;
+    check(taping || clips, MARK, &old.mark, &mark)?;
     if !taping && !clips { return Ok(()) }
     let a = app.clone();
     let _ = app.run_on_main_thread(move || { let _ = tray(&a, &n); });
@@ -243,9 +261,9 @@ pub fn start_recording(app: AppHandle, options: Options, dir: Option<PathBuf>, h
         return Err(e);
     }
     let state = app.state::<Chosen>();
-    state.0.lock().unwrap().2 = w.is_some();
+    state.0.lock().unwrap().hid = w.is_some();
     changed(&app);
-    let key = state.read().1;
+    let key = state.read().record;
     record::tell(record::Kind::Live, &say("Recording"), &with("Press {} to stop", &key), None);
     Ok(())
 }
@@ -270,13 +288,15 @@ pub fn set_clips(app: AppHandle, plan: Option<Plan>, dir: Option<PathBuf>) -> Re
         return Ok(());
     };
     // A clip nobody can save is no use, so the shortcut comes first.
-    if let Err(e) = keys::set(SAVE, &app.state::<Chosen>().read().0) { record::stop_clips(); changed(&app); return Err(e); }
+    if let Err(e) = keys::set(SAVE, &app.state::<Chosen>().read().save) { record::stop_clips(); changed(&app); return Err(e); }
     let made = folder(&app, dir).and_then(|to| record::start_clips(p.options, p.seconds, to, p.on_disk, p.games_only, reporter(&app, false)));
     changed(&app);
     made
 }
 #[tauri::command(async)]
 pub fn save_clip(app: AppHandle) { save(&app) }
+#[tauri::command(async)]
+pub fn mark_moment() -> Res { record::mark() }
 #[tauri::command(async)]
 pub fn recordings_folder(app: AppHandle, dir: Option<PathBuf>) -> Res<PathBuf> {
     let to = folder(&app, dir)?;

@@ -2,10 +2,14 @@
 
 use crate::media::{self, Args};
 use crate::proc::{ext, stem, Ctx, Res, Staging};
+use crate::record::markers::{self, Marker};
 use crate::{formats, video};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Found {
@@ -19,6 +23,8 @@ pub struct Found {
     /// Milliseconds since 1970.
     pub changed: u64,
     pub size: u64,
+    /// Moments that were marked in it.
+    pub marks: Vec<Marker>,
 }
 
 /// Splits "Game 2027-01-01 18-22-11 (edited)" at its date.
@@ -33,13 +39,17 @@ fn split(name: &str) -> Option<(&str, String, &str)> {
 /// Every video in the folder, except one that's still being recorded.
 pub fn library(folder: &Path) -> Vec<Found> {
     let Ok(files) = std::fs::read_dir(folder) else { return vec![] };
-    files.flatten().filter_map(|f| {
+    let files: Vec<_> = files.flatten().collect();
+    // Few clips have markers, and only those are looked into.
+    let marked: HashSet<_> = files.iter().map(|f| f.file_name()).filter(|n| n.to_string_lossy().ends_with(".markers.json")).collect();
+    files.iter().filter_map(|f| {
         let (path, about) = (f.path(), f.metadata().ok()?);
         if !about.is_file() || formats::kind_of(&path) != Some(formats::Kind::Video) || path.to_string_lossy().ends_with(crate::record::mp4::GROWING) { return None; }
         let name = stem(&path);
         let (title, taken, rest) = split(&name).map_or((name.as_str(), None, ""), |(t, at, r)| (t, Some(at), r));
+        let marks = markers::beside(&path).file_name().is_some_and(|n| marked.contains(n));
         let changed = about.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |t| t.as_millis() as u64);
-        Some(Found { title: title.into(), rest: rest.into(), taken, changed, size: about.len(), path })
+        Some(Found { title: title.into(), rest: rest.into(), taken, changed, size: about.len(), marks: if marks { markers::of(&path) } else { vec![] }, path })
     }).collect()
 }
 
@@ -51,6 +61,73 @@ pub fn look(src: &Path) -> Res<(media::Info, Vec<u8>)> {
     let mut out = vec![];
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 84).encode_image(&small.to_rgb8()).map_err(|e| e.to_string())?;
     Ok((info, out))
+}
+
+// ---- what cards show is kept, so a library of a thousand clips is there at once the next time
+
+static LOOKS: OnceLock<PathBuf> = OnceLock::new();
+pub fn keep_looks_in(dir: PathBuf) { let _ = LOOKS.set(dir); }
+/// About two thousand clips. The ones nobody has looked at for the longest go first.
+const ROOM: u64 = 160 << 20;
+
+/// The same as `look`, in one piece: how long the description is, the description, and the picture.
+pub fn card(src: &Path) -> Res<Vec<u8>> {
+    match LOOKS.get() { Some(dir) => kept(dir, ROOM, src, drawn), None => drawn(src) }
+}
+fn drawn(src: &Path) -> Res<Vec<u8>> {
+    let (info, picture) = look(src)?;
+    let about = serde_json::to_vec(&info).map_err(|e| e.to_string())?;
+    Ok([&(about.len() as u32).to_le_bytes()[..], &about, &picture].concat())
+}
+
+/// A clip that was changed, moved or renamed is another one. So is every clip once Decant says something else about them.
+fn ticket(src: &Path) -> Option<String> {
+    let m = std::fs::metadata(src).ok()?;
+    let changed = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_nanos();
+    let sum = Sha256::digest(format!("1|{}|{}|{changed}|{}", env!("CARGO_PKG_VERSION"), src.to_string_lossy().to_lowercase(), m.len()));
+    Some(sum.iter().take(16).map(|b| format!("{b:02x}")).collect::<String>() + ".card")
+}
+/// Half of one, or something else altogether.
+fn whole(card: &[u8]) -> bool {
+    let Some(n) = card.first_chunk::<4>().map(|n| u32::from_le_bytes(*n) as usize) else { return false };
+    card.get(4..4usize.saturating_add(n)).is_some_and(|a| a.starts_with(b"{") && a.ends_with(b"}")) && card.get(4 + n..).is_some_and(|p| p.starts_with(&[0xFF, 0xD8]) && p.ends_with(&[0xFF, 0xD9]))
+}
+
+fn kept(dir: &Path, room: u64, src: &Path, draw: impl Fn(&Path) -> Res<Vec<u8>>) -> Res<Vec<u8>> {
+    let Some(file) = ticket(src).map(|t| dir.join(t)) else { return draw(src) };
+    if let Ok(card) = std::fs::read(&file) {
+        if whole(&card) {
+            // When it was last looked at, which decides what goes first.
+            let _ = std::fs::File::options().write(true).open(&file).and_then(|f| f.set_modified(SystemTime::now()));
+            return Ok(card);
+        }
+    }
+    let card = draw(src)?;
+    // Keeping it is a nicety: a full drive isn't a reason to show nothing.
+    let keep = || -> std::io::Result<()> {
+        std::fs::create_dir_all(dir)?;
+        let mut new = tempfile::Builder::new().prefix("new-").tempfile_in(dir)?;
+        std::io::Write::write_all(&mut new, &card)?;
+        new.persist(&file)?;
+        Ok(())
+    };
+    if keep().is_ok() { tidy(dir, room, card.len() as u64); }
+    Ok(card)
+}
+/// Adding them all up takes a moment, so it's only done now and then, or once enough was added.
+fn tidy(dir: &Path, room: u64, added: u64) {
+    static ADDED: Mutex<Option<u64>> = Mutex::new(None);
+    let mut since = ADDED.lock().unwrap_or_else(|p| p.into_inner());
+    let n = since.map(|n| n + added);
+    if n.is_some_and(|n| n < room / 20) { *since = n; return }
+    *since = Some(0);
+    let mut all: Vec<(SystemTime, u64, PathBuf)> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|f| { let m = f.metadata().ok()?; Some((m.modified().ok()?, m.len(), f.path())) }).collect();
+    let mut sum: u64 = all.iter().map(|f| f.1).sum();
+    all.sort();
+    for (_, size, p) in all {
+        if sum <= room { break }
+        if std::fs::remove_file(p).is_ok() { sum -= size; }
+    }
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -116,6 +193,8 @@ pub fn recycle(paths: &[PathBuf]) -> Res {
     use std::os::windows::{ffi::OsStrExt, fs::OpenOptionsExt};
     use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING, FO_DELETE, SHFILEOPSTRUCTW};
     if paths.is_empty() { return Ok(()); }
+    // Its markers go with it, and come back with it too.
+    let paths = &markers::with(paths);
     if paths.iter().any(|p| !p.is_absolute()) { return Err("Couldn't delete this file.".into()); }
     // Windows says no straight away to a file that's being read, so it's only asked once nothing is reading it.
     for p in paths { let _ = crate::rename::patient(|| std::fs::OpenOptions::new().read(true).share_mode(0).open(p)); }
@@ -141,5 +220,40 @@ mod tests {
         assert_eq!(s("原神 é 2027-01-01 18-22-11 (edited) (2)"), it("原神 é", "(edited) (2)"));
         assert_eq!(s("2027-01-01 18-22-11"), it("", ""));
         assert_eq!(s("holiday 2027-01-01"), None);
+    }
+
+    #[test]
+    fn looks_are_kept_until_the_clip_changes_or_room_runs_out() {
+        let d = tempfile::tempdir().unwrap();
+        let home = d.path().join("clip-cache");
+        let drawn = std::cell::Cell::new(0);
+        let picture = [&[0xFF, 0xD8][..], &[7; 1000], &[0xFF, 0xD9]].concat();
+        let draw = |_: &Path| { drawn.set(drawn.get() + 1); Ok([&2u32.to_le_bytes()[..], b"{}", &picture].concat()) };
+        let clip = |n: usize| { let p = d.path().join(format!("{n}.mp4")); if !p.exists() { std::fs::write(&p, n.to_string()).unwrap(); } p };
+        let room = 5000; // four of them fit
+        let ask = |n: usize| { let c = kept(&home, room, &clip(n), draw).unwrap(); assert!(whole(&c)); drawn.get() };
+        assert_eq!((ask(1), ask(1), ask(2)), (1, 1, 2));
+        std::fs::write(clip(1), "longer than it was").unwrap();
+        assert_eq!((ask(1), ask(1)), (3, 3));
+        // Something cut it short, so it's drawn again.
+        let one = home.join(ticket(&clip(2)).unwrap());
+        std::fs::write(&one, &std::fs::read(&one).unwrap()[..500]).unwrap();
+        assert_eq!((ask(2), ask(2)), (4, 4));
+        for n in 3..9 { ask(n); std::thread::sleep(std::time::Duration::from_millis(15)); ask(2); }
+        let size: u64 = std::fs::read_dir(&home).unwrap().flatten().map(|f| f.metadata().unwrap().len()).sum();
+        assert!(size <= room, "{size}");
+        let n = drawn.get();
+        assert_eq!(ask(2), n, "what's looked at stays");
+        assert_eq!(ask(3), n + 1, "what isn't goes");
+        assert!(kept(&home, room, &d.path().join("gone.mp4"), |_| Err("no".into())).is_err());
+    }
+    #[test]
+    fn a_library_knows_its_markers() {
+        let d = tempfile::tempdir().unwrap();
+        for n in ["Game 2027-01-01 18-22-11.mp4", "b.mp4"] { std::fs::write(d.path().join(n), "x").unwrap(); }
+        markers::write(&d.path().join("b.mp4"), &[Marker { at: 2.0, auto: true }]).unwrap();
+        let mut all = library(d.path());
+        all.sort_by(|a, b| b.title.cmp(&a.title));
+        assert_eq!(all.iter().map(|c| (c.title.as_str(), c.marks.len())).collect::<Vec<_>>(), [("b", 1), ("Game", 0)]);
     }
 }

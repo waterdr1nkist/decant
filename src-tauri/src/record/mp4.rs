@@ -3,6 +3,7 @@
 
 use super::audio::{BLOCK, RATE, mix};
 use super::buffer::{Event, Packet, SECOND, Snapshot, Sound, VideoFormat};
+use super::markers::{self, Span};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
@@ -27,6 +28,8 @@ pub struct Mp4Writer {
     to: Option<i64>,
     /// When the last frame ends.
     end: i64,
+    /// The stretches of time that are in it, for finding where something marked ended up.
+    spans: Vec<Span>,
 }
 
 pub fn pack(high: u32, low: u32) -> u64 {
@@ -126,7 +129,7 @@ impl Mp4Writer {
             }
 
             writer.BeginWriting()?;
-            Ok(Mp4Writer { writer, video, audio, parts, frame: SECOND / f.fps as i64, base: None, early_audio: Vec::new(), from: 0, to: None, end: 0 })
+            Ok(Mp4Writer { writer, video, audio, parts, frame: SECOND / f.fps as i64, base: None, early_audio: Vec::new(), from: 0, to: None, end: 0, spans: Vec::new() })
         }
     }
 
@@ -147,12 +150,14 @@ impl Mp4Writer {
         };
         if self.base.is_none() || self.to.take().is_some() {
             self.from = p.pts;
+            self.spans.push((p.pts, p.pts, base));
         }
         self.base = Some(base);
         for a in std::mem::take(&mut self.early_audio) {
             self.write_audio(&a)?;
         }
         self.end = p.pts + self.frame;
+        if let Some(s) = self.spans.last_mut() { s.1 = self.end; }
         self.write(self.video, p.pts - base, self.frame, p.key, &p.data)
     }
 
@@ -177,14 +182,16 @@ impl Mp4Writer {
         Ok(())
     }
 
-    pub fn finish(self) -> Result<()> {
+    /// Finishes the file, and says which moments are in it.
+    pub fn finish(mut self) -> Result<Vec<Span>> {
+        let spans = std::mem::take(&mut self.spans);
         for (writer, _) in &self.parts {
             // The clip itself matters more.
             if let Err(e) = unsafe { writer.Finalize() } {
                 super::log(&format!("Sound file: {}", e.message()));
             }
         }
-        unsafe { self.writer.Finalize() }
+        unsafe { self.writer.Finalize() }.map(|()| spans)
     }
 }
 
@@ -219,7 +226,7 @@ pub fn new_path(folder: &Path, kind: &str) -> std::io::Result<PathBuf> {
 
 pub fn save_replay(folder: &Path, kind: &str, s: Snapshot) -> std::result::Result<PathBuf, String> {
     let path = new_path(folder, kind).map_err(|e| e.to_string())?;
-    let write = || -> Result<()> {
+    let write = || -> Result<Vec<Span>> {
         let mut w = Mp4Writer::new(&path, &s.format, s.apart, false)?;
         let mut audio = s.audio.iter().peekable();
         for v in &s.video {
@@ -230,18 +237,23 @@ pub fn save_replay(folder: &Path, kind: &str, s: Snapshot) -> std::result::Resul
         }
         w.finish()
     };
-    if let Err(e) = write() {
+    let spans = match write() {
+        Ok(s) => s,
         // Half a clip is of no use to anyone.
-        let _ = std::fs::remove_file(&path);
-        drop_parts(&path);
-        return Err(e.message().to_string());
-    }
+        Err(e) => {
+            let _ = std::fs::remove_file(&path);
+            drop_parts(&path);
+            return Err(e.message().to_string());
+        }
+    };
     if s.apart {
         let made = path.with_extension("tmp");
         if !(join(&path, &made) && std::fs::rename(&made, &path).is_ok()) { let _ = std::fs::remove_file(&made); }
         // The clip has all the sound in it, also when the parts couldn't be added.
         drop_parts(&path);
     }
+    // The clip matters more than its markers.
+    let _ = markers::write(&path, &markers::within(&spans));
     Ok(path)
 }
 
@@ -318,6 +330,8 @@ const LEAST_ROOM: u64 = 300 << 20;
 pub fn record(folder: &Path, kind: &str, events: Receiver<Event>, paused: &AtomicBool) -> (Vec<PathBuf>, Option<String>) {
     let mut files: Vec<PathBuf> = Vec::new();
     let mut writer: Option<Mp4Writer> = None;
+    // What's in each of the files.
+    let mut spans: Vec<Vec<Span>> = Vec::new();
     let mut looked = std::time::Instant::now();
     let run = || -> std::result::Result<(), String> {
         let text = |e: windows::core::Error| e.message().to_string();
@@ -326,7 +340,7 @@ pub fn record(folder: &Path, kind: &str, events: Receiver<Event>, paused: &Atomi
             match event {
                 Event::Format(f, apart) => {
                     if let Some(w) = writer.take() {
-                        w.finish().map_err(text)?;
+                        spans.push(w.finish().map_err(text)?);
                     }
                     let path = new_path(folder, kind).map_err(|e| e.to_string())?;
                     let path = path.with_file_name(format!("{}{GROWING}", path.file_stem().unwrap_or_default().to_string_lossy()));
@@ -353,8 +367,12 @@ pub fn record(folder: &Path, kind: &str, events: Receiver<Event>, paused: &Atomi
     };
     let ended = run().err();
     // Even after something went wrong: what's there already can be kept.
-    let last = writer.and_then(|w| w.finish().err()).map(|e| e.message().to_string());
-    let made = files.iter().filter(|f| crate::media::probe(f).is_ok() || { drop_empty(f); false }).filter_map(|f| settle(f).ok()).collect();
+    let last = writer.and_then(|w| w.finish().map(|s| spans.push(s)).err()).map(|e| e.message().to_string());
+    let made = files.iter().enumerate().filter(|(_, f)| crate::media::probe(f).is_ok() || { drop_empty(f); false }).filter_map(|(n, f)| {
+        let made = settle(f).ok()?;
+        if let Some(s) = spans.get(n) { let _ = markers::write(&made, &markers::within(s)); }
+        Some(made)
+    }).collect();
     (made, ended.or(last))
 }
 pub const FULL: &str = "The drive is almost full, so the recording was stopped and saved.";

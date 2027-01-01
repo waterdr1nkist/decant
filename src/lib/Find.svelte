@@ -2,9 +2,10 @@
   // One box that finds everything: tools, settings, themes, clips and finished files. With files in hand, it lists what can be done with them instead.
   import type { Component } from 'svelte'
   import { tick, untrack } from 'svelte'
+  import { open as choose } from '@tauri-apps/plugin-dialog'
   import { drafts } from '../edit/drafts.svelte'
   import { lang, t } from '../lang/index.svelte'
-  import { Circle, Clapperboard, ClipboardPaste, Download, FilePlus2, FolderOpen, History, Minimize2, Monitor, Repeat, RotateCcw, Save, Scissors, Search, Settings2, Square } from '../look/icons'
+  import { Circle, Clapperboard, ClipboardPaste, Download, FilePlus2, FolderOpen, History, Minimize2, Monitor, Plus, Repeat, RotateCcw, Save, Scissors, Search, Settings2, Square } from '../look/icons'
   import { LOOKS, type LookId } from '../look/looks'
   import { ALSO, SETTINGS } from './also'
   import { api, fileName, type FileInfo } from './api'
@@ -16,8 +17,9 @@
   import { guide } from './guide.svelte'
   import { past } from './history.svelte'
   import { score } from './match'
+  import { inShort, run, suits } from './recipes.svelte'
   import { clipsTab, rec, start, stop } from './recorder.svelte'
-  import { autoTone, CAPTURE, GLASSES, look, modeColours, MODES, OLEDS, settings } from './settings.svelte'
+  import { autoTone, CAPTURE, GLASSES, look, modeColours, MODES, OLEDS, settings, type Recipe } from './settings.svelte'
   import { fits, shrink, sizes, TOOL } from './tools'
   let { browse, paste }: { browse: () => void; paste: () => void } = $props()
 
@@ -41,12 +43,14 @@
       rec.on ? { name: t('Stop recording'), also: ALSO.record, kind: 'Action', icon: Square, lead: 14, hint: settings.keys.record, go: stop } : { name: t('Start recording'), also: ALSO.record, kind: 'Action', icon: Circle, lead: 14, hint: settings.keys.record, go: start },
       on ? { name: t('Save clip'), also: ALSO.clip, kind: 'Action', icon: Save, lead: 14, hint: settings.keys.save, go: () => api.record.saveClip() } : { name: t('Turn on instant replay'), also: ALSO.clip, kind: 'Action', icon: Save, lead: 14, go: () => { settings.clips.on = true; clipsTab(); show('record') } },
       ...(on ? [{ name: t('Turn off instant replay'), also: ALSO.clip, kind: 'Action', icon: Save, lead: 6, go: () => { settings.clips.on = false } } satisfies Hit] : []),
+      ...(on || rec.on ? [{ name: t('Mark moment'), also: ALSO.mark, kind: 'Action', icon: Plus, lead: 12, hint: settings.keys.mark || undefined, go: () => api.record.mark() } satisfies Hit] : []),
       { name: t('Choose files'), also: ALSO.choose, kind: 'Action', icon: FilePlus2, lead: 10, hint: 'Ctrl+O', go: browse },
       { name: t('Paste files or a link'), also: ALSO.paste, kind: 'Action', icon: ClipboardPaste, lead: 10, hint: 'Ctrl+V', go: paste },
       { name: t('Open recordings folder'), also: ALSO.folder, kind: 'Action', icon: FolderOpen, lead: 6, go: async () => api.openFolder(await api.record.folder(settings.recordDir)) },
       { name: t('Full screen'), also: ALSO.full, kind: 'Action', icon: Monitor, lead: 6, hint: 'F11', go: fullscreen },
       { name: t('Setup and tour'), also: ALSO.tour, kind: 'Action', icon: RotateCcw, lead: 6, go: () => (guide.now = 'setup') },
       ...settings.presets.map((p): Hit => ({ name: t(p.name), also: both(p.name, ALSO.preset), kind: 'Preset', icon: Minimize2, lead: 9, hint: p.mode === 'size' ? `${p.mb} MB` : undefined, go: () => { const { mode, mb, quality, maxHeight, hevc } = p; Object.assign(settings.compress, { mode, mb, quality, maxHeight, hevc }); show('compress') } })),
+      ...settings.recipes.map((r): Hit => ({ name: r.name, also: both(ALSO.recipe, inShort(r)), kind: 'Recipe', icon: Repeat, lead: 12, go: () => pickFor(r) })),
       ...MODES.map(([m, name]): Hit => ({ name: t(name), also: both(name, ALSO.mode), kind: 'Mode', dots: modeColours(m === 'system' ? autoTone() : m).slice(0, 2), lead: 8, go: () => spread(() => (settings.mode = m)) })),
       ...Object.entries(LOOKS).map(([l, x]): Hit => ({ name: t(x.name), also: both(x.name, ALSO.look), kind: 'Style', icon: Square, lead: 7, go: () => spread(() => { settings.look = l as LookId; settings.round = x.round }) })),
       ...GLASSES.map((g): Hit => { const x = look(g); return { name: x.name, also: ALSO.theme, kind: 'Theme', dots: [`oklch(0.42 ${0.085 * x.c} ${x.h})`, x.pour], lead: 5, go: () => spread(() => { settings.glass = g; settings.oled = null; settings.pour = null }) } }),
@@ -59,14 +63,26 @@
     ]
   })
 
+  /** A recipe chosen before its files. */
+  async function pickFor(r: Recipe) {
+    const files = await choose({ multiple: true, title: r.name, filters: [{ name: t('Supported files'), extensions: app.about?.inputs ?? ['*'] }] })
+    if (files?.length) await run(r, files)
+  }
+
   // --- with files in hand
+  let recipes = $state.raw<Recipe[]>([])
   let held = $state.raw<FileInfo[] | null>(null)
   $effect(() => {
     const paths = find.files
-    if (!paths.length) { held = null; return }
+    if (!paths.length) { held = null; recipes = []; return }
     let gone = false
     // Folders are opened up, and files no tool knows are left out.
-    Promise.all([api.inspect($state.snapshot(paths)), loaded]).then(([f]) => { if (!gone) held = f })
+    Promise.all([api.inspect($state.snapshot(paths)), loaded]).then(async ([f]) => {
+      if (gone) return
+      held = f
+      const can = f.length ? await suits(f.map((x) => x.path)).catch(() => []) : []
+      if (!gone) recipes = can
+    })
     return () => (gone = true)
   })
   const choices = $derived.by((): Hit[] => {
@@ -75,6 +91,7 @@
     return [
       ...can.map((x): Hit => ({ name: t(NAMES[x]), also: NAMES[x], kind: '', icon: TOOL[x], go: () => show(x, $state.snapshot(find.files)) })),
       ...(can.includes('compress') ? sizes() : []).map((p): Hit => ({ name: t(p.name), also: both(p.name, ALSO.preset), kind: 'Compress now', icon: Minimize2, hint: `${p.mb} MB`, go: () => shrink(paths, p) })),
+      ...recipes.map((r): Hit => ({ name: r.name, also: both(ALSO.recipe, inShort(r)), kind: 'Recipe', icon: Repeat, go: () => run(r, paths) })),
     ]
   })
 
@@ -163,7 +180,7 @@
   li.here { color: var(--on-pour); } li.here small { color: inherit; }
   ul::before { background: var(--pour); border-radius: calc(var(--round) * 0.7); transition-duration: 0.11s; }
   li:active { scale: 0.995; }
-  .name { flex: 1; font-weight: 500; } small { flex: none; color: var(--soft); font-size: 0.9em; } .kind { min-width: 5em; text-align: right; }
+  .name { flex: 1; font-weight: 500; } small { flex: none; color: var(--soft); font-size: 0.9em; } .kind { min-width: 5em; text-align: end; }
   .dots { flex: none; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(115deg, var(--a) 50%, var(--b) 50%); box-shadow: 0 0 0 1px color-mix(in oklch, var(--ink) 35%, transparent); }
   .none { padding: 1.6em; text-align: center; color: var(--soft); }
   @media (max-width: 560px) { .kind { display: none; } }

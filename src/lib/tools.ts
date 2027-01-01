@@ -1,7 +1,8 @@
 // The tools' icons, and which of them can take a file.
+import type { Choice } from './ContextMenu.svelte'
 import { AudioLines, Clapperboard, Download, FileText, History, Image, Minimize2, MonitorDot, Repeat, Scissors, ShieldCheck, TextCursorInput } from '../look/icons'
 import { api } from './api'
-import { app, Job, queue, show } from './app.svelte'
+import { app, Job, NAMES, queue, show } from './app.svelte'
 import { compressWith, settings, type Preset, type Tool } from './settings.svelte'
 
 export const TOOL = {
@@ -25,6 +26,14 @@ export function fits(paths: string[]): Tool[] {
 }
 /** Presets that aim for a size, for when it's known where a file is going. */
 export const sizes = () => settings.presets.filter((p) => p.mode === 'size')
+/** What to do next with finished files: the tools that can take them, then the presets. The button and the context menus have the same. */
+export function onward(paths: string[], from: Tool): Choice[] {
+  const can = fits(paths).filter((x) => x !== from)
+  return [
+    ...can.map((x): Choice => ({ label: NAMES[x], icon: TOOL[x], go: () => show(x, paths) })),
+    ...(can.includes('compress') && sizes().length ? [null, ...sizes().map((p): Choice => ({ label: p.name, icon: Minimize2, hint: `${p.mb} MB`, go: () => shrink(paths, p) }))] : []),
+  ]
+}
 /** Starts compressing at once, and shows how it's going. */
 export async function shrink(paths: string[], p: Preset) {
   for (const f of await api.inspect(paths)) {

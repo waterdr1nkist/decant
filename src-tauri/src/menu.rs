@@ -5,6 +5,7 @@
 
 use crate::formats;
 use crate::proc::Res;
+use crate::shell;
 use std::io;
 use std::path::Path;
 use winreg::{enums::HKEY_CURRENT_USER, RegKey};
@@ -80,6 +81,8 @@ fn label(root: &RegKey, v: &Verb) -> String {
 pub fn relabel() {
     let root = RegKey::predef(HKEY_CURRENT_USER);
     let Ok(exe) = std::env::current_exe() else { return };
+    // An older Decant put itself in the menu, and not yet under "Open with".
+    if shown(&root, &exe) && !shell::offered(&root, &exe) && shell::offer(&root, &exe).is_ok() { refresh(); }
     // Also while the menu is off: it may be switched on later, and then it has to know the language.
     let _ = remember(&root, crate::words::say);
     if shown(&root, &exe) { let _ = relabel_in(&root, crate::words::say); }
@@ -143,7 +146,7 @@ pub fn set(on: bool) -> Res {
     let root = RegKey::predef(HKEY_CURRENT_USER);
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let go = || -> io::Result<()> {
-        if on { add(&root, &exe)? } else { remove(&root)? }
+        if on { add(&root, &exe)?; shell::offer(&root, &exe)? } else { remove(&root)?; shell::withdraw(&root, &exe)? }
         root.create_subkey(OURS)?.0.set_value(CHOICE, &u32::from(on))
     };
     go().map_err(|e| format!("Windows didn't allow the menu to be changed: {e}"))?;
@@ -155,7 +158,7 @@ pub fn set(on: bool) -> Res {
 pub fn install() -> io::Result<()> {
     let root = RegKey::predef(HKEY_CURRENT_USER);
     let off = root.open_subkey(OURS).and_then(|k| k.get_value::<u32, _>(CHOICE)).is_ok_and(|v| v == 0);
-    if !off { add(&root, &std::env::current_exe()?)? }
+    if !off { let exe = std::env::current_exe()?; add(&root, &exe)?; shell::offer(&root, &exe)? }
     refresh();
     Ok(())
 }
@@ -164,7 +167,12 @@ pub fn install() -> io::Result<()> {
 pub fn uninstall(forget: bool) -> io::Result<()> {
     let root = RegKey::predef(HKEY_CURRENT_USER);
     remove(&root)?;
-    if forget { let _ = root.delete_subkey_all(OURS); }
+    if let Ok(exe) = std::env::current_exe() { shell::withdraw(&root, &exe)?; }
+    if forget {
+        let _ = root.delete_subkey_all(OURS);
+        shell::stop_sending();
+        shell::forget_list("io.github.decant.app");
+    }
     refresh();
     Ok(())
 }

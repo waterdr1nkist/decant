@@ -5,6 +5,8 @@
   import { api, clock, fileName } from '../lib/api'
   import { app, Job, NAMES, queue, say } from '../lib/app.svelte'
   import Ask from '../lib/Ask.svelte'
+  import { context, type Choice } from '../lib/ContextMenu.svelte'
+  import { onward } from '../lib/tools'
   import { past, type Past } from '../lib/history.svelte'
   import { described } from '../lib/past'
   import Jar from '../lib/Jar.svelte'
@@ -72,6 +74,19 @@
     past.remove(...lost)
     say(lost.length === 1 ? 'Removed from the list.' : `${lost.length} files removed from the list.`, false, { label: 'Undo', go: () => past.restore(lost) }, 6000)
   }
+  const openFile = (path: string) => api.openFile(path)
+  const reveal = (path: string) => api.reveal(path)
+  const copy = (files: string[]) => api.copyFiles(files).then(() => say('Copied. Paste it anywhere with Ctrl+V.'))
+  const choices = (p: Past) => (): Choice[] => {
+    const files = here(p), renamed = p.tool === 'rename'
+    return [
+      ...(files.length && !renamed ? [{ label: 'Open', icon: ExternalLink, go: () => openFile(files[0]) }, { label: 'Copy', icon: Copy, go: () => copy(files) }] : []),
+      ...(files.length ? [{ label: 'Show in folder', icon: FolderOpen, go: () => reveal(files[0]) }] : []),
+      null, ...(files.length && !renamed ? onward(files, p.tool) : []), null,
+      ...(p.back ? [{ label: 'Undo', icon: Undo2, go: () => undo(p) }] : p.work ? [{ label: 'Repeat', icon: RotateCcw, go: () => again(p) }] : []),
+      { label: 'Remove from history', icon: X, go: () => past.remove(p) },
+    ]
+  }
   async function undo(p: Past) {
     try { await api.renameFiles(p.back!); past.remove(p); say('Original names restored.') } catch (e) { fail(e) }
   }
@@ -95,7 +110,7 @@
       <ul>
         {#each items as p (p.id)}
           {const files = $derived(here(p))}
-          <li class={{ gone: gone.has(p.id), wide: open === p.id }} draggable={!gone.has(p.id) && p.outputs.length > 0} ondragstart={(e) => carry(e, p)}>
+          <li class={{ gone: gone.has(p.id), wide: open === p.id }} draggable={!gone.has(p.id) && p.outputs.length > 0} ondragstart={(e) => carry(e, p)} {@attach context(choices(p))}>
             <Jar size={36} level={gone.has(p.id) ? 0 : 0.85} state={gone.has(p.id) ? 'ready' : 'done'} label={ending(p)} />
             {#if settings.previews && pictured(p) && !gone.has(p.id)}{#key files[0]}<Thumb path={files[0]} />{/key}{/if}
             <div class="what">
@@ -107,9 +122,9 @@
             {:else if p.work}<button class="btn" title="Repeat with the same settings" onclick={() => again(p)}><RotateCcw size={15} /><span>Repeat</span></button>{/if}
             {#if !gone.has(p.id)}
               {#if p.tool !== 'rename'}<Onward paths={files} from={p.tool} name={p.name} />
-              <button class="btn" title="Open" aria-label="Open {p.name}" onclick={() => api.openFile(files[0]).catch(fail)}><ExternalLink size={15} /><span>Open</span></button>
-              <button class="btn bare icon" title="Copy" aria-label="Copy {p.name}" onclick={() => api.copyFiles(files).then(() => say('Copied. Paste it anywhere with Ctrl+V.'), fail)}><Copy size={16} /></button>{/if}
-              <button class="btn" title="Show in folder" aria-label="Show {p.name} in folder" onclick={() => api.reveal(files[0]).catch(fail)}><FolderOpen size={16} /><span>Show</span></button>
+              <button class="btn" title="Open" aria-label="Open {p.name}" onclick={() => openFile(files[0]).catch(fail)}><ExternalLink size={15} /><span>Open</span></button>
+              <button class="btn bare icon" title="Copy" aria-label="Copy {p.name}" onclick={() => copy(files).catch(fail)}><Copy size={16} /></button>{/if}
+              <button class="btn" title="Show in folder" aria-label="Show {p.name} in folder" onclick={() => reveal(files[0]).catch(fail)}><FolderOpen size={16} /><span>Show</span></button>
             {/if}
             <button class="btn bare icon" aria-label="Remove {p.name} from history" title="Remove from history. The file isn’t deleted." onclick={() => past.remove(p)}><X size={16} /></button>
             {#if open === p.id}<ul class="files">
@@ -117,8 +132,8 @@
                 {const lost = $derived(there.get(o) === false)}
                 <li class={{ gone: lost }}><span class="name clip" title={o}>{fileName(o)}</span>
                   {#if lost}<span class="soft">Moved or deleted</span>{:else}
-                    {#if p.tool !== 'rename'}<button class="btn bare icon" title="Open" aria-label="Open {fileName(o)}" onclick={() => api.openFile(o).catch(fail)}><ExternalLink size={15} /></button>{/if}
-                    <button class="btn bare icon" title="Show in folder" aria-label="Show {fileName(o)} in folder" onclick={() => api.reveal(o).catch(fail)}><FolderOpen size={16} /></button>
+                    {#if p.tool !== 'rename'}<button class="btn bare icon" title="Open" aria-label="Open {fileName(o)}" onclick={() => openFile(o).catch(fail)}><ExternalLink size={15} /></button>{/if}
+                    <button class="btn bare icon" title="Show in folder" aria-label="Show {fileName(o)} in folder" onclick={() => reveal(o).catch(fail)}><FolderOpen size={16} /></button>
                   {/if}</li>
               {/each}
             </ul>{/if}
@@ -138,11 +153,11 @@
 <style>
   section { container: past / inline-size; } h2 { padding: 0.5em 0 0.6em; }
   ul { list-style: none; margin: 0 0 0.6em; padding: 0; display: flex; flex-direction: column; gap: calc(0.5em * var(--gap)); }
-  li { display: flex; align-items: center; gap: 0.8em; padding: calc(0.6em * var(--gap)) 0.6em calc(0.6em * var(--gap)) 1em; border-radius: var(--round); background: var(--surface); border: 1px solid var(--line); content-visibility: auto; contain-intrinsic-height: auto 4em; }
-  .bar { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; } .bar .btn { margin-left: auto; }
+  li { display: flex; align-items: center; gap: 0.8em; padding-block: calc(0.6em * var(--gap)); padding-inline: 1em 0.6em; border-radius: var(--round); background: var(--surface); border: 1px solid var(--line); content-visibility: auto; contain-intrinsic-height: auto 4em; }
+  .bar { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; } .bar .btn { margin-inline-start: auto; }
   li.wide { flex-wrap: wrap; content-visibility: visible; }
   .files { flex: 1 0 100%; gap: 0; margin: 0; max-height: 18em; overflow: auto; animation: down 0.16s var(--settle); }
-  .files li { padding: 0 0.3em 0 0.9em; min-height: 2.5em; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; } .files .name { flex: 1; font-weight: 500; }
+  .files li { padding-block: 0; padding-inline: 0.9em 0.3em; min-height: 2.5em; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; } .files .name { flex: 1; font-weight: 500; }
   @keyframes down { from { opacity: 0; translate: 0 -6px; } }
   .what { flex: 1; min-width: 6em; } .name { font-weight: 600; } .gone .name { color: var(--soft); text-decoration: line-through; } .what .soft { font-size: 0.93em; }
   .input { width: 14em; }

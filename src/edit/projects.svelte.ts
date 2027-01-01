@@ -32,6 +32,7 @@ class Projects {
     try {
       await api.writeText(at, write({ kind: edit.kind, name, ...edit.pack(), even: edit.even, ...(edit.kind === 'sound' && { fadeIn: settings.sound.fadeIn, fadeOut: settings.sound.fadeOut }) }))
       edit.file = at
+      this.#used(at)
       say('Project saved.', false, { label: 'Show', go: () => void api.reveal(at).catch((e) => say(String(e), true)) })
     } catch (e) { say(String(e), true) }
   }
@@ -80,6 +81,9 @@ class Projects {
     // Saving over it would lose what couldn't be found.
     if (gone) say(`Some files are missing, so they were left out: ${gone.names.join(', ')}`, true)
     else edit.file = file
+    this.#used(file)
   }
+  /** For the list of recent files on the taskbar. */
+  #used(path: string) { if (settings.remember) settings.projects = [{ path, at: Date.now() }, ...settings.projects.filter((p) => p.path !== path)].slice(0, 8) }
 }
 export const projects = new Projects()

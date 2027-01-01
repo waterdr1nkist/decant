@@ -277,3 +277,21 @@ nav > .files
 {} × {} px
 {} GB
 Alt+← Alt+→
+li:last-child .input
+ContextMenu
+textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=range], [type=color])
+CARGO_PKG_VERSION
+{}.zip
+BG
+KN
+NK
+NT
+TN
+ZZ
+TRWAGMYFPDXBNJZSQVHLCKE
+{}.window
+FriendlyAppName
+DefaultIcon
+SupportedTypes
+Alt+←
+Alt+→

@@ -118,17 +118,17 @@
   .sq.on { outline: 2px solid var(--focus); outline-offset: 2px; }
   /* Moving along them with Tab looks different from the one that's chosen. */
   .sq:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-  .badge { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--focus); color: var(--surface); box-shadow: 0 0 0 2px var(--surface); animation: pop 0.24s var(--spring); }
+  .badge { position: absolute; top: -5px; inset-inline-end: -5px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--focus); color: var(--surface); box-shadow: 0 0 0 2px var(--surface); animation: pop 0.24s var(--spring); }
   @keyframes pop { from { scale: 0.3; opacity: 0; } }
   .mode { display: grid; place-items: center; background: var(--page); box-shadow: inset 0 0 0 1px var(--rim), 0 0 0 1px color-mix(in oklch, var(--ink) 16%, transparent); }
   .theme { background: linear-gradient(150deg, oklch(0.5 calc(0.092 * var(--c)) var(--h2)), oklch(0.335 calc(0.07 * var(--c)) var(--h)) 72%); }
   .theme.black { background: #000; box-shadow: inset 0 0 0 1.5px oklch(0.55 calc(0.08 * var(--c)) var(--h)); }
   .theme svg { display: block; width: 100%; height: 100%; } .theme path { fill: var(--pour); }
-  .now { flex: 1 1 100%; line-height: 1.3; } .now b { font-weight: 600; margin-right: 0.5em; }
+  .now { flex: 1 1 100%; line-height: 1.3; } .now b { font-weight: 600; margin-inline-end: 0.5em; }
   .pours { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; }
   .dot { width: 2.1em; height: 2.1em; padding: 0; border-radius: 50%; border: 0; display: grid; place-items: center; }
   .pours::before { border-radius: 50%; } .dot:active { scale: 0.88; }
-  .custom { display: flex; align-items: center; gap: 0.5em; margin-left: 0.3em; }
+  .custom { display: flex; align-items: center; gap: 0.5em; margin-inline-start: 0.3em; }
   input[type='color'] { appearance: none; width: 2.1em; height: 2.1em; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: none; overflow: hidden; }
   input[type='color']::-webkit-color-swatch-wrapper { padding: 0; } input[type='color']::-webkit-color-swatch { border: 0; }
 </style>

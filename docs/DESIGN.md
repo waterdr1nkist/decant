@@ -210,6 +210,8 @@ stay still until files are held over them.
 - Taking files off a list can be undone. When files finish while you're on another page, a message takes you back.
 - A finished file isn't a dead end. **Continue with** on its row, and in History, lists the tools that can take it, and the presets that can
   start at once. `src/lib/tools.ts` decides which those are, the likeliest first, and the search box uses the same list.
+- A right-click, the menu key or Shift+F10 opens what can be done with a row, clip, page or piece of an edit. It's one menu, `src/lib/ContextMenu.svelte`, filled as it
+  opens, and its choices call what the buttons call. Nothing is only in there. Over text boxes and selected text the normal copy and paste menu opens.
 - When different kinds of files are in the list, each kind gets its own choice for all of its files, so a batch of photos and videos takes two clicks.
 - History can be narrowed to one tool, and shows every file a job made. The list is a file of its own, `history.json` in Decant's folder, so it never runs out of room.
 - Buttons for the whole list (**Try again**, **Cancel all**, **Clear list**) are only there when they'd do something.
@@ -226,6 +228,21 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
 - Settings has five tabs, and a box of its own that looks through all of them at once. It knows the same other words.
 - Files dropped on a page that doesn't take files, or opened from Windows without saying what for, open the same box with what can be done with
   them. The likeliest is chosen already, so Enter is enough. A PDF on its own skips the question and opens.
+
+## Recipes and watched folders
+
+- A recipe is up to three steps in a row: convert, compress with a preset, remove metadata. They're a numbered list with no boxes or arrows to connect, because
+  anything that needs those isn't one job any more.
+- It's one job with one jar. Only the last file is saved, and cancelling or failing leaves nothing behind. Whether a file suits a recipe is asked of the engine,
+  before anything starts.
+- Recipes are found in the search box, among what can be done with dropped files, on Convert, after a recording and for a watched folder.
+- Several folders can be watched, each with one thing to do. Beside each is the last file it dealt with, or that the folder is missing. Results go in a folder
+  named Decant inside it, which isn't watched.
+
+## Windows
+
+- Right-clicking Decant on the taskbar lists four things to do and the last finished files and projects. Those files follow **Save history**: off means none are listed.
+- **Open with** comes with the right-click menu. **Send to** is off until it's switched on. All of it is written for the one user, and taken away again with its switch.
 
 ## The sidebar
 
@@ -257,6 +274,8 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
   how big the clips folder is. Levels come about 15 times a second, and the devices are only opened for them while the page is on screen.
   A microphone that's on but silent for five seconds says so, because that's found out too late otherwise.
 - What people change often is in the open. The rest is under "Video, audio & shortcuts", which says what's chosen without being opened.
+- A third key marks a moment, and has no key until one is chosen. Marks go in a small file beside the video, `<name>.markers.json`, which is renamed and deleted with it.
+- Loud moments can be marked as well, which is off until it's switched on. It's worked out from the sound that's being recorded: 12 dB over the last while. Nothing looks inside a game.
 - A countdown is off until it's switched on. Pressing the same key or button again calls it off.
 
 ## Clips
@@ -269,8 +288,10 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
 - A game's icon stands beside its name, because people know it at a glance. It's read from the game's own files, checked against Steam's
   picture if there is one, and kept, so it's still there when the game isn't. A game without one gets its first letter.
 - The folder is the library. Nothing is moved or kept in a database, so clips deleted or added in File Explorer are simply gone or there.
+  What's been looked up about a clip, and its picture, are kept in `clip-cache` to open faster. That can be deleted at any time.
+- Flags on the bar are marks. A full flag was made by hand, and a small hollow one was only loud. `]` goes to the next, and one press keeps ten seconds on both sides.
 - One bar trims, and each audio track has a mute button beside its own wave. What's muted is silent at once. Anything more is Edit video's job.
-- Cards hold their pictures only while they're on screen or nearly, so thousands of clips scroll like ten. A track is only copied out of a clip once one is muted.
+- Cards hold their pictures only while they're on screen or nearly, so thousands of clips scroll like ten. No more than about 80 cards are on the page at once (`src/clips/grid.ts`). A track is only copied out of a clip once one is muted.
 - Cutting only the end, or only muting, copies the picture as it is. Cutting the start makes the picture again, to the frame.
 - Saving always makes a new clip. Deleting asks first, and goes to the Recycle Bin.
 - The clips folder has no limit until one is set. Then, after each new recording, the oldest videos Decant made go to the Recycle Bin. Starred ones, ones that
@@ -297,6 +318,8 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
   The brush works from the finished pixels, so what it covers isn't in the saved file. Hold Space to see the photo as it was.
 - A PDF is as big as it is, and every change goes through all of it. So strokes that follow one another go in together when the pen rests, as one
   step to undo, and are on the page the moment they're drawn. Redacting many pages is one step too: all of them or none.
+- Email addresses, phone numbers, cards and ID numbers can be found by their shape. What's found is only boxed. Somebody looks it over, takes boxes off, and then redacts.
+- Older steps of a PDF are packed smaller once they take over 50 MB of memory, and the ones that can't be packed wait on the drive.
 - Text read from a scan can be selected and copied like any other, but not moved or changed, because what's seen is the picture.
 - Discord's own mark and colour are on the switch that's about Discord, and nowhere else. They're its mark, its edge and the switch itself, never a solid
   block, so Export is the one button that stands out.
@@ -344,6 +367,9 @@ none of the title fonts has those characters. Russian and Ukrainian fall back wh
 Fifteen, following Windows unless one is picked. English is written in the code as whole sentences, and each language is one file
 of translations: see [TRANSLATING.md](TRANSLATING.md). Sentences are never glued together from pieces, counts use each language's
 own plural rules, and every page is checked at the smallest window in every language. Theme names stay as they are, like the names of paints.
+
+Layout is written with start and end, never left and right, so a language read from the right turns the whole window round, with the window's buttons and
+anything that slides. Motion along a line is multiplied by `--way`. Time still runs to the right, so timelines, trim bars, meters and shortcuts stay as they are.
 
 ## Slower PCs
 

@@ -14,6 +14,6 @@
 
 <style>
   .programs { display: grid; gap: 0.5em; } label { display: grid; gap: 0.35em; font-weight: 500; }
-  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35em; } li { display: flex; align-items: center; max-width: 100%; padding-left: 0.8em; border-radius: 99px; background: var(--sunk); }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35em; } li { display: flex; align-items: center; max-width: 100%; padding-inline-start: 0.8em; border-radius: 99px; background: var(--sunk); }
   button { display: grid; place-items: center; width: 2em; height: 2em; border: 0; border-radius: 50%; background: none; color: var(--soft); } button:hover { color: var(--ink); background: color-mix(in oklch, var(--ink) 9%, transparent); }
 </style>

@@ -16,6 +16,8 @@
   const here = $derived(HERE[app.view] ?? FILES)
   const ready = $derived(rec.clips !== null)
   function clip() { if (ready) api.record.saveClip(); else { clipsTab(); show('record') } }
+  /** Only while there's something to mark a moment in. */
+  const marks = $derived(!!settings.keys.mark && (ready || rec.on))
   function tape() { if (rec.on) stop(); else start() }
 </script>
 
@@ -31,17 +33,18 @@
   <button class={{ live: rec.on }} title={rec.on ? `Stop recording (${settings.keys.record})` : `Record (${settings.keys.record})`} disabled={rec.starting || rec.stopping} onclick={tape}>
     {#if slim}{#if rec.on}<Square size={13} fill="currentColor" />{:else}<Circle size={15} />{/if}{@render caps(settings.keys.record)}{:else}<span class="clip">{rec.on ? 'Stop recording' : 'Record'}</span>{@render caps(settings.keys.record)}{/if}
   </button>
+  {#if marks && !slim}<button title={`Mark moment (${settings.keys.mark})`} onclick={() => api.record.mark()}><span class="clip">Mark moment</span>{@render caps(settings.keys.mark)}</button>{/if}
 </div>
 {/if}
 
 <style>
   .handy { flex: none; display: grid; padding: 0.4em 0.1em 0.4em; font-size: 0.9em; color: color-mix(in oklch, var(--on-glass-soft), var(--on-glass) 60%); } .own { margin-top: auto; padding-inline: 0.15em; }
-  button, p { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; min-width: 0; min-height: 1.95em; margin: 0; padding: 0 0.45em; border: 0; border-radius: calc(var(--round) * 0.7); background: none; color: inherit; text-align: left; }
+  button, p { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; min-width: 0; min-height: 1.95em; margin: 0; padding: 0 0.45em; border: 0; border-radius: calc(var(--round) * 0.7); background: none; color: inherit; text-align: start; }
   button { transition: background-color 0.14s, color 0.1s; }
   button:hover { background: oklch(0.08 0.03 var(--h) / 0.28); color: var(--on-glass); } button:active { background: oklch(0.08 0.03 var(--h) / 0.45); } button:active kbd { translate: 0 1px; box-shadow: none; }
   button:focus-visible { outline-color: var(--on-glass); }
   .live { color: var(--on-glass); }
-  .caps { flex: none; display: flex; gap: 3px; }
+  .caps { direction: ltr; flex: none; display: flex; gap: 3px; }
   kbd { min-width: 1.75em; padding: 0 0.42em; border-radius: calc(var(--round) * 0.4 + 1px); background: var(--cap); box-shadow: inset 0 1px 0 oklch(0.95 0.04 var(--h) / 0.2), 0 1.5px 0 oklch(0.08 0.03 var(--h) / 0.6); color: var(--on-glass); font: 500 0.88em/1.62 'Segoe UI Variable Text', 'Segoe UI', sans-serif; text-align: center; }
   .sign { font-size: 1.2em; font-weight: 800; line-height: 1.188; min-width: 1.28em; padding: 0 0.28em; }
   .off kbd { background: none; box-shadow: inset 0 0 0 1px currentColor; }

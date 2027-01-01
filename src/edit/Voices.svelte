@@ -100,7 +100,7 @@
 
 <style>
   aside { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; width: 21em; flex: none; border-radius: calc(var(--round) * 1.3); background: var(--surface); border: 1px solid var(--line); } aside > :global(*) { flex-shrink: 0; }
-  header { display: flex; align-items: center; justify-content: space-between; padding: 0.5em 0.5em 0.3em 1em; } h2 { font-size: 1.15em; }
+  header { display: flex; align-items: center; justify-content: space-between; padding-block: 0.5em 0.3em; padding-inline: 1em 0.5em; } h2 { font-size: 1.15em; }
   .show { display: flex; align-items: center; gap: 1em; padding: 0.2em 1em 0.8em; } .show span { flex: 1; display: grid; } b { font-weight: 600; }
   .wait { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8em; padding: 1em 1.4em 1.4em; text-align: center; text-wrap: balance; }
   .how { display: grid; gap: 0.5em; justify-self: stretch; } .how label { display: flex; align-items: center; justify-content: space-between; gap: 0.8em; font-weight: 500; } .how select { max-width: 12em; }

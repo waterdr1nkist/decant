@@ -48,8 +48,8 @@ pub fn at_least(want: i32) -> u32 { SIZES.into_iter().rev().find(|s| *s as i32 >
 
 /// The parts of Windows that read shortcuts, for as long as this is held. A thread that already uses them in another way carries on with
 /// that, and isn't ours to end.
-struct Com(bool);
-impl Com { fn start() -> Self { Com(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok()) } }
+pub struct Com(bool);
+impl Com { pub fn start() -> Self { Com(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok()) } }
 impl Drop for Com { fn drop(&mut self) { if self.0 { unsafe { CoUninitialize() } } } }
 
 /// A Windows icon. Windows wants blue first.
@@ -89,10 +89,10 @@ fn file(all: &[u8]) -> Vec<u8> {
 
 fn wide(p: &Path) -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() }
 
-fn text(from: &[u16]) -> String { String::from_utf16_lossy(&from[..from.iter().position(|c| *c == 0).unwrap_or(0)]) }
+pub fn text(from: &[u16]) -> String { String::from_utf16_lossy(&from[..from.iter().position(|c| *c == 0).unwrap_or(0)]) }
 
 /// Opens a shortcut, if it's one of ours.
-unsafe fn ours(link: &Path, exe: &Path) -> Option<IShellLinkW> {
+pub unsafe fn ours(link: &Path, exe: &Path) -> Option<IShellLinkW> {
     unsafe {
         let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
         shell.cast::<IPersistFile>().ok()?.Load(PCWSTR(wide(link).as_ptr()), STGM_READWRITE).ok()?;
@@ -114,7 +114,7 @@ fn relabel(link: &Path, exe: &Path, icon: &Path) -> windows::core::Result<bool> 
         Ok(true)
     }
 }
-fn roaming() -> PathBuf { std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default() }
+pub fn roaming() -> PathBuf { std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default() }
 /// Where Windows keeps what's pinned to the taskbar.
 fn pins() -> PathBuf { roaming().join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar") }
 /// Shortcuts to this copy of Decant: on the desktop, in the Start menu and pinned to the taskbar.
@@ -133,7 +133,7 @@ const fn about(pid: u32) -> PROPERTYKEY { PROPERTYKEY { fmtid: GUID::from_u128(0
 const COMMAND: PROPERTYKEY = about(2);
 const TITLE: PROPERTYKEY = about(4);
 const NAME: PROPERTYKEY = about(5);
-fn value(s: &str) -> windows::core::Result<PROPVARIANT> {
+pub fn value(s: &str) -> windows::core::Result<PROPVARIANT> {
     let mut v = PROPVARIANT::default();
     unsafe {
         let inside = &mut *v.Anonymous.Anonymous;
@@ -148,6 +148,10 @@ fn kept(app: &AppHandle) -> Option<PathBuf> {
     all.max_by_key(|f| f.metadata().and_then(|m| m.modified()).ok()).map(|f| f.path())
 }
 fn is_icon(p: &Path) -> bool { p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("icon-")) && p.extension().is_some_and(|x| x == "ico") }
+
+/// The name the button goes by now. None before there's a window, or if it goes by its program.
+pub fn button() -> Option<String> { BUTTON.lock().unwrap_or_else(|p| p.into_inner()).clone().filter(|n| !n.is_empty()) }
+static BUTTON: Mutex<Option<String>> = Mutex::new(None);
 
 /// Explorer shows the icon of the shortcut an app was installed with, and looks at it again only when the app is next opened. A window that
 /// goes by a name of its own has its own icon, and that changes at once. But what's pinned only joins windows that go by the same name,
@@ -172,7 +176,11 @@ pub fn settle(app: &AppHandle, window: HWND) {
         about.SetValue(&COMMAND, &or_none(format!("\"{}\"", exe.display()))?)?;
         about.SetValue(&TITLE, &or_none(app.package_info().name.clone())?)?;
         about.SetValue(&NAME, &or_none(name.clone())?)?;
-        about.Commit()
+        about.Commit()?;
+        // Its list belongs to the name, so it needs writing again for another one.
+        let was = BUTTON.lock().unwrap_or_else(|p| p.into_inner()).replace(name.clone());
+        if was.is_some_and(|w| w != name) { crate::shell::refresh(); }
+        windows::core::Result::Ok(())
     };
     if set().is_ok() { *last = Some(changed()); }
 }
@@ -237,6 +245,7 @@ pub fn wear_icon(app: AppHandle, window: tauri::WebviewWindow, request: tauri::i
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         std::fs::write(&icon, &bytes).map_err(|e| e.to_string())?;
     }
+    crate::shell::wear(&icon);
     // Opening every shortcut there is takes a while, and most of the time they're all as they were left. Installing a newer Decant makes new ones.
     let (note, now) = (dir.join("icon-synced"), synced(sum, &exe));
     if std::fs::read_to_string(&note).is_ok_and(|was| was == now) { return Ok(()) }

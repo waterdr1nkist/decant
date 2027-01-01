@@ -23,8 +23,8 @@ export function described(w: Work | undefined, file?: { kind: Kind | null; size:
   const path = w && 'src' in w ? w.src : undefined
   const options = w?.kind === 'download' ? w.options : null
   return {
-    detail: { path, url: options?.url, ...(path && file ? { kind: file.kind ?? '', size: file.size, targets: file.targets } : {}) },
-    target: w?.kind === 'convert' ? w.target : w?.kind === 'album' ? 'pdf' : options ? (options.audio ?? 'mp4') : '',
+    detail: { path, url: options?.url, ...(w?.kind === 'recipe' ? { recipe: w.name } : {}), ...(path && file ? { kind: file.kind ?? '', size: file.size, targets: file.targets } : {}) },
+    target: w?.kind === 'convert' ? w.target : w?.kind === 'recipe' ? (w.steps.findLast((s) => s.do === 'convert')?.target ?? path!.split('.').pop()!.toLowerCase()) : w?.kind === 'album' ? 'pdf' : options ? (options.audio ?? 'mp4') : '',
     part: options?.part ?? null,
   }
 }

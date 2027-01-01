@@ -22,7 +22,7 @@
 
 <style>
   .toasts { position: absolute; z-index: 50; left: 50%; bottom: 5.5em; translate: -50% 0; display: grid; justify-items: center; gap: 0.5em; width: max-content; max-width: min(36em, 92%); }
-  .toast { display: flex; align-items: center; gap: 0.8em; max-width: 100%; padding: 0.7em 0.7em 0.7em 1.1em; border-radius: calc(var(--round) * 0.7 + 0.5em); animation: rise 0.22s var(--spring); }
+  .toast { display: flex; align-items: center; gap: 0.8em; max-width: 100%; padding-block: 0.7em; padding-inline: 1.1em 0.7em; border-radius: calc(var(--round) * 0.7 + 0.5em); animation: rise 0.22s var(--spring); }
   .toast span { white-space: pre-line; user-select: text; }
   .toast.bad { background: color-mix(in oklch, var(--bad-bg) 94%, transparent); color: var(--bad); }
   .toast button { display: grid; place-items: center; border: 0; background: none; padding: 4px; }
