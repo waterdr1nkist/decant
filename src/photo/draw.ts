@@ -1,5 +1,6 @@
 import type { Mark, Stroke } from '../lib/api'
-import type { Photo } from './bench.svelte'
+import type { Patch, Photo } from './bench.svelte'
+import { erasures } from './spots'
 import { coarse, isLit, tones } from './tone'
 
 export type Back = { kind: 'keep' | 'clear' | 'colour' | 'blur'; colour: string }
@@ -7,9 +8,9 @@ export type Back = { kind: 'keep' | 'clear' | 'colour' | 'blur'; colour: string 
 const sheet = (w: number, h: number, read = false) => { const el = new OffscreenCanvas(Math.max(1, w), Math.max(1, h)); return { el, g: el.getContext('2d', { willReadFrequently: read })! } }
 
 /** What one photo looks like under the brush, and with its strokes so far. Only one is on the bench, so only one is kept. */
-let kept: { img: ImageBitmap; w: number; h: number; coarse: Map<string, OffscreenCanvas>; done: Stroke[]; on: ReturnType<typeof sheet> } | null = null
+let kept: { img: CanvasImageSource; w: number; h: number; coarse: Map<string, OffscreenCanvas>; done: Stroke[]; on: ReturnType<typeof sheet> } | null = null
 /** The whole picture in squares, or blurred, as hide() in photos.rs makes it. */
-function rough(img: ImageBitmap, w: number, h: number, s: Stroke) {
+function rough(img: CanvasImageSource, w: number, h: number, s: Stroke) {
   const size = coarse(w, h, s.size), step = s.pixels ? Math.round(size) : Math.max(1, size / 4)
   const cols = Math.ceil(w / step), rows = Math.ceil(h / step), small = sheet(cols, rows), out = sheet(w, h)
   small.g.imageSmoothingQuality = 'high'
@@ -22,25 +23,44 @@ function rough(img: ImageBitmap, w: number, h: number, s: Stroke) {
   out.g.drawImage(small.el, 0, 0, cols * step, rows * step)
   return out.el
 }
+/** What somebody is brushing over with the eraser. */
+const MARKED = '#ff3b6b'
 const kind = (s: Stroke) => `${s.pixels} ${s.size}`
-/** Strokes of one kind. */
-function brush(g: OffscreenCanvasRenderingContext2D, img: ImageBitmap, w: number, h: number, all: Stroke[], had: Map<string, OffscreenCanvas>) {
-  const [s] = all, key = kind(s), mask = sheet(w, h), m = mask.g
-  if (!had.has(key)) had.set(key, rough(img, w, h, s))
+/** Strokes as wide as the first. */
+function path(m: OffscreenCanvasRenderingContext2D, w: number, h: number, all: Stroke[]) {
   m.lineCap = m.lineJoin = 'round'
-  m.lineWidth = s.size * Math.min(w, h)
+  m.lineWidth = all[0].size * Math.min(w, h)
   m.beginPath()
   // A line that goes nowhere still leaves a dot.
   for (const s of all) s.points.forEach(([x, y], i) => { if (!i) m.moveTo(x * w, y * h); m.lineTo(x * w, y * h) })
   m.stroke()
+}
+/** The photo without what was erased, and what that was made from. */
+let wiped: { img: ImageBitmap; done: Patch[]; on: OffscreenCanvas } | null = null
+function wipe(p: Photo): CanvasImageSource {
+  const img = p.pic!.img, done = erasures(p.look.hide).flatMap((s) => { const at = p.patches.get(s); return at?.img ? [at] : [] })
+  if (!done.length) { wiped = null; return img }
+  if (wiped?.img === img && wiped.done.length === done.length && wiped.done.every((d, i) => d === done[i])) return wiped.on
+  const { el, g } = sheet(img.width, img.height)
+  g.drawImage(img, 0, 0)
+  g.imageSmoothingQuality = 'high'
+  for (const d of done) g.drawImage(d.img!, d.x * img.width, d.y * img.height, d.w * img.width, d.h * img.height)
+  wiped = { img, done, on: el }
+  return el
+}
+/** Strokes of one kind. */
+function brush(g: OffscreenCanvasRenderingContext2D, img: CanvasImageSource, w: number, h: number, all: Stroke[], had: Map<string, OffscreenCanvas>) {
+  const [s] = all, key = kind(s), mask = sheet(w, h), m = mask.g
+  if (!had.has(key)) had.set(key, rough(img, w, h, s))
+  path(m, w, h, all)
   m.globalCompositeOperation = 'source-in'
   m.drawImage(had.get(key)!, 0, 0)
   g.drawImage(mask.el, 0, 0)
 }
 /** The photo as it came, with what's hidden and its light. Turning, cropping and everything else comes after that. */
 function ground(p: Photo, w: number, h: number): CanvasImageSource {
-  const { hide } = p.look, img = p.pic!.img
-  let on: CanvasImageSource = img
+  const hide = p.look.hide.filter((s) => !s.erase), img = wipe(p)
+  let on = img
   if (hide.length) {
     const before = hide.slice(0, -1)
     if (kept?.img !== img || kept.w !== w || kept.h !== h || kept.done.length > before.length || kept.done.some((s, i) => s !== before[i])) {
@@ -84,7 +104,7 @@ export function draw(el: HTMLCanvasElement, p: Photo, w: number, h: number, back
   g.imageSmoothingQuality = 'high'
   if (before) return put(img)
   // No larger than what there is to draw from.
-  const k = Math.min(1, img.width / a), gw = Math.max(1, Math.round(a * k)), gh = Math.max(1, Math.round(b * k)), on = ground(p, gw, gh)
+  const k = Math.min(1, img.width / a), todo = p.unfinished, gw = Math.max(1, Math.round(a * k)), gh = Math.max(1, Math.round(b * k)), on = ground(p, gw, gh)
   if (back.kind !== 'keep' && p.alone) {
     if (back.kind === 'colour') { g.fillStyle = back.colour; g.fillRect(0, 0, w, h) }
     if (back.kind === 'blur') { g.filter = `blur(${Math.max(w, h) / 60}px)`; put(on); g.filter = 'none' }
@@ -97,6 +117,15 @@ export function draw(el: HTMLCanvasElement, p: Photo, w: number, h: number, back
       put(top.el)
     }
   } else put(on)
+  // What's about to go is marked until it's gone.
+  if (todo) {
+    const over = sheet(gw, gh)
+    over.g.strokeStyle = MARKED
+    path(over.g, gw, gh, [todo])
+    g.globalAlpha = 0.5
+    put(over.el)
+    g.globalAlpha = 1
+  }
   if (mark?.text.trim()) stamp(g, mark, crop ? [crop.x * w, crop.y * h, crop.w * w, crop.h * h] : [0, 0, w, h])
 }
 

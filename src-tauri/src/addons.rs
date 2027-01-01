@@ -6,7 +6,7 @@
 
 use crate::net::{self, Want};
 use crate::proc::{plain, Ctx, Res};
-use crate::{ort, photos, rename::patient, stems};
+use crate::{erase, ort, photos, rename::patient, stems};
 use serde::Serialize;
 use std::any::Any;
 use std::io::{Read, Write};
@@ -235,6 +235,77 @@ pub const ADDONS: &[AddonSpec] = &[
         }],
         license: "MIT", license_url: "https://github.com/nihui/rife-ncnn-vulkan/blob/master/LICENSE", notice: concat!(include_str!("../notices/rife.txt"), include_str!("../notices/ncnn.txt")),
         prefers_gpu: true, version: 1, label: "Downloading smooth slow motion (one time)", shared: false,
+    },
+    // Carve's ONNX export of the original big-lama. It's the one they recommend: their other one is slower and no better.
+    AddonSpec {
+        id: "magic-eraser", name: "Magic eraser", summary: "Takes people, cables and litter out of photos and paints what’s behind them.", category: Category::Photo,
+        used_by: &["Edit photos"], folder: "magic-eraser", early: false, requires: &["onnx-directml"],
+        artifacts: &[Artifact {
+            url: "https://huggingface.co/Carve/LaMa-ONNX/resolve/c3c0c9e468934d62e79c329e35d82dd09ff8c444/lama_fp32.onnx", file: "lama_fp32.onnx",
+            size: 208_044_816, sha256: "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6", extract: &[],
+        }],
+        license: "Apache-2.0", license_url: "https://github.com/advimman/lama/blob/main/LICENSE", notice: include_str!("../notices/lama.txt"),
+        prefers_gpu: false, version: 1, label: "Downloading the magic eraser (one time)", shared: false,
+    },
+    // OPUS-MT, one model for each pair of languages. Both the makers and the ONNX Community, who converted these, say what license they're under.
+    // Each has a part that reads and a part that writes, which always go together, and a list of the pieces of words they know.
+    AddonSpec {
+        id: "translate-en-es", name: "English to Spanish", summary: "Translates captions and text from English to Spanish on this PC. Nothing is sent anywhere.", category: Category::Audio,
+        used_by: &["Convert", "Edit video"], folder: "translate-en-es", early: false, requires: &["onnx-directml"],
+        artifacts: &[
+            Artifact { url: "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/onnx/encoder_model_quantized.onnx", file: "encoder_model_quantized.onnx", size: 52_875_078, sha256: "13ec84a3afebfe97cae004a5f39881ea38541308514ec26c18a0b807476d6fba", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/onnx/decoder_model_merged_quantized.onnx", file: "decoder_model_merged_quantized.onnx", size: 193_290_224, sha256: "832c4e0c1630a401f3115f0fcb08922f473b7f4996a5371d02ff880dc55f9399", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/tokenizer.json", file: "tokenizer.json", size: 6_262_682, sha256: "285eb29e7155ee48851a77960797813f86a125f70d2c1a124f613f1fbd2b19c3", extract: &[] },
+        ],
+        license: "CC-BY-4.0", license_url: "https://creativecommons.org/licenses/by/4.0/", notice: include_str!("../notices/opus-mt.txt"),
+        prefers_gpu: false, version: 1, label: "Downloading the translator (one time)", shared: false,
+    },
+    AddonSpec {
+        id: "translate-en-fr", name: "English to French", summary: "Translates captions and text from English to French on this PC. Nothing is sent anywhere.", category: Category::Audio,
+        used_by: &["Convert", "Edit video"], folder: "translate-en-fr", early: false, requires: &["onnx-directml"],
+        artifacts: &[
+            Artifact { url: "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/onnx/encoder_model_quantized.onnx", file: "encoder_model_quantized.onnx", size: 50_065_734, sha256: "b6190be92972c9674abb94561dcffc12d89463269748be0db459974037319b79", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/onnx/decoder_model_merged_quantized.onnx", file: "decoder_model_merged_quantized.onnx", size: 179_221_556, sha256: "6e95be4cb0e4243202a6ab6ad77db65a419eea13cfda7b05735c3cf1306de2f8", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/tokenizer.json", file: "tokenizer.json", size: 5_637_839, sha256: "8391785c1a2139e7af4678571ccd8dc654ecbb72e4be186940f65d7c604f0246", extract: &[] },
+        ],
+        license: "CC-BY-4.0", license_url: "https://creativecommons.org/licenses/by/4.0/", notice: include_str!("../notices/opus-mt.txt"),
+        prefers_gpu: false, version: 1, label: "Downloading the translator (one time)", shared: false,
+    },
+    AddonSpec {
+        id: "translate-en-de", name: "English to German", summary: "Translates captions and text from English to German on this PC. Nothing is sent anywhere.", category: Category::Audio,
+        used_by: &["Convert", "Edit video"], folder: "translate-en-de", early: false, requires: &["onnx-directml"],
+        artifacts: &[
+            Artifact { url: "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/onnx/encoder_model_quantized.onnx", file: "encoder_model_quantized.onnx", size: 49_342_278, sha256: "94ae6a9149aca29ef31a58bb8ccc1c3df3720840caef890ccc6cde73c94cb0f4", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/onnx/decoder_model_merged_quantized.onnx", file: "decoder_model_merged_quantized.onnx", size: 175_598_624, sha256: "492004d70327f4552fbddba033f8d8ce946edb87b66cbf8f9a7b41d14fe683cc", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/tokenizer.json", file: "tokenizer.json", size: 5_498_450, sha256: "8e0fcf45621ea87fa680c7f9969c37a7f819c1f4c7658a2e6e0879b866a14b17", extract: &[] },
+        ],
+        license: "CC-BY-4.0", license_url: "https://creativecommons.org/licenses/by/4.0/", notice: include_str!("../notices/opus-mt.txt"),
+        prefers_gpu: false, version: 1, label: "Downloading the translator (one time)", shared: false,
+    },
+    // Kokoro, the smaller version the ONNX Community made, with nine of its English voices. How words are said comes from Misaki's own dictionaries,
+    // which the model was taught with. Everything else Misaki needs, among it a program under the GPL, isn't here: phones.rs does that.
+    AddonSpec {
+        id: "voiceover", name: "AI narrator", summary: "Reads your script aloud in natural English voices, American or British.", category: Category::Audio,
+        used_by: &["Edit video", "Edit audio"], folder: "voiceover", early: false, requires: &["onnx-directml"],
+        artifacts: &[
+            Artifact { url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/onnx/model_quantized.onnx", file: "model_quantized.onnx", size: 92_361_116, sha256: "fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/tokenizer.json", file: "tokenizer.json", size: 3_497, sha256: "77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34", extract: &[] },
+            Artifact { url: "https://github.com/hexgrad/misaki/raw/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data/us_gold.json", file: "us_gold.json", size: 3_000_469, sha256: "dc414872a49a28ae6c141463d502fd945f3b2fde040484fdc47d00cc4612686f", extract: &[] },
+            Artifact { url: "https://github.com/hexgrad/misaki/raw/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data/us_silver.json", file: "us_silver.json", size: 3_099_517, sha256: "de8f67be911bb6c659187b4a65fd966b6a30e56350e0f790d763210b053ac475", extract: &[] },
+            Artifact { url: "https://github.com/hexgrad/misaki/raw/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data/gb_gold.json", file: "gb_gold.json", size: 2_838_552, sha256: "29e62f4b60261c88f7f3c2c7811ca3825978948090b72d2b27d565b729282f71", extract: &[] },
+            Artifact { url: "https://github.com/hexgrad/misaki/raw/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data/gb_silver.json", file: "gb_silver.json", size: 3_663_898, sha256: "48131e2d92ccc41655f4543e87e0f938e71463eb5a54be7f0693bb712ebb6bce", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_heart.bin", file: "af_heart.bin", size: 522_240, sha256: "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_bella.bin", file: "af_bella.bin", size: 522_240, sha256: "f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_nicole.bin", file: "af_nicole.bin", size: 522_240, sha256: "cd2191ab31b914ed7b318416b0e4440fdf392ddad9106a060819aa600a64f59a", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_michael.bin", file: "am_michael.bin", size: 522_240, sha256: "1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_fenrir.bin", file: "am_fenrir.bin", size: 522_240, sha256: "c27989f741f7ee34d273a39d8a595cc0837d35f5ced9a29b7cc162614616df43", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_puck.bin", file: "am_puck.bin", size: 522_240, sha256: "fcf73c989033e9233e0b98713eca600c8c74dcc1614b37009d5450ff4a2274a0", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/bf_emma.bin", file: "bf_emma.bin", size: 522_240, sha256: "669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/bm_george.bin", file: "bm_george.bin", size: 522_240, sha256: "c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc", extract: &[] },
+            Artifact { url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/bm_fable.bin", file: "bm_fable.bin", size: 522_240, sha256: "f889083196807b4adb15e9204252165f503b8d33d3982e681c52443c49d798f1", extract: &[] },
+        ],
+        license: "Apache-2.0", license_url: "https://huggingface.co/hexgrad/Kokoro-82M", notice: include_str!("../notices/kokoro.txt"),
+        prefers_gpu: false, version: 1, label: "Downloading the AI narrator (one time)", shared: false,
     },
     // ONNX Runtime 1.24.4, the newest one Microsoft has made with DirectML (there are newer ones without it). The package comes from NuGet, which
     // signs it. Its sum was worked out from the file, whose SHA-512 is the one in NuGet's catalogue, and the program inside is signed by Microsoft.
@@ -605,7 +676,7 @@ fn release(id: &str) -> Res<Held> {
         "bg-remover" => photos::let_go(),
         "vocals-ai" => stems::let_go()?,
         // What the runtime has open can only be closed along with it.
-        _ if id == ort::RUNTIME || spec(ADDONS, id)?.requires.contains(&ort::RUNTIME) => ort::let_go()?,
+        _ if id == ort::RUNTIME || spec(ADDONS, id)?.requires.contains(&ort::RUNTIME) => { erase::rest(); ort::let_go()? }
         _ => Box::new(()),
     })
 }
@@ -999,7 +1070,7 @@ mod tests {
     fn what_is_listed_is_what_arrives() {
         let d = tempfile::tempdir().unwrap();
         let s = Shelf { all: ADDONS, local: d.path().to_path_buf(), own: None };
-        for id in ["whisper-vulkan", "privacy-blur", "silero-vad", "voice-denoise", "bg-remover-hd", "ocr-offline", "upscaler", "slowmo-ai"] {
+        for id in ["whisper-vulkan", "privacy-blur", "silero-vad", "voice-denoise", "bg-remover-hd", "ocr-offline", "upscaler", "slowmo-ai", "magic-eraser", "translate-en-es", "translate-en-fr", "translate-en-de", "voiceover"] {
             s.install(id, &Ctx::silent()).unwrap();
             assert!(s.verify(id).unwrap(), "{id}");
             println!("{id}: {} bytes", s.list().into_iter().find(|a| a.id == id).unwrap().bytes);

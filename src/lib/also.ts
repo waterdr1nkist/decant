@@ -20,6 +20,8 @@ export const ADDON: Record<string, string> = {
   'whisper-vulkan': 'gpu whisper vulkan speed up subtitles transcribe', 'voice-denoise': 'noise denoise deepfilternet hiss hum fan clean mic background noise', 'silero-vad': 'silence dead air pauses vad silero jump cut',
   'bg-remover': 'background silueta rembg cutout transparent', 'bg-remover-hd': 'isnet dis rembg hd cutout transparent hair fur', 'ocr-offline': 'ocr rapidocr paddleocr read text scan recognise recognize', 'privacy-blur': 'blur faces privacy censor pixelate yunet hide people', 'onnx-directml': 'onnx directml onnxruntime gpu',
   'upscaler': 'upscale enlarge bigger resize real-esrgan realesrgan super resolution sharpen 4k', 'slowmo-ai': 'slow motion slowmo rife interpolation 60 fps 120 fps smooth frames',
+  'magic-eraser': 'erase remove object people lama inpaint inpainting clean up watermark retouch', 'translate-en-es': 'translate translator spanish español opus mt subtitles captions', 'translate-en-fr': 'translate translator french français opus mt subtitles captions', 'translate-en-de': 'translate translator german deutsch opus mt subtitles captions',
+  'voiceover': 'voiceover text to speech tts kokoro narrate narration read aloud script voices',
 }
 export const ALSO = {
   addon: 'add-on addon plugin ai model install',

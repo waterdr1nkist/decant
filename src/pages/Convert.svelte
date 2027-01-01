@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { t } from '../lang/index.svelte'
+  import { lang, t } from '../lang/index.svelte'
   import { ArrowRight, Images, Plus } from '../look/icons'
-  import { lacks } from '../lib/addon'
+  import { lacks, mb, toGet } from '../lib/addon'
   import { addons } from '../lib/addons.svelte'
   import { api, type How, type Kind, type Missing, type SpeechModel } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
@@ -16,6 +16,7 @@
   import Way from '../lib/Way.svelte'
   import { inShort, run as runRecipe, suits } from '../lib/recipes.svelte'
   import { settings, type Recipe } from '../lib/settings.svelte'
+  import { apart, spoken } from '../lib/tongues'
 
   const FIRST: Record<Kind, string> = { image: 'jpg', audio: 'mp3', video: 'mp4', sheet: 'xlsx', subtitle: 'srt', document: 'pdf', slides: 'docx', pdf: 'docx' }
   const jobs = $derived(queue.of('convert'))
@@ -33,7 +34,7 @@
   /** These are saved at a quality somebody can choose. */
   const graded = $derived(ready.some((j) => ['jpg', 'webp', 'avif'].includes(j.target)))
   const photos = $derived(ready.filter((j) => j.detail.kind === 'image'))
-  const talk = (j: Job) => ['audio', 'video'].includes(j.detail.kind!) && ['srt', 'txt'].includes(j.target)
+  const talk = (j: Job) => ['audio', 'video'].includes(j.detail.kind!) && ['srt', 'txt'].includes(apart(j.target).target)
   const reads = (j: Job) => j.detail.kind === 'image' && j.target === 'txt'
   /** Pictures Windows has nothing to read with. */
   const unread = $derived(jobs.filter((j) => j.state === 'failed' && lacks(j.text)))
@@ -77,7 +78,7 @@
     api.inspect(paths).then((files) => {
       if (!files.length) return say('No supported files in that folder.', true)
       queue.add(...files.filter((f) => !jobs.some((j) => j.detail.path === f.path && j.state === 'ready')).map((f) => {
-        const job = new Job('convert', f.name, { path: f.path, size: f.size, kind: f.kind ?? '', targets: f.targets })
+        const job = new Job('convert', f.name, { path: f.path, size: f.size, kind: f.kind ?? '', targets: f.problem ? f.targets : [...f.targets, ...spoken(f.name, f.kind)] })
         if (f.problem) { job.state = 'failed'; job.text = f.problem }
         // Start from whatever this kind of file was turned into last time.
         const usual = settings.targets[f.kind ?? ''] ?? FIRST[f.kind as Kind]
@@ -88,12 +89,24 @@
   })
 
   const ext = (name: string) => name.split('.').pop() ?? ''
-  const name = (t: string, job: Job) => (t === 'srt' && ['audio', 'video'].includes(job.detail.kind!) ? 'Subtitles (SRT)' : t === 'txt' && ['audio', 'video', 'image'].includes(job.detail.kind!) ? (job.detail.kind === 'image' ? 'Text (OCR)' : 'Text (TXT)') : t.toUpperCase())
+  /** What the translator still has to download for the files that are waiting. Each language is an add-on of its own. */
+  const learns = $derived.by(() => {
+    const all = [...new Set(ready.flatMap((j) => { const { to } = apart(j.target); return to && to !== 'en' ? [`translate-en-${to}`] : [] }))].flatMap((id) => addons.of(id) ?? []).filter((a) => !a.installed)
+    // What they share is only fetched once.
+    const parts = new Map(all.flatMap((a) => [a, ...toGet(a, addons.all).also]).map((a) => [a.id, a.size]))
+    return addons.known && parts.size ? mb([...parts.values()].reduce((n, s) => n + s, 0)) : ''
+  })
+  const translated = $derived(ready.some((j) => !talk(j) && apart(j.target).to))
+  const tongue = (code: string) => new Intl.DisplayNames([lang.region], { type: 'language' }).of(code) ?? code
+  /** The ones in another language come after the others, under a heading. */
+  const plainly = (all: string[]) => all.filter((t) => !apart(t).to), abroad = (all: string[]) => all.filter((t) => apart(t).to)
+  const name = (t: string, job: Job) => (apart(t).to ? `${tongue(apart(t).to!)} (${apart(t).target.toUpperCase()})` : t === 'srt' && ['audio', 'video'].includes(job.detail.kind!) ? 'Subtitles (SRT)' : t === 'txt' && ['audio', 'video', 'image'].includes(job.detail.kind!) ? (job.detail.kind === 'image' ? 'Text (OCR)' : 'Text (TXT)') : t.toUpperCase())
   function choose(job: Job, t: string) {
     job.target = t
-    settings.targets[job.detail.kind!] = t
+    // A translation is for these files. The next ones start from a format again.
+    if (!apart(t).to) settings.targets[job.detail.kind!] = t
   }
-  const run = (job: Job) => job.detail.recipe ? queue.again(job) : queue.start(job, { kind: 'convert', src: job.detail.path!, target: job.target, quality: settings.imageQuality, model: settings.speech, enlarge: enlarge(job) }, settings.convertDir)
+  const run = (job: Job) => job.detail.recipe ? queue.again(job) : queue.start(job, { kind: 'convert', src: job.detail.path!, ...apart(job.target), quality: settings.imageQuality, model: settings.speech, enlarge: enlarge(job) }, settings.convertDir)
   function combine() {
     const srcs = photos.map((j) => j.detail.path!)
     const job = new Job('convert', t(`${srcs.length} photos in one PDF`))
@@ -112,6 +125,8 @@
     {/if}
   {/snippet}
   {#if needs}<p class="soft">{needs.id === 'speech' ? `The first time, Decant downloads its speech tool (${needs.mb} MB).` : `The first time, Decant downloads its document converter (${needs.mb} MB).`}</p>{/if}
+  {#if translated}<p class="soft">Files are translated from English.</p>{/if}
+  {#if learns}<p class="soft">The first time, Decant downloads its translator ({learns}).</p>{/if}
   {#if unread.length}<div class="lack" role="status"><span>Offline OCR reads English and Chinese without any help from Windows.</span><InstallOcr then={() => unread.forEach((j) => (j.detail.path ? run(j) : queue.again(j)))} /></div>{/if}
   {#if shared.length || kinds.length || graded || photos.length > 1 || ready.some(talk) || ready.some(reads) || recipes.length || films.length}<div class="all">
     {#if recipes.length}<select aria-label="Run a recipe" value="" onchange={(e) => { const r = recipes.find((r) => r.id === e.currentTarget.value); e.currentTarget.value = ''; if (r) void cook(r) }}>
@@ -127,13 +142,13 @@
       <span class="soft">Convert all {ready.length} to</span>
       <select value="" onchange={(e) => { ready.forEach((j) => choose(j, e.currentTarget.value)); e.currentTarget.value = '' }}>
         <option value="" hidden>Choose format</option>
-        {#each shared as to}<option value={to}>{t(name(to, ready[0]))}</option>{/each}
+        {@render formats(shared, ready[0])}
       </select>
     </label>{/if}
     {#each kinds as k (k.kind)}
       <select aria-label={t(every(k.kind, k.these.length))} value="" onchange={(e) => { k.these.forEach((j) => choose(j, e.currentTarget.value)); e.currentTarget.value = '' }}>
         <option value="" hidden>{t(every(k.kind, k.these.length))}</option>
-        {#each k.to as to}<option value={to}>{t(name(to, k.these[0]))}</option>{/each}
+        {@render formats(k.to, k.these[0])}
       </select>
     {/each}
     {#if films.length}<label title="Makes the new videos larger, up to 4K."><span class="soft">Upscale videos</span><select value={larger} onchange={(e) => void setLarger(e.currentTarget)}><option value="">Off</option>
@@ -144,11 +159,11 @@
   {#if jobs.length}
     <Rows {jobs}>
       {#snippet row(job)}
-        <Row {job} label={job.state === 'done' ? job.target : ext(job.name)} retry={job.target ? () => (job.detail.path ? run(job) : queue.again(job)) : undefined}>
+        <Row {job} label={job.state === 'done' ? apart(job.target).target : ext(job.name)} retry={job.target ? () => (job.detail.path ? run(job) : queue.again(job)) : undefined}>
           {#if job.target && !job.detail.recipe}
             <ArrowRight class="onwards" size={15} color="var(--soft)" />
             <select aria-label="Format for {job.name}" value={job.target} onchange={(e) => choose(job, e.currentTarget.value)}>
-              {#each job.detail.targets! as to}<option value={to}>{t(name(to, job))}</option>{/each}
+              {@render formats(job.detail.targets!, job)}
             </select>
           {/if}
         </Row>
@@ -167,6 +182,11 @@
 </Page>
 
 <Way bind:this={better} />
+
+{#snippet formats(all: string[], job: Job)}
+  {#each plainly(all) as to}<option value={to}>{t(name(to, job))}</option>{/each}
+  {#if abroad(all).length}<optgroup label={job.detail.kind === 'audio' || job.detail.kind === 'video' ? 'Subtitles in another language' : 'Translate into'}>{#each abroad(all) as to}<option value={to}>{name(to, job)}</option>{/each}</optgroup>{/if}
+{/snippet}
 
 <style>
   .all { display: flex; align-items: center; justify-content: flex-end; gap: 0.6em 1.2em; flex-wrap: wrap; padding-bottom: 0.2em; } .all label { display: flex; align-items: center; gap: 0.6em; }

@@ -31,6 +31,7 @@
   import Timeline from './Timeline.svelte'
   import Unfinished from './Unfinished.svelte'
   import { cleanOf } from './voice'
+  import Voiceover from './Voiceover.svelte'
   import Voices from './Voices.svelte'
   import { letter } from '../lib/keynames'
   let { edit }: { edit: Edit } = $props()
@@ -115,6 +116,13 @@
   async function addSound() {
     const picked = await choose({ multiple: true, filters: [{ name: t('Supported files'), extensions: SOUNDS }] })
     if (picked) add([picked].flat(), 'track')
+  }
+
+  let narrator = $state<Voiceover>()
+  function narrate() {
+    if (video && edit.empty) return say('Add a video first. Then you can drop sounds onto it.', true)
+    player.pause()
+    void narrator!.open()
   }
 
   /** What opening a project has to ask first. */
@@ -323,7 +331,7 @@
       </div>
     </div>
 
-    <Timeline bind:this={line} {edit} {player} {addSound} />
+    <Timeline bind:this={line} {edit} {player} {addSound} {narrate} />
     {#if edit.cutting}<p class="tip soft">Click to split. Drag to cut a part out. Press Esc when you’re done.</p>{/if}
 
     <div class="panel">
@@ -381,7 +389,7 @@
         <label>Fade out<select bind:value={o.fadeOut}>{#each [0, 0.5, 1, 2, 3, 5, 10] as n}<option value={n}>{n ? `${n} s` : 'None'}</option>{/each}</select></label>
         <label>Format<select bind:value={o.target}>{#each [['mp3', 'MP3'], ['m4a', 'M4A'], ['wav', 'WAV'], ['flac', 'FLAC'], ['ogg', 'OGG'], ['opus', 'Opus']] as [v, name]}<option value={v}>{name}</option>{/each}</select></label>
       {/if}
-      {#if edit.busy && edit.busy.text !== 'Transcribing'}<span class="busy"><LoaderCircle size={17} class="spin" />{t(edit.busy.note || edit.busy.text)}{#if edit.busy.progress !== null}<b class="num">{Math.round(edit.busy.progress * 100)}%</b>{/if}<button class="link" onclick={() => edit.stop()}>Cancel</button></span>{/if}
+      {#if edit.busy && !['Transcribing', 'Translating'].includes(edit.busy.text)}<span class="busy"><LoaderCircle size={17} class="spin" />{t(edit.busy.note || edit.busy.text)}{#if edit.busy.progress !== null}<b class="num">{Math.round(edit.busy.progress * 100)}%</b>{/if}<button class="link" onclick={() => edit.stop()}>Cancel</button></span>{/if}
       <button class="link clear" onclick={() => { player.pause(); edit.clear() }}>Clear all</button>
       {#if slow}<p class="tip soft wide">AI draws every frame one by one, so exporting can take many times longer than the video lasts. It works on up to 2 minutes of each clip, and shows once it’s exported.</p>{/if}
     </div>
@@ -421,6 +429,7 @@
 </Ask>
 
 <Way bind:this={better} />
+<Voiceover bind:this={narrator} {edit} />
 
 <Ask bind:this={needs} title={need.id === 'voice-denoise' ? 'Use AI to clean voices?' : 'Use AI to find speech?'} ok="Download">
   {#if need.id === 'voice-denoise'}<p>The AI model takes out nearly everything behind a voice: fans, traffic, keyboards. The basic method only turns down steady noise.</p>

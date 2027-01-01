@@ -238,12 +238,15 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
   carries on where it stopped.
 - Removing one that others need says which, and asks first. When the last add-on that needs a shared part goes, Decant offers to remove that part too.
 - A tool that can do without its add-on always does: loudness instead of the speech finder, ffmpeg's noise filter instead of the voice cleaner, the brush instead of the face finder,
-  the processor instead of the graphics card. The offer says what the download adds, and the other way is one click beside it.
+  a smooth fill instead of the magic eraser, Windows' voices instead of the AI narrator, the speech model's own English instead of a translator, the processor instead of the graphics card. The offer says what the download adds, and the other way is one click beside it.
 - Upscaling and smooth slow motion run as programs of their own, inside a job that ends with them, so the graphics card has all its memory back the moment they're done. Every frame is
   drawn one by one, so there's a limit of two minutes of video, and wherever they're offered it says how long it can take.
 - **High detail** sits beside **Background**, the way **Accurate** does for speech. Each kind of cut-out is kept by itself, so going back and forth between them doesn't find the subject again.
 - Windows reads text until somebody chooses **Offline OCR**. Where Windows can't read at all, the message comes with a button that gets it and then does what was asked for.
 - What needs more than Windows' own machine learning runs on the Modern AI Runtime (`src-tauri/src/ort.rs`). It's loaded when a job starts and let go of when the job ends, so a game gets its video memory back.
+- The magic eraser, the translators and the narrator run on the processor. DirectML turns down a step that the eraser and the narrator can't do without, so they take no video memory at all. The eraser's
+  model stays open for 20 seconds, because whoever erases one thing usually erases another.
+- How words are said comes from dictionaries and rules in `src-tauri/src/phones.rs`, never from eSpeak NG: that's GPL, and Decant is MIT.
 - The first four stay in the folders they've always been in, unless another folder is chosen. Across drives, a move copies and checks everything before it deletes anything, and a move that fails is undone.
 
 ## Devices nearby
@@ -350,11 +353,17 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
 - **Colour**, **Frame rate** and **Upscale** go for the whole video. Colour is a table that every pixel is looked up in: four of Decant's own, worked out when they're needed, or a `.cube` file
   of somebody's. The preview uses the same table on the graphics card, so what's seen is what's exported.
 - In Clips, **Slow-mo highlight** takes what was trimmed to, or three seconds on both sides of the nearest marker, and saves it as a new clip.
+- **Translate captions…** goes by the sentence, and each keeps its time, as one step to undo. Spanish, French and German are translated from English. English is heard afresh from what's spoken, which needs no translator.
+  In Convert the same languages are in the list of formats. A subtitle file keeps its numbers, its times and its kind, and gets the language in its name: `film.es.srt`.
+- **Generate voiceover** reads a script aloud and puts it on a lane of its own, named after its first words. The AI voices read English, and Windows' voices are in the same list. The files are in `voiceovers` in
+  Decant's data folder. They're never cleared, because an edit or a project only remembers where its sounds are.
 - The words are part of the edit, so correcting one can be undone like anything else. Cutting a line or all the pauses cuts the video there, in one step.
 - In Edit photos, crop, turn, light and the privacy brush belong to one photo and can be undone. Background, watermark, size and format go for all of them.
   The brush works from the finished pixels, so what it covers isn't in the saved file. Hold Space to see the photo as it was.
 - **Blur faces** and **Blur text** hide everything they find, and draw a box round each. A click shows one again, or hides it. They're strokes of the privacy brush, so they're saved and undone like any other.
   The page says to look the photo over, because something can always be missed.
+- **Erase** is a brush like the other, on the same undo steps. What's brushed is filled in when the brush is lifted, from a square round it at the photo's full size, so the rest of the photo keeps every
+  pixel it had. Everything that's erased goes before anything that's hidden. What's shown is what's saved: both come from `src-tauri/src/erase.rs`.
 - A PDF is as big as it is, and every change goes through all of it. So strokes that follow one another go in together when the pen rests, as one
   step to undo, and are on the page the moment they're drawn. Redacting many pages is one step too: all of them or none.
 - Email addresses, phone numbers, cards and ID numbers can be found by their shape. What's found is only boxed. Somebody looks it over, takes boxes off, and then redacts.

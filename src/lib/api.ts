@@ -5,7 +5,7 @@ import type { Raw } from '../look/pack'
 export type Kind = 'image' | 'audio' | 'video' | 'sheet' | 'subtitle' | 'document' | 'slides' | 'pdf'
 export type FileInfo = { path: string; name: string; size: number; kind: Kind | null; targets: string[]; problem: string | null }
 export type Work =
-  | { kind: 'convert'; src: string; target: string; quality: number; model: string; /** Videos can be made larger on the way. */ enlarge?: Enlarge | null }
+  | { kind: 'convert'; src: string; target: string; quality: number; model: string; /** Videos can be made larger on the way. */ enlarge?: Enlarge | null; /** The language that words are translated into, as a short code. */ to?: string }
   | { kind: 'compress'; src: string; options: { targetMb: number | null; quality: number; hevc: boolean; maxHeight: number | null; gpu: boolean } }
   | { kind: 'download'; options: { url: string; audio: string | null; maxHeight: number | null; subtitles: boolean; /** From and to. null is the end of the video. */ part: [number, number | null] | null } }
   | { kind: 'album'; srcs: string[] }
@@ -33,7 +33,7 @@ export type PhotoEdit = { flip: boolean; turn: number; crop: Area | null; longes
   /** In steps of a camera, and two from -100 to 100. */
   exposure: number; brightness: number; contrast: number; hide: Stroke[] }
 /** One go with the privacy brush. Places are fractions of the photo as it came, and `size` of its shorter side. */
-export type Stroke = { points: [number, number][]; size: number; pixels: boolean }
+export type Stroke = { points: [number, number][]; size: number; pixels: boolean; /** Takes away what's under it instead of hiding it. */ erase?: How }
 /** Something a file says about you. */
 export type Detail = { name: string; value: string }
 export type Rule = { pattern: string; find: string; replace: string; case: '' | 'lower' | 'upper' | 'title'; start: number; digits: number; lowerExt: boolean }
@@ -192,8 +192,15 @@ export const api = {
   findSpeech: (id: string, path: string, track: number, learned: boolean) => invoke<{ from: number; to: number }[]>('find_speech', { id, path, track, learned }),
   /** Where the faces are in a photo, or the lines of text, as fractions of it as it came. */
   photoFind: (id: string, path: string, text: boolean) => invoke<Area[]>('photo_find', { id, path, text }),
-  /** `language` is a short code such as "de", or "auto". */
-  hearWords: (id: string, path: string, track: number, model: string, language: string) => invoke<Word[]>('hear_words', { id, path, track, model, language }),
+  /** What the last stroke leaves of a photo that has all of them. */
+  eraseLook: (id: string, path: string, strokes: Stroke[]) => invoke<ArrayBuffer>('erase_look', { id, path, strokes }),
+  /** `language` is a short code such as "de", or "auto". `english` writes it down in English, whatever is spoken. */
+  hearWords: (id: string, path: string, track: number, model: string, language: string, english = false) => invoke<Word[]>('hear_words', { id, path, track, model, language, english }),
+  /** From English. Back come as many texts, in the same order. */
+  translateLines: (id: string, lines: { start: number; end: number; text: string }[], to: string) => invoke<string[]>('translate_lines', { id, lines, to }),
+  /** Reads a text aloud into a new sound file, in a voice of the add-on or one that Windows has. */
+  narrate: (id: string, text: string, voice: string, speed: number) => invoke<string>('narrate_text', { id, text, voice, speed }),
+  windowsVoices: () => invoke<{ id: string; name: string; language: string }[]>('windows_voices'),
   /** Reads text in pictures with the add-on rather than with Windows, once it's there. */
   readTextWith: (offline: boolean) => invoke('read_text_with', { offline }),
   /** Sending to devices nearby, and receiving from them. What happens comes as 'lan' events. */
@@ -317,6 +324,11 @@ export function clock(s: number | null) {
 export function picture(b: ArrayBuffer) {
   const n = new DataView(b)
   return { w: n.getUint32(0, true), h: n.getUint32(4, true), blob: new Blob([b.slice(8)]) }
+}
+/** What was erased: where it goes, as fractions of the photo, and the picture that goes there. None if the brush missed the photo. */
+export function patchOf(b: ArrayBuffer) {
+  const n = new DataView(b), [x, y, w, h] = [0, 4, 8, 12].map((i) => n.getFloat32(i, true))
+  return { x, y, w, h, blob: b.byteLength > 16 ? new Blob([b.slice(16)]) : null }
 }
 export const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p
 export const folderOf = (p: string) => p.replace(/[\\/][^\\/]*$/, '')

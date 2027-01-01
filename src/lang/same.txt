@@ -374,3 +374,11 @@ Bahnschrift, 'Segoe UI', var(--cjk), sans-serif
 'Cascadia Mono', Consolas, var(--cjk), monospace
 'Literata Variable', Georgia, var(--cjk), serif
 'Segoe UI Variable Display', 'Segoe UI', var(--cjk), sans-serif
+CC-BY-4.0
+Microsoft
+WAVEfmt
+Voiceover
+{}.wav
+{}_gold.json
+{}_silver.json
+{}.bin

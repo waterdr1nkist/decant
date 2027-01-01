@@ -50,6 +50,7 @@ mod at {
 }
 const FLOAT: i32 = 1;
 const INT64: i32 = 7;
+const BOOL: i32 = 9;
 
 /// Anything of the runtime's own. What's inside is its business.
 type Thing = *mut c_void;
@@ -124,15 +125,20 @@ pub fn let_go() -> Res<Box<dyn Any>> {
 
 /// Numbers in a shape, which is what goes into a model and what comes out.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Tensor { Float(Vec<f32>, Vec<i64>), Int(Vec<i64>, Vec<i64>) }
+pub enum Tensor {
+    Float(Vec<f32>, Vec<i64>),
+    Int(Vec<i64>, Vec<i64>),
+    /// One yes or no, for a model that has two ways through it.
+    Yes(bool),
+}
 impl Tensor {
-    fn shape(&self) -> &[i64] { match self { Tensor::Float(_, s) | Tensor::Int(_, s) => s } }
-    fn len(&self) -> usize { match self { Tensor::Float(v, _) => v.len(), Tensor::Int(v, _) => v.len() } }
+    fn shape(&self) -> &[i64] { match self { Tensor::Float(_, s) | Tensor::Int(_, s) => s, Tensor::Yes(_) => &[1] } }
+    fn len(&self) -> usize { match self { Tensor::Float(v, _) => v.len(), Tensor::Int(v, _) => v.len(), Tensor::Yes(_) => 1 } }
     /// The runtime reads as many numbers as the shape says, so that has to be as many as there are.
     fn fits(&self) -> bool { self.shape().iter().try_fold(1usize, |n, d| n.checked_mul(usize::try_from(*d).ok()?)) == Some(self.len()) }
-    pub fn floats(self) -> Res<Vec<f32>> { match self { Tensor::Float(v, _) => Ok(v), Tensor::Int(..) => Err(ODD.into()) } }
+    pub fn floats(self) -> Res<Vec<f32>> { match self { Tensor::Float(v, _) => Ok(v), _ => Err(ODD.into()) } }
 }
-const ODD: &str = "The AI model gave an answer that makes no sense. Repair it in Settings, under Add-ons.";
+pub const ODD: &str = "The AI model gave an answer that makes no sense. Repair it in Settings, under Add-ons.";
 
 /// Where a model should run. `Card` still falls back to the processor by itself.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -214,7 +220,7 @@ impl Session {
             for (_, t) in give {
                 if !t.fits() { return Err("This doesn't fit the AI model.".into()) }
                 // The runtime only looks at these, although the type says it could write.
-                let (data, bytes, kind) = match t { Tensor::Float(v, _) => (v.as_ptr() as Thing, size_of_val(&v[..]), FLOAT), Tensor::Int(v, _) => (v.as_ptr() as Thing, size_of_val(&v[..]), INT64) };
+                let (data, bytes, kind) = match t { Tensor::Float(v, _) => (v.as_ptr() as Thing, size_of_val(&v[..]), FLOAT), Tensor::Int(v, _) => (v.as_ptr() as Thing, size_of_val(&v[..]), INT64), Tensor::Yes(b) => (b as *const bool as Thing, 1, BOOL) };
                 let mut value = null_mut();
                 api.ok(call!(api, at::NEW_TENSOR, (Thing, Thing, usize, *const i64, usize, i32, *mut Thing) -> Status, memory.2, data, bytes, t.shape().as_ptr(), t.shape().len(), kind, &mut value))?;
                 values.push(Own(api, at::FREE_VALUE, value));
@@ -274,6 +280,7 @@ mod tests {
             assert_eq!(Tensor::Float(vec![0.0; n], shape.clone()).fits(), fits, "{n} {shape:?}");
         }
         assert!(Tensor::Int(vec![1], vec![]).floats().is_err());
+        assert!(Tensor::Yes(true).fits() && Tensor::Yes(false).shape() == [1] && Tensor::Yes(true).floats().is_err());
     }
 
     /// What this program has on the main graphics card, in bytes.

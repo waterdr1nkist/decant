@@ -23,7 +23,7 @@ fn clip(d: &Path, name: &str, size: &str, seconds: u32) -> PathBuf {
 }
 fn convert(src: &Path, target: &str) -> Result<Done, String> {
     let out = src.parent().unwrap().join("out");
-    work(&Work::Convert { src: src.into(), target: target.into(), quality: 85, model: "fast".into(), enlarge: None }, Some(&out), &Ctx::silent())
+    work(&Work::Convert { src: src.into(), target: target.into(), quality: 85, model: "fast".into(), enlarge: None, to: None }, Some(&out), &Ctx::silent())
 }
 fn one(src: &Path, target: &str) -> PathBuf {
     let d = convert(src, target).unwrap_or_else(|e| panic!("{} -> {target}: {e}", src.display()));
@@ -199,7 +199,7 @@ fn cancelling_stops_quickly_and_cleans_up() {
     let cancel = Arc::new(AtomicBool::new(false));
     let ctx = Ctx::new(cancel.clone(), |_, _| {});
     let out = d.path().join("out");
-    let job = std::thread::spawn({ let (src, out) = (src.clone(), out.clone()); move || work(&Work::Convert { src, target: "webm".into(), quality: 80, model: String::new(), enlarge: None }, Some(&out), &ctx) });
+    let job = std::thread::spawn({ let (src, out) = (src.clone(), out.clone()); move || work(&Work::Convert { src, target: "webm".into(), quality: 80, model: String::new(), enlarge: None, to: None }, Some(&out), &ctx) });
     std::thread::sleep(Duration::from_millis(1200));
     cancel.store(true, Ordering::Relaxed);
     let t = Instant::now();
@@ -1449,7 +1449,7 @@ fn photos_keep_their_notes_but_not_the_private_parts() {
     let src = d.path().join("shot.jpg");
     images::write(&img, &images::About { icc: None, exif: Some(old) }, "jpg", 90, &src, &st, &Ctx::silent()).unwrap();
     for target in ["png", "webp", "jpg"] {
-        let made = work(&Work::Convert { src: src.clone(), target: target.into(), quality: 80, model: String::new(), enlarge: None }, Some(&d.path().join(target)), &Ctx::silent());
+        let made = work(&Work::Convert { src: src.clone(), target: target.into(), quality: 80, model: String::new(), enlarge: None, to: None }, Some(&d.path().join(target)), &Ctx::silent());
         // JPG to JPG isn't offered, so that one is compressed instead.
         let made = made.or_else(|_| work(&Work::Photo { src: src.clone(), edit: photos::Edit { target: "same".into(), quality: 80, ..Default::default() } }, Some(&d.path().join(target)), &Ctx::silent())).unwrap();
         let found = clean::find(&made.outputs[0]).unwrap();
@@ -1593,11 +1593,11 @@ fn albums_keep_their_cover() {
     ffmpeg("-f lavfi -i sine=440:d=1 -f lavfi -i color=red:s=64x64:d=0.1 -map 0 -map 1 -frames:v 1 -c:v mjpeg -disposition:v attached_pic -metadata title=Song", &src);
     assert!(media::probe(&src).unwrap().cover);
     for target in ["mp3", "m4a"] {
-        let r = work(&Work::Convert { src: src.clone(), target: target.into(), quality: 80, model: String::new(), enlarge: None }, None, &Ctx::silent()).unwrap();
+        let r = work(&Work::Convert { src: src.clone(), target: target.into(), quality: 80, model: String::new(), enlarge: None, to: None }, None, &Ctx::silent()).unwrap();
         let i = media::probe(&r.outputs[0]).unwrap();
         assert!(i.cover && i.video.is_empty(), "{target}: {i:?}");
     }
-    let r = work(&Work::Convert { src, target: "wav".into(), quality: 80, model: String::new(), enlarge: None }, None, &Ctx::silent()).unwrap();
+    let r = work(&Work::Convert { src, target: "wav".into(), quality: 80, model: String::new(), enlarge: None, to: None }, None, &Ctx::silent()).unwrap();
     assert!(!media::probe(&r.outputs[0]).unwrap().cover);
 }
 
@@ -1794,7 +1794,7 @@ fn colours_and_size_change_without_an_add_on() {
 
     // The same in Convert, where the sound comes along.
     let talk = clip(d.path(), "talk.mp4", "160x120", 1);
-    let larger = |target: &str| work(&Work::Convert { src: talk.clone(), target: target.into(), quality: 80, model: String::new(), enlarge: Some(edit::Enlarge { times: 2, how: edit::How::Basic }) }, None, &Ctx::silent()).unwrap().outputs[0].clone();
+    let larger = |target: &str| work(&Work::Convert { src: talk.clone(), target: target.into(), quality: 80, model: String::new(), enlarge: Some(edit::Enlarge { times: 2, how: edit::How::Basic }), to: None }, None, &Ctx::silent()).unwrap().outputs[0].clone();
     for (target, size) in [("mkv", (320, 240)), ("webm", (320, 240)), ("gif", (160, 120))] {
         let out = larger(target);
         let i = media::probe(&out).unwrap();
@@ -1862,7 +1862,7 @@ fn add_ons_take_part_in_an_edit() {
     let edit = photos::Edit { enlarge: Some(edit::Enlarge { times: 2, how: edit::How::Ai }), target: "same".into(), quality: 90, ..Default::default() };
     let p = image::open(&work(&Work::Photo { src: photo, edit }, None, &Ctx::silent()).unwrap().outputs[0]).unwrap();
     assert_eq!((p.width(), p.height()), (240, 160));
-    let big = work(&Work::Convert { src: a, target: "mkv".into(), quality: 80, model: String::new(), enlarge: Some(edit::Enlarge { times: 2, how: edit::How::Ai }) }, None, &Ctx::silent()).unwrap().outputs[0].clone();
+    let big = work(&Work::Convert { src: a, target: "mkv".into(), quality: 80, model: String::new(), enlarge: Some(edit::Enlarge { times: 2, how: edit::How::Ai }), to: None }, None, &Ctx::silent()).unwrap().outputs[0].clone();
     let i = media::probe(&big).unwrap();
     assert!((i.width, i.height) == (640, 360) && i.audio == "aac" && (i.duration - 2.0).abs() < 0.1, "{i:?}");
 }

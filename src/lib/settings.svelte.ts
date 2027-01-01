@@ -106,7 +106,7 @@ const defaults = {
     preset('Discord clip', { mb: 20 }), preset('WhatsApp', { mb: 64 }), preset('Email', { mb: 18 }),
     preset('Website photo', { mode: 'quality', quality: 60, maxHeight: 1080 }),
   ],
-  photo: { longest: 0, /** How many times larger than it was, instead of `longest`. */ larger: 0, how: 'ai' as How, marked: false, mark: { text: '', place: 'br', size: 5, strength: 70 }, back: 'keep' as 'keep' | 'clear' | 'colour' | 'blur', detail: 'standard' as Cut, colour: '#ffffff', target: 'same' },
+  photo: { longest: 0, /** How many times larger than it was, instead of `longest`. */ larger: 0, how: 'ai' as How, marked: false, mark: { text: '', place: 'br', size: 5, strength: 70 }, back: 'keep' as 'keep' | 'clear' | 'colour' | 'blur', detail: 'standard' as Cut, colour: '#ffffff', target: 'same', /** How the eraser fills in what was there. */ eraser: 'ai' as How },
   sound: { fadeIn: 0, fadeOut: 0, even: false, target: 'mp3' },
   rename: { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0, lowerExt: false } as Rule,
   record: {
@@ -143,6 +143,10 @@ const defaults = {
   cleanStrength: 80,
   /** How speech is told from quiet. The model is used whenever it's there, so this only says not to ask about it again. */
   speechFinder: '' as '' | 'basic',
+  /** The language captions were translated into last. */
+  translateTo: 'es',
+  /** Who reads a voiceover, and how quickly. An AI voice, or the long name of one that Windows has. */
+  voiceover: { voice: 'af_heart', speed: 1 },
   /** What reads text in pictures. Windows needs no download, and the other is an add-on. */
   reader: 'windows' as 'windows' | 'offline',
   /** Whoever sends something here has to type a PIN. Whether anybody can isn't kept: that's off each time Decant starts. */
@@ -194,6 +198,9 @@ function load(): Settings {
     if (!['standard', 'high'].includes(s.photo.detail)) s.photo.detail = 'standard'
     if (![0, 2, 4].includes(s.photo.larger)) s.photo.larger = 0
     if (!['ai', 'basic'].includes(s.photo.how)) s.photo.how = 'ai'
+    if (!['ai', 'basic'].includes(s.photo.eraser)) s.photo.eraser = 'ai'
+    if (!/^[a-z]{2}$/.test(s.translateTo)) s.translateTo = 'es'
+    if (!(s.voiceover.speed >= 0.5 && s.voiceover.speed <= 2)) s.voiceover.speed = 1
     if (!['windows', 'offline'].includes(s.reader)) s.reader = 'windows'
     s.clipVolume = Math.max(0, Math.min(1, s.clipVolume))
     if (typeof s.pour !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.pour)) s.pour = null

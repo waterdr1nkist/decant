@@ -19,13 +19,13 @@
 | PDF | DOCX, JPG, PNG, TXT, HTML, Markdown |
 | PPTX, and subtitles (SRT, VTT, ASS) | Text formats, and each other |
 
-A batch of photos can go into one PDF. Subtitles are written by listening to the speech, on your own PC.
+A batch of photos can go into one PDF. Subtitles are written by listening to the speech, on your own PC, and SRT, VTT and TXT files can be translated from English into Spanish, French or German.
 
 **Download.** Paste one YouTube link or a whole list. Save as video up to 4K and beyond, MP3 or M4A, with subtitles if you want them, or only the part between two times. Playlists work, and so do most other video sites.
 
 **Compress.** Videos, photos and PDFs. Say how big the file may be, such as 20 MB for Discord, and Decant works out the rest. Or choose by quality, and save the settings you like as presets.
 
-**Edit video.** Put clips on a timeline, split them, cut parts out, crop, and drag the pieces into the order you want. Drop in music or sounds and each goes on a track of its own. Decant can find voices and write captions that light up word by word, even out the volume, turn music down while someone talks, and take the vocals out of a song, or keep only those. An optional AI model (59 MB, downloaded once) does that on your PC. Others take the noise out from behind a voice, and cut out the parts where nobody speaks even when a game is playing. Slow a clip down, give the video the colours of film or of your own `.cube` LUT, and make it larger. With two more add-ons, slow motion stays smooth and upscaling draws detail anew. **Fit for Discord** exports one file that's small enough to upload.
+**Edit video.** Put clips on a timeline, split them, cut parts out, crop, and drag the pieces into the order you want. Drop in music or sounds and each goes on a track of its own. Decant can find voices and write captions that light up word by word, even out the volume, turn music down while someone talks, and take the vocals out of a song, or keep only those. An optional AI model (59 MB, downloaded once) does that on your PC. Others take the noise out from behind a voice, and cut out the parts where nobody speaks even when a game is playing. Slow a clip down, give the video the colours of film or of your own `.cube` LUT, and make it larger. With two more add-ons, slow motion stays smooth and upscaling draws detail anew. Translate captions into Spanish, French, German or English, or type a script and have a natural voice read it on a track of its own, all without leaving your PC. **Fit for Discord** exports one file that's small enough to upload.
 
 ![Editing a video with three audio tracks and captions](docs/screenshots/video.png)
 
@@ -33,7 +33,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **Edit audio.** The same timeline for sound: split, cut, fade, join and mix several files, with the loud parts shown in colour.
 
-**Edit photos.** Crop, turn, mirror, resize and upscale, add a watermark, or take the background away. Find faces or text and blur them with one click, or brush over whatever else shouldn't be seen. One photo or a whole batch.
+**Edit photos.** Crop, turn, mirror, resize and upscale, add a watermark, or take the background away. Find faces or text and blur them with one click, or brush over whatever else shouldn't be seen. **Erase** takes people, cables or litter out and fills in what was behind them. One photo or a whole batch.
 
 ![Cropping a photo and adding a watermark](docs/screenshots/photo.png)
 
@@ -75,7 +75,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 - Your originals are never changed or overwritten. The exceptions are pressing **Save** on a PDF you're editing (**Save a copy** leaves the first one alone), and Rename, which changes only the name.
 - Files are never uploaded. They only leave this PC when you choose **Send to device…**, and then they go straight to that phone or PC on your own network, encrypted. Receiving is off until you switch it on in Settings → Automation, and off again the next time Decant starts. Until then nothing listens for other devices. Each transfer needs your yes, and a PIN unless you turn that off.
-- Decant goes online to look up and download videos, to see if there's a new version of itself (you can turn that off), to fetch updates when you ask, to fetch tools that a smaller installer left out, to fetch a speech model from Hugging Face the first time you make subtitles, to fetch the AI vocal remover from GitHub if you choose it, and to fetch other add-ons, such as the background remover or the face finder, from GitHub or Microsoft when you ask for them.
+- Decant goes online to look up and download videos, to see if there's a new version of itself (you can turn that off), to fetch updates when you ask, to fetch tools that a smaller installer left out, to fetch a speech model from Hugging Face the first time you make subtitles, to fetch the AI vocal remover from GitHub if you choose it, and to fetch other add-ons, such as the background remover, the magic eraser or a translator, from GitHub, Microsoft or Hugging Face when you ask for them.
 - A shortcut such as Ctrl+F10 is handled by Windows. If you choose a key that also types or moves something, such as `` ` `` or Insert, Decant has to listen to the keyboard while instant replay or a recording is on. It compares each key with your shortcut and keeps nothing.
 - Recording, instant replay and the microphone are off until you switch them on. While instant replay is on, the last moments are held in memory (or on your drive, if you choose that) and thrown away unless you save them. There's an icon by the clock the whole time. Ask before you record other people, and don't record what you're not allowed to.
 - On Windows 10, recording a single window shows Windows' own yellow border around it. Displays, areas and instant replay don't have it, and nor does anything on Windows 11.

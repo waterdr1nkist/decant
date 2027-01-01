@@ -20,7 +20,7 @@ pub const MOST: usize = 3;
 impl Step {
     fn work(&self, src: PathBuf) -> Work {
         match self {
-            Step::Convert { target, quality, model } => Work::Convert { src, target: target.clone(), quality: *quality, model: model.clone(), enlarge: None },
+            Step::Convert { target, quality, model } => Work::Convert { src, target: target.clone(), quality: *quality, model: model.clone(), enlarge: None, to: None },
             Step::Compress { options } => Work::Compress { src, options: options.clone() },
             Step::Clean => Work::Clean { src },
         }

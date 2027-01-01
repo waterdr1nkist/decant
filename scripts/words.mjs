@@ -39,7 +39,7 @@ for (const f of under('src', /\.ts$/)) if (!/lang|icons\.ts|palette\.ts|themes\.
 
 // The engine: sentences, and short notes that start with a capital.
 for (const f of under('src-tauri/src', /\.rs$/)) {
-  if (/tests\.rs$|main\.rs$|docs\.rs$/.test(f)) continue
+  if (/tests\.rs$|main\.rs$|docs\.rs$|phones\.rs$/.test(f)) continue
   const code = readFileSync(f, 'utf8').split(/#\[cfg\(test\)\]\r?\nmod tests \{/)[0]
   for (const line of code.split('\n')) {
     if (/^\s*\/\//.test(line)) continue

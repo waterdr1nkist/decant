@@ -1,6 +1,7 @@
 //! Editing photos: turning, cropping, resizing, light, hiding parts, a mark on top, and taking the background away.
 
 use crate::edit::{Enlarge, How};
+use crate::erase;
 use crate::frames;
 use crate::images::{self, Picture};
 use crate::pdf::Area;
@@ -62,6 +63,9 @@ pub struct Stroke {
     /// Squares instead of a blur.
     #[serde(default)]
     pub pixels: bool,
+    /// Takes away what's under it instead of hiding it. See erase.rs.
+    #[serde(default)]
+    pub erase: Option<How>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -97,6 +101,8 @@ pub fn make(src: &Path, e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     // The background is found in the whole photo as it came, where there's the most to go on.
     let mask = e.back.is_some().then(|| outline(src, &image, e.detail, ctx)).transpose()?;
     ctx.check()?;
+    let image = erase::all(src, image, &e.hide, ctx)?;
+    ctx.check()?;
     let image = apply(image, e, mask.as_deref(), |i, g| {
         let times = if g.times >= 4 { 4 } else { 2 };
         ctx.check()?;
@@ -113,9 +119,9 @@ pub fn make(src: &Path, e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
 /// `grow` makes it larger, which may take an add-on.
 fn apply(mut image: DynamicImage, e: &Edit, mask: Option<&GrayImage>, grow: impl FnOnce(DynamicImage, Enlarge) -> Res<DynamicImage>) -> Res<DynamicImage> {
     // First, so that a blurred background can't show what was hidden.
-    if !e.hide.is_empty() {
+    if e.hide.iter().any(|s| s.erase.is_none()) {
         let mut on = image.to_rgba8();
-        for s in &e.hide { hide(&mut on, s); }
+        for s in e.hide.iter().filter(|s| s.erase.is_none()) { hide(&mut on, s); }
         image = if image.color().has_alpha() { on.into() } else { DynamicImage::ImageRgba8(on).to_rgb8().into() };
     }
     if e.exposure != 0.0 || e.brightness != 0.0 || e.contrast != 0.0 { image = relight(image, e); }
@@ -166,35 +172,44 @@ fn relight(mut image: DynamicImage, e: &Edit) -> DynamicImage {
 /// How coarse the squares or the blur are, in pixels. A wider brush is for something larger, which takes more to hide.
 fn coarse(w: u32, h: u32, size: f32) -> f32 { (w.max(h) as f32 / 64.0).max(size.clamp(0.005, 1.0) * w.min(h) as f32 / 3.0).max(2.0) }
 
-/// Makes what's under the brush unreadable. src/photo/draw.ts shows the same.
-fn hide(on: &mut RgbaImage, s: &Stroke) {
-    let (w, h) = on.dimensions();
-    let r = s.size.clamp(0.005, 1.0) * w.min(h) as f32 / 2.0;
+/// Half the brush's width, in pixels.
+pub fn radius(s: &Stroke, w: u32, h: u32) -> f32 { s.size.clamp(0.005, 1.0) * w.min(h) as f32 / 2.0 }
+/// A part of a photo near a stroke, and how far each of its pixels is from the middle of that stroke. Nothing if it's all outside.
+pub struct Near { pub x: u32, pub y: u32, pub w: u32, pub h: u32, pub far: Vec<f32> }
+/// `reach` is how far from the middle still matters. What's further may say any larger number.
+pub fn near(s: &Stroke, w: u32, h: u32, reach: f32) -> Option<Near> {
     let points: Vec<(f32, f32)> = s.points.iter().filter(|p| p[0].is_finite() && p[1].is_finite()).map(|p| (p[0].clamp(-1.0, 2.0) * w as f32, p[1].clamp(-1.0, 2.0) * h as f32)).collect();
     let span = |v: &dyn Fn(&(f32, f32)) -> f32, room: u32| {
         let (low, high) = points.iter().map(v).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v), b.max(v)));
-        ((low - r - 1.0).max(0.0) as u32, ((high + r + 1.0).max(0.0) as u32).min(room))
+        ((low - reach - 1.0).max(0.0) as u32, ((high + reach + 1.0).max(0.0) as u32).min(room))
     };
-    if points.is_empty() { return }
+    if points.is_empty() { return None }
     let ((x0, x1), (y0, y1)) = (span(&|p| p.0, w), span(&|p| p.1, h));
-    if x0 >= x1 || y0 >= y1 { return }
+    if x0 >= x1 || y0 >= y1 { return None }
     let (bw, bh) = (x1 - x0, y1 - y0);
-    // How much of each pixel the brush covers.
-    let mut cover = vec![0.0f32; (bw * bh) as usize];
+    let mut far = vec![f32::MAX; (bw * bh) as usize];
     for pair in points.windows(2).chain(if points.len() == 1 { Some(&points[..]) } else { None }) {
         let (a, b) = (pair[0], pair[pair.len() - 1]);
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
         let long = (dx * dx + dy * dy).max(1e-6);
-        let reach = |p: f32, q: f32, from: u32, to: u32| ((p.min(q) - r - 1.0).max(from as f32) as u32, ((p.max(q) + r + 2.0).max(0.0) as u32).min(to));
-        let ((ax, bx), (ay, by)) = (reach(a.0, b.0, x0, x1), reach(a.1, b.1, y0, y1));
+        let side = |p: f32, q: f32, from: u32, to: u32| ((p.min(q) - reach - 1.0).max(from as f32) as u32, ((p.max(q) + reach + 2.0).max(0.0) as u32).min(to));
+        let ((ax, bx), (ay, by)) = (side(a.0, b.0, x0, x1), side(a.1, b.1, y0, y1));
         for y in ay..by { for x in ax..bx {
             let (px, py) = (x as f32 + 0.5 - a.0, y as f32 + 0.5 - a.1);
             let k = ((px * dx + py * dy) / long).clamp(0.0, 1.0);
-            let c = (r + 0.5 - (px - k * dx).hypot(py - k * dy)).clamp(0.0, 1.0);
-            let had = &mut cover[((y - y0) * bw + x - x0) as usize];
-            *had = had.max(c);
+            let had = &mut far[((y - y0) * bw + x - x0) as usize];
+            *had = had.min((px - k * dx).hypot(py - k * dy));
         } }
     }
+    Some(Near { x: x0, y: y0, w: bw, h: bh, far })
+}
+
+/// Makes what's under the brush unreadable. src/photo/draw.ts shows the same.
+fn hide(on: &mut RgbaImage, s: &Stroke) {
+    let (w, h) = on.dimensions();
+    let r = radius(s, w, h);
+    let Some(Near { x: x0, y: y0, w: bw, h: bh, far }) = near(s, w, h, r) else { return };
+    let (x1, y1) = (x0 + bw, y0 + bh);
     let size = coarse(w, h, s.size);
     // What's there before the brush, with a margin: a blur reaches out, and squares start from the photo's corner.
     let (mx, my, step) = if s.pixels { let step = size.round() as u32; (x0 / step * step, y0 / step * step, step) } else { let m = (size * 3.0) as u32; (x0.saturating_sub(m), y0.saturating_sub(m), 0) };
@@ -214,7 +229,8 @@ fn hide(on: &mut RgbaImage, s: &Stroke) {
         imageops::resize(&imageops::blur(&small, size * k), part.width(), part.height(), FilterType::Triangle)
     };
     for y in y0..y1 { for x in x0..x1 {
-        let c = cover[((y - y0) * bw + x - x0) as usize];
+        // How much of this pixel the brush covers.
+        let c = (r + 0.5 - far[((y - y0) * bw + x - x0) as usize]).clamp(0.0, 1.0);
         if c == 0.0 { continue }
         let (s, p) = (soft.get_pixel(x - mx, y - my), on.get_pixel_mut(x, y));
         let a = (s[3] as u32).max(1);
@@ -517,15 +533,15 @@ mod tests {
     fn the_brush_hides_what_it_touches_and_nothing_else() {
         let was = photo().to_rgb8();
         for pixels in [false, true] {
-            let edit = Edit { hide: vec![Stroke { points: vec![[0.25, 0.5], [0.5, 0.5]], size: 0.3, pixels }], ..Default::default() };
+            let edit = Edit { hide: vec![Stroke { points: vec![[0.25, 0.5], [0.5, 0.5]], size: 0.3, pixels, erase: None }], ..Default::default() };
             let now = apply(photo(), &edit, None, |i, _| Ok(i)).unwrap().to_rgb8();
             // The brush is 60 pixels wide, from 80 to 160 along the middle.
             for (x, y) in [(80, 100), (120, 80), (120, 125), (160, 100), (55, 100)] { let v = now.get_pixel(x, y)[0]; assert!((90..=150).contains(&v), "{pixels} {x},{y}: {v}"); }
             for (x, y) in [(0, 0), (120, 65), (120, 135), (45, 100), (195, 100), (319, 199)] { assert_eq!(now.get_pixel(x, y), was.get_pixel(x, y), "{pixels} {x},{y}"); }
         }
         // A single tap, and one that runs off the photo.
-        for points in [vec![[0.5, 0.5]], vec![[0.9, 0.9], [1.4, 1.5]]] { assert_ne!(apply(photo(), &Edit { hide: vec![Stroke { points, size: 0.1, pixels: true }], ..Default::default() }, None, |i, _| Ok(i)).unwrap().to_rgb8(), was); }
-        for points in [vec![], vec![[f32::NAN, 0.5]], vec![[1.9, 1.9]]] { assert_eq!(apply(photo(), &Edit { hide: vec![Stroke { points, size: 0.1, pixels: false }], ..Default::default() }, None, |i, _| Ok(i)).unwrap().to_rgb8(), was); }
+        for points in [vec![[0.5, 0.5]], vec![[0.9, 0.9], [1.4, 1.5]]] { assert_ne!(apply(photo(), &Edit { hide: vec![Stroke { points, size: 0.1, pixels: true, erase: None }], ..Default::default() }, None, |i, _| Ok(i)).unwrap().to_rgb8(), was); }
+        for points in [vec![], vec![[f32::NAN, 0.5]], vec![[1.9, 1.9]]] { assert_eq!(apply(photo(), &Edit { hide: vec![Stroke { points, size: 0.1, pixels: false, erase: None }], ..Default::default() }, None, |i, _| Ok(i)).unwrap().to_rgb8(), was); }
     }
 
     /// Repeated marks are as far apart as their letters need, and an & is one letter. In XML it's five.

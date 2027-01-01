@@ -73,3 +73,18 @@ const stamp = (t: number) => {
 export function srt(lines: { from: number; to: number; text: string }[]): string {
   return lines.filter((l) => l.text.trim()).map((l, i, all) => `${i + 1}\r\n${stamp(l.from)} --> ${stamp(Math.max(l.from + 0.05, Math.min(l.to, all[i + 1]?.from ?? Infinity)))}\r\n${l.text.trim().replace(/\s*\n\s*/g, ' ')}\r\n\r\n`).join('')
 }
+
+/** A sentence is over, or somebody has stopped for breath. */
+export const stops = (last: Word, next: Pick<Word, 'from'>) => next.from - last.to > 0.6 || /[.!?…。！？]$/.test(last.text)
+/** Words as the sentences they make, each with its time. */
+export function sentences(words: readonly Word[]): { start: number; end: number; text: string }[] {
+  const out: Word[][] = []
+  for (const w of words) { const last = out.at(-1); if (last && !stops(last.at(-1)!, w)) last.push(w); else out.push([w]) }
+  return out.map((l) => ({ start: l[0].from, end: l.at(-1)!.to, text: l.map((w) => w.text).join(' ') }))
+}
+/** A text as words that share a stretch of time by how long they are. */
+export function spread(text: string, from: number, to: number): Word[] {
+  const all = text.trim().split(/\s+/).filter(Boolean), sum = all.reduce((a, w) => a + w.length + 1, 0)
+  let at = from
+  return all.map((w) => { const a = at; at += ((to - from) * (w.length + 1)) / sum; return { from: a, to: at, text: w } })
+}

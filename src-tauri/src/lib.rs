@@ -6,6 +6,7 @@ mod clips;
 mod denoise;
 mod docs;
 mod edit;
+mod erase;
 mod download;
 mod extras;
 mod faces;
@@ -21,11 +22,13 @@ mod looks;
 mod media;
 mod menu;
 mod mind;
+mod narrate;
 mod net;
 mod ocr;
 mod ort;
 mod outside;
 mod pdf;
+mod phones;
 mod photos;
 mod proc;
 mod rapid;
@@ -40,6 +43,7 @@ mod sound;
 mod speech;
 #[cfg(test)]
 mod tests;
+mod translate;
 mod updates;
 mod video;
 mod stems;
@@ -60,8 +64,8 @@ use tauri_plugin_opener::OpenerExt;
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "kind")]
 enum Work {
-    /// `enlarge` is for videos that become other videos.
-    Convert { src: PathBuf, target: String, quality: u8, #[serde(default)] model: String, #[serde(default)] enlarge: Option<edit::Enlarge> },
+    /// `enlarge` is for videos that become other videos, and `to` is the language that words are translated into.
+    Convert { src: PathBuf, target: String, quality: u8, #[serde(default)] model: String, #[serde(default)] enlarge: Option<edit::Enlarge>, #[serde(default)] to: Option<String> },
     Compress { src: PathBuf, options: media::Compress },
     Download { options: download::Download },
     /// Several photos into one PDF.
@@ -109,7 +113,24 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
         out_dir.map(Into::into).or_else(|| src.parent().map(Into::into)).ok_or_else(|| "Choose a folder to save in.".into())
     };
     match w {
-        Work::Convert { src, target, quality, model, enlarge } => {
+        Work::Convert { src, target, model, to: Some(to), .. } => {
+            if !src.exists() { return Err("This file was moved or deleted.".into()); }
+            let st = Staging::new(&beside(src)?)?;
+            let made = match formats::kind_of(src) {
+                Some(Kind::Audio | Kind::Video) => {
+                    let target = if target == "txt" { "txt" } else { "srt" };
+                    if to == "en" { speech::write_down(src, target, model, true, &st, ctx)? } else {
+                        let said = speech::write_down(src, target, model, true, &st, &ctx.stretch(0.0, 0.6))?;
+                        translate::file(&said, to, &st, &ctx.stretch(0.6, 1.0))?
+                    }
+                }
+                // It stays the kind of file it is.
+                _ => translate::file(src, to, &st, ctx)?,
+            };
+            ctx.check()?;
+            Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
+        }
+        Work::Convert { src, target, quality, model, enlarge, to: None } => {
             if !src.exists() { return Err("This file was moved or deleted.".into()); }
             let kind = formats::kind_of(src).ok_or_else(|| formats::why_not(src))?;
             if !formats::targets(src).contains(&target.as_str()) {
@@ -118,7 +139,7 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             let st = Staging::new(&beside(src)?)?;
             let made = match kind {
                 Kind::Image => vec![images::convert(src, target, *quality, &st, ctx)?],
-                Kind::Audio | Kind::Video if target == "srt" || target == "txt" => vec![speech::write_down(src, target, model, &st, ctx)?],
+                Kind::Audio | Kind::Video if target == "srt" || target == "txt" => vec![speech::write_down(src, target, model, false, &st, ctx)?],
                 // Nothing larger than 640 pixels goes into a GIF.
                 Kind::Video if enlarge.is_some() && target != "gif" && media::audio_args(target).is_none() => {
                     let room = st.path("larger");
@@ -465,7 +486,19 @@ fn find_speech(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, tra
 fn photo_find(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, text: bool) -> Res<Vec<pdf::Area>> { aside(&app, &jobs, id, |c| faces::find(&path, text, c)) }
 /// Every word that's said, and when.
 #[tauri::command(async)]
-fn hear_words(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, model: String, language: Option<String>) -> Res<Vec<edit::Word>> { aside(&app, &jobs, id, |c| speech::words(&path, track, &model, language.as_deref().unwrap_or("auto"), c)) }
+fn hear_words(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, model: String, language: Option<String>, english: Option<bool>) -> Res<Vec<edit::Word>> { aside(&app, &jobs, id, |c| speech::words(&path, track, &model, language.as_deref().unwrap_or("auto"), english == Some(true), c)) }
+/// What captions say, in another language. Back come as many texts, in the same order.
+#[tauri::command(async)]
+fn translate_lines(app: AppHandle, jobs: State<Jobs>, id: String, lines: Vec<translate::Line>, to: String) -> Res<Vec<String>> { aside(&app, &jobs, id, |c| translate::lines_to(&lines, &to, c)) }
+/// The voices Windows has, for reading something aloud without a download.
+#[tauri::command(async)]
+fn windows_voices() -> Vec<narrate::Own> { narrate::windows_voices() }
+/// Reads a text aloud into a sound file.
+#[tauri::command(async)]
+fn narrate_text(app: AppHandle, jobs: State<Jobs>, id: String, text: String, voice: String, speed: f32) -> Res<PathBuf> { aside(&app, &jobs, id, |c| narrate::make(&text, &voice, speed, c)) }
+/// What a photo looks like where the last of these strokes erased something.
+#[tauri::command(async)]
+fn erase_look(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, strokes: Vec<photos::Stroke>) -> Res<tauri::ipc::Response> { aside(&app, &jobs, id, |c| erase::look(&path, &strokes, c)).map(tauri::ipc::Response::new) }
 /// Says that an edit doesn't play these working copies any more.
 #[tauri::command(async)]
 fn let_go(paths: Vec<PathBuf>) { edit::let_go(&paths) }
@@ -757,6 +790,7 @@ pub fn run() {
             addons::set_home(&app.path().app_local_data_dir()?);
             addons::on_change({ let app = app.handle().clone(); move || { let _ = app.emit("addons", ()); } });
             edit::set_home(app.path().app_local_data_dir()?.join("edits"));
+            narrate::set_home(app.path().app_local_data_dir()?.join("voiceovers"));
             media::set_home(app.path().app_local_data_dir()?.join("colours"));
             recorder::listen(app.handle());
             if let Ok(d) = app.path().app_local_data_dir() { record::badge::keep_in(d.join("game-icons")); record::set_home(d.join("replay-buffer")); }
@@ -765,7 +799,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, picture_size, inspect, keep_from_originals, read_text_with, lan_status, lan_receive, lan_answer, lan_refuse, lan_look, lan_meet, lan_send, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folders, watch_clipboard, send_to_shown, show_send_to, recent_files, missing_tools, recipe_trouble, clip_markers,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, graphics_ready, colour_table, read_recipes, packs_list, pack_peek, pack_install, pack_remove, pack_font, downloader_version, thumbnail, remote_thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
-            photo_preview, remover_ready, forget_remover, addons_list, addons_place, addon_install, addon_remove, addon_verify, addons_move_dir, downloader_state, sound_wave, sound_level, sound_track, split_vocals, clean_voice, find_speech, photo_find, vocals_ready, forget_vocals, hear_words, let_go, edits_size, clear_edits, file_stamp, write_text, read_project, beside_games, hidden_details, plan_names, rename_files, sort_files, read_history, write_history, files_in, still_there, clip_library, clip_look, game_icon, recycle,
+            photo_preview, erase_look, translate_lines, windows_voices, narrate_text, remover_ready, forget_remover, addons_list, addons_place, addon_install, addon_remove, addon_verify, addons_move_dir, downloader_state, sound_wave, sound_level, sound_track, split_vocals, clean_voice, find_speech, photo_find, vocals_ready, forget_vocals, hear_words, let_go, edits_size, clear_edits, file_stamp, write_text, read_project, beside_games, hidden_details, plan_names, rename_files, sort_files, read_history, write_history, files_in, still_there, clip_library, clip_look, game_icon, recycle,
             recorder::record_sources, recorder::record_preview, recorder::stop_preview, recorder::watch_levels, recorder::recorder_status, recorder::game_rules, recorder::recording_soon, recorder::hold_keys, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::mark_moment, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_find, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])

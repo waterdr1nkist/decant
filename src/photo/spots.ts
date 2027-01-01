@@ -32,7 +32,9 @@ export function flick(hide: readonly Hidden[], kind: Kind, n: number, a: Area, w
   return hide.some((s) => s.spot === spot) ? hide.filter((s) => s.spot !== spot) : [...hide, { ...cover(a, w, h, pixels), spot }]
 }
 /** As the engine wants them. */
-export const plain = (hide: readonly Hidden[]): Stroke[] => hide.map(({ points, size, pixels }) => ({ points, size, pixels }))
+export const plain = (hide: readonly Hidden[]): Stroke[] => hide.map(({ points, size, pixels, erase }) => ({ points, size, pixels, ...(erase && { erase }) }))
+/** What has been erased so far, in turn, up to and including `last`. What's hidden has no part in that: it goes on top, whenever it was painted. */
+export const erasures = (hide: readonly Hidden[], last?: Hidden): Hidden[] => { const all = hide.filter((s) => s.erase); return last ? all.slice(0, all.indexOf(last) + 1) : all }
 
 /** Where a box in the photo as it came is on the picture as it's shown. The photo is mirrored first, then turned. */
 export function shown(a: Area, flip: boolean, turn: number): Area {

@@ -3,7 +3,7 @@
   import { tick } from 'svelte'
   import { local } from '../lang/index.svelte'
   import { api, precise } from '../lib/api'
-  import { ArrowLeft, ArrowRight, FolderOpen, Plus, Scissors, SquareSplitHorizontal, Trash2, Volume2, VolumeX } from '../look/icons'
+  import { ArrowLeft, ArrowRight, FolderOpen, MicVocal, Plus, Scissors, SquareSplitHorizontal, Trash2, Volume2, VolumeX } from '../look/icons'
   import { context, type Choice } from '../lib/ContextMenu.svelte'
   import { still } from '../lib/feel'
   import { sound } from '../look/sound'
@@ -14,7 +14,7 @@
   import type { Player } from './player.svelte'
   import Wave from './Wave.svelte'
   import { settings } from '../lib/settings.svelte'
-  let { edit, player, addSound }: { edit: Edit; player: Player; addSound: () => void } = $props()
+  let { edit, player, addSound, narrate }: { edit: Edit; player: Player; addSound: () => void; narrate: () => void } = $props()
 
   /** Room at both ends, so the handles and the marker never touch the edge. */
   const PAD = 14
@@ -217,7 +217,8 @@
         <i class="meter" style="--up:{meter(track)}"></i>
       </div>
     {/each}
-    <button class="more link" onclick={addSound}><Plus size={14} /><span>Add audio track</span></button>
+    <button class="more link" title="Add audio track" onclick={addSound}><Plus size={14} /><span class="clip">Add audio track</span></button>
+    <button class="more link" title="Generate voiceover" disabled={!!edit.busy} onclick={narrate}><MicVocal size={14} /><span class="clip">Generate voiceover</span></button>
   </div>
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
   <div class="scroller" dir="ltr" bind:this={scroller} bind:clientWidth={wide} onscroll={scrolled} onwheel={wheel}>
@@ -280,7 +281,7 @@
 </div>
 
 <style>
-  .time { --strip: 3.9em; --row: 3.3em; --said: 1.9em; --rule: 1.9em; --gap2: 5px; flex: none; display: grid; grid-template-columns: 9.5em minmax(0, 1fr); border-radius: calc(var(--round) * 1.3); background: var(--sunk); overflow: clip; container-type: inline-size; }
+  .time { --strip: 3.9em; --row: 3.3em; --said: 1.9em; --rule: 1.9em; --gap2: 5px; flex: none; display: grid; grid-template-columns: 10.6em minmax(0, 1fr); border-radius: calc(var(--round) * 1.3); background: var(--sunk); overflow: clip; container-type: inline-size; }
   .time.sound { --row: clamp(3.3em, 12vh, 6em); }
   /* Where the sound tracks start. */
   .time { --above: calc(var(--rule) + var(--gap2)); } .time.filmed { --above: calc(var(--rule) + var(--strip) + 2 * var(--gap2)); } .time.heard { --above: calc(var(--rule) + var(--said) + 2 * var(--gap2)); } .time.filmed.heard { --above: calc(var(--rule) + var(--strip) + var(--said) + 3 * var(--gap2)); }
@@ -304,7 +305,7 @@
   .head.on .name { font-weight: 650; } .head.on::before { content: ''; position: absolute; inset-inline-start: 0; inset-block: 18%; width: 3px; border-radius: 3px; background: var(--pour); }
   .head .icon { width: 2em; min-height: 2em; } .head.mute .name { color: var(--soft); }
   .meter { position: absolute; inset-inline-start: 12px; inset-inline-end: 10px; bottom: 5px; height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--calm) 55%, var(--warm) 82%, var(--hot) 97%); clip-path: inset(0 calc(100% - 100% * var(--up)) 0 0 round 4px); }
-  .more { display: flex; align-items: center; gap: 0.35em; align-self: start; margin-block: 2px 0; margin-inline: 10px 8px; font-size: 0.92em; white-space: nowrap; }
+  .more { display: flex; align-items: center; gap: 0.35em; align-self: start; margin-block: 2px 0; margin-inline: 10px 4px; max-width: calc(100% - 14px); font-size: 0.92em; white-space: nowrap; } .more :global(svg) { flex: none; }
   .piece { position: absolute; inset-block: 0; border-radius: calc(var(--round) * 0.6); overflow: clip; background: color-mix(in oklch, var(--pour) 13%, var(--surface)); box-shadow: inset 0 0 0 1px var(--line); }
   .extra .piece { background: color-mix(in oklch, oklch(0.7 0.1 var(--h2)) 20%, var(--surface)); }
   .glides .piece:not(.lifted) { transition: left 0.2s var(--settle), width 0.2s var(--settle); }

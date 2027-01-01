@@ -1,5 +1,6 @@
 import type { Keep, Kind, Work } from './api'
 import type { Tool } from './settings.svelte'
+import { spoken } from './tongues.ts'
 
 /** One thing Decant has made. `work` lets it be done again, and `back` puts old names back. */
 export type Past = { id: number; at: number; tool: Tool; name: string; outputs: string[]; note?: string; work?: Work & Keep; dir?: string | null; back?: [string, string][] }
@@ -23,8 +24,8 @@ export function described(w: Work | undefined, file?: { kind: Kind | null; size:
   const path = w && 'src' in w ? w.src : undefined
   const options = w?.kind === 'download' ? w.options : null
   return {
-    detail: { path, url: options?.url, ...(w?.kind === 'recipe' ? { recipe: w.name } : {}), ...(path && file ? { kind: file.kind ?? '', size: file.size, targets: file.targets } : {}) },
-    target: w?.kind === 'convert' ? w.target : w?.kind === 'recipe' ? (w.steps.findLast((s) => s.do === 'convert')?.target ?? path!.split('.').pop()!.toLowerCase()) : w?.kind === 'album' ? 'pdf' : options ? (options.audio ?? 'mp4') : '',
+    detail: { path, url: options?.url, ...(w?.kind === 'recipe' ? { recipe: w.name } : {}), ...(path && file ? { kind: file.kind ?? '', size: file.size, targets: w?.kind === 'convert' ? [...file.targets, ...spoken(path, file.kind)] : file.targets } : {}) },
+    target: w?.kind === 'convert' ? (w.to ? `${w.target}:${w.to}` : w.target) : w?.kind === 'recipe' ? (w.steps.findLast((s) => s.do === 'convert')?.target ?? path!.split('.').pop()!.toLowerCase()) : w?.kind === 'album' ? 'pdf' : options ? (options.audio ?? 'mp4') : '',
     part: options?.part ?? null,
   }
 }

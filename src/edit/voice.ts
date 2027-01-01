@@ -40,3 +40,13 @@ export const cleaned = (keep: string, clean: string | undefined) => (clean ? `${
 export function best(made: Record<string, string>, track: number, keep: string, clean: string | undefined): string {
   return [cleaned(keep, clean), keep].find((k) => `${track} ${k}` in made) ?? 'all'
 }
+
+/** The add-on's voices, as narrate.rs has them, and what people call them. They all read English. */
+export const NARRATORS: Record<'American' | 'British', [id: string, name: string][]> = {
+  American: [['af_heart', 'Heart'], ['af_bella', 'Bella'], ['af_nicole', 'Nicole'], ['am_michael', 'Michael'], ['am_fenrir', 'Fenrir'], ['am_puck', 'Puck']],
+  British: [['bf_emma', 'Emma'], ['bm_george', 'George'], ['bm_fable', 'Fable']],
+}
+/** Whether that's one of them. Every other voice belongs to Windows. */
+export const learnt = (voice: string) => Object.values(NARRATORS).flat().some(([id]) => id === voice)
+/** The voice somebody used last, as long as it's still there. */
+export const voiceOr = (voice: string, own: readonly { id: string }[]) => (learnt(voice) || own.some((v) => v.id === voice) ? voice : 'af_heart')

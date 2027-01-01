@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { merge, pauses, slice, span, srt, type Range } from '../src/edit/cuts.ts'
+import { merge, pauses, sentences, slice, span, spread, srt, type Range } from '../src/edit/cuts.ts'
 
 const clip = (id: number, start: number, end: number) => ({ id, path: `${id}.mp4`, start, end })
 const word = (from: number, to: number, text = 'word') => ({ from, to, text })
@@ -56,4 +56,20 @@ test('quiet is as long as it lasts on screen', () => {
   const words = [word(0, 1), word(2, 3)]
   assert.deepEqual(pauses([{ start: 0, end: 4, words }]), [], 'one second isn’t enough')
   assert.deepEqual(pauses([{ start: 0, end: 4, speed: 0.5, words }]), [[2.2, 3.8]], 'but at half speed it’s two')
+})
+
+test('captions are translated by the sentence, and each keeps its time', () => {
+  const w = (from: number, to: number, text: string) => ({ from, to, text })
+  const words = [w(1, 1.4, 'Hello'), w(1.4, 2, 'there.'), w(2, 2.5, 'Look'), w(2.5, 3, 'at'), w(3.2, 4, 'this'), w(5, 6, 'now')]
+  // The end of a sentence, and a pause longer than a breath.
+  assert.deepEqual(sentences(words), [{ start: 1, end: 2, text: 'Hello there.' }, { start: 2, end: 4, text: 'Look at this' }, { start: 5, end: 6, text: 'now' }])
+  assert.deepEqual(sentences([]), [])
+  const said = spread('  ¡Hola a   todos! ', 1, 2)
+  assert.deepEqual(said.map((x) => x.text), ['¡Hola', 'a', 'todos!'])
+  assert.equal(said[0].from, 1)
+  assert.ok(Math.abs(said.at(-1)!.to - 2) < 1e-9)
+  // Nothing between them, and longer words for longer.
+  assert.ok(said.every((x, i) => x.to > x.from && (!i || x.from === said[i - 1].to)))
+  assert.ok(said[2].to - said[2].from > said[1].to - said[1].from)
+  assert.deepEqual(spread(' ', 1, 2), [])
 })

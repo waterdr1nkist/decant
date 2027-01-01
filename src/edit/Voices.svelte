@@ -2,10 +2,11 @@
   // What's said, line by line. Found on this PC, and every word can be corrected.
   import { save as saveAs } from '@tauri-apps/plugin-dialog'
   import { lang, t } from '../lang/index.svelte'
+  import { toGet } from '../lib/addon'
   import { addons } from '../lib/addons.svelte'
   import { api, folderOf, precise } from '../lib/api'
   import { app, askGpu, say } from '../lib/app.svelte'
-  import { Captions, ChevronDown, FileText, LoaderCircle, MicVocal, RefreshCw, Scissors, X } from '../look/icons'
+  import { Captions, ChevronDown, FileText, Languages, LoaderCircle, MicVocal, RefreshCw, Scissors, X } from '../look/icons'
   import { settings } from '../lib/settings.svelte'
   import { said, type Edit } from './edit.svelte'
   import { LARGEST, LOOKS, PLACES, SMALLEST, type Look, type Place } from './style'
@@ -17,7 +18,8 @@
   /** What makes it quicker on this PC, if it isn't here yet. */
   const faster = $derived(app.gpu && addons.known && !addons.has('whisper-vulkan') ? addons.of('whisper-vulkan') : undefined)
   const coming = $derived(addons.going['whisper-vulkan'])
-  const busy = $derived(edit.busy?.text === 'Transcribing')
+  const translating = $derived(edit.busy?.text === 'Translating')
+  const busy = $derived(translating || edit.busy?.text === 'Transcribing')
   const now = $derived(edit.lines.findLastIndex((l) => l.from <= edit.now + 0.01))
   let list = $state<HTMLElement>()
   $effect(() => { const el = list?.children[now] as HTMLElement | undefined; if (edit.playing && el) list!.scrollTo({ top: el.offsetTop - list!.clientHeight / 2, behavior: 'smooth' }) })
@@ -33,6 +35,19 @@
     if (!(await edit.listen(redo, track === '' ? null : +track))) return
     again = false
     if (!redo && edit.kind === 'video' && edit.lines.length) edit.captions = true
+  }
+  /** In a low window they'd open below what can be seen. */
+  const shown = (el: HTMLElement) => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  /** The choices for translating are open. */
+  let moving = $state(false)
+  const INTO = ['en', 'es', 'fr', 'de']
+  const into = $derived(INTO.includes(settings.translateTo) ? settings.translateTo : 'es')
+  /** What still has to be downloaded for that, in millions of bytes. English takes the fast speech model. */
+  const fetches = $derived.by(() => { const a = addons.of(into === 'en' ? 'whisper-fast' : `translate-en-${into}`); return a && addons.known && (!a.installed || toGet(a, addons.all).also.length) ? Math.round((toGet(a, addons.all).size - (a.installed ? a.size : 0)) / 1e6) : 0 })
+  async function translate() {
+    if (!(await edit.translate(into, track === '' ? null : +track))) return
+    moving = false
+    say('Captions translated.', false, { label: 'Undo', go: () => edit.undo() })
   }
   // What the speech model knows, by code.
   const CODES = 'af|ar|az|be|bg|bn|bs|ca|cs|cy|da|de|el|en|es|et|eu|fa|fi|fr|gl|gu|he|hi|hr|hu|hy|id|is|it|ja|ka|kk|km|kn|ko|lo|lt|lv|mk|ml|mn|mr|ms|my|ne|nl|no|pa|pl|pt|ro|ru|si|sk|sl|so|sq|sr|sv|sw|ta|te|th|tl|tr|uk|ur|uz|vi|yi|yo|zh'.split('|')
@@ -59,7 +74,7 @@
     {#if edit.kind === 'video' && !busy && edit.captions}{@render style()}{/if}
   {/if}
   {#if busy}
-    <div class="wait"><LoaderCircle size={22} class="spin" /><p>{model && !model.ready ? 'Getting the speech model' : 'Listening for voices'}</p>
+    <div class="wait"><LoaderCircle size={22} class="spin" /><p>{translating ? t(edit.busy?.note || 'Translating captions') : model && !model.ready ? 'Getting the speech model' : 'Listening for voices'}</p>
       <progress value={edit.busy?.progress ?? undefined} max="1"></progress><button class="btn" onclick={() => edit.stop()}>Cancel</button></div>
   {:else if !edit.heard || left}
     <div class="wait">
@@ -73,9 +88,20 @@
     <div class="do">
       <button class="btn" disabled={!edit.lines.length} title="Cuts out every silence between words that’s longer than 1.2 seconds." onclick={trim}><Scissors size={15} />Trim pauses (&gt;1.2 s)</button>
       <button class="btn" disabled={!edit.lines.length} title="Saves the captions as a subtitle file, with your corrections." onclick={exportSrt}><FileText size={15} />Export .SRT</button>
-      <button class="btn" aria-expanded={again} onclick={() => (again = !again)}><RefreshCw size={15} />Re-transcribe</button>
+      <button class="btn" aria-expanded={again} onclick={() => { again = !again; moving = false }}><RefreshCw size={15} />Re-transcribe</button>
+      <button class="btn" aria-expanded={moving} disabled={!edit.lines.length} onclick={() => { moving = !moving; again = false }}><Languages size={15} />Translate captions…</button>
     </div>
-    {#if again}<div class="again">
+    {#if moving}<div class="again" {@attach shown}>
+      <div class="how">
+        <label>Translate into<select value={into} onchange={(e) => (settings.translateTo = e.currentTarget.value)}>{#each INTO as code}<option value={code}>{tongues.find((x) => x[0] === code)?.[1] ?? code}</option>{/each}</select></label>
+        {#if into === 'en' && own.length > 1}{@render from()}{/if}
+      </div>
+      <p class="soft">{into === 'en' ? 'Listens again and writes down in English what’s said, whatever the language.' : 'This translates from English. If the captions are in another language, translate them into English first.'}</p>
+      <p class="soft">This replaces the lines below, and your corrections with them. Undo brings them back.</p>
+      {#if fetches}<small class="soft">Needs a one-time download of {fetches} MB.</small>{/if}
+      <button class="btn pour" disabled={!!edit.busy} onclick={translate}><Languages size={17} />Translate</button>
+    </div>{/if}
+    {#if again}<div class="again" {@attach shown}>
       {@render how()}
       <p class="soft">This replaces the lines below, and your corrections with them. Undo brings them back.</p>
       {#if model && !model.ready}<small class="soft">Needs a one-time download of {model.mb} MB.</small>{/if}
@@ -116,10 +142,11 @@
     </div>{/if}
   </div>
 {/snippet}
+{#snippet from()}<label>Audio track<select bind:value={track}><option value="">Auto</option>{#each own as x, i (x.key)}<option value={String(i)}>{t(x.name)}</option>{/each}</select></label>{/snippet}
 {#snippet how()}
   <div class="how">
     <label>Accuracy<select bind:value={settings.speech}><option value="fast">Fast</option><option value="accurate">Accurate</option></select></label>
-    {#if own.length > 1}<label>Audio track<select bind:value={track}><option value="">Auto</option>{#each own as x, i (x.key)}<option value={String(i)}>{t(x.name)}</option>{/each}</select></label>{/if}
+    {#if own.length > 1}{@render from()}{/if}
     <label>Language<select bind:value={settings.spoken}><option value="auto">Auto</option>{#each tongues as [code, name] (code)}<option value={code}>{name}</option>{/each}</select></label>
   </div>
 {/snippet}

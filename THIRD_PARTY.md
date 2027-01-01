@@ -40,6 +40,12 @@ Smooth slow motion isn't included. If you choose it, Decant downloads [rife-ncnn
 
 Both tools have [ncnn](https://github.com/Tencent/ncnn) (BSD-3-Clause, Tencent), [glslang](https://github.com/KhronosGroup/glslang) (BSD-3-Clause and others, Khronos Group and others) and [libwebp](https://chromium.googlesource.com/webm/libwebp) (BSD-3-Clause, Google) inside them, and come with Microsoft's `vcomp140.dll`, which Visual C++ programs may pass on.
 
+The magic eraser isn't included. If you choose it, Decant downloads [LaMa](https://github.com/advimman/lama) (Apache-2.0, Roman Suvorov and others, Samsung Research), converted to ONNX by [Carve](https://huggingface.co/Carve/LaMa-ONNX) (Apache-2.0), and the Modern AI Runtime, which runs it.
+
+The translators aren't included. If you choose one, Decant downloads [OPUS-MT](https://github.com/Helsinki-NLP/Opus-MT) from English to Spanish, French or German, made by the Language Technology Research Group at the University of Helsinki (Jörg Tiedemann and others) from the [OPUS](https://opus.nlpl.eu/) collection. The [Spanish](https://huggingface.co/onnx-community/opus-mt-en-es), [French](https://huggingface.co/onnx-community/opus-mt-en-fr) and [German](https://huggingface.co/onnx-community/opus-mt-en-de) ones were converted to ONNX and made smaller by the ONNX Community, and are shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Modern AI Runtime runs them.
+
+The AI narrator isn't included. If you choose it, Decant downloads [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0, hexgrad), converted to ONNX by the [ONNX Community](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), nine of its voices, and the English pronunciation dictionaries of [Misaki](https://github.com/hexgrad/misaki) (Apache-2.0, hexgrad). The Modern AI Runtime runs it. Decant works out how words are said with those dictionaries and rules of its own (`src-tauri/src/phones.rs`), so no eSpeak NG or other GPL code is in it or downloaded by it.
+
 Decant checks that each of these is the right file, and isn't made or endorsed by any of their makers.
 
 The film colours in Edit video and the styles Blueprint, CRT Terminal and E-Ink were made for Decant, and are yours to use under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).

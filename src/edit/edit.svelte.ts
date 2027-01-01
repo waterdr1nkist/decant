@@ -5,7 +5,7 @@ import { api, fileName, type Area, type JobUpdate, type Word, type Work } from '
 import { say, type Job } from '../lib/app.svelte'
 import { settings } from '../lib/settings.svelte'
 import type { Draft } from './drafts.svelte'
-import { pace, pauses, SHORT, slice, span, srt, type Range } from './cuts'
+import { pace, pauses, sentences, SHORT, slice, span, spread, srt, stops, type Range } from './cuts'
 import { PLAIN, type Style } from './style'
 import { around, nearest, next as following, placed } from '../clips/marks'
 import { type Shape } from '../lib/crop'
@@ -175,7 +175,7 @@ export class Edit {
         if (mid < c.start || mid >= c.end) return end()
         const last = said.at(-1)?.w, from = when(Math.max(w.from, c.start))
         // A pause or the end of a sentence always starts a new line.
-        if (last && (from - last.to > 0.6 || /[.!?…。！？]$/.test(last.text))) end()
+        if (last && stops(last, { from })) end()
         said.push({ w: { ...w, from, to: when(Math.min(w.to, c.end)) }, n })
       })
       end()
@@ -190,10 +190,7 @@ export class Edit {
     const path = line.source.path, words = this.#words[path]
     if (!words || text.trim() === said(line)) return
     const old = words.slice(line.first, line.first + line.words.length)
-    const fresh = text.trim().split(/\s+/).filter(Boolean)
-    const from = old[0].from, all = fresh.reduce((a, w) => a + w.length + 1, 0), long = old.at(-1)!.to - from
-    let at = from
-    const now = [...words.slice(0, line.first), ...fresh.map((w) => { const a = at; at += (long * (w.length + 1)) / all; return { from: a, to: at, text: w } }), ...words.slice(line.first + old.length)]
+    const now = [...words.slice(0, line.first), ...spread(text, old[0].from, old.at(-1)!.to), ...words.slice(line.first + old.length)]
     this.do(() => (this.#words = { ...this.#words, [path]: now }))
   }
   /**
@@ -213,6 +210,35 @@ export class Edit {
     }
     if (again && Object.keys(fresh).length) this.do(() => (this.#words = { ...this.#words, ...fresh }))
     return true
+  }
+  /**
+   * Puts the captions into another language, as one change. English is heard afresh from what's spoken. Every other language is translated from the
+   * captions as they are, corrections too, and each sentence keeps its time.
+   */
+  async translate(to: string, row: number | null = null) {
+    const fresh: Words = {}
+    for (const path of new Set(this.#data.clips.map((c) => c.path))) {
+      const s = this.sources[path], words = this.#words[path]
+      if (!words?.length) continue
+      if (to === 'en') {
+        const from = (row === null ? undefined : s.tracks[row]) ?? s.tracks.find((t) => t.name === 'Microphone')
+        const found = await this.#slow('Translating', (id) => api.hearWords(id, path, from?.index ?? 0, settings.speech, settings.spoken, true))
+        if (!found) return false
+        fresh[path] = found
+      } else {
+        const all = sentences(words), now = await this.#slow('Translating', (id) => api.translateLines(id, all, to))
+        if (!now) return false
+        fresh[path] = all.flatMap((l, i) => spread(now[i] ?? '', l.start, l.end))
+      }
+    }
+    if (!Object.keys(fresh).length) return false
+    this.do(() => (this.#words = { ...this.#words, ...fresh }))
+    return true
+  }
+  /** Has a script read aloud, and puts it on a track of its own. */
+  async narrate(text: string, voice: string, speed: number) {
+    const path = await this.#slow('Generating voiceover', (id) => api.narrate(id, text, voice, speed))
+    if (path) await this.add([{ path, name: fileName(path) }], 'track')
   }
   /** What was found out for the first time isn't a change somebody made, so undoing the last one doesn't forget it. */
   #learn(words: Words) {

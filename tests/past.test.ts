@@ -20,6 +20,9 @@ test('what cannot be read is left out', () => {
 test('repeating gives the row all it needs to try again', () => {
   const file = { kind: 'image' as const, size: 12, targets: ['jpg', 'webp'] }
   assert.deepEqual(described({ kind: 'convert', src: 'C:\\a.png', target: 'webp', quality: 80, model: '' }, file), { detail: { path: 'C:\\a.png', url: undefined, kind: 'image', size: 12, targets: ['jpg', 'webp'] }, target: 'webp', part: null })
+  // One that was translated is in another language again, and can still become anything else.
+  const film = described({ kind: 'convert', src: 'C:\\film.srt', target: 'srt', to: 'es', quality: 80, model: '' }, { kind: 'subtitle', size: 12, targets: ['vtt', 'txt'] })
+  assert.deepEqual([film.target, film.detail.targets], ['srt:es', ['vtt', 'txt', 'srt:es', 'srt:fr', 'srt:de']])
   const d = { url: 'https://a.b/c', audio: null, maxHeight: null, subtitles: false, part: [60, null] as [number, number | null] }
   assert.deepEqual(described({ kind: 'download', options: d }), { detail: { path: undefined, url: 'https://a.b/c' }, target: 'mp4', part: [60, null] })
   assert.equal(described({ kind: 'download', options: { ...d, audio: 'm4a' } }).target, 'm4a')

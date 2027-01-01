@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { slice } from '../src/edit/cuts.ts'
-import { best, CLEAN, cleaned, cleanOf, deadAir, type Span } from '../src/edit/voice.ts'
+import { best, CLEAN, cleaned, cleanOf, deadAir, learnt, NARRATORS, voiceOr, type Span } from '../src/edit/voice.ts'
 
 const near = (got: number[][], want: number[][]) => assert.deepEqual(got.map((r) => r.map((v) => Math.round(v * 1000) / 1000)), want)
 const said = (...all: [number, number][]): Span[] => all.map(([from, to]) => ({ from, to }))
@@ -48,4 +49,18 @@ test('a track is heard as close to what was asked for as there is', () => {
   // Another track, or a clip that came later: as it came.
   assert.equal(best(made, 2, 'music ai', 'ai 70'), 'all')
   assert.equal(best({}, 0, 'all', undefined), 'all')
+})
+
+test('the voices to choose from are the ones the engine has', () => {
+  const engine = /const VOICES: &\[&str\] = &\[([^\]]+)\]/.exec(readFileSync('src-tauri/src/narrate.rs', 'utf8'))![1].match(/\w+/g)
+  assert.deepEqual(Object.values(NARRATORS).flat().map(([id]) => id), engine)
+  // The first letter is the accent.
+  assert.ok(NARRATORS.American.every(([id]) => id[0] === 'a') && NARRATORS.British.every(([id]) => id[0] === 'b'))
+})
+test('a voice that’s gone makes way for one that’s there', () => {
+  const own = [{ id: 'HKEY_LOCAL_MACHINE\\Hazel' }]
+  assert.equal(voiceOr('bf_emma', own), 'bf_emma')
+  assert.equal(voiceOr(own[0].id, own), own[0].id)
+  assert.equal(voiceOr(own[0].id, []), 'af_heart')
+  assert.ok(learnt('am_puck') && !learnt(own[0].id) && !learnt(''))
 })

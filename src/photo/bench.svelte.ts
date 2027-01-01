@@ -1,11 +1,11 @@
 import { listen } from '@tauri-apps/api/event'
 import { lacks } from '../lib/addon'
-import { api, picture, type Area, type Cut, type JobUpdate } from '../lib/api'
+import { api, patchOf, picture, type Area, type Cut, type JobUpdate, type Stroke } from '../lib/api'
 import { say } from '../lib/app.svelte'
 import { getOcr } from '../lib/ocr.svelte'
 import { Reel } from '../lib/reel.svelte'
 import { boxFor, onItsSide, type Shape } from '../lib/crop'
-import { hideAll, type Hidden, type Kind } from './spots'
+import { erasures, hideAll, plain, type Hidden, type Kind } from './spots'
 import { isLit, type Light } from './tone'
 
 /** Everything that's done to one photo. It's never changed, only replaced, so the steps to undo are the looks it had. */
@@ -14,6 +14,9 @@ export type Look = Light & {
   flip: boolean; turn: number; shape: Shape; crop: Area | null; hide: readonly Hidden[]
 }
 const FRESH: Look = { flip: false, turn: 0, shape: 'whole', crop: null, hide: [], exposure: 0, brightness: 0, contrast: 0 }
+
+/** What goes where something was erased, as fractions of the photo. */
+export type Patch = Area & { img: ImageBitmap | null }
 
 let next = 1
 export class Photo {
@@ -34,6 +37,8 @@ export class Photo {
   stops = $state(false)
   /** Where the faces are, and the lines of text, once somebody has asked. */
   found = $state.raw<Partial<Record<Kind, Area[]>>>({})
+  /** What each stroke of the eraser left. A stroke is always worked out on the ones before it, and those never change, so this stays true through undo and redo. */
+  patches = $state.raw<ReadonlyMap<Stroke, Patch>>(new Map())
   /** Closed for good. Whatever is still on its way is thrown away. */
   #gone = false
   /** It couldn't be opened, so it isn't tried again and again. */
@@ -86,7 +91,7 @@ export class Photo {
     this.#broken = false
     try {
       const stamp = (await api.fileStamp(this.path).catch(() => null))?.join() ?? ''
-      if (stamp !== this.#stamp) { this.forget(); this.found = {} }
+      if (stamp !== this.#stamp) { this.forget(); this.found = {}; this.#unpatch() }
       this.#stamp = stamp
       const p = picture(await api.photoPreview(this.#job, this.path, null)), img = await createImageBitmap(p.blob)
       if (this.#gone) img.close(); else this.pic = { w: p.w, h: p.h, img }
@@ -102,6 +107,27 @@ export class Photo {
       const img = await createImageBitmap(picture(await api.photoPreview(this.#job, this.path, how)).blob)
       if (this.#gone) img.close(); else { this.alone?.close(); this.alone = img; this.how = how; keep(this) }
     } catch (e) { if (!this.#gone) this.trouble = String(e) === 'cancelled' ? 'Cancelled' : String(e) } finally { this.wait = ''; this.stops = false }
+  }
+  /** A stroke of the eraser that hasn't been worked out yet. */
+  get unfinished() { return erasures(this.#look.hide).find((s) => !this.patches.has(s)) }
+  /** Works out what's behind it. If that can't be done, the stroke goes again. */
+  async erase() {
+    const s = this.unfinished
+    if (!s || this.wait || !this.pic || this.#held) return
+    this.wait = 'Erasing'
+    this.stops = true
+    try {
+      const { blob, ...at } = patchOf(await api.eraseLook(this.#job, this.path, plain(erasures(this.#look.hide, s)))), img = blob && (await createImageBitmap(blob))
+      if (this.#gone) img?.close(); else this.patches = new Map([...this.patches, [s, { ...at, img }]])
+    } catch (e) {
+      if (this.#gone) return
+      // Out of every step, so that neither undo nor redo brings it back.
+      const less = (l: Look): Look => (l.hide.includes(s) ? { ...l, hide: l.hide.filter((x) => x !== s) } : l)
+      this.#look = less(this.#look)
+      this.#past = this.#past.map(less).filter((l, i, all) => JSON.stringify(l) !== JSON.stringify(all[i + 1] ?? this.#look))
+      this.#future = this.#future.map(less)
+      if (String(e) !== 'cancelled') say(String(e), true)
+    } finally { this.wait = ''; this.stops = false }
   }
   /** Finds faces or text and hides them all. Every one of them can be shown again. `lost` is called when that couldn't be done, and `again` once what was missing has been downloaded. */
   async find(kind: Kind, pixels: boolean, lost: () => void, again: () => void) {
@@ -123,7 +149,8 @@ export class Photo {
   /** Lets go of the picture while another photo is on the bench. */
   drop() { this.pic?.img.close(); this.pic = null }
   forget() { this.alone?.close(); this.alone = null }
-  end() { this.#gone = true; if (this.wait) this.stop(); this.drop(); this.forget() }
+  #unpatch() { for (const p of this.patches.values()) p.img?.close(); this.patches = new Map() }
+  end() { this.#gone = true; if (this.wait) this.stop(); this.drop(); this.forget(); this.#unpatch() }
 }
 /** The cut-outs found last stay, so going back to a photo doesn't find its subject again. */
 let cutOuts: Photo[] = []

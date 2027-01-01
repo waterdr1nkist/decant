@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { t } from '../lang/index.svelte'
-  import { EyeOff, FlipVertical2, ScanFace, Type, Plus, Redo2, RotateCcw, RotateCw, SquareSplitHorizontal, Undo2, X, ZoomIn, ZoomOut } from '../look/icons'
+  import { Eraser, EyeOff, FlipVertical2, ScanFace, Type, Plus, Redo2, RotateCcw, RotateCw, SquareSplitHorizontal, Undo2, X, ZoomIn, ZoomOut } from '../look/icons'
   import { mb, toGet } from '../lib/addon'
   import { addons } from '../lib/addons.svelte'
   import { api, type Cut, type PhotoEdit, type Stroke } from '../lib/api'
@@ -17,7 +17,7 @@
   import Thumb from '../lib/Thumb.svelte'
   import { bench, type Photo } from '../photo/bench.svelte'
   import { draw } from '../photo/draw'
-  import { flick, hideAll, plain, showAll, shown, tag, type Kind } from '../photo/spots'
+  import { erasures, flick, hideAll, plain, showAll, shown, tag, type Kind } from '../photo/spots'
   import { back } from '../photo/tone'
   import { ratioOf, SHAPES, type Shape } from '../lib/crop'
   import { letter } from '../lib/keynames'
@@ -96,9 +96,16 @@
     brush.pixels = pixels
     if (p && spots && count) p.put({ hide: p.look.hide.map((s) => (s.spot?.startsWith(`${spots} `) ? { ...s, pixels } : s)) })
   }
-  const byHand = () => { spots = ''; brush.on = true }
-  /** The brush that hides things, and where it is. */
-  let brush = $state({ on: false, pixels: false, size: 8 })
+  const byHand = () => { spots = ''; brush.on = true; brush.erase = false }
+  /** The brush that hides things, or erases them, and where it is. */
+  let brush = $state({ on: false, erase: false, pixels: false, size: 8 })
+  const eraser = $derived(addons.of('magic-eraser'))
+  const fetching = $derived(addons.going['magic-eraser'])
+  /** The magic eraser has to be downloaded first, or done without. */
+  const blunt = $derived(brush.on && brush.erase && o.eraser === 'ai' && addons.known && !addons.has('magic-eraser'))
+  function wipe() { if (brush.on && brush.erase) { brush.on = false; return } spots = ''; before = false; brush.on = brush.erase = true }
+  // A stroke is worked out when it's finished, and again if the file has changed since.
+  $effect(() => { const now = p; if (now?.pic && !now.wait && now.unfinished) untrack(() => void now.erase()) })
   let tip = $state<{ x: number; y: number } | null>(null)
   let frame = $state<HTMLElement>()
   let drag: { x: number; y: number; from: { x: number; y: number } } | null = null
@@ -108,12 +115,14 @@
   function press(e: PointerEvent) {
     if (!p?.pic || !frame || before || (e.target as Element).closest('.wait, .spot')) return
     const painting = brush.on && e.button === 0
+    // One after another: each goes by what the last one left.
+    if (painting && brush.erase && (blunt || p.wait)) return
     if (!painting && (zoom === 1 || e.button > 1)) return
     e.preventDefault()
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
     if (!painting) { drag = { x: e.clientX, y: e.clientY, from: { ...shift } }; return }
     p.hold()
-    stroke = { points: [back(spot(e), p.look.flip, p.look.turn)], size: brush.size / 100, pixels: brush.pixels }
+    stroke = { points: [back(spot(e), p.look.flip, p.look.turn)], size: brush.size / 100, pixels: !brush.erase && brush.pixels, ...(brush.erase && { erase: o.eraser }) }
     p.put({ hide: [...p.look.hide, stroke] })
   }
   function move(e: PointerEvent) {
@@ -128,7 +137,7 @@
     stroke = { ...stroke, points: [...stroke.points, at] }
     p.put({ hide: [...p.look.hide.slice(0, -1), stroke] })
   }
-  function lift() { drag = null; if (stroke) { stroke = null; p?.release() } }
+  function lift() { drag = null; if (stroke) { stroke = null; p?.release(); void p?.erase() } }
 
   function keys(e: KeyboardEvent) {
     const on = e.target as Element
@@ -144,7 +153,8 @@
     if (key === '+' || key === '=') closer(1.4)
     else if (key === '-') closer(1 / 1.4)
     else if (key === '0') unzoom()
-    else if (key === 'b') { if (brush.on) brush.on = false; else byHand() }
+    else if (key === 'b') { if (brush.on && !brush.erase) brush.on = false; else byHand() }
+    else if (key === 'e') wipe()
     else if (key === 'escape') { if (brush.on) brush.on = false; else spots = '' }
   }
   const LIGHT = [['exposure', 'Exposure', 3, 0.1], ['brightness', 'Brightness', 100, 1], ['contrast', 'Contrast', 100, 1]] as const
@@ -219,6 +229,7 @@
     if (!changed.length) return say('Nothing to save yet. Rotate, crop or change a setting first.')
     if (o.back !== 'keep' && !cutting) return say('Download the background remover first, or set Background to Original.')
     // The add-on may have been removed since it was chosen. Nothing's downloaded without asking.
+    if (changed.some((x) => erasures(x.look.hide).some((s) => s.erase === 'ai'))) { await addons.refresh(); if (!addons.has('magic-eraser')) return say('Download the magic eraser first, or undo what it erased.') }
     if (o.larger && o.how === 'ai') { const how = await better!.way('upscaler'); if (!how) return; o.how = how }
     for (const x of changed) {
       const job = new Job('photo', x.name, { path: x.path, kind: 'image' })
@@ -248,7 +259,8 @@
           <button class="btn" title="Flip horizontally" onclick={() => p.mirror()}><FlipVertical2 size={16} />Flip</button>
           <label>Crop<select value={p.look.shape} disabled={!p.pic} onchange={(e) => p.setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>
           {#if p.crop && bench.all.length > 1}<button class="link" onclick={everywhere}>Apply crop to all</button>{/if}
-          <button class="btn" title="Brush over faces, names or numbers to hide them (B)" aria-pressed={brush.on} disabled={!p.pic} onclick={() => { if (brush.on) brush.on = false; else byHand() }}><EyeOff size={16} />Privacy brush</button>
+          <button class="btn" title="Brush over faces, names or numbers to hide them (B)" aria-pressed={brush.on && !brush.erase} disabled={!p.pic} onclick={() => { if (brush.on && !brush.erase) brush.on = false; else byHand() }}><EyeOff size={16} />Privacy brush</button>
+          <button class="btn" title="Brush over something to take it out of the photo (E)" aria-pressed={brush.on && brush.erase} disabled={!p.pic} onclick={wipe}><Eraser size={16} />Erase</button>
           <button class="btn" title="Find faces and hide them" aria-pressed={spots === 'faces'} disabled={!p.pic} onclick={() => look('faces')}><ScanFace size={16} />Blur faces</button>
           <button class="btn" title="Find text and hide it" aria-pressed={spots === 'text'} disabled={!p.pic} onclick={() => look('text')}><Type size={16} />Blur text</button>
           <button class="btn" title="Show the photo as it was. You can also hold Space." aria-pressed={before} disabled={!p.pic} onclick={() => (before = !before)}><SquareSplitHorizontal size={16} />Before / after</button>
@@ -259,7 +271,7 @@
             <button class="btn bare icon" aria-label="Zoom in" title="Zoom in (+ or Ctrl+scroll)" disabled={!p.pic || zoom >= 8} onclick={() => closer(1.4)}><ZoomIn size={17} /></button></div>
         </div>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class={['stage', { near: zoom > 1, brushing: brush.on && !before }]} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheel={wheel} onpointerdown={press} onpointermove={move} onpointerup={lift} onpointercancel={lift} onpointerleave={() => (tip = null)}>
+        <div class={['stage', { near: zoom > 1, brushing: brush.on && !before && !blunt }]} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheel={wheel} onpointerdown={press} onpointermove={move} onpointerup={lift} onpointercancel={lift} onpointerleave={() => (tip = null)}>
           <div class={['picture', { clear: cutting && o.back === 'clear' && p.alone && !before }]} bind:this={frame} style="width:{fit.w}px;height:{fit.h}px;translate:{shift.x}px {shift.y}px">
             <canvas bind:this={canvas}></canvas>
             {#if p.crop && p.pic && !before}<div class={{ idle: brush.on }}><CropBox bind:area={p.crop} w={fit.w} h={fit.h} ratio={ratioOf(p.look.shape)} begin={() => p.hold()} end={() => p.release()} /></div>{/if}
@@ -268,7 +280,7 @@
               {const on = $derived(hidden.has(tag(spots as Kind, i)))}
               <button class={['spot', { on }]} aria-pressed={on} aria-label={spots === 'faces' ? `Face ${i + 1}` : `Text ${i + 1}`} title={on ? 'Hidden. Click to show it again.' : 'Click to hide this'} onclick={() => toggle(i)} style="left:{at.x * 100}%;top:{at.y * 100}%;width:{at.w * 100}%;height:{at.h * 100}%"></button>
             {/each}{/if}
-            {#if brush.on && tip && !before}<i class="tip" style="left:{tip.x * 100}%;top:{tip.y * 100}%;width:{(brush.size / 100) * Math.min(fit.w, fit.h)}px"></i>{/if}
+            {#if brush.on && tip && !before && !blunt}<i class="tip" style="left:{tip.x * 100}%;top:{tip.y * 100}%;width:{(brush.size / 100) * Math.min(fit.w, fit.h)}px"></i>{/if}
           </div>
           {#if before}<b class="then">Before</b>{/if}
           {#if p.wait}<div class="wait lg-thick" role="status"><Jar size={38} level={0.6} state="running" /><span class="num">{t(p.wait)}</span>{#if p.stops}<button class="btn" onclick={() => p.stop()}>Cancel</button>{/if}</div>
@@ -288,7 +300,14 @@
         {/if}
       </div>
       <aside>
-        {#if brush.on}
+        {#if blunt}
+          <div class="get"><p>This needs the magic eraser, a one-time {eraser ? mb(toGet(eraser, addons.all).size) : ''} download. After that it works offline. Your photos stay on this PC.</p>
+            {#if fetching}<button class="btn" onclick={() => addons.cancel(eraser!)}>Cancel</button><small class="soft" role="status">{t(fetching.text)}</small>{:else}<button class="btn pour" onclick={() => eraser && addons.install(eraser)}>Download</button><button class="btn" onclick={() => (o.eraser = 'basic')}>Use basic method</button>{/if}</div>
+        {:else if brush.on && brush.erase}
+          <div class="group"><Seg label="Method" bind:value={o.eraser} options={[['ai', 'AI model'], ['basic', 'Basic']]} />
+            <label><span>Brush size</span><input type="range" min="2" max="30" bind:value={brush.size} style="--at:{((brush.size - 2) / 28) * 100}%" /></label>
+            <p class="soft">{o.eraser === 'ai' ? 'Brush over the whole thing, and its shadow. The AI model draws what could be behind it.' : 'Brush over something small. The basic method blends in the colours around it.'}</p></div>
+        {:else if brush.on}
           <div class="group"><Seg label="Privacy brush" bind:value={() => (brush.pixels ? 'pixels' : 'blur'), (v) => (brush.pixels = v === 'pixels')} options={[['blur', 'Blur'], ['pixels', 'Pixelate']]} />
             <label><span>Brush size</span><input type="range" min="2" max="30" bind:value={brush.size} style="--at:{((brush.size - 2) / 28) * 100}%" /></label>
             <p class="soft">Brush over what nobody should see. It can’t be brought back from the saved photo.</p></div>

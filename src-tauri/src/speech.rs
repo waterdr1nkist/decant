@@ -1,11 +1,12 @@
 //! Turning speech into subtitles, on this PC, with whisper.cpp.
 
-use crate::proc::{beside_tools, quiet, run, stem, Ctx, Res, Staging, CANCELLED};
+use crate::proc::{beside_tools, quiet, run, run_hearing, stem, Ctx, Res, Staging, CANCELLED};
 use crate::edit::Word;
 use crate::{addons, media};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// What each model is called on the page, and as an add-on.
 const MODELS: [(&str, &str); 2] = [("fast", "whisper-fast"), ("accurate", "whisper-accurate")];
@@ -48,13 +49,36 @@ static STUCK: AtomicBool = AtomicBool::new(false);
 /// The tools to try, in order. The one that only uses the processor always comes last, and is only fetched if it's needed.
 fn tools(faster: Option<PathBuf>, stuck: bool, card: impl FnOnce() -> bool) -> Vec<Option<PathBuf>> { faster.filter(|_| !stuck && card()).map(Some).into_iter().chain([None]).collect() }
 
-/// What's said, in lines, or word by word. Empty if nobody speaks.
-fn hear(src: &Path, track: usize, model: &str, language: &str, words: bool, st: &Staging, ctx: &Ctx) -> Res<Vec<Cue>> {
+/// Reads the line that names the language, like "whisper_full_with_state: auto-detected language: de (p = 0.98)".
+fn named(line: &str) -> Option<String> { let code = line.split_once("auto-detected language:")?.1.split_whitespace().next()?; (tongue(code) != "auto").then(|| code.into()) }
+/// The language that's spoken, by its first half a minute. Nothing if that can't be told.
+fn detect(wav: &Path, model: &str, ctx: &Ctx) -> Res<Option<String>> {
+    // Either of them can tell, and the small one is quicker.
+    let brain = addons::need(addon(if addons::ready(addon("fast")) { "fast" } else { model }), ctx)?;
+    let said = Arc::new(Mutex::new(None));
+    let mut cmd = quiet(crate::extras::WHISPER.get(ctx)?);
+    cmd.arg("--model").arg(&brain).arg("--file").arg(wav).arg("--detect-language");
+    let found = said.clone();
+    match run_hearing(&mut cmd, ctx, move |l| { let n = named(l); if n.is_some() { *found.lock().unwrap() = n; } true }) {
+        Err(e) if e == CANCELLED => return Err(e),
+        // It's only asked to save work, and can be done without.
+        _ => {}
+    }
+    let code = said.lock().unwrap().take();
+    Ok(code)
+}
+
+/// What's said, in lines, or word by word. Empty if nobody speaks. `english` has it written down in English, whatever is spoken.
+#[allow(clippy::too_many_arguments)]
+fn hear(src: &Path, track: usize, model: &str, language: &str, words: bool, english: bool, st: &Staging, ctx: &Ctx) -> Res<Vec<Cue>> {
     let info = media::probe(src)?;
     if info.audio.is_empty() { return Err("This file has no audio track.".into()); }
-    let brain = addons::need(addon(model), ctx)?;
+    let mut brain = if english { PathBuf::new() } else { addons::need(addon(model), ctx)? };
     let wav = st.path("speech.wav");
     media::voice(src, track, &wav, info.duration, ctx)?;
+    // Nothing has to be translated if it's English already. The accurate model was never taught to translate, so the fast one does it.
+    let foreign = english && (if tongue(language) == "auto" { detect(&wav, model, ctx)? } else { Some(language.into()) }).as_deref() != Some("en");
+    if english { brain = addons::need(addon(if foreign { "fast" } else { model }), ctx)?; }
 
     ctx.progress(0.05, "Transcribing");
     let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(2, 8));
@@ -63,6 +87,7 @@ fn hear(src: &Path, track: usize, model: &str, language: &str, words: bool, st: 
         let mut cmd = match &faster { Some(t) => beside_tools(t), None => quiet(crate::extras::WHISPER.get(ctx)?) };
         cmd.arg("--model").arg(&brain).arg("--file").arg(&wav).args(["--language", tongue(language), "--no-prints", "--threads", &threads.to_string()]);
         if words { cmd.args(["--max-len", "1", "--split-on-word"]); }
+        if foreign { cmd.arg("--translate"); }
         cues.clear();
         match run(&mut cmd, ctx, |l| if let Some(c) = cue(l) {
             ctx.progress(0.05 + 0.95 * (c.to / info.duration.max(0.1)) as f32, "Transcribing");
@@ -101,11 +126,11 @@ fn without_sounds(cues: Vec<Cue>) -> Vec<Cue> {
     out
 }
 
-/// Every word and when it's said, for captions.
-pub fn words(src: &Path, track: usize, model: &str, language: &str, ctx: &Ctx) -> Res<Vec<Word>> {
+/// Every word and when it's said, for captions. In English if that's wanted, whatever is spoken.
+pub fn words(src: &Path, track: usize, model: &str, language: &str, english: bool, ctx: &Ctx) -> Res<Vec<Word>> {
     let st = Staging::new(&std::env::temp_dir())?;
     let mut out: Vec<Word> = vec![];
-    for c in hear(src, track, model, language, true, &st, ctx)? {
+    for c in hear(src, track, model, language, true, english, &st, ctx)? {
         match out.last_mut() {
             // A full stop on its own belongs to the word before it.
             // So does the 't of don't.
@@ -116,11 +141,12 @@ pub fn words(src: &Path, track: usize, model: &str, language: &str, ctx: &Ctx) -
     Ok(out)
 }
 
-pub fn write_down(src: &Path, target: &str, model: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
-    let cues = hear(src, 0, model, "auto", false, st, ctx)?;
+/// Saved with the language in its name if it's to be English: film.en.srt.
+pub fn write_down(src: &Path, target: &str, model: &str, english: bool, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
+    let cues = hear(src, 0, model, "auto", false, english, st, ctx)?;
     if cues.is_empty() { return Err("No speech was found in this file.".into()); }
 
-    let out = st.path(format!("{}.{target}", stem(src)));
+    let out = st.path(format!("{}{}.{target}", stem(src), if english { ".en" } else { "" }));
     let text = if target == "txt" {
         // A pause of a second and a half starts a new paragraph.
         let mut t = cues[0].text.clone();
@@ -154,7 +180,7 @@ mod tests {
     fn the_add_on_is_used_and_isnt_needed() {
         let var = |v: &str| PathBuf::from(std::env::var_os(v).unwrap());
         addons::stand_in("whisper-fast", var("DECANT_SPEECH"));
-        let hear = || { let t = std::time::Instant::now(); let w = words(&var("DECANT_TALK"), 0, "fast", "en", &Ctx::silent()).unwrap(); println!("{} words in {:.1} s, stuck: {}", w.len(), t.elapsed().as_secs_f64(), STUCK.load(Ordering::Relaxed)); w.iter().map(|w| w.text.to_lowercase()).collect::<Vec<_>>().join(" ") };
+        let hear = || { let t = std::time::Instant::now(); let w = words(&var("DECANT_TALK"), 0, "fast", "en", false, &Ctx::silent()).unwrap(); println!("{} words in {:.1} s, stuck: {}", w.len(), t.elapsed().as_secs_f64(), STUCK.load(Ordering::Relaxed)); w.iter().map(|w| w.text.to_lowercase()).collect::<Vec<_>>().join(" ") };
         let slow = hear();
         assert!(slow.contains("country"));
         let broken = tempfile::tempdir().unwrap();
@@ -171,6 +197,12 @@ mod tests {
     fn models_keep_their_old_names() {
         assert_eq!(["fast", "accurate", "", "huge"].map(super::addon), ["whisper-fast", "whisper-accurate", "whisper-fast", "whisper-fast"]);
         assert_eq!(super::models().iter().map(|m| (m.id, m.mb)).collect::<Vec<_>>(), [("fast", 60), ("accurate", 574)]);
+    }
+    #[test]
+    fn the_language_is_read_from_what_the_tool_says() {
+        assert_eq!(named("whisper_full_with_state: auto-detected language: de (p = 0.980000)").as_deref(), Some("de"));
+        assert_eq!(named("auto-detected language: haw (p = 0.3)").as_deref(), Some("haw"));
+        for odd in ["whisper_print_timings:    total time =   831.53 ms", "auto-detected language:", "auto-detected language: --translate", ""] { assert_eq!(named(odd), None); }
     }
     #[test]
     fn only_sounds_are_left_out() {

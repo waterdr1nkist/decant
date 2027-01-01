@@ -40,6 +40,8 @@ Search        search                    search              search              
 Repeat        arrow-sync                repeat              swap-horiz                 repeat
 RefreshCw     arrow-clockwise           reload              refresh                    refresh-2
 Pencil        edit                      edit                edit                       edit-2
+Eraser        eraser                    eraser              ink-eraser                 eraser
+Languages     translate                 languages           translate                  translate-2
 Clapperboard  movies-and-tv             movie               movie                      movie
 Star          star                      star                star                       star
 MousePointer2 cursor                    cursor-minimal      arrow-selector-tool        cursor

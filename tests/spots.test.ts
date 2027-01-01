@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Area } from '../src/lib/api.ts'
-import { cover, flick, hideAll, plain, showAll, shown, tag, type Hidden } from '../src/photo/spots.ts'
+import { cover, erasures, flick, hideAll, plain, showAll, shown, tag, type Hidden } from '../src/photo/spots.ts'
 import { back } from '../src/photo/tone.ts'
 
 /** Whether the brush gets to a place, the way hide() in photos.rs works it out. */
@@ -47,6 +47,19 @@ test('one that was found is switched off and on by itself', () => {
 })
 test('the engine only gets what it knows', () => {
   for (const s of plain(hideAll([painted], 'faces', A, 1000, 800, false))) assert.deepEqual(Object.keys(s), ['points', 'size', 'pixels'])
+  // Only a stroke of the eraser says so, and never what it was found by.
+  assert.deepEqual(plain([{ ...painted, erase: 'ai', spot: 'x' }, painted]).map((s) => s.erase), ['ai', undefined])
+})
+test('what was erased is worked out in turn, without what’s hidden', () => {
+  const a: Hidden = { ...painted, erase: 'ai' }, b: Hidden = { ...painted, erase: 'basic' }, hide = [painted, a, { ...painted }, b]
+  assert.deepEqual(erasures(hide), [a, b])
+  // By which one it is, not by what it's like: two can be the same.
+  assert.equal(erasures(hide)[0], a)
+  assert.deepEqual(erasures(hide, a), [a])
+  assert.deepEqual(erasures(hide, b), [a, b])
+  // Hiding and showing faces leaves every stroke of the eraser the one it was.
+  const more = hideAll(hide, 'faces', A, 1000, 800, false)
+  assert.ok([a, b].every((s, i) => erasures(more)[i] === s && erasures(showAll(more, 'faces'))[i] === s))
 })
 test('boxes are where the photo is, however it’s turned', () => {
   const a = { x: 0.1, y: 0.2, w: 0.3, h: 0.1 }
