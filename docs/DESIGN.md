@@ -122,6 +122,8 @@ How it works, in `src/app.css` and `src/lib/glass.ts`:
   lowest that look right while keeping 4.5:1 over black, white and vivid colours in every
   theme. Don't go under 54% in light mode or 69% in dark mode.
 - The sheen moves away from the text colour, so it can only add contrast, even on a custom pour.
+- Small labels on the sidebar are measured on the real pixels behind them, in every style, mode and theme. None may be below 4.5:1.
+- Styles without glass (Paper, Deck and Pixel) don't blur or bend what's behind a bar, so they cost the graphics card nothing.
 - Corners are concentric. A bar's radius is the radius of the button in it plus the gap between them,
   so everything still follows the Corners setting.
 - Turning off Glass effects, turning off transparency in Windows, or using a contrast theme sets
