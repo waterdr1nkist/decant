@@ -17,7 +17,9 @@
   let view = $state({ w: innerWidth, h: innerHeight })
   function measure() {
     view = { w: innerWidth, h: innerHeight }
-    const r = document.querySelector(STOPS[at][0])?.getBoundingClientRect()
+    let r = document.querySelector(STOPS[at][0])?.getBoundingClientRect()
+    // There's no drop zone once files are in, or on a page that never has one. The whole page takes files either way.
+    if (!r?.width) r = document.querySelector('main')?.getBoundingClientRect()
     if (r) box = { x: r.x - 5, y: r.y - 5, w: r.width + 10, h: r.height + 10 }
   }
   function step(by: number) { const n = at + by; if (n < 0) return; if (n >= STOPS.length) return done(); at = n; measure() }

@@ -2,6 +2,7 @@
 import { api, fileName, folderOf, type ClipFile, type MediaInfo } from './api'
 import { show } from './app.svelte'
 import { settings } from './settings.svelte'
+import { moved } from '../edit/source.svelte'
 
 export type Clip = ClipFile & { name: string; /** Empty when it isn't known. */ game: string; at: number }
 /** What can't be told from the file itself. Games are kept by the moment a clip was taken, so its copies have the same one. */
@@ -41,11 +42,14 @@ class Library {
   setGame(c: ClipFile, game: string) { this.#keep({ games: { ...this.#notes.games, [id(c)]: game.trim() } }) }
   /** Gives the file a new name. Its date stays in it, and its game is still known. */
   async rename(c: Clip, to: string) {
-    const name = to.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim()
+    let name = to.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '')
+    // Windows keeps these for itself.
+    if (/^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(name)) name = `_${name}`
     if (!name || name === c.name) return
     const old = fileName(c.path), date = c.taken ? ` ${c.taken.replace('T', ' ').replaceAll(':', '-')}` : ''
     const path = `${folderOf(c.path)}\\${name}${date}${c.rest ? ` ${c.rest}` : ''}${old.slice(old.lastIndexOf('.'))}`
     await api.renameFiles([[c.path, path]])
+    void moved(c.path, path, name)
     const { [id(c)]: _, ...games } = this.#notes.games
     this.#keep({ games: { ...games, [c.taken ?? path]: c.game }, stars: this.#notes.stars.map((p) => (p === c.path ? path : p)) })
     this.files = this.files.map((f) => (f.path === c.path ? { ...f, path, title: name } : f))

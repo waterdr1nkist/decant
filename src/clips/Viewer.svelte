@@ -26,7 +26,7 @@
   const long = $derived(src?.info.duration ?? 0)
   const scale = $derived(long ? wide / long : 0)
   const name = untrack(() => clip.name)
-  open(untrack(() => clip.path), name).then((s) => {
+  open(untrack(() => clip.path), name, true).then((s) => {
     if (!s.video) { trouble = 'This file has no picture.'; return }
     src = s
     end = s.info.duration
@@ -142,7 +142,7 @@
     <div class="stage">
       {#if src?.plays && src.url}
         <!-- svelte-ignore a11y_media_has_caption -->
-        <video bind:this={video} src={src.url} muted={quiet} volume={settings.clipVolume} playsinline onclick={toggle} onseeked={tick} onloadeddata={tick}
+        <video bind:this={video} src={src.url} muted={quiet} volume={settings.clipVolume} playsinline onclick={toggle} onseeked={tick} onloadeddata={tick} onloadedmetadata={() => { if (now) seek(now) }}
           onerror={() => (src!.plays = false)} onended={() => { pause(); now = end }}></video>
         {#if !playing}<button class="start" aria-label="Play" onclick={play}><Play size={30} fill="currentColor" /></button>{/if}
         {#each src.tracks as a (a.index)}

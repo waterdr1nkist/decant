@@ -295,7 +295,7 @@
 
 <style>
   .desk { display: flex; flex-direction: column; gap: 0.6em; flex: 1 0 auto; min-height: 100%; } .hide { display: none !important; }
-  .view { flex: 1 1 0; min-height: 15em; display: flex; gap: 0.6em; } .view:not(.video) { min-height: 9em; }
+  .view { flex: 1 1 0; min-height: 12em; display: flex; gap: 0.6em; } .view:not(.video) { min-height: 9em; }
   .stage { flex: 1; min-width: 0; position: relative; display: grid; place-items: center; overflow: hidden; border-radius: calc(var(--round) * 1.3); background: #0b0d0c; }
   .view:not(.video) .stage { background: var(--surface); border: 1px solid var(--line); }
   .picture { position: relative; overflow: clip; }

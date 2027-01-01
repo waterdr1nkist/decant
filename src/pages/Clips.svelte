@@ -111,7 +111,8 @@
   {/snippet}
 
   {#if now}
-    {#key now.path}<Viewer clip={now} {step} remove={() => remove([now])} copy={() => copy([now])} />{/key}
+    <!-- Its name can change while it's open, and what's been trimmed and muted stays. -->
+    {#key `${now.taken} ${now.rest} ${now.changed} ${now.size}`}<Viewer clip={now} {step} remove={() => remove([now])} copy={() => copy([now])} />{/key}
   {:else}
     {#if library.all.length}
       <div class="sieve">

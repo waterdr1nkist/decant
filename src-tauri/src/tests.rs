@@ -1298,7 +1298,7 @@ fn clips_are_cut_quickly_and_keep_their_tracks() {
     let d = dir();
     let src = d.path().join("My Game 2027-01-01 18-22-11.mp4");
     // A mix, a low note for the PC and a high one for the microphone.
-    ffmpeg("-f lavfi -i testsrc2=s=320x240:r=30:d=6 -f lavfi -i sine=300:d=6 -f lavfi -i sine=2000:d=6 -filter_complex [1:a][2:a]amix=inputs=2:normalize=0[m] -map 0:v -map [m] -map 1:a -map 2:a -g 60 -pix_fmt yuv420p -metadata:s:a:0 handler_name=Mix -metadata:s:a:1 handler_name=PC -metadata:s:a:2 handler_name=Microphone", &src);
+    ffmpeg("-f lavfi -i testsrc2=s=320x240:r=30:d=6 -f lavfi -i sine=300:d=6 -f lavfi -i sine=2000:d=6 -filter_complex [1:a][2:a]amix=inputs=2:normalize=0[m] -map 0:v -map [m] -map 1:a -map 2:a -disposition:a 0 -disposition:a:0 default -g 60 -pix_fmt yuv420p -metadata:s:a:0 handler_name=Mix -metadata:s:a:1 handler_name=PC -metadata:s:a:2 handler_name=Microphone", &src);
     assert_eq!(media::probe(&src).unwrap().tracks, ["Mix", "PC", "Microphone"]);
     std::fs::write(d.path().join("Recording 2027-01-01 18-30-00 (recording).mp4"), "x").unwrap();
     std::fs::write(d.path().join("notes.txt"), "x").unwrap();
@@ -1323,6 +1323,9 @@ fn clips_are_cut_quickly_and_keep_their_tracks() {
     // Without the microphone. Its note is gone, and the PC's is still there.
     let (out, i) = cut(0.0, 6.0, Some(vec![1]));
     assert_eq!(i.tracks, ["PC"]);
+    // It's marked as the track to play, or some players would stay silent.
+    let said = quiet(tool("ffmpeg.exe")).arg("-i").arg(&out).output().unwrap();
+    assert!(String::from_utf8_lossy(&said.stderr).lines().any(|l| l.contains("Audio:") && l.contains("(default)")), "no default track");
     let high = d.path().join("high.wav");
     assert!(quiet(tool("ffmpeg.exe")).args(["-loglevel", "error", "-i"]).arg(&out).args(["-af", "highpass=f=1500:p=2,highpass=f=1500:p=2", "-ac", "1"]).arg(&high).status().unwrap().success());
     assert!(loud(&high, 0, 1.0, 5.0) < 90 && loud(&out, 0, 1.0, 5.0) > 110, "{} {}", loud(&high, 0, 1.0, 5.0), loud(&out, 0, 1.0, 5.0));

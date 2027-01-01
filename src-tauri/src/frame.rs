@@ -177,7 +177,7 @@ mod launch {
         let hook = HOOK.swap(0, Ordering::Relaxed);
         if hook != 0 { let _ = unsafe { UnhookWindowsHookEx(HHOOK(hook as _)) }; }
     }
-    fn cloak(window: HWND, hidden: bool) {
+    pub fn cloak(window: HWND, hidden: bool) {
         let v = windows::core::BOOL::from(hidden);
         let _ = unsafe { DwmSetWindowAttribute(window, DWMWA_CLOAK, (&raw const v).cast(), 4) };
     }
@@ -273,9 +273,13 @@ pub fn weak() -> bool {
 pub fn hide(w: &WebviewWindow) { let _ = w.hide(); rest(w, true); write(); }
 pub fn show(w: &WebviewWindow) {
     rest(w, false);
+    // With a game on, it stays out of sight until it's on the right display, so it never flashes over the game.
+    let window = crate::record::game::display().and_then(|_| w.hwnd().ok()).map(|h| HWND(h.0));
+    if let Some(h) = window { launch::cloak(h, true); }
     let _ = w.show();
     let _ = w.unminimize();
     beside_game(w);
+    if let Some(h) = window { launch::cloak(h, false); }
     let _ = w.set_focus();
 }
 

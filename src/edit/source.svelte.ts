@@ -51,15 +51,44 @@ export class Source {
     this.#asked.add(key)
     this.#take(track).then((f) => (this.urls = { ...this.urls, [`${track} all`]: convertFileSrc(f) }), () => {})
   }
+  /** The file has a new name. Everything found out about it still holds. */
+  async moved(path: string, name: string) {
+    const was = convertFileSrc(this.path)
+    this.path = path
+    this.name = name
+    await api.allowPreview(path)
+    const url = convertFileSrc(path)
+    if (this.url) this.url = url
+    this.urls = Object.fromEntries(Object.entries(this.urls).map(([k, v]) => [k, v === was ? url : v]))
+  }
   /** What the engine reads for a track. */
   from(track: number, keep: Keep): [string, number] { const s = this.split[`${track} ${keep}`]; return keep !== 'all' && s ? [s, 0] : [this.path, track] }
 }
 
 const known = new Map<string, Promise<Source>>()
-export function open(path: string, name: string) {
+/** Files only looked at in passing, oldest first. Someone with hundreds of clips shouldn't end up with all of them in memory. */
+const passing = new Set<string>()
+export function open(path: string, name: string, inPassing = false) {
   let s = known.get(path)
+  if (!inPassing) passing.delete(path)
+  else if (!s || passing.delete(path)) passing.add(path)
+  if (passing.size > 16) {
+    const [old] = passing
+    passing.delete(old)
+    known.get(old)?.then((o) => URL.revokeObjectURL(o.strip), () => {})
+    known.delete(old)
+  }
   if (!s) known.set(path, (s = api.probeMedia(path).then((info) => { if (!info.duration) throw `${name} has no readable audio or video.`; return new Source(path, name, info) })))
   // A file that couldn't be read may be fine next time.
   s.catch(() => known.delete(path))
   return s
+}
+/** A file has been renamed here. Whatever has it open carries on. */
+export async function moved(from: string, to: string, name: string) {
+  const s = known.get(from)
+  if (!s) return
+  known.delete(from)
+  known.set(to, s)
+  if (passing.delete(from)) passing.add(to)
+  await (await s).moved(to, name)
 }

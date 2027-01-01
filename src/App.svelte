@@ -68,7 +68,8 @@
   // Short, skippable, and never in the way of someone who opened a file, wants less motion, or has a slow PC.
   const opens = settings.splash && settings.motion && !calm.matches && settings.lite !== 'on' && !document.hidden
   let opening = $state(opens)
-  if (!settings.met) setTimeout(() => (guide.now = 'setup'), opens ? 1500 : 200)
+  const welcome = () => { if (!settings.met) guide.now = 'setup' }
+  if (!opens) setTimeout(welcome, 200)
 
   const painted = new Promise<void>((ok) => new PerformanceObserver((_, o) => { o.disconnect(); ok() }).observe({ type: 'paint', buffered: true }))
   $effect(() => {
@@ -329,7 +330,7 @@
 </div>
 
 <WindowKeys />
-{#if opening}<Splash done={() => (opening = false)} />{/if}
+{#if opening}<Splash done={() => { opening = false; welcome() }} />{/if}
 {#if guide.now === 'setup'}<Setup icons={TOOL} done={(tour) => { settings.met = true; if (tour) go(files[0] ?? shown[0]); guide.now = tour ? 'tour' : null }} />
 {:else if guide.now === 'tour'}<Tour done={() => (guide.now = null)} />{/if}
 

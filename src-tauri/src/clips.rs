@@ -103,6 +103,8 @@ fn write(c: &Cut, info: &media::Info, start: f64, end: f64, again: Option<&str>,
     if let Some(codec) = again { args = args.s("-vf").one(media::EVEN.to_string() + &media::to_sdr(info)).s(codec).s(&format!("-maxrate {most}k -bufsize {}k -c:a aac -b:a 192k", most * 2)); } // copied sound would still have what's before the start
     else if info.video == "hevc" && kind != "mkv" { args = args.s("-tag:v hvc1"); }
     if sound.starts_with("-map [mix]") { args = args.s("-c:a:0 aac -b:a:0 192k -metadata:s:a:0 title=Mix -metadata:s:a:0 handler_name=Mix"); }
+    // A recording's own tracks aren't marked as the one to play, only its mix is. Whichever comes first now has to be.
+    if c.tracks.as_ref().is_some_and(|k| !k.is_empty()) { args = args.s("-disposition:a 0 -disposition:a:0 default"); }
     let args = args.s("-avoid_negative_ts make_zero").s(if ["mkv", "webm"].contains(&kind) { "" } else { "-movflags +faststart" }).one(&out);
     media::ffmpeg(args, end - start, ctx, if again.is_some() { "Trimming" } else { "Saving without re-encoding" }, 0.0, 1.0)?;
     Ok(out)

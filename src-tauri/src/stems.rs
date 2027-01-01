@@ -9,7 +9,7 @@ use crate::net;
 use crate::proc::{plain, Ctx, Res};
 use crate::vocals::{Fft, Hear, Keep, C, NONE};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 use windows::core::HSTRING;
 use windows::AI::MachineLearning::{LearningModel, LearningModelBinding, LearningModelDevice, LearningModelDeviceKind, LearningModelSession, LearningModelSessionOptions, TensorFloat};
@@ -245,7 +245,12 @@ impl Mind {
 pub fn split(src: &Path, track: usize, music: &Path, voice: &Path, ctx: &Ctx) -> Res {
     unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
     let file = model();
-    if !file.exists() { net::file(&format!("{SOURCE}{}", MODEL.0), MODEL.1, MODEL.2, &file, ctx, "Downloading the AI vocal remover (one time)")?; }
+    {
+        // Two files started together shouldn't both fetch it.
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
+        if !file.exists() { net::file(&format!("{SOURCE}{}", MODEL.0), MODEL.1, MODEL.2, &file, ctx, "Downloading the AI vocal remover (one time)")?; }
+    }
     const LABEL: &str = "Separating vocals";
     ctx.progress(None, LABEL);
     let long = media::probe(src)?.duration.max(0.1);

@@ -33,6 +33,9 @@
   const marks = $derived.by(() => { const out: number[] = []; for (let n = Math.max(0, Math.floor(view[0] / scale / step)); n * step * scale < Math.min(view[1], px(span) + 1); n++) out.push(n * step); return out })
   const stamp = (s: number) => { const m = Math.floor(s / 60), r = s - m * 60; return `${m}:${step < 1 ? r.toFixed(1).padStart(4, '0') : String(Math.round(r)).padStart(2, '0')}` }
 
+  /** Whether there's room for a time before the end of the sheet. Its tick is drawn either way. */
+  const roomy = (m: number) => PAD + px(m) + 9 + stamp(m).length * 7 <= Math.max(wide, px(span) + PAD * 2)
+
   type Held = { what: 'scrub' | 'clip' | 'extra' | 'start' | 'end' | 'cut'; id: number; x: number; moved: boolean; from: number; origin: number; dx: number }
   /** Where the cutting line is. */
   let line = $state<number | null>(null)
@@ -164,7 +167,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="scroller" bind:this={scroller} bind:clientWidth={wide} onscroll={(e) => (at = e.currentTarget.scrollLeft)} onwheel={wheel}>
     <div class="sheet" bind:this={sheet} style="width:{px(span) + PAD * 2}px" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { if (!held) line = null }} role="group" aria-label="Timeline">
-      <div class="ruler num">{#each marks as m (m)}<span style="left:{PAD + px(m)}px">{stamp(m)}</span>{/each}</div>
+      <div class="ruler num">{#each marks as m (m)}<span style="left:{PAD + px(m)}px">{roomy(m) ? stamp(m) : ''}</span>{/each}</div>
       {#if edit.kind === 'video'}
         <div class="lane film">
           {#each edit.clips as c, i (c.id)}
@@ -220,7 +223,7 @@
   .heads { border-right: 1px solid var(--line); background: color-mix(in oklch, var(--surface) 55%, var(--sunk)); }
   .ruler { height: var(--rule); flex: none; position: relative; }
   .sheet .ruler { overflow: clip; cursor: ew-resize; color: var(--soft); font-size: 0.82em; height: calc(var(--rule) / 0.82); }
-  .ruler span { position: absolute; bottom: 0.25em; padding-left: 5px; border-left: 1px solid var(--line); line-height: 1.1; }
+  .ruler span { position: absolute; bottom: 0.25em; min-height: 1.1em; padding-left: 5px; border-left: 1px solid var(--line); line-height: 1.1; }
   .scroller { overflow: auto hidden; min-width: 0; }
   .sheet { position: relative; min-width: 100%; touch-action: none; }
   .film { height: var(--strip); } .sound { height: var(--row); } .voices { height: var(--said); }

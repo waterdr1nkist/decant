@@ -150,8 +150,8 @@ export class Player {
       if (o.fadeOut) k *= Math.min(1, Math.max(0, (e.length - e.now) / o.fadeOut))
     }
     this.#sum.gain.value = k
-    this.#even.threshold.value = o.even ? -22 : -1
-    this.#even.ratio.value = o.even ? 3 : 20
+    this.#even.threshold.value = e.even ? -22 : -1
+    this.#even.ratio.value = e.even ? 3 : 20
     const heard: Record<string, number> = {}
     const wave = new Float32Array(1024)
     let lead = 0
