@@ -161,6 +161,7 @@
   {#if ed.mode === 'ink' && stroke.length > 1}
     <svg viewBox="0 0 {width} {height}"><polyline points={stroke.map((p) => `${p[0] * width},${p[1] * height}`).join(' ')} fill="none" stroke={ed.ink} stroke-width={ed.width * scale} stroke-linecap="round" stroke-linejoin="round" /></svg>
   {/if}
+  {#each ed.hits as h, n}{#if h.page === index}{#each h.areas as a}<div class={['found', { now: n === ed.hit }]} style={css(a)}></div>{/each}{/if}{/each}
   {#each ed.redactions.filter((r) => r.page === index) as r}
     <button class="redaction" style={css(r.area)} title="Click to remove this box" aria-label="Remove this redaction box" onpointerdown={(e) => e.stopPropagation()} onclick={() => (ed.redactions = ed.redactions.filter((x) => x !== r))}></button>
   {/each}
@@ -196,6 +197,7 @@
   .hint { outline: 1.5px dashed #2f7fe0; outline-offset: 2px; pointer-events: none; }
   .chosen { outline: 2px solid #1f6fd6; outline-offset: 3px; pointer-events: none; }
   .grip { position: absolute; right: -10px; bottom: -10px; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid #1f6fd6; cursor: nwse-resize; pointer-events: auto; }
+  .found { background: #ffd400; mix-blend-mode: multiply; opacity: 0.55; pointer-events: none; } .found.now { opacity: 1; outline: 2px solid #b36b00; }
   .redaction { background: #000; border: 0; padding: 0; opacity: 0.82; } .redaction:hover { opacity: 0.6; }
   .form { background: #2f7fe01f; border: 1px solid #2f7fe066; border-radius: 2px; padding: 0; min-height: 0; cursor: pointer; }
   .form:hover { background: #2f7fe038; }

@@ -1,4 +1,4 @@
-import { api, type Area, type Doc, type Edit, type Item, type Style } from '../lib/api'
+import { api, type Area, type Doc, type Edit, type Hit, type Item, type Style } from '../lib/api'
 import { say } from '../lib/app.svelte'
 
 export type Mode = 'select' | 'text' | 'highlight' | 'ink' | 'rect' | 'ellipse' | 'line' | 'redact'
@@ -42,6 +42,9 @@ export class Editor {
   picked = $state<number[]>([])
   selection = $state.raw<{ page: number; item: Movable } | null>(null)
   redactions = $state<{ page: number; area: Area }[]>([])
+  /** What the search found, and which of them is being looked at. */
+  hits = $state.raw<Hit[]>([])
+  hit = $state(0)
   busy = $state(false)
   /** True while a text box is open on a page. */
   typing = $state(false)
@@ -54,7 +57,7 @@ export class Editor {
   show(doc: Doc | null) {
     this.doc = doc
     this.selection = null
-    if (!doc) { this.pictures.clear(); this.#items.clear(); this.redactions = []; this.picked = []; this.current = 0; return }
+    if (!doc) { this.pictures.clear(); this.#items.clear(); this.redactions = []; this.hits = []; this.picked = []; this.current = 0; return }
     this.current = Math.min(this.current, doc.pages.length - 1)
     this.picked = this.picked.filter((p) => p < doc.pages.length)
   }

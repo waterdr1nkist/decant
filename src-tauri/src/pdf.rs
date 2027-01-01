@@ -408,7 +408,11 @@ fn use_form(pdf: &[u8], page: u16, at: (f64, f64), fill: Fill) -> Res<Vec<u8>> {
 
 // ------------------------------------------------------------- the open document
 
-struct Snapshot { bytes: Vec<u8>, keys: Vec<u64> }
+/// Pages that were deleted or redacted since the PDF was opened. Parts of them live elsewhere in the file, so saving has more to remove.
+#[derive(Clone, Default)]
+struct Gone { pages: bool, redacted: bool, words: Vec<String> }
+
+struct Snapshot { bytes: Vec<u8>, keys: Vec<u64>, gone: Gone }
 
 pub struct Session {
     doc: PdfDocument<'static>,
@@ -421,6 +425,7 @@ pub struct Session {
     redo: Vec<Snapshot>,
     dirty: bool,
     fonts: HashMap<String, PdfFontToken>,
+    gone: Gone,
 }
 
 // SAFETY: only the font tokens (plain PDFium handles) stop this being automatic. PDFium calls
@@ -432,8 +437,11 @@ unsafe impl Send for Session {}
 pub struct PageInfo { pub key: u64, pub w: f32, pub h: f32 }
 
 #[derive(Serialize, Debug)]
+pub struct Hit { pub page: u16, pub areas: Vec<Area> }
+
+#[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct State { pub path: PathBuf, pub name: String, pub pages: Vec<PageInfo>, pub can_undo: bool, pub can_redo: bool, pub dirty: bool, pub locked: bool }
+pub struct State { pub path: PathBuf, pub name: String, pub pages: Vec<PageInfo>, pub can_undo: bool, pub can_redo: bool, pub dirty: bool, pub locked: bool, pub signed: bool }
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase", tag = "type")]
@@ -487,7 +495,7 @@ impl Session {
             doc = lib()?.load_pdf_from_byte_vec(bytes, None).map_err(oops)?;
         }
         let keys = doc.pages().as_range().map(|_| fresh()).collect();
-        Ok(Self { doc, path: path.into(), lock: password, keys, undo: vec![], redo: vec![], dirty: false, fonts: HashMap::new() })
+        Ok(Self { doc, path: path.into(), lock: password, keys, undo: vec![], redo: vec![], dirty: false, fonts: HashMap::new(), gone: Gone::default() })
     }
 
     pub fn state(&self) -> Res<State> {
@@ -497,7 +505,7 @@ impl Session {
             Ok(PageInfo { key: *key, w: p.width().value, h: p.height().value })
         }).collect::<Res<_>>()?;
         Ok(State { path: self.path.clone(), name: self.path.file_name().unwrap_or_default().to_string_lossy().into(), pages: info,
-                   can_undo: !self.undo.is_empty(), can_redo: !self.redo.is_empty(), dirty: self.dirty, locked: self.lock.is_some() })
+                   can_undo: !self.undo.is_empty(), can_redo: !self.redo.is_empty(), dirty: self.dirty, locked: self.lock.is_some(), signed: self.doc.signatures().iter().any(|s| !s.bytes().is_empty()) })
     }
 
     fn page(&self, i: u16) -> Res<PdfPage<'static>> {
@@ -513,13 +521,14 @@ impl Session {
     }
 
     fn snapshot(&self) -> Res<Snapshot> {
-        Ok(Snapshot { bytes: self.doc.save_to_bytes().map_err(oops)?, keys: self.keys.clone() })
+        Ok(Snapshot { bytes: self.doc.save_to_bytes().map_err(oops)?, keys: self.keys.clone(), gone: self.gone.clone() })
     }
 
     fn restore(&mut self, s: Snapshot) -> Res {
         self.fonts.clear(); // they belong to the document being replaced
         self.doc = lib()?.load_pdf_from_byte_vec(s.bytes, None).map_err(oops)?;
         self.keys = s.keys;
+        self.gone = s.gone;
         self.dirty = true;
         Ok(())
     }
@@ -558,6 +567,8 @@ impl Session {
 
     pub fn save(&mut self, to: &Path) -> Res {
         let mut bytes = self.doc.save_to_bytes().map_err(oops)?;
+        // If this fails, nothing may be saved: a file that still holds what was hidden is worse than none.
+        if self.gone.pages || self.gone.redacted { bytes = scrub(&bytes, &self.gone)?; }
         if let Some(p) = &self.lock {
             bytes = qpdf(&bytes, &["--encrypt".into(), format!("--user-password={p}"), format!("--owner-password={p}"), "--bits=256".into(), "--".into()])?;
         }
@@ -605,6 +616,23 @@ impl Session {
             if read == 0 { Err("No scanned text found. Any other text in this PDF is already searchable.".into()) } else { Ok(()) }
         })?;
         Ok(read)
+    }
+
+    /// Where this text is, on every page. Upper and lower case are the same.
+    pub fn find(&self, what: &str) -> Res<Vec<Hit>> {
+        let mut hits = vec![];
+        if what.trim().is_empty() { return Ok(hits) }
+        for i in 0..self.keys.len() as u16 {
+            let p = self.page(i)?;
+            let (space, text) = (Space::of(&p), p.text().map_err(oops)?);
+            let search = text.search(what, &PdfSearchOptions::new()).map_err(oops)?;
+            for found in search.iter(PdfSearchDirection::SearchForward) {
+                let areas: Vec<Area> = found.iter().map(|s| space.area_to_view(&s.bounds())).collect();
+                if !areas.is_empty() { hits.push(Hit { page: i, areas }); }
+                if hits.len() >= 1000 { return Ok(hits) }
+            }
+        }
+        Ok(hits)
     }
 
     pub fn extract(&self, pages: &[u16], to: &Path) -> Res {
@@ -699,7 +727,7 @@ impl Session {
             ((b.left().value + b.right().value) as f64 / 2.0, (b.bottom().value + b.top().value) as f64 / 2.0)
         };
         let bytes = use_form(&self.doc.save_to_bytes().map_err(oops)?, i, at, fill)?;
-        self.restore(Snapshot { bytes, keys: self.keys.clone() })?;
+        self.restore(Snapshot { bytes, keys: self.keys.clone(), gone: self.gone.clone() })?;
         self.touch(i);
         Ok(())
     }
@@ -886,6 +914,13 @@ impl Session {
                 // page with a picture of itself is the only way to be sure it's gone.
                 let p = self.page(i)?;
                 let (w, h) = (p.width(), p.height());
+                let (space, text) = (Space::of(&p), p.text().map_err(oops)?);
+                for a in &areas {
+                    let hidden = text.inside_rect(space.area_to_pdf(*a)).to_lowercase();
+                    self.gone.words.extend(hidden.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= 4 || w.len() >= 3 && w.bytes().all(|b| b.is_ascii_digit())).map(String::from));
+                }
+                drop(text);
+                self.gone.redacted = true;
                 let mut img = render(&p, (w.value * 200.0 / 72.0).clamp(200.0, 6000.0) as u32)?.to_rgb8();
                 drop(p);
                 let (iw, ih) = (img.width() as f32, img.height() as f32);
@@ -921,6 +956,7 @@ impl Session {
                 pages.sort_unstable();
                 pages.dedup();
                 if pages.len() >= self.keys.len() { return Err("A PDF needs at least one page.".into()); }
+                self.gone.pages = true;
                 for i in pages.into_iter().rev() {
                     self.page(i)?.delete().map_err(oops)?;
                     self.keys.remove(i as usize);
@@ -1044,6 +1080,95 @@ fn qpdf(pdf: &[u8], options: &[String]) -> Res<Vec<u8>> {
         Ok(bytes) if done.status.success() && sent.is_ok() => Ok(bytes),
         _ => Err(format!("This PDF couldn't be processed. {}", String::from_utf8_lossy(&done.stderr).lines().last().unwrap_or(""))),
     }
+}
+
+/// Takes out what's left of pages that are gone. A form keeps its answers, and a tagged PDF a second copy of its text,
+/// in lists of their own, so deleting the page alone leaves them in the file. After redacting, everything else that could
+/// repeat the hidden words goes too: the title, the tags, and bookmarks that name them.
+fn scrub(pdf: &[u8], gone: &Gone) -> Res<Vec<u8>> {
+    use serde_json::{json, Map, Value};
+    let all: Value = serde_json::from_slice(&qpdf(pdf, &["--json-output".into(), "--json-stream-data=none".into()])?).map_err(|e| e.to_string())?;
+    let objects = all["qpdf"][1].as_object().ok_or("This PDF couldn't be read again after editing.")?;
+    let object = |r: &str| objects.get(&format!("obj:{r}")).map(|o| if o["value"].is_null() { &o["stream"]["dict"] } else { &o["value"] }).unwrap_or(&Value::Null);
+    // Anything can be written in place or as a reference like "12 0 R".
+    let follow = |v: &Value| -> Value { match v.as_str() { Some(r) if r.ends_with(" R") => object(r).clone(), _ => v.clone() } };
+    let list = |v: &Value| follow(v).as_array().cloned().unwrap_or_default();
+    let root = objects["trailer"]["value"]["/Root"].as_str().ok_or("This PDF has no contents.")?.to_string();
+    let mut catalog = object(&root).clone();
+    let mut changes = Map::new();
+
+    let (mut pages, mut boxes) = (std::collections::HashSet::new(), std::collections::HashSet::new());
+    let mut next = vec![catalog["/Pages"].clone()];
+    while let Some(v) = next.pop() {
+        let Some(r) = v.as_str() else { continue };
+        if !pages.insert(r.to_string()) { continue }
+        let node = object(r);
+        next.extend(list(&node["/Kids"]));
+        boxes.extend(list(&node["/Annots"]).iter().filter_map(|a| a.as_str().map(String::from)));
+    }
+
+    // Answers whose box isn't on any page.
+    fn stays(v: &Value, object: &dyn Fn(&str) -> Value, boxes: &std::collections::HashSet<String>, changes: &mut Map<String, Value>, deep: u8) -> bool {
+        let Some(r) = v.as_str().filter(|_| deep < 60) else { return true };
+        let mut node = object(r);
+        let kids = match node["/Kids"].as_str() { Some(k) => object(k), None => node["/Kids"].clone() };
+        let kids = kids.as_array().cloned().unwrap_or_default();
+        let left: Vec<Value> = kids.iter().filter(|k| stays(k, object, boxes, changes, deep + 1)).cloned().collect();
+        let keep = if kids.is_empty() { node["/Subtype"] != "/Widget" || boxes.contains(r) } else { !left.is_empty() };
+        if !keep { changes.insert(format!("obj:{r}"), json!({ "value": null })); }
+        else if left.len() != kids.len() { node["/Kids"] = left.into(); changes.insert(format!("obj:{r}"), json!({ "value": node })); }
+        keep
+    }
+    let mut form = follow(&catalog["/AcroForm"]);
+    if form.is_object() {
+        let left: Vec<Value> = list(&form["/Fields"]).into_iter().filter(|f| stays(f, &|r| object(r).clone(), &boxes, &mut changes, 0)).collect();
+        form["/Fields"] = left.into();
+        // A second copy of the whole form, in another format.
+        form.as_object_mut().unwrap().remove("/XFA");
+        catalog["/AcroForm"] = form;
+    }
+    // Tags can repeat a page's text. Those that don't belong to any page that's left lose it.
+    fn on_a_page(v: &Value, object: &dyn Fn(&str) -> Value, pages: &std::collections::HashSet<String>, deep: u8) -> bool {
+        let node = match v.as_str() { Some(r) => object(r), None => v.clone() };
+        if node["/Pg"].as_str().is_some_and(|p| pages.contains(p)) { return true }
+        let kids = match node["/K"].as_str() { Some(k) => object(k), None => node["/K"].clone() };
+        deep < 40 && match &kids { Value::Array(a) => a.iter().any(|k| on_a_page(k, object, pages, deep + 1)), Value::Object(_) => on_a_page(&kids, object, pages, deep + 1), _ => false }
+    }
+    for (name, o) in objects {
+        let mut v = o["value"].clone();
+        if !v["/S"].is_string() || !["/ActualText", "/Alt", "/E", "/T"].iter().any(|k| !v[*k].is_null()) { continue }
+        let above = std::iter::successors(Some(v.clone()), |n| n["/P"].as_str().map(|r| object(r).clone())).take(40).any(|n| n["/Pg"].as_str().is_some_and(|p| pages.contains(p)));
+        if above || on_a_page(&v, &|r| object(r).clone(), &pages, 0) { continue }
+        for k in ["/ActualText", "/Alt", "/E", "/T"] { v.as_object_mut().unwrap().remove(k); }
+        changes.insert(name.clone(), json!({ "value": v }));
+    }
+    let mut options = vec![];
+    if gone.redacted {
+        for k in ["/StructTreeRoot", "/MarkInfo", "/Metadata"] { catalog.as_object_mut().unwrap().remove(k); }
+        options.extend(["--remove-info".to_string(), "--remove-metadata".into(), "--remove-structure".into()]);
+        let plain = |v: &Value| -> String {
+            let s = v.as_str().unwrap_or_default();
+            s.strip_prefix("u:").map(String::from).unwrap_or_else(|| {
+                let b = s.strip_prefix("b:").unwrap_or_default();
+                (0..b.len() / 2).filter_map(|i| u8::from_str_radix(b.get(i * 2..i * 2 + 2)?, 16).ok()).map(char::from).collect()
+            }).to_lowercase()
+        };
+        let (mut next, mut seen) = (vec![follow(&catalog["/Outlines"])["/First"].clone()], std::collections::HashSet::new());
+        while let Some(v) = next.pop() {
+            let Some(r) = v.as_str().filter(|r| seen.insert(r.to_string())) else { continue };
+            let mut mark = object(r).clone();
+            next.extend([mark["/Next"].clone(), mark["/First"].clone()]);
+            let title = plain(&follow(&mark["/Title"]));
+            if gone.words.iter().any(|w| title.contains(w.as_str())) { mark["/Title"] = "u:Redacted".into(); changes.insert(format!("obj:{r}"), json!({ "value": mark })); }
+        }
+    }
+    changes.insert(format!("obj:{root}"), json!({ "value": catalog }));
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let file = dir.path().join("changes.json");
+    std::fs::write(&file, json!({ "qpdf": [all["qpdf"][0], changes] }).to_string()).map_err(|e| e.to_string())?;
+    options.insert(0, format!("--update-from-json={}", file.display()));
+    // Writing it again leaves out everything nothing points to any more.
+    qpdf(pdf, &options)
 }
 
 /// What a PDF says about who made it, when and with what.

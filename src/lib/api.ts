@@ -40,7 +40,9 @@ export type Item =
   | { type: 'field'; id: number; area: Area; value: string }
   | { type: 'check'; id: number; area: Area; checked: boolean; radio: boolean }
   | { type: 'choice'; id: number; area: Area; value: string; options: string[] }
-export type Doc = { path: string; name: string; pages: { key: number; w: number; h: number }[]; canUndo: boolean; canRedo: boolean; dirty: boolean; locked: boolean }
+export type Doc = { path: string; name: string; pages: { key: number; w: number; h: number }[]; canUndo: boolean; canRedo: boolean; dirty: boolean; locked: boolean; signed: boolean }
+/** One place the searched text is, which can run over several lines. */
+export type Hit = { page: number; areas: Area[] }
 export type MediaInfo = { duration: number; width: number; height: number; fps: number; video: string; audio: string }
 export type SpeechModel = { id: 'fast' | 'accurate'; mb: number; ready: boolean }
 export type Edit = { op: string; [k: string]: unknown }
@@ -116,6 +118,7 @@ export const api = {
     close: () => invoke('pdf_close'),
     render: (page: number, width: number) => invoke<ArrayBuffer>('pdf_render', { page, width }),
     items: (page: number) => invoke<Item[]>('pdf_items', { page }),
+    find: (text: string) => invoke<Hit[]>('pdf_find', { text }),
     edit: (edit: Edit) => invoke<Doc>('pdf_edit', { edit }),
     undo: () => invoke<Doc>('pdf_undo'),
     redo: () => invoke<Doc>('pdf_redo'),

@@ -1067,3 +1067,81 @@ fn albums_keep_their_cover() {
     let r = work(&Work::Convert { src, target: "wav".into(), quality: 80, model: String::new() }, None, &Ctx::silent()).unwrap();
     assert!(!media::probe(&r.outputs[0]).unwrap().cover);
 }
+
+/// DECANT_PDF is edited the way the page would, and saved beside itself. For checking with other programs.
+#[test]
+#[ignore = "only for trying things by hand"]
+fn edit_a_pdf() {
+    let src = PathBuf::from(std::env::var_os("DECANT_PDF").unwrap());
+    let mut s = Session::open(&src, None).unwrap();
+    for e in std::env::var("DECANT_JOB").unwrap().lines() { s.edit(serde_json::from_str(e).unwrap()).unwrap(); }
+    s.undo().unwrap();
+    s.redo().unwrap();
+    s.save(&src.with_file_name("edited.pdf")).unwrap();
+}
+
+/// Two pages made by hand. The first one's secret is also in a form, a note, a bookmark, the title and the tags.
+fn secrets() -> Vec<u8> {
+    let text = |t: &str| { let c = format!("BT /F 14 Tf 72 700 Td ({t}) Tj ET"); format!("<</Length {}>>stream\n{c}\nendstream", c.len()) };
+    let objects = [
+        "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[8 0 R 9 0 R]/XFA(SECRET-XFA)>>/Outlines 10 0 R/StructTreeRoot 13 0 R/MarkInfo<</Marked true>>>>".to_string(),
+        "<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2/MediaBox[0 0 595 842]>>".into(),
+        "<</Type/Page/Parent 2 0 R/Contents 5 0 R/Resources<</Font<</F 7 0 R>>>>/Annots[8 0 R]>>".into(),
+        "<</Type/Page/Parent 2 0 R/Contents 6 0 R/Resources<</Font<</F 7 0 R>>>>/Annots[9 0 R]>>".into(),
+        text("SECRET-4711 Hidden"), text("Second page stays"),
+        "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>".into(),
+        "<</Type/Annot/Subtype/Widget/FT/Tx/T(pay)/V(SECRET-FIELD)/Rect[72 600 300 620]/P 3 0 R>>".into(),
+        "<</Type/Annot/Subtype/Widget/FT/Tx/T(other)/V(keep me)/Rect[72 600 300 620]/P 4 0 R>>".into(),
+        "<</Type/Outlines/First 11 0 R/Last 12 0 R/Count 2>>".into(),
+        "<</Title(Case 4711)/Parent 10 0 R/Next 12 0 R/Dest[3 0 R/Fit]>>".into(),
+        "<</Title(Other)/Parent 10 0 R/Prev 11 0 R/Dest[4 0 R/Fit]>>".into(),
+        "<</Type/StructTreeRoot/K[14 0 R 15 0 R]>>".into(),
+        "<</Type/StructElem/S/P/P 13 0 R/Pg 3 0 R/ActualText(SECRET-TAG)>>".into(),
+        "<</Type/StructElem/S/P/P 13 0 R/Pg 4 0 R/ActualText(Kept tag)>>".into(),
+        "<</Title(SECRET-TITLE)>>".into(),
+    ];
+    let (mut out, mut at) = (b"%PDF-1.7\n".to_vec(), vec![]);
+    for (i, o) in objects.iter().enumerate() { at.push(out.len()); out.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).bytes()); }
+    let table = out.len();
+    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).bytes());
+    for a in at { out.extend(format!("{a:010} 00000 n \n").bytes()); }
+    out.extend(format!("trailer<</Size {}/Root 1 0 R/Info 16 0 R>>\nstartxref\n{table}\n%%EOF", objects.len() + 1).bytes());
+    out
+}
+
+#[test]
+fn what_is_hidden_leaves_no_second_copy() {
+    let d = dir();
+    let (src, out) = (d.path().join("in.pdf"), d.path().join("out.pdf"));
+    std::fs::write(&src, secrets()).unwrap();
+    // Everything in the file, unpacked, the way someone looking for it would read it.
+    let all = |p: &Path| String::from_utf8_lossy(&quiet(tool("qpdf.exe")).args(["--json-output", "--json-stream-data=inline", "--decode-level=all"]).arg(p).output().unwrap().stdout).into_owned();
+    assert!(all(&src).contains("SECRET-FIELD") && all(&src).contains("SECRET-TAG"));
+
+    let mut s = Session::open(&src, None).unwrap();
+    assert_eq!(s.find("secret").unwrap().len(), 1);
+    assert_eq!(s.find("SECOND PAGE").unwrap()[0].page, 1);
+    let redact = || Edit::Redact { page: 0, areas: vec![Area { x: 0.1, y: 0.14, w: 0.4, h: 0.05 }] };
+    s.edit(redact()).unwrap();
+    s.undo().unwrap();
+    s.redo().unwrap();
+    s.save(&out).unwrap();
+    let left = all(&out);
+    assert!(!left.contains("SECRET") && !left.contains("4711") && !left.contains("Kept tag"), "{left}");
+    assert!(left.contains("keep me") && left.contains("u:Redacted") && left.contains("u:Other"));
+    assert!(s.find("secret").unwrap().is_empty());
+
+    let mut s = Session::open(&src, None).unwrap();
+    s.edit(Edit::DeletePages { pages: vec![0] }).unwrap();
+    s.save(&out).unwrap();
+    let left = all(&out);
+    assert!(!left.contains("SECRET-FIELD") && !left.contains("SECRET-TAG") && !left.contains("SECRET-XFA"), "{left}");
+    assert!(left.contains("keep me") && left.contains("Kept tag"));
+
+    // Nothing was taken away, so nothing else may be.
+    let mut s = Session::open(&src, None).unwrap();
+    s.edit(redact()).unwrap();
+    s.undo().unwrap();
+    s.save(&out).unwrap();
+    assert!(all(&out).contains("SECRET-FIELD") && all(&out).contains("SECRET-TITLE"));
+}

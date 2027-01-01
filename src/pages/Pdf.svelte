@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Bold, Circle, Copy, EyeOff, FilePlus2, Highlighter, ImagePlus, Italic, Lock, LockOpen, Minus, MousePointer2, Pencil, Plus, Redo2, RotateCw, Save, Signature, Square, Trash2, Type, Undo2, Slash, FileX } from '../look/icons'
+  import { Bold, Circle, ArrowDown, ArrowUp, Copy, EyeOff, FilePlus2, Highlighter, ImagePlus, Italic, Lock, LockOpen, Minus, MousePointer2, Pencil, Plus, Printer, Redo2, RotateCw, Save, Search, Signature, Square, Trash2, Type, Undo2, Slash, FileX, X } from '../look/icons'
   import { listen } from '@tauri-apps/api/event'
   import { open, save as saveAs } from '@tauri-apps/plugin-dialog'
   import { onMount, tick } from 'svelte'
@@ -62,10 +62,95 @@
     if (doc!.dirty || ed.typing || ed.busy) save()
     else say('No changes to save.')
   }
-  async function save(): Promise<boolean> { return doc ? ed.save(doc.path).then((ok) => { if (ok) say('Saved'); return ok }) : false }
+  let askSigned = $state<Ask>()
+  /** The signed PDF the person has agreed to change. */
+  let unsign = ''
+  async function save(): Promise<boolean> {
+    if (doc?.signed && unsign !== doc.path) {
+      const a = await askSigned!.ask()
+      if (a === 'ok') return saveCopy()
+      if (a !== 'over') return false
+      unsign = doc.path
+    }
+    return write()
+  }
+  async function write(): Promise<boolean> { return doc ? ed.save(doc.path).then((ok) => { if (ok) say('Saved'); return ok }) : false }
   async function saveCopy() {
     const path = await saveAs({ defaultPath: doc!.path.replace(/(\.pdf)?$/i, ' (edited).pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
-    if (path && (await ed.save(path))) say('Saved')
+    if (!path || !(await ed.save(path))) return false
+    say('Saved')
+    return true
+  }
+
+  // --- finding text
+  let finding = $state(false), what = $state(''), looked = $state('')
+  let box = $state<HTMLInputElement>()
+  async function find() {
+    finding = true
+    await tick()
+    box?.focus()
+    box?.select()
+  }
+  function endFind() { finding = false; looked = ''; ed.hits = [] }
+  $effect(() => {
+    const text = what.trim(), on = finding && !!doc // and again whenever the PDF changes
+    if (!on || !text) { ed.hits = []; looked = ''; return }
+    const wait = setTimeout(() => api.pdf.find(text).then((hits) => {
+      if (!finding || what.trim() !== text) return
+      const fresh = looked !== text
+      ed.hits = hits
+      looked = text
+      if (fresh) { ed.hit = Math.max(0, hits.findIndex((h) => h.page >= ed.current)); look(0) } else ed.hit = Math.min(ed.hit, Math.max(0, hits.length - 1))
+    }, () => {}), 180)
+    return () => clearTimeout(wait)
+  })
+  /** Goes to the next place it's found, or the one before. */
+  function look(by: number) {
+    if (!ed.hits.length || !view) return
+    ed.hit = (ed.hit + by + ed.hits.length) % ed.hits.length
+    const h = ed.hits[ed.hit], page = view.querySelector(`[data-page="${h.page}"]`)
+    if (!page) return
+    const r = page.getBoundingClientRect(), v = view.getBoundingClientRect(), a = h.areas[0]
+    const y = r.top + a.y * r.height - v.top, x = r.left + a.x * r.width - v.left
+    if (y < bar + 40 || y > v.height - 80) view.scrollTop += y - v.height / 3
+    if (x < 20 || x > v.width - 80) view.scrollLeft += x - v.width / 3
+    ed.current = h.page
+  }
+  function markFound() {
+    // A little wider than the letters, so nothing of them shows at the edges.
+    ed.redactions.push(...ed.hits.flatMap((h) => h.areas.map((a) => ({ page: h.page, area: { x: a.x - 0.002, y: a.y - 0.002, w: a.w + 0.004, h: a.h + 0.004 } }))))
+    endFind()
+    ed.setMode('redact')
+  }
+
+  // --- printing
+  let printing = $state(0)
+  async function print() {
+    if (printing || !doc) return
+    printing = 1
+    await ed.idle()
+    const pages = doc.pages, sheet = document.createElement('div'), sizes = document.createElement('style')
+    sheet.className = 'printed'
+    const all = new Map(pages.map((p) => [`p${Math.round(p.w)}x${Math.round(p.h)}`, p]))
+    sizes.textContent = [...all].map(([n, p]) => `@page ${n} { size: ${p.w}pt ${p.h}pt; margin: 0 }`).join('\n')
+    const urls: string[] = []
+    try {
+      for (const [i, p] of pages.entries()) {
+        printing = i + 1
+        const img = new Image()
+        // Sharp enough for paper, and lighter when there are hundreds of pages.
+        urls.push(img.src = URL.createObjectURL(new Blob([await api.pdf.render(i, Math.round((Math.min(p.w, 1700) / 72) * (pages.length > 60 ? 150 : 220)))], { type: 'image/png' })))
+        img.style.cssText = `page: p${Math.round(p.w)}x${Math.round(p.h)}; width: ${p.w}pt; height: ${p.h - 0.5}pt`
+        await img.decode()
+        sheet.append(img)
+      }
+      document.head.append(sizes)
+      document.body.append(sheet)
+      window.print()
+    } catch (e) { say(`Couldn’t print. ${e}`, true) } finally {
+      sizes.remove(); sheet.remove(); urls.forEach(URL.revokeObjectURL)
+      printing = 0
+    }
   }
   async function close() { if (await mayLeave()) { await api.pdf.close(); ed.show(null) } }
 
@@ -277,7 +362,10 @@
     const k = e.key.toLowerCase()
     if (e.ctrlKey) {
       if (k === 's') { e.preventDefault(); if (e.shiftKey) saveCopy(); else if (doc.dirty || ed.busy) save() }
+      if (k === 'f') { e.preventDefault(); find() }
+      if (k === 'p') { e.preventDefault(); print() }
       if (typing) return
+      if (k === 'c' && ed.selection?.item.type === 'text') { navigator.clipboard.writeText(ed.selection.item.text).then(() => say('Text copied'), () => {}) }
       if (k === 'z') { e.preventDefault(); if (e.shiftKey) ed.redo(); else ed.undo() }
       if (k === 'y') { e.preventDefault(); ed.redo() }
       if (k === '=' || k === '+') { e.preventDefault(); zoomBy(1.25) }
@@ -287,7 +375,7 @@
     }
     if (typing) return
     if (k === 'delete' || k === 'backspace') { if (ed.selection) ed.remove() }
-    else if (k === 'escape') ed.setMode('select')
+    else if (k === 'escape') { if (finding) endFind(); else ed.setMode('select') }
     else { const t = MODES.find((m) => m[3].toLowerCase() === k); if (t && !e.altKey) ed.setMode(t[0]) }
   }
   function wheel(e: WheelEvent) { if (e.ctrlKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1) } }
@@ -314,6 +402,8 @@
       <button class="btn bare icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!doc.canUndo} onclick={() => ed.undo()}><Undo2 size={18} /></button>
       <button class="btn bare icon" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!doc.canRedo} onclick={() => ed.redo()}><Redo2 size={18} /></button>
       <button class="btn bare icon" title={doc.locked ? 'Change or remove password' : 'Add password'} aria-label={doc.locked ? 'Change or remove password' : 'Add password'} onclick={lock}>{#if doc.locked}<Lock size={17} />{:else}<LockOpen size={17} />{/if}</button>
+      <button class="btn bare icon" title="Find (Ctrl+F)" aria-label="Find" aria-pressed={finding} onclick={() => (finding ? endFind() : find())}><Search size={17} /></button>
+      <button class="btn bare icon" title="Print (Ctrl+P)" aria-label="Print" disabled={!!printing} onclick={print}><Printer size={17} /></button>
       <button class="btn" popovertarget="pages-menu">Pages</button>
       <div id="pages-menu" class="lg-thick" popover data-tauri-drag-region="false" bind:this={menu}>
         <button onclick={act(addPdf)}>Add pages from another PDF…</button>
@@ -337,6 +427,7 @@
       </div>
     {/if}
     {#if reading}<div class="notice" role="status"><span class="num">Recognising text, page {Math.max(1, reading[0])} of {reading[1]}</span></div>{/if}
+    {#if printing}<div class="notice" role="status"><span class="num">Preparing page {printing} of {doc.pages.length} to print</span></div>{/if}
     <div class="work">
       <div class="side">
         <div class={['strip glide ring', { hop }]} bind:this={strip}>
@@ -385,6 +476,17 @@
         <div class="view" bind:this={view} bind:clientWidth={room} onscroll={scrolled}>
           <div class="sheets">{#each doc.pages as _, i}<Sheet {ed} index={i} {width} />{/each}</div>
         </div>
+        {#if finding}
+          <div class="find lg" role="search" {@attach lens}>
+            <input class="input" type="text" placeholder="Find in this PDF" aria-label="Find in this PDF" spellcheck="false" bind:this={box} bind:value={what}
+              onkeydown={(e) => { if (e.key === 'Enter') look(e.shiftKey ? -1 : 1); else if (e.key === 'Escape') { e.stopPropagation(); endFind() } }} />
+            <span class="num count" role="status">{looked ? (ed.hits.length ? `${ed.hit + 1} of ${ed.hits.length}${ed.hits.length === 1000 ? '+' : ''}` : 'Not found') : ''}</span>
+            <button class="btn bare icon" title="Previous (Shift+Enter)" aria-label="Previous" disabled={!ed.hits.length} onclick={() => look(-1)}><ArrowUp size={16} /></button>
+            <button class="btn bare icon" title="Next (Enter)" aria-label="Next" disabled={!ed.hits.length} onclick={() => look(1)}><ArrowDown size={16} /></button>
+            <button class="btn bare" title="Put a redaction box over every match" disabled={!ed.hits.length} onclick={markFound}><EyeOff size={16} />Redact all</button>
+            <button class="btn bare icon" title="Close (Esc)" aria-label="Close search" onclick={endFind}><X size={16} /></button>
+          </div>
+        {/if}
         <div class="zoom lg" {@attach lens}>
           <button class="btn bare icon" aria-label="Zoom out" onclick={() => zoomBy(0.8)}><Minus size={16} /></button>
           <button class="btn bare num" title="Reset zoom (Ctrl+0)" onclick={() => (ed.zoom = 1)}>{Math.round(ed.zoom * 100)}%</button>
@@ -405,6 +507,10 @@
   <input class="input" type="password" autocomplete="new-password" placeholder="Confirm password" aria-label="Confirm password" bind:value={secret.again} />
   {#if mismatch}<p class="bad">The passwords don’t match.</p>{/if}
   {#snippet extra(close)}{#if doc?.locked}<button type="button" class="btn" onclick={() => close('off')}>Remove password</button>{/if}{/snippet}
+</Ask>
+<Ask bind:this={askSigned} title="This PDF is signed" ok="Save a copy">
+  <p>Saving changes breaks its digital signature, and that can’t be undone. Save a copy to keep the signed one as it is.</p>
+  {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('over')}>Save anyway</button>{/snippet}
 </Ask>
 <Ask bind:this={askLeave} title="Save your changes?" ok="Save">
   <p>{doc?.name} has changes that aren't saved yet.</p>
@@ -433,7 +539,7 @@
   .bar { display: flex; align-items: center; gap: 0.35em; padding: 0 1em 0 1.3em; background: var(--surface); container: bar / inline-size; }
   .top { flex: none; height: var(--top); padding-right: var(--keys); border-bottom: 1px solid var(--line); }
   .desk { flex: 1; min-width: 0; position: relative; container-type: inline-size; }
-  .tools, .zoom { --in: 4px; position: absolute; z-index: 5; display: flex; align-items: center; padding: var(--in); border-radius: calc(var(--round) * 0.8 + var(--in)); }
+  .tools, .zoom, .find { --in: 4px; position: absolute; z-index: 5; display: flex; align-items: center; padding: var(--in); border-radius: calc(var(--round) * 0.8 + var(--in)); }
   .tools { top: 12px; left: 14px; max-width: calc(100% - 40px); flex-wrap: wrap; gap: 2px; }
   .top h2 { flex: 1; } .top .btn:not(.icon) { margin-left: 0.2em; }
   /* Next to the window's own buttons there's less room, so the words go first. */
@@ -459,6 +565,8 @@
   .pageacts { display: flex; justify-content: center; gap: 0.2em; padding: 0.4em; border-top: 1px solid var(--line); }
   .view { height: 100%; scroll-padding-top: calc(var(--bars) - 10px); overflow: auto scroll; overflow-anchor: none; background: var(--sunk); }
   .sheets { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: var(--bars) 28px 80px; width: max-content; min-width: 100%; }
+  .find { left: 14px; bottom: 1.1em; gap: 2px; max-width: calc(100% - 15em); } .find .input { width: 14em; min-width: 6em; flex-shrink: 1; border-color: transparent; background: color-mix(in oklch, var(--surface) 70%, transparent); } .count { min-width: 5.4em; padding: 0 0.6em; white-space: nowrap; }
+  @container (max-width: 46em) { .find { bottom: 4.2em; max-width: calc(100% - 28px); } }
   .zoom { right: 1.6em; bottom: 1.1em; } .zoom .num { min-width: 4.2em; padding: 0; }
   [popover] { margin: 0; inset: auto; position-area: bottom span-left; margin-top: 5px; padding: 5px; border-radius: calc(var(--round) * 0.6 + 5px); }
   [popover] button { display: block; width: 100%; padding: 0.5em 0.9em; border: 0; border-radius: calc(var(--round) * 0.6); background: none; text-align: left; }

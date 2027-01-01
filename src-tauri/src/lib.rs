@@ -276,6 +276,8 @@ fn pdf_render(page: u16, width: u32) -> Res<tauri::ipc::Response> { pdf::with(|s
 #[tauri::command(async)]
 fn pdf_items(page: u16) -> Res<Vec<pdf::Item>> { pdf::with(|s| s.items(page)) }
 #[tauri::command(async)]
+fn pdf_find(text: String) -> Res<Vec<pdf::Hit>> { pdf::with(|s| s.find(&text)) }
+#[tauri::command(async)]
 fn pdf_edit(edit: pdf::Edit) -> Res<pdf::State> { pdf::with(|s| { s.edit(edit)?; s.state() }) }
 #[tauri::command(async)]
 fn pdf_undo() -> Res<pdf::State> { pdf::with(|s| { s.undo()?; s.state() }) }
@@ -455,7 +457,7 @@ pub fn run() {
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, open_file, copied_files, pdf_lock, pdf_read_scans,
             photo_preview, remover_ready, forget_remover, sound_wave, hidden_details, plan_names, rename_files, files_in, still_there,
             recorder::record_sources, recorder::record_shot, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,
-            pdf_open, pdf_close, pdf_render, pdf_items, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
+            pdf_open, pdf_close, pdf_render, pdf_items, pdf_find, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])
         .build(tauri::generate_context!())
         .expect("Decant couldn't start")

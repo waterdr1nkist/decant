@@ -34,6 +34,7 @@ Slash         line                      minus               pen-size-2          
 Signature     signature                 pen-square          signature                  signature
 ShieldCheck   shield-checkmark          shield              verified-user              safe-shield-2
 Settings2     options                   sliders             tune                       settings-6
+Printer       print                     printer             print                      printer
 Search        search                    search              search                     search-2
 Repeat        arrow-sync                repeat              swap-horiz                 repeat
 RefreshCw     arrow-clockwise           reload              refresh                    refresh-2
@@ -84,6 +85,7 @@ const OWN = {
     Highlighter: '<path fill="currentColor" d="M14.6 3.3a2 2 0 0 1 2.800 0l3.300 3.300a2 2 0 0 1 0 2.800l-7.400 7.400a2 2 0 0 1-1.400.6H9.500l-1.100 1.100a1.500 1.500 0 0 1-1 .4H4.600a1 1 0 0 1-.7-1.700l2.700-2.700v-2.400a2 2 0 0 1 .6-1.400zM14 20h6a1.500 1.500 0 0 1 0 3h-6a1.500 1.500 0 0 1 0-3z"/>',
     FlipVertical2: '<path fill="currentColor" d="M9.500 5.300v13.400a1.300 1.300 0 0 1-1.300 1.300H3.400a1.300 1.300 0 0 1-1.200-1.800L7 4.800c.6-1.300 2.500-.9 2.500.5zM14.500 5.300v13.400c0 .7.600 1.300 1.300 1.300h4.800a1.300 1.300 0 0 0 1.200-1.800L17 4.800c-.6-1.300-2.500-.9-2.500.5z"/>',
     MonitorDot: '<path fill="currentColor" fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/>',
+    Printer: '<path fill="currentColor" fill-rule="evenodd" d="M8 2.500h8A1.500 1.500 0 0 1 17.500 4v2.500H19a3 3 0 0 1 3 3V15a3 3 0 0 1-3 3h-1.500v2a1.500 1.500 0 0 1-1.500 1.500H8A1.500 1.500 0 0 1 6.500 20v-2H5a3 3 0 0 1-3-3V9.500a3 3 0 0 1 3-3h1.500V4A1.500 1.500 0 0 1 8 2.500zM9.500 14v4.500h5V14zM17.500 9a1.300 1.300 0 1 0 0 2.600 1.300 1.300 0 0 0 0-2.600z"/>',
     Slash: '<path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M6 18 18 6"/>',
     Crop: '<path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M7 3v14h14M3 7h14v14"/>',
   },

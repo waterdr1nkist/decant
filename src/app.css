@@ -205,3 +205,11 @@ input[type='range']:active::-webkit-slider-thumb { scale: 1.45; border-width: 1p
 ::-webkit-scrollbar-corner { background: none; }
 
 :root[data-still] *, :root[data-still] ::before, :root[data-still] ::after { animation: none !important; transition: none !important; }
+
+/* Printing a PDF: only its pages, each on a sheet of its own size. */
+.printed { display: none; }
+@media print {
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body > :not(.printed) { display: none !important; }
+  .printed { display: block; } .printed img { display: block; break-after: page; } .printed img:last-child { break-after: auto; }
+}
