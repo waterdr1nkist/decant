@@ -1,5 +1,6 @@
 //! Giving many files new names, worked out and checked before anything changes.
 
+use std::os::windows::ffi::OsStrExt;
 use crate::clean;
 use crate::proc::{stem, Res};
 use serde::{Deserialize, Serialize};
@@ -80,7 +81,7 @@ pub fn plan(files: &[PathBuf], r: &Rule) -> Vec<Row> {
         // Windows quietly drops spaces and dots from the end, so they never go in.
         let name = (out + rest).trim().trim_end_matches(['.', ' ']).to_string();
         let to = p.extension().map_or(name.clone(), |e| format!("{name}.{}", e.to_string_lossy()));
-        let problem = if !p.exists() { Some("This file was moved or deleted".into()) } else { wrong(&name, &to) };
+        let problem = if !p.exists() { Some("This file was moved or deleted".into()) } else { wrong(&name, &to).or_else(|| (p.with_file_name(&to).as_os_str().encode_wide().count() > 259).then(|| "The name is too long".into())) };
         Row { from: p.clone(), to, problem }
     }).collect();
     let key = |p: &Path| p.to_string_lossy().to_lowercase();

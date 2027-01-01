@@ -88,7 +88,7 @@
 
 <style>
   fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } legend { padding: 0 0 0.5em; font-weight: 500; }
-  .looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6em 0.5em; margin-bottom: 0.5em; } .looks::before { border-radius: var(--round); }
+  .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(5.6em, 22%), 1fr)); gap: 0.6em 0.5em; margin-bottom: 0.5em; } .looks::before { border-radius: var(--round); }
   .look { display: grid; gap: 0.5em; padding: 0.7em 0.2em 0.55em; min-width: 0; border: 1px solid var(--line); border-radius: var(--round); background: var(--sunk); text-align: center; }
   .look:hover { background: color-mix(in oklch, var(--sunk), var(--ink) 5%); } .look:active { scale: 0.97; }
   .taste { display: flex; align-items: center; justify-content: center; gap: 4px; }
@@ -102,8 +102,9 @@
   .face { display: block; width: 100%; height: 100%; border-radius: 28%; overflow: hidden; }
   @supports (corner-shape: squircle) { .sq, .face { border-radius: 42%; corner-shape: squircle; } }
   .sq:hover { scale: 1.07; } .sq:active { scale: 0.93; transition-duration: 0.04s; }
-  .sq:focus-visible { outline-offset: 3px; }
   .sq.on { outline: 2px solid var(--focus); outline-offset: 2px; }
+  /* Moving along them with Tab looks different from the one that's chosen. */
+  .sq:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
   .badge { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--focus); color: var(--surface); box-shadow: 0 0 0 2px var(--surface); animation: pop 0.24s var(--spring); }
   @keyframes pop { from { scale: 0.3; opacity: 0; } }
   .mode { display: grid; place-items: center; background: var(--page); box-shadow: inset 0 0 0 1px var(--rim), 0 0 0 1px color-mix(in oklch, var(--ink) 16%, transparent); }
