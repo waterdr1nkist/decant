@@ -34,7 +34,7 @@ jobs:
       - run: npm run tools
       - run: npm run check
       - run: npm run words
-      - run: node --test tests/
+      - run: npm test
       - run: cargo test --lib
         working-directory: src-tauri
       - run: npm run dist
