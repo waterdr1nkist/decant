@@ -18,6 +18,12 @@ pub struct Info {
     pub video: String,
     pub audio: String,
     pub audio_kbps: u32,
+    /// Brighter and more colourful than ordinary video, as most new phones record it.
+    pub hdr: bool,
+    /// More than two channels of sound.
+    pub surround: bool,
+    /// Album art.
+    pub cover: bool,
 }
 
 fn capture(re: &str, text: &str) -> Option<String> {
@@ -34,7 +40,10 @@ pub fn probe(path: &Path) -> Res<Info> {
         info.duration = n(1) * 3600.0 + n(2) * 60.0 + n(3);
     }
     for line in text.lines() {
-        if line.contains("Video:") && !line.contains("attached pic") && info.video.is_empty() {
+        if line.contains("Video:") && line.contains("attached pic") {
+            info.cover |= line.contains("mjpeg") || line.contains("png");
+        } else if line.contains("Video:") && info.video.is_empty() {
+            info.hdr = line.contains("smpte2084") || line.contains("arib-std-b67");
             info.video = capture(r"Video: (\w+)", line).unwrap_or_default();
             if let Some(c) = Regex::new(r"\b(\d{2,5})x(\d{2,5})\b").unwrap().captures(line) {
                 info.width = c[1].parse().unwrap_or(0);
@@ -42,6 +51,7 @@ pub fn probe(path: &Path) -> Res<Info> {
             }
             info.fps = capture(r"([\d.]+) fps", line).and_then(|f| f.parse().ok()).unwrap_or(0.0);
         } else if line.contains("Audio:") && info.audio.is_empty() {
+            info.surround = ["5.1", "6.1", "7.1", "5.0", "quad"].iter().any(|c| line.contains(c));
             info.audio = capture(r"Audio: (\w+)", line).unwrap_or_default();
             info.audio_kbps = capture(r"(\d+) kb/s", line).and_then(|f| f.parse().ok()).unwrap_or(0);
         } else if let Some(turn) = capture(r"rotation of (-?[\d.]+)", line).and_then(|t| t.parse::<f64>().ok()) {
@@ -106,6 +116,12 @@ pub fn audio_args(target: &str) -> Option<&'static str> {
     })
 }
 
+/// Goes at the end of a filter chain. Ordinary video can't hold HDR, and without this it comes out grey and washed out.
+/// Everything up to about half of white stays as it was, and only what's brighter is squeezed in.
+pub fn to_sdr(info: &Info) -> &'static str {
+    if info.hdr { ",zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:param=0.5:peak=4.93:desat=0,zscale=t=bt709:m=bt709:r=tv,sidedata=mode=delete,format=yuv420p" } else { "" }
+}
+
 /// Most codecs need even dimensions.
 const EVEN: &str = "scale=trunc(iw/2)*2:trunc(ih/2)*2";
 
@@ -117,14 +133,17 @@ pub fn convert(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf
         if info.audio.is_empty() {
             return Err("This file has no audio track.".into());
         }
-        ffmpeg(input.s("-map 0:a:0 -vn -map_metadata 0").s(codec).one(&out), info.duration, ctx, "Converting audio", 0.0, 1.0)?;
+        // The cover is a picture inside the file. These formats have a place for it.
+        let cover = if info.cover && ["mp3", "m4a", "flac"].contains(&target) { "-map 0:v:0 -c:v copy -disposition:v:0 attached_pic" } else { "-vn" };
+        let input = input.s("-map 0:a:0").s(cover).s("-map_metadata 0").s(if target == "mp3" { "-id3v2_version 3" } else { "" });
+        ffmpeg(input.s(codec).one(&out), info.duration, ctx, "Converting audio", 0.0, 1.0)?;
         return Ok(out);
     }
     if info.video.is_empty() {
         return Err("This file has no video track, so it can't be converted to video.".into());
     }
     if target == "gif" {
-        let graph = "fps=15,scale='min(640,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4";
+        let graph = format!("fps=15,scale='min(640,iw)':-2:flags=lanczos{},split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4", to_sdr(&info));
         ffmpeg(input.s("-an -filter_complex").one(graph).s("-loop 0").one(&out), info.duration, ctx, "Creating GIF", 0.0, 1.0)?;
         return Ok(out);
     }
@@ -153,7 +172,7 @@ pub fn convert(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf
     };
     // MPEG-1/2 only allows a fixed list of frame rates.
     let rate = if target == "mpg" { "-r 30" } else { "" };
-    ffmpeg(input.s("-vf").one(EVEN).s("-pix_fmt yuv420p").s(rate).s(codecs).s(faststart).one(&out), info.duration, ctx, "Converting video", 0.0, 1.0)?;
+    ffmpeg(input.s("-vf").one(format!("{EVEN}{}", to_sdr(&info))).s("-pix_fmt yuv420p").s(rate).s(codecs).s(faststart).one(&out), info.duration, ctx, "Converting video", 0.0, 1.0)?;
     Ok(out)
 }
 
@@ -200,17 +219,38 @@ pub struct Compress {
 #[derive(Serialize, Debug, Clone)]
 pub struct Shrunk { pub output: Option<PathBuf>, pub before: u64, pub after: u64, pub note: String }
 
-/// An encoder being compiled in doesn't mean this PC's driver supports it, so try it once.
-pub fn encoder_works(name: &str) -> bool {
-    static KNOWN: LazyLock<Mutex<HashMap<String, bool>>> = LazyLock::new(Mutex::default);
-    if let Some(&known) = KNOWN.lock().unwrap().get(name) {
-        return known;
+/// The kinds of graphics card that can encode video, best first. What they're called is part of each encoder's name.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Card { Nvidia, Amd, Intel }
+
+impl Card {
+    pub fn encoder(self, hevc: bool) -> String {
+        format!("{}_{}", if hevc { "hevc" } else { "h264" }, match self { Card::Nvidia => "nvenc", Card::Amd => "amf", Card::Intel => "qsv" })
     }
-    let ok = quiet(tool("ffmpeg.exe"))
-        .args("-hide_banner -loglevel error -f lavfi -i color=black:s=320x240:d=0.2 -c:v".split(' '))
-        .args([name, "-f", "null", "-"]).output().is_ok_and(|o| o.status.success());
-    KNOWN.lock().unwrap().insert(name.into(), ok);
-    ok
+    /// The one layout of pixels each of them takes.
+    pub fn pixels(self) -> &'static str { if self == Card::Nvidia { "yuv420p" } else { "nv12" } }
+    /// Looks like the processor's encoder does at this CRF.
+    pub fn by_quality(self, crf: u32) -> String {
+        match self {
+            Card::Nvidia => format!("-preset p6 -rc vbr -cq {} -b:v 0", crf + 2),
+            Card::Amd => format!("-quality quality -rc cqp -qp_i {} -qp_p {}", crf + 1, crf + 3),
+            Card::Intel => format!("-preset slower -global_quality {}", crf + 2),
+        }
+    }
+    pub fn by_size(self, kbps: u32) -> String {
+        let how = match self { Card::Nvidia => "-preset p6 -rc vbr -multipass fullres", Card::Amd => "-quality quality -rc vbr_peak", Card::Intel => "-preset slower" };
+        format!("{how} -b:v {kbps}k -maxrate {}k -bufsize {}k", kbps * 13 / 10, kbps * 2)
+    }
+}
+
+/// The card this PC can really use, or None. An encoder being built in doesn't mean there's a card or a driver for it,
+/// so each is tried once, at a size that none of them refuses.
+pub fn card(hevc: bool) -> Option<Card> {
+    static KNOWN: LazyLock<Mutex<HashMap<bool, Option<Card>>>> = LazyLock::new(Mutex::default);
+    *KNOWN.lock().unwrap_or_else(|p| p.into_inner()).entry(hevc).or_insert_with(|| [Card::Nvidia, Card::Amd, Card::Intel].into_iter().find(|c| {
+        quiet(tool("ffmpeg.exe")).args("-hide_banner -loglevel error -f lavfi -i color=black:s=1280x720:d=0.3 -pix_fmt".split(' ')).args([c.pixels(), "-c:v", &c.encoder(hevc)])
+            .args(c.by_quality(24).split(' ')).args(["-f", "null", "-"]).output().is_ok_and(|o| o.status.success())
+    }))
 }
 
 /// (video, audio) kbit/s that land just under `mb`.
@@ -231,7 +271,15 @@ pub fn plan_bitrate(info: &Info, mb: f64) -> Res<(u32, u32)> {
     Ok(((total - audio) as u32, audio as u32))
 }
 
+/// Tries the graphics card first. If it gives up halfway (an old driver, or a game that needs it), the processor does it all again.
 pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shrunk> {
+    if let Some(c) = opt.gpu.then(|| card(opt.hevc)).flatten() {
+        match compress_on(Some(c), src, opt, st, ctx) { Err(e) if e != CANCELLED => {} done => return done }
+    }
+    compress_on(None, src, opt, st, ctx)
+}
+
+fn compress_on(gpu: Option<Card>, src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shrunk> {
     let before = std::fs::metadata(src).map_err(|e| e.to_string())?.len();
     let info = probe(src)?;
     if info.video.is_empty() {
@@ -242,8 +290,8 @@ pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shru
     if limit.is_some_and(|l| before <= l) {
         return Ok(kept(format!("Already under {} MB, so nothing was changed", opt.target_mb.unwrap())));
     }
-    let (hardware, software) = if opt.hevc { ("hevc_nvenc", "libx265") } else { ("h264_nvenc", "libx264") };
-    let gpu = opt.gpu && encoder_works(hardware);
+    let encoder = gpu.map_or_else(|| if opt.hevc { "libx265" } else { "libx264" }.into(), |c| c.encoder(opt.hevc));
+    let stereo = if info.surround { " -ac 2" } else { "" };
     let out = st.path(format!("{} (smaller).mp4", stem(src)));
 
     let short = info.width.min(info.height);
@@ -252,19 +300,18 @@ pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shru
         Some(h) if short > h => format!("scale={h}:-2:flags=lanczos"),
         _ => EVEN.into(),
     };
-    let base = Args::default().input(src).s("-map 0:v:0 -map 0:a:0? -vf").one(scale)
-        .s("-pix_fmt yuv420p -c:v").s(if gpu { hardware } else { software });
+    let base = Args::default().input(src).s("-map 0:v:0 -map 0:a:0? -vf").one(scale + to_sdr(&info))
+        .s("-pix_fmt").s(gpu.map_or("yuv420p", Card::pixels)).s("-c:v").s(&encoder);
     let finish = |a: Args| a.s(if opt.hevc { "-tag:v hvc1" } else { "" }).s("-movflags +faststart").one(&out);
     let size = || std::fs::metadata(&out).map(|m| m.len()).map_err(|e| e.to_string());
 
     if let Some(limit) = limit {
         let (mut video, audio) = plan_bitrate(&info, opt.target_mb.unwrap())?;
-        let sound = if audio > 0 { format!("-c:a aac -b:a {audio}k") } else { "-an".into() };
+        let sound = if audio > 0 { format!("-c:a aac -b:a {audio}k{stereo}") } else { "-an".into() };
         let mut tries = 0;
         loop {
-            if gpu {
-                let a = base.clone().s(&format!("-preset p6 -rc vbr -multipass fullres -b:v {video}k -maxrate {}k -bufsize {}k {sound}", video * 13 / 10, video * 2));
-                ffmpeg(finish(a), info.duration, ctx, "Compressing (GPU)", 0.0, 1.0)?;
+            if let Some(c) = gpu {
+                ffmpeg(finish(base.clone().s(&c.by_size(video)).s(&sound)), info.duration, ctx, "Compressing (GPU)", 0.0, 1.0)?;
             } else {
                 let log = st.path("pass");
                 let pass = |n: u8| {
@@ -291,16 +338,16 @@ pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shru
     } else {
         // Quality 0..100 maps to CRF 36..18; x265 looks the same about 3 steps higher.
         let crf = 36 - (opt.quality.min(100) * 18 + 50) / 100 + if opt.hevc { 3 } else { 0 };
-        let rate = if gpu {
-            format!("-preset p6 -rc vbr -cq {} -b:v 0", crf + 2)
+        let rate = if let Some(c) = gpu {
+            c.by_quality(crf)
         } else if opt.hevc {
             format!("-preset medium -crf {crf} -x265-params log-level=error")
         } else {
             format!("-preset medium -crf {crf}")
         };
-        let sound = if info.audio.is_empty() { "" } else { "-c:a aac -b:a 128k" };
-        let label = if gpu { "Compressing (GPU)" } else { "Compressing" };
-        ffmpeg(finish(base.s(&rate).s(sound)), info.duration, ctx, label, 0.0, 1.0)?;
+        let sound = if info.audio.is_empty() { String::new() } else { format!("-c:a aac -b:a 128k{stereo}") };
+        let label = if gpu.is_some() { "Compressing (GPU)" } else { "Compressing" };
+        ffmpeg(finish(base.s(&rate).s(&sound)), info.duration, ctx, label, 0.0, 1.0)?;
     }
     let after = size()?;
     if after >= before {

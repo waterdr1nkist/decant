@@ -45,7 +45,7 @@ enum Work {
     /// Several photos into one PDF.
     Album { srcs: Vec<PathBuf> },
     /// Trimming, cropping and joining.
-    Video { clips: Vec<video::Clip>, gpu: bool },
+    Video { clips: Vec<video::Clip>, gpu: bool, #[serde(default)] fast: bool },
     Photo { src: PathBuf, edit: photos::Edit },
     Sound { mix: sound::Mix },
     /// Taking hidden details out.
@@ -112,9 +112,12 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             let made = images::album(srcs, &st, ctx)?;
             Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
         }
-        Work::Video { clips, gpu } => {
+        Work::Video { clips, gpu, fast } => {
             let st = Staging::new(&beside(&clips.first().ok_or("Add a video first.")?.src)?)?;
-            let made = video::make(clips, *gpu, &st, ctx)?;
+            let made = match &clips[..] {
+                [one] if *fast && one.crop.is_none() => video::cut_fast(one, &st, ctx)?,
+                _ => video::make(clips, *gpu, &st, ctx)?,
+            };
             Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
         }
         Work::Photo { src, edit } => {
@@ -246,7 +249,7 @@ fn about(app: AppHandle) -> About {
 
 /// Whether this PC's graphics card can compress video. Trying it takes a moment the first time.
 #[tauri::command(async)]
-fn gpu_ready() -> bool { media::encoder_works("h264_nvenc") }
+fn gpu_ready() -> bool { media::card(false).is_some() }
 #[tauri::command(async)]
 fn downloader_version() -> Res<String> { download::version() }
 #[tauri::command(async)]

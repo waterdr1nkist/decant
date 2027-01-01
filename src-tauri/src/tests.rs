@@ -574,7 +574,7 @@ fn clips_are_trimmed_cropped_and_joined() {
     let b = d.path().join("quiet.mp4");
     ffmpeg("-f lavfi -i color=red:s=360x640:r=25:d=3 -pix_fmt yuv420p", &b);
     let go = |clips: Vec<video::Clip>, gpu| {
-        let r = work(&Work::Video { clips, gpu }, None, &Ctx::silent()).unwrap();
+        let r = work(&Work::Video { clips, gpu, fast: false }, None, &Ctx::silent()).unwrap();
         (media::probe(&r.outputs[0]).unwrap(), r.outputs[0].clone())
     };
     let (i, _) = go(vec![cutting(&a, 1.25, 3.5, None)], false);
@@ -589,7 +589,7 @@ fn clips_are_trimmed_cropped_and_joined() {
     assert!(f.get_pixel(f.width() / 2, f.height() / 2)[0] > 200 && f.get_pixel(10, 100)[0] < 30);
     let strip = image::load_from_memory(&video::strip(&a, 6.0).unwrap()).unwrap();
     assert_eq!((strip.width(), strip.height()), (1600, 90));
-    assert!(work(&Work::Video { clips: vec![cutting(&a, 2.0, 2.0, None)], gpu: false }, None, &Ctx::silent()).is_err());
+    assert!(work(&Work::Video { clips: vec![cutting(&a, 2.0, 2.0, None)], gpu: false, fast: false }, None, &Ctx::silent()).is_err());
     no_leftovers(d.path());
 }
 
@@ -1015,4 +1015,55 @@ fn wide_colours_look_the_same_everywhere() {
         let p = image::open(out(t)).unwrap().to_rgb8().get_pixel(9, 9).0;
         assert!(p[0] < 70 && p[1] >= 170, "{t}: {p:?}");
     }
+}
+
+#[test]
+fn hdr_video_keeps_its_brightness() {
+    let d = dir();
+    // White as HDR video writes it: 58% of the scale in PQ, 75% in HLG. Shown as it is, that's a dull grey.
+    for (curve, level) in [("smpte2084", 572), ("arib-std-b67", 721)] {
+        let src = d.path().join(format!("{curve}.mp4"));
+        ffmpeg(&format!("-f lavfi -i nullsrc=s=320x240:r=30:d=1,format=yuv420p10le,geq=lum={level}:cb=512:cr=512 -c:v libx265 -preset ultrafast -x265-params log-level=error:colorprim=bt2020:transfer={curve}:colormatrix=bt2020nc -color_primaries bt2020 -color_trc {curve} -colorspace bt2020nc -tag:v hvc1"), &src);
+        assert!(media::probe(&src).unwrap().hdr, "{curve}");
+        let bright = |p: &Path| image::load_from_memory(&video::frame(p, 0.3).unwrap()).unwrap().to_luma8().get_pixel(40, 40)[0];
+        // The frames shown while editing have to match.
+        assert!((215..=245).contains(&bright(&src)), "{curve}: {}", bright(&src));
+        let small = media::Compress { target_mb: None, quality: 90, hevc: false, max_height: Some(120), gpu: true };
+        let st = Staging::new(d.path()).unwrap();
+        if let Some(o) = media::compress(&src, &small, &st, &Ctx::silent()).unwrap().output { assert!((215..=245).contains(&bright(&o)) && !media::probe(&o).unwrap().hdr, "{curve} compressed"); }
+        for gpu in [false, true] {
+            let r = work(&Work::Video { clips: vec![cutting(&src, 0.1, 0.9, None)], gpu, fast: false }, None, &Ctx::silent()).unwrap();
+            assert!((215..=245).contains(&bright(&r.outputs[0])), "{curve} edited: {}", bright(&r.outputs[0]));
+        }
+    }
+}
+
+#[test]
+fn an_instant_cut_copies_the_video() {
+    let d = dir();
+    let src = d.path().join("long.mp4");
+    ffmpeg("-f lavfi -i testsrc2=s=640x360:r=30:d=12 -f lavfi -i sine=440:d=12 -c:v libx264 -preset ultrafast -g 60 -c:a aac", &src);
+    let r = work(&Work::Video { clips: vec![cutting(&src, 5.0, 9.0, None)], gpu: false, fast: true }, None, &Ctx::silent()).unwrap();
+    let i = media::probe(&r.outputs[0]).unwrap();
+    // Whole pictures come every 2 seconds, so it starts at 4 instead of 5.
+    assert!(i.duration > 3.9 && i.duration < 5.2, "{}", i.duration);
+    assert_eq!((i.video.as_str(), i.audio.as_str(), i.width), ("h264", "aac", 640));
+    // Nothing was encoded again, so the same picture is still exactly the same.
+    let md5 = |p: &Path, at: f64| quiet(tool("ffmpeg.exe")).args(["-loglevel", "error", "-ss", &at.to_string(), "-i"]).arg(p).args("-map 0:v -frames:v 1 -f md5 -".split(' ')).output().unwrap().stdout;
+    assert_eq!(md5(&r.outputs[0], 0.0), md5(&src, 4.0));
+}
+
+#[test]
+fn albums_keep_their_cover() {
+    let d = dir();
+    let src = d.path().join("song.flac");
+    ffmpeg("-f lavfi -i sine=440:d=1 -f lavfi -i color=red:s=64x64:d=0.1 -map 0 -map 1 -frames:v 1 -c:v mjpeg -disposition:v attached_pic -metadata title=Song", &src);
+    assert!(media::probe(&src).unwrap().cover);
+    for target in ["mp3", "m4a"] {
+        let r = work(&Work::Convert { src: src.clone(), target: target.into(), quality: 80, model: String::new() }, None, &Ctx::silent()).unwrap();
+        let i = media::probe(&r.outputs[0]).unwrap();
+        assert!(i.cover && i.video.is_empty(), "{target}: {i:?}");
+    }
+    let r = work(&Work::Convert { src, target: "wav".into(), quality: 80, model: String::new() }, None, &Ctx::silent()).unwrap();
+    assert!(!media::probe(&r.outputs[0]).unwrap().cover);
 }

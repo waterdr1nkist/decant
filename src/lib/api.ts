@@ -7,7 +7,7 @@ export type Work =
   | { kind: 'compress'; src: string; options: { targetMb: number | null; quality: number; hevc: boolean; maxHeight: number | null; gpu: boolean } }
   | { kind: 'download'; options: { url: string; audio: string | null; maxHeight: number | null; subtitles: boolean; part: [number, number] | null } }
   | { kind: 'album'; srcs: string[] }
-  | { kind: 'video'; clips: { src: string; start: number; end: number; crop: Area | null }[]; gpu: boolean }
+  | { kind: 'video'; clips: { src: string; start: number; end: number; crop: Area | null }[]; gpu: boolean; fast: boolean }
   | { kind: 'photo'; src: string; edit: PhotoEdit }
   | { kind: 'sound'; mix: { pieces: { src: string; start: number; end: number; gain: number }[]; fadeIn: number; fadeOut: number; even: boolean; target: string } }
   | { kind: 'clean'; src: string }

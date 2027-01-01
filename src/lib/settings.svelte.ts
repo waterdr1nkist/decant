@@ -52,6 +52,8 @@ const defaults = {
   soundDir: null as string | null,
   photoDir: null as string | null,
   cleanDir: null as string | null,
+  /** Trims by copying the video, which takes a moment but can start a little early. */
+  fastTrim: false,
   /** null is Decant in the Videos folder. */
   recordDir: null as string | null,
   /** null is the Windows Downloads folder. */

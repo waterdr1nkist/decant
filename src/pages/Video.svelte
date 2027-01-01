@@ -92,7 +92,7 @@
     const first = cut.all[0].name.replace(/\.[^.]+$/, '')
     const job = new Job('video', cut.all.length > 1 ? `${first} and ${cut.all.length - 1} more` : first, { duration: total })
     queue.add(job)
-    queue.start(job, { kind: 'video', gpu: settings.compress.gpu,
+    queue.start(job, { kind: 'video', gpu: settings.compress.gpu, fast: settings.fastTrim,
       clips: cut.all.map((c) => ({ src: c.path, start: c.start, end: c.end, crop: c.crop })) }, settings.videoDir)
   }
   function keys(e: KeyboardEvent) {
@@ -128,6 +128,7 @@
       <TimeBox label="Start" value={clip.start} title="Start at current position (I)" set={(t) => { clip.setStart(t); seek(clip.start) }} />
       <TimeBox label="End" value={clip.end} title="End at current position (O)" set={(t) => { clip.setEnd(t); seek(clip.end) }} />
       <label class="shape">Crop<select value={clip.shape} onchange={(e) => clip!.setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{name}</option>{/each}</select></label>
+      {#if cut.all.length === 1 && !clip.crop}<label class="shape fast" title="Saves in seconds with no quality loss. The video may start up to a few seconds earlier than the point you chose.">Trim without re-encoding<input class="switch" type="checkbox" role="switch" bind:checked={settings.fastTrim} /></label>{/if}
     </div>
     <Trim piece={clip} duration={clip.info.duration} {now} {seek} pause={() => video?.pause()}>
       {#if clip.strip}<img class="strip" src={clip.strip} alt="" draggable="false" />{/if}
@@ -159,7 +160,7 @@
   video, .picture > img { width: 100%; height: 100%; display: block; }
   .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5em 1em; padding: 0.3em 0; }
   .shape { display: flex; align-items: center; gap: 0.5em; font-weight: 500; }
-  .at { min-width: 5.2em; font: 600 1.15em/1 var(--display); } .shape { margin-left: auto; }
+  .at { min-width: 5.2em; font: 600 1.15em/1 var(--display); } .shape { margin-left: auto; } .fast { margin-left: 0; }
   .strip { width: 100%; height: 100%; object-fit: fill; display: block; pointer-events: none; }
   .empty { flex: 1; display: flex; min-height: 0; } .hide { display: none; }
 </style>
