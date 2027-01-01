@@ -339,7 +339,7 @@ export class Edit {
       rows: this.tracks.filter((t) => !t.row.mute).map((t) => ({ duck: t.lane?.duck ?? false, pieces: t.pieces.map((p) => { const [src, track] = p.source.from(p.track, p.keep); return { src, track, start: p.start, end: p.end, at: p.at, gain: p.gain } }) })),
       length: this.length, fadeIn: video ? 0 : s.fadeIn, fadeOut: video ? 0 : s.fadeOut, even: this.even,
       captions: video && this.captions ? this.lines.map((l) => l.words.map((w, i) => ({ ...w, text: w.text + (i < l.words.length - 1 ? gap(w.text, l.words[i + 1].text) : '') }))) : [],
-      target: video ? 'mp4' : s.target, name: `${name} (${this.plain ? 'trimmed' : 'edited'})`, gpu: settings.compress.gpu, fast: video && settings.fastTrim && this.plain && !fit,
+      target: video ? 'mp4' : s.target, name: `${name} (${fit ? 'Discord' : this.plain ? 'trimmed' : 'edited'})`, gpu: settings.compress.gpu, fast: video && settings.fastTrim && this.plain && !fit,
     } }
   }
 }

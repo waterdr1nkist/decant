@@ -603,7 +603,7 @@ fn clips_are_trimmed_cropped_and_joined() {
     let f = image::load_from_memory(&video::frame(&out, 2.7).unwrap()).unwrap().to_rgb8();
     assert!(f.get_pixel(f.width() / 2, f.height() / 2)[0] > 200 && f.get_pixel(10, 100)[0] < 30);
     let strip = image::load_from_memory(&video::strip(&a, 6.0).unwrap()).unwrap();
-    assert_eq!((strip.width(), strip.height()), (1600, 90));
+    assert_eq!((strip.width(), strip.height()), (16 * 160, 90));
     assert!(edited(editing(vec![cutting(&a, 2.0, 2.0, None)], false, false)).is_err());
     no_leftovers(d.path());
 }
@@ -966,7 +966,9 @@ fn captions_are_drawn_and_a_limit_is_kept() {
     ffmpeg("-f lavfi -i nullsrc=s=640x360:r=30:d=4,geq=random(1)*255:128:128 -c:v libx264 -preset ultrafast -crf 10 -pix_fmt yuv420p", &noisy);
     let fit = media::Compress { target_mb: Some(1.0), quality: 50, hevc: false, max_height: None, gpu: false };
     let r = work(&Work::Edit { edit: Box::new(editing(vec![cutting(&noisy, 0.0, 4.0, None)], false, false)), fit: Some(fit) }, None, &Ctx::silent()).unwrap();
-    assert!(r.outputs.len() == 1 && std::fs::metadata(&r.outputs[0]).unwrap().len() <= 1_000_000);
+    let long = std::fs::metadata(&r.outputs[0]).unwrap().len();
+    assert!(r.outputs.len() == 1 && long <= 1_000_000 && r.after == Some(long) && r.before.is_none());
+    assert_eq!(r.outputs[0].file_name().unwrap(), "made.mp4");
     no_leftovers(d.path());
 }
 

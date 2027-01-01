@@ -121,11 +121,12 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             let st = Staging::new(&beside(first)?)?;
             let made = edit::make(edit, &st, ctx)?;
             let Some(fit) = fit else { return Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() }) };
-            let r = media::compress(&made, fit, &st, ctx)?;
-            Ok(match r.output {
-                Some(small) => Done { outputs: vec![small], note: r.note, before: Some(r.before), after: Some(r.after) },
-                None => Done { outputs: vec![st.commit(&made)?], note: "Small enough already".into(), ..Default::default() },
-            })
+            // The full-size edit is only a step on the way, so the small one takes its name and isn't compared with it.
+            let (note, after) = match media::compress(&made, fit, &st, ctx)? {
+                media::Shrunk { output: Some(small), after, .. } => { std::fs::rename(&small, &made).map_err(|e| e.to_string())?; (String::new(), after) }
+                _ => ("Small enough already".into(), std::fs::metadata(&made).map_err(|e| e.to_string())?.len()),
+            };
+            Ok(Done { outputs: vec![st.commit(&made)?], note, before: None, after: Some(after) })
         }
         Work::Photo { src, edit } => {
             if !src.exists() { return Err("This photo was moved or deleted.".into()); }

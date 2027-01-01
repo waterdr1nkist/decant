@@ -1,4 +1,4 @@
-<p align="center"><img src="src/assets/logo.svg" width="88" alt=""></p>
+<p align="center"><img src="src/assets/wordmark.svg" width="300" alt="Decant"></p>
 <h1 align="center">Decant</h1>
 <p align="center">Convert, download, shrink and edit files, and record your screen.<br>One free Windows app that does the work on your own PC.</p>
 <p align="center"><a href="../../releases/latest"><b>Download for Windows</b></a></p>
@@ -25,11 +25,11 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **Compress.** Videos, photos and PDFs. Say how big the file may be, such as 20 MB for Discord, and Decant works out the rest. Or choose by quality, and save the settings you like as presets.
 
-**Edit video.** Drag two handles to keep only the part you want. Crop it, or join several clips into one.
+**Edit video.** Put clips on a timeline, split them, cut parts out, crop, and drag the pieces into the order you want. Drop in music or sounds and each goes on a track of its own. Decant can find voices and write captions that light up word by word, even out the volume, turn music down while someone talks, and remove vocals from stereo songs. **Fit for Discord** exports one file that's small enough to upload.
 
-![Trimming and cropping a video](docs/screenshots/video.png)
+![Editing a video with three audio tracks and captions](docs/screenshots/video.png)
 
-**Edit audio.** Trim it on its wave, fade it in and out, make it louder or quieter, even out the volume, or join several sounds into one.
+**Edit audio.** The same timeline for sound: split, cut, fade, join and mix several files, with the loud parts shown in colour.
 
 **Edit photos.** Crop, turn, mirror and resize, add a watermark, or take the background away. One photo or a whole batch.
 
@@ -39,7 +39,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 ![Editing a PDF](docs/screenshots/pdf.png)
 
-**Record.** The whole screen, one window or just an area, with the PC's sound and your microphone if you want it. Or switch on **Instant replay**: Decant keeps the last seconds or minutes ready, and one key saves them, in any game or program. Send what you've recorded straight to Edit video or Compress.
+**Record.** The whole screen, one window or just an area, with the PC's sound and your microphone if you want it. Or switch on **Instant replay**: Decant keeps the last seconds or minutes ready, and one key saves them, in any game or program. Your microphone can be kept on a track of its own, and every clip can get a smaller copy for Discord, WhatsApp or email. Send what you've recorded straight to Edit video or Compress.
 
 ![Instant replay, ready to save the last 30 seconds](docs/screenshots/record.png)
 
@@ -51,7 +51,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **By itself.** Right-click a file in Windows to convert, compress or edit it (on Windows 11, under **Show more options**). Watch a folder, and anything put in it is handled for you. Copy a YouTube link, and Decant offers to download it. The last two are off until you switch them on.
 
-**Make it yours.** Seven looks that change the materials, icons, fonts, jars, sounds and movement: Glass, Plain, Paper, Deck, Clay, Pixel and Glow. Twelve themes and two made for OLED screens, any accent colour, light, slate, dark or pure black, see-through or solid bars, corner roundness, text size and spacing, and soft click sounds if you like them. Reorder the tools, or hide the ones you don't use.
+**Make it yours.** Seven looks that change the materials, icons, fonts, jars, sounds and movement: Glass, Plain, Paper, Deck, Clay, Pixel and Glow. Nineteen themes, any accent colour, 22 app icons, and Light, Ash, Dark or Onyx (true black), see-through or solid bars, corner roundness, text size and spacing, and click, typing and clip sounds if you like them. Reorder the tools, or hide the ones you don't use.
 
 ![Appearance settings](docs/screenshots/settings.png)
 

@@ -165,3 +165,16 @@ Tonic
 Olive
 Noir
 Neon
+Discord
+APPDATA
+Start Menu
+No picture
+Wrong size
+Stream #
+SoundHandler
+Sound Media Handler
+SoundHandle
+Handler
+{} all copy
+{} of {}
+{},{},\\alpha&H00&)}}{}

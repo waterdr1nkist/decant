@@ -135,6 +135,8 @@ function load(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}')
     const s = sane(fresh, saved)
+    // The first setup is for people who are new, not for everyone who updates.
+    if (Object.keys(saved).length && !('met' in saved)) s.met = true
     s.hidden = s.hidden.filter((t) => TOOLS.includes(t))
     s.presets = s.presets.filter((p) => p && typeof p.name === 'string' && typeof p.mb === 'number')
     if (!TOOLS.includes(s.last)) s.last = 'convert'

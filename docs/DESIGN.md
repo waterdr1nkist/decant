@@ -197,8 +197,35 @@ stay still until files are held over them.
 - Recording, clips and the microphone are off until they're switched on, and it's never a secret that they're on: a dot on the
   sidebar, a drop by the clock, and a red taskbar button while a recording runs.
 - One key works in every program, and only while there's something for it to do, so Decant doesn't take keys from other programs.
-- The message that a clip is saved comes out of the edge of the screen, never takes the keyboard, and isn't in the recording.
+- The card that says a clip is saved sits in the top right corner of the display being played on, at that display's own scale. It shows a
+  frame of the clip, a tick that draws itself, and the app's icon. It never takes the keyboard, lets clicks through to a game, and isn't in the recording.
+- A clip also has a sound, with a switch of its own, because a game can cover the card.
+- The microphone is kept on a track of its own beside the PC's sound. Track 1 is the mix, so any player plays the whole thing.
 - Closing the window asks whether to stop or carry on out of sight. It never just throws a recording away.
+
+## The editors
+
+Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound sit on top, and every added sound gets a lane of its own.
+
+- The cutting tool is a dotted line that runs through every lane. Click to split, drag to cut a part out. Keys: S, C, Space, Delete, I and O, Ctrl+Z.
+- Sound is drawn as rounded bars, green to amber to red by loudness, so peaks show without reading a scale.
+- Files can be dropped in two places: "Join at the end" and "Add on its own track".
+- Captions show one short line with each word lighting up. They're off until someone finds the voices and switches them on.
+- Discord's own mark and colour are on the switch that's about Discord, and nowhere else.
+
+## Opening, first setup and tour
+
+- The window opens as one sheet of the sidebar's glass. The D fills, the name arrives, and the sheet draws in to become the sidebar: about 1.4 seconds.
+  Any click or key ends it. It's skipped for files opened from Windows, for reduced motion, in Performance mode, and when it's switched off.
+- The first setup has four steps and can be skipped from every one. Choices take effect at once, so the window itself is the preview.
+- The tour points at four things. Both can be started again from Settings.
+- The shortcuts people use most are always at the foot of the sidebar. The first two work in other apps, the rest follow the tool that's open.
+
+## Window sizes
+
+Down to 520 by 440. Pages are measured by their own width, not the window's, so text size and the sidebar count too. Under 66 em the sidebar
+shows icons only, under 50 em options move from beside the work to underneath it, and under 36 em a page's buttons go below its title.
+With a game filling one display, Decant opens on another.
 
 ## Type
 
@@ -232,8 +259,8 @@ steps, twenty a second at most, so a fast screen doesn't mean more work. Nothing
 
 ## What can be customised
 
-Light, slate, dark, OLED, or matching Windows. Theme and pour, including any custom pour colour. Glass effects,
-corner roundness, spacing, text size, motion, sounds, file previews, a slim or full sidebar, performance mode, language, the order of the tools and which ones
+Light, Ash, Dark, Onyx, or matching Windows. Theme and pour, including any custom pour colour. Glass effects,
+corner roundness, spacing, text size, motion, sounds, file previews, the app icon, the opening animation, a slim or full sidebar, performance mode, language, the order of the tools and which ones
 show, the tool Decant opens with, where each tool saves, and how many jobs run at once.
 
 ## Rules

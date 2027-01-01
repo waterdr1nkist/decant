@@ -20,6 +20,8 @@ The background remover isn't included either. The first time you ask for it, Dec
 
 Speech models aren't included. The first time you make subtitles, Decant downloads the one you chose, converted from OpenAI's Whisper (MIT), from [Hugging Face](https://huggingface.co/ggerganov/whisper.cpp).
 
+The Discord and WhatsApp marks are from [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0). They're trademarks of their owners and only name where a file is going.
+
 The `licenses` folder next to the installed app holds the full text of the GPL, the licences of qpdf, whisper.cpp and Crust, PDFium's notices, and the licence of every library compiled into Decant, including the Familjen Grotesk font (SIL Open Font License) and the Lucide icons (ISC).
 
 PDFs made from documents are printed by the copy of Microsoft Edge that comes with Windows. Decant doesn't include it.

@@ -41,8 +41,8 @@ pub struct Panel { x: f32, y: f32, w: f32, gap: f32, round: f32, colour: Rgb }
 struct Place { x: f64, y: f64, w: f64, h: f64 }
 
 /// The default look, for the first time it's opened. Afterwards the page says how it looks.
-const LIGHT: Face = Face { back: [244, 246, 243], panel: Some(Panel { x: 10.0, y: 10.0, w: 210.0, gap: 10.0, round: 20.5, colour: [18, 62, 42] }) };
-const DARK: Face = Face { back: [20, 24, 22], panel: Some(Panel { x: 10.0, y: 10.0, w: 210.0, gap: 10.0, round: 20.5, colour: [9, 45, 29] }) };
+const LIGHT: Face = Face { back: [31, 52, 99], panel: None };
+const DARK: Face = Face { back: [20, 36, 72], panel: None };
 
 static KEPT: Mutex<(Option<Kept>, Option<PathBuf>)> = Mutex::new((None, None));
 

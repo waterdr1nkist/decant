@@ -32,7 +32,7 @@
       {:else if job.busy}{[percent, job.text, left].filter(Boolean).join(' · ')}
       {:else if job.state === 'cancelled'}Cancelled
       {:else if job.state === 'done'}
-        {#if job.before !== null && job.after !== null && job.outputs.length}{size(job.before)} → {size(job.after)} · <b>{t(job.text)}</b>{:else}{t(job.text || (job.outputs.length ? 'Done' : ''))}{/if}
+        {#if job.before !== null && job.after !== null && job.outputs.length}{size(job.before)} → {size(job.after)} · <b>{t(job.text)}</b>{:else}{job.after !== null && job.outputs.length ? `${size(job.after)} · ` : ''}{t(job.text || (job.outputs.length ? 'Done' : ''))}{/if}
       {:else}{[d.size !== undefined && size(d.size), clock(d.duration ?? null), d.badge, note].filter(Boolean).join(' · ')}{/if}
     </div>
     {#if job.state === 'done' && job.before && job.after !== null && job.outputs.length}<div class="shrunk" aria-hidden="true"><i style="--to:{Math.max(0.02, job.after / job.before)}"></i></div>{/if}
