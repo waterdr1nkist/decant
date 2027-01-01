@@ -55,6 +55,8 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **Find anything.** Press Ctrl+K and type a few letters to reach any tool, setting, theme, clip or finished file. Drop a file where it doesn't belong, and the same box shows what Decant can do with it.
 
+![Typing two letters to find tools, themes, settings and clips](docs/screenshots/find.png)
+
 **Keep going.** Finished files have a **Continue with** button, so a clip can go from trimming to captions to a size that fits Discord without looking for it in a folder. Video and audio edits save themselves as you work, and wait for you if you close Decant.
 
 **By itself.** Right-click a file in Windows to convert, compress or edit it (on Windows 11, under **Show more options**). Watch a folder, and anything put in it is handled for you. Copy a YouTube link, and Decant offers to download it. The last two are off until you switch them on.
