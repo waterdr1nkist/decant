@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { choose, nameOf, shared, type Press } from '../src/lib/keynames.ts'
+import { choose, letter, nameOf, shared, type Press } from '../src/lib/keynames.ts'
 
 const press = (code: string, mods = '', key = ''): Press => ({ code, key, ctrlKey: mods.includes('c'), altKey: mods.includes('a'), shiftKey: mods.includes('s'), metaKey: mods.includes('w') })
 const US = new Map([['Backquote', '`'], ['KeyS', 's'], ['Equal', '='], ['Backslash', '\\'], ['IntlBackslash', '\\']])
@@ -40,6 +40,16 @@ test('keys are called what is printed on them', () => {
   assert.equal(nameOf(press('Backquote'), RU), 'ё')
 })
 test('only keys with another job are shared with other apps', () => {
-  for (const k of ['`', 'Shift+`', 'Ins', 'Num 0', '/']) assert.ok(shared(k), k)
+  for (const k of ['`', 'Shift+`', 'Ins', 'Num 0', '/', 'Ctrl+Num *']) assert.ok(shared(k), k)
   for (const k of ['F10', 'Shift+F9', 'Ctrl+`', 'Alt+Ins', 'Pause', 'ScrLk', 'Ctrl+Alt+F10']) assert.ok(!shared(k), k)
+})
+
+test('Ctrl+V is the V key, whatever it types', () => {
+  const of = (key: string, code: string) => letter({ key, code })
+  assert.equal(of('v', 'KeyV'), 'v')
+  assert.equal(of('V', 'KeyV'), 'v', 'Caps Lock')
+  assert.equal(of('м', 'KeyV'), 'v', 'Russian')
+  assert.equal(of('a', 'KeyQ'), 'a', 'French keyboards have A where Q is')
+  assert.equal(of('ArrowUp', 'ArrowUp'), 'ArrowUp')
+  assert.equal(of(',', 'KeyM'), ',', 'French')
 })

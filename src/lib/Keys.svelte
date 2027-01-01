@@ -35,7 +35,7 @@
 {/if}
 
 <style>
-  .handy { flex: none; display: grid; padding: 0.4em 0.1em 0.4em; font-size: 0.9em; color: var(--on-glass-soft); } .own { margin-top: auto; padding-inline: 0.15em; }
+  .handy { flex: none; display: grid; padding: 0.4em 0.1em 0.4em; font-size: 0.9em; color: color-mix(in oklch, var(--on-glass-soft), var(--on-glass) 38%); } .own { margin-top: auto; padding-inline: 0.15em; }
   button, p { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; min-width: 0; min-height: 1.95em; margin: 0; padding: 0 0.45em; border: 0; border-radius: calc(var(--round) * 0.7); background: none; color: inherit; text-align: left; }
   button { transition: background-color 0.14s, color 0.1s; }
   button:hover { background: oklch(0.08 0.03 var(--h) / 0.28); color: var(--on-glass); } button:active { background: oklch(0.08 0.03 var(--h) / 0.45); } button:active kbd { translate: 0 1px; box-shadow: none; }

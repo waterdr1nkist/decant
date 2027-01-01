@@ -633,6 +633,19 @@ fn clips_are_trimmed_cropped_and_joined() {
 
 // ---- passwords and scans
 
+/// Windows allows 32,767 letters in a command, and this takes more than that.
+#[test]
+fn an_edit_can_have_a_great_many_cuts() {
+    let d = dir();
+    let src = d.path().join("fast.mp4");
+    ffmpeg("-f lavfi -i testsrc2=s=160x120:r=120:d=4 -f lavfi -i sine=440:d=4 -pix_fmt yuv420p -c:v libx264 -preset ultrafast -c:a aac", &src);
+    let (many, long) = (70, 0.05);
+    let e = editing((0..many).map(|n| cutting(&src, n as f64 * long, (n + 1) as f64 * long, None)).collect(), false, false);
+    let made = media::probe(&edited(e).unwrap().outputs[0]).unwrap();
+    assert!((made.duration - many as f64 * long).abs() < 0.2, "{}", made.duration);
+    assert_eq!(made.fps.round(), 120.0, "as smooth as it was recorded");
+}
+
 #[test]
 fn passwords_can_be_added_and_taken_off() {
     let d = dir();
