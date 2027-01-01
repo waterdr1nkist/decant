@@ -160,7 +160,7 @@
   .scroll::-webkit-scrollbar-thumb { background-color: color-mix(in oklch, var(--ink) 30%, transparent); }
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: flex; align-items: center; gap: 0.8em; min-height: 2.6em; padding: 0 0.8em; border-radius: calc(var(--round) * 0.7); }
-  li.here { color: var(--on-pour); } li.here small { color: inherit; opacity: 0.85; }
+  li.here { color: var(--on-pour); } li.here small { color: inherit; }
   ul::before { background: var(--pour); border-radius: calc(var(--round) * 0.7); transition-duration: 0.11s; }
   li:active { scale: 0.995; }
   .name { flex: 1; font-weight: 500; } small { flex: none; color: var(--soft); font-size: 0.9em; } .kind { min-width: 5em; text-align: right; }
