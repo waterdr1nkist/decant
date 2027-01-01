@@ -1,7 +1,8 @@
 //! Runs every feature on real files: each test makes its own inputs with the bundled tools.
 
 use crate::proc::{ext, quiet, tool, Ctx, Staging, CANCELLED};
-use crate::{clean, download, formats, images, keep, media, ocr, opened, pdf, photos, rename, sound, video, work, Done, Opened, Work};
+use crate::{edit, clean, download, formats, images, keep, media, ocr, opened, pdf, photos, rename, sound, video, work, Done, Opened, Work};
+use crate::proc::Res;
 use pdf::{Area, Edit, Item, Session, Style};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -568,7 +569,18 @@ fn photos_combine_into_one_pdf_in_order() {
 
 // ---- video editing
 
-fn cutting(src: &Path, start: f64, end: f64, crop: Option<Area>) -> video::Clip { video::Clip { src: src.into(), start, end, crop } }
+fn cutting(src: &Path, start: f64, end: f64, crop: Option<Area>) -> edit::Part { edit::Part { src: src.into(), start, end, crop } }
+/// An edit the way the page sends one: the clips back to back, each with its own sound underneath.
+fn editing(clips: Vec<edit::Part>, gpu: bool, fast: bool) -> edit::Edit {
+    let mut at = 0.0;
+    let mut pieces = vec![];
+    for c in &clips {
+        if !media::probe(&c.src).unwrap().audio.is_empty() { pieces.push(edit::Piece { src: c.src.clone(), track: 0, start: c.start, end: c.end, at, gain: 0.0 }); }
+        at += c.end - c.start;
+    }
+    edit::Edit { clips, rows: vec![edit::Row { duck: false, pieces }], length: at, fade_in: 0.0, fade_out: 0.0, even: false, captions: vec![], target: "mp4".into(), name: "made".into(), gpu, fast }
+}
+fn edited(edit: edit::Edit) -> Res<Done> { work(&Work::Edit { edit: Box::new(edit), fit: None }, None, &Ctx::silent()) }
 
 #[test]
 fn clips_are_trimmed_cropped_and_joined() {
@@ -576,8 +588,8 @@ fn clips_are_trimmed_cropped_and_joined() {
     let a = clip(d.path(), "a.mp4", "640x360", 6);
     let b = d.path().join("quiet.mp4");
     ffmpeg("-f lavfi -i color=red:s=360x640:r=25:d=3 -pix_fmt yuv420p", &b);
-    let go = |clips: Vec<video::Clip>, gpu| {
-        let r = work(&Work::Video { clips, gpu, fast: false }, None, &Ctx::silent()).unwrap();
+    let go = |clips: Vec<edit::Part>, gpu| {
+        let r = edited(editing(clips, gpu, false)).unwrap();
         (media::probe(&r.outputs[0]).unwrap(), r.outputs[0].clone())
     };
     let (i, _) = go(vec![cutting(&a, 1.25, 3.5, None)], false);
@@ -592,7 +604,7 @@ fn clips_are_trimmed_cropped_and_joined() {
     assert!(f.get_pixel(f.width() / 2, f.height() / 2)[0] > 200 && f.get_pixel(10, 100)[0] < 30);
     let strip = image::load_from_memory(&video::strip(&a, 6.0).unwrap()).unwrap();
     assert_eq!((strip.width(), strip.height()), (1600, 90));
-    assert!(work(&Work::Video { clips: vec![cutting(&a, 2.0, 2.0, None)], gpu: false, fast: false }, None, &Ctx::silent()).is_err());
+    assert!(edited(editing(vec![cutting(&a, 2.0, 2.0, None)], false, false)).is_err());
     no_leftovers(d.path());
 }
 
@@ -860,26 +872,117 @@ fn every_kind_of_file_can_be_cleaned() {
 
 // ---- editing sound
 
+/// The loudest the file gets between two moments, as the editor's bars show it: 255 is full, and each 5.3 below that is a decibel.
+fn loud(p: &Path, track: usize, from: f64, to: f64) -> i32 {
+    let long = media::probe(p).unwrap().duration;
+    let w = sound::wave(p, track, long).unwrap();
+    let i = |t: f64| ((t / long * w.len() as f64) as usize).min(w.len() - 1);
+    w[i(from)..=i(to)].iter().copied().max().unwrap().into()
+}
+fn piece(src: &Path, track: usize, start: f64, end: f64, at: f64, gain: f64) -> edit::Piece { edit::Piece { src: src.into(), track, start, end, at, gain } }
+fn sounding(rows: Vec<edit::Row>, length: f64, target: &str) -> edit::Edit {
+    edit::Edit { clips: vec![], rows, length, fade_in: 0.0, fade_out: 0.0, even: false, captions: vec![], target: target.into(), name: "made".into(), gpu: false, fast: false }
+}
+
 #[test]
-fn sound_is_trimmed_joined_faded_and_evened_out() {
+fn sound_is_cut_moved_faded_and_evened_out() {
     let d = dir();
     let (a, b) = (d.path().join("loud.wav"), d.path().join("quiet.mp3"));
-    ffmpeg("-f lavfi -i sine=440:d=4 -af volume=6dB", &a);
+    ffmpeg("-f lavfi -i sine=440:d=4 -af volume=12dB", &a);
     ffmpeg("-f lavfi -i sine=880:d=3 -af volume=-20dB", &b);
-    let wave = sound::wave(&a, 4.0).unwrap();
-    assert!(wave.len() == 1000 && wave[10..990].iter().all(|v| *v > 230));
-    let piece = |src: &Path, start, end, gain| sound::Piece { src: src.into(), start, end, gain };
-    let run = |mix: sound::Mix| { let o = work(&Work::Sound { mix }, None, &Ctx::silent()).unwrap().outputs[0].clone(); let i = media::probe(&o).unwrap(); let w = sound::wave(&o, i.duration).unwrap(); (o, i.duration, w) };
-    let (out, long, wave) = run(sound::Mix { pieces: vec![piece(&a, 1.0, 3.5, 0.0)], fade_in: 1.0, fade_out: 0.5, even: false, target: "mp3".into() });
-    assert_eq!(out.file_name().unwrap(), "loud (edited).mp3");
+    let row = |pieces| edit::Row { duck: false, pieces };
+    let run = |e| { let o = edited(e).unwrap().outputs[0].clone(); let long = media::probe(&o).unwrap().duration; (o, long) };
+
+    let (out, long) = run(edit::Edit { fade_in: 1.0, fade_out: 0.5, ..sounding(vec![row(vec![piece(&a, 0, 1.0, 3.5, 0.0, 0.0)])], 2.5, "mp3") });
+    assert_eq!(out.file_name().unwrap(), "made.mp3");
     assert!((long - 2.5).abs() < 0.1, "{long}");
-    assert!(wave[20] < 60 && wave[500] > 220 && wave[985] < 90, "{} {} {}", wave[20], wave[500], wave[985]);
-    let both = || vec![piece(&a, 0.0, 4.0, 0.0), piece(&b, 0.0, 3.0, 0.0)];
-    let (out, long, plain) = run(sound::Mix { pieces: both(), fade_in: 0.0, fade_out: 0.0, even: false, target: "wav".into() });
-    assert!(out.ends_with("loud (joined).wav") && (long - 7.0).abs() < 0.1);
-    let (_, _, level) = run(sound::Mix { pieces: both(), fade_in: 0.0, fade_out: 0.0, even: true, target: "flac".into() });
-    assert!(plain[800] < 60 && level[900] > plain[800] + 60, "the quiet part comes up: {} to {}", plain[800], level[900]);
+    let (a0, a1, a2) = (loud(&out, 0, 0.0, 0.04), loud(&out, 0, 1.2, 1.6), loud(&out, 0, 2.44, 2.49));
+    assert!(a0 + 40 < a1 && a2 + 20 < a1, "{a0} {a1} {a2}");
+
+    // A hole cut out of the middle stays silent if what follows wasn't moved up.
+    let (out, long) = run(sounding(vec![row(vec![piece(&a, 0, 0.0, 1.0, 0.0, 0.0), piece(&a, 0, 2.0, 4.0, 2.0, 0.0)])], 4.0, "wav"));
+    assert!((long - 4.0).abs() < 0.05 && loud(&out, 0, 1.1, 1.9) == 0 && loud(&out, 0, 2.1, 3.9) > 200, "{long} {} {}", loud(&out, 0, 1.1, 1.9), loud(&out, 0, 2.1, 3.9));
+
+    // Auto volume, as the page does it: each file is measured, then all of it is evened out.
+    let both = |x, y| vec![row(vec![piece(&a, 0, 0.0, 4.0, 0.0, x), piece(&b, 0, 0.0, 3.0, 4.0, y)])];
+    let (plain, _) = run(sounding(both(0.0, 0.0), 7.0, "wav"));
+    let (even, _) = run(edit::Edit { even: true, ..sounding(both(sound::level(&a, 0, 0.0, 4.0), sound::level(&b, 0, 0.0, 3.0)), 7.0, "flac") });
+    assert!(loud(&even, 0, 5.5, 6.5) > loud(&plain, 0, 5.5, 6.5) + 20, "the quiet part comes up");
+    assert!((sound::level(&b, 0, 0.0, 3.0) - sound::level(&a, 0, 0.0, 3.0) - 32.0).abs() < 1.5, "levels are 32 dB apart");
+    assert!(edited(sounding(vec![], 3.0, "mp3")).is_err());
     no_leftovers(d.path());
+}
+
+#[test]
+fn rows_are_heard_together_and_music_makes_way_for_voices() {
+    let d = dir();
+    let (voice, music) = (d.path().join("voice.wav"), d.path().join("music.wav"));
+    ffmpeg("-f lavfi -i sine=300:d=2 -af volume=6dB", &voice);
+    ffmpeg("-f lavfi -i sine=3000:d=6", &music);
+    let run = |duck| {
+        let rows = vec![edit::Row { duck: false, pieces: vec![piece(&voice, 0, 0.0, 2.0, 2.0, 0.0)] }, edit::Row { duck, pieces: vec![piece(&music, 0, 0.0, 6.0, 0.0, 0.0)] }];
+        let out = edited(sounding(rows, 6.0, "wav")).unwrap().outputs[0].clone();
+        // Only the music's own tone is measured.
+        let high = d.path().join(format!("high {duck}.wav"));
+        assert!(quiet(tool("ffmpeg.exe")).args(["-y", "-loglevel", "error", "-i"]).arg(&out).args(["-af", "highpass=f=1500:p=2,highpass=f=1500:p=2"]).arg(&high).status().unwrap().success());
+        (loud(&high, 0, 0.5, 1.5), loud(&high, 0, 3.0, 3.8), loud(&high, 0, 5.0, 5.8))
+    };
+    let (before, during, after) = run(false);
+    assert!((before - during).abs() < 8 && (before - after).abs() < 8, "{before} {during} {after}");
+    let (before, during, after) = run(true);
+    assert!(during + 25 < before && (before - after).abs() < 10, "{before} {during} {after}");
+}
+
+#[test]
+fn every_audio_track_can_be_used_by_itself() {
+    let d = dir();
+    let src = d.path().join("replay.mp4");
+    ffmpeg("-f lavfi -i testsrc2=s=320x180:r=30:d=3 -f lavfi -i sine=300:d=3 -f lavfi -i anullsrc=r=48000:cl=stereo -map 0 -map 1 -map 2 -shortest -c:v libx264 -preset ultrafast -c:a aac -disposition:a:1 0 -metadata:s:a:0 handler_name=Mix -metadata:s:a:1 handler_name=Microphone", &src);
+    assert_eq!(media::probe(&src).unwrap().tracks, ["Mix", "Microphone"]);
+    let mut e = editing(vec![cutting(&src, 0.5, 2.5, None)], false, false);
+    assert!(loud(&edited(e.clone()).unwrap().outputs[0], 0, 0.5, 1.5) > 150);
+    e.rows[0].pieces[0].track = 1;
+    assert_eq!(loud(&edited(e).unwrap().outputs[0], 0, 0.5, 1.5), 0);
+    let one = edit::track(&src, 1, &Ctx::silent()).unwrap();
+    let i = media::probe(&one).unwrap();
+    assert!(i.video.is_empty() && (i.duration - 3.0).abs() < 0.2);
+}
+
+#[test]
+fn captions_are_drawn_and_a_limit_is_kept() {
+    let d = dir();
+    let src = d.path().join("dark.mp4");
+    ffmpeg("-f lavfi -i color=black:s=640x360:r=30:d=4 -pix_fmt yuv420p", &src);
+    let word = |from: f64, text: &str| edit::Word { from, to: from + 0.4, text: text.into() };
+    // The folder has every letter that means something to ffmpeg's filters.
+    let odd = d.path().join("it's, [odd]; 100%");
+    std::fs::create_dir(&odd).unwrap();
+    let e = edit::Edit { captions: vec![vec![word(1.0, "Hello"), word(1.5, "there")]], ..editing(vec![cutting(&src, 0.0, 4.0, None)], false, false) };
+    let out = work(&Work::Edit { edit: Box::new(e.clone()), fit: None }, Some(&odd), &Ctx::silent()).unwrap().outputs[0].clone();
+    let white = |t| image::load_from_memory(&video::frame(&out, t).unwrap()).unwrap().to_luma8().pixels().filter(|p| p[0] > 200).count();
+    assert!(white(0.5) == 0 && white(1.95) > 150 && white(3.0) == 0, "{} {} {}", white(0.5), white(1.95), white(3.0));
+
+    let noisy = d.path().join("noisy.mp4");
+    ffmpeg("-f lavfi -i nullsrc=s=640x360:r=30:d=4,geq=random(1)*255:128:128 -c:v libx264 -preset ultrafast -crf 10 -pix_fmt yuv420p", &noisy);
+    let fit = media::Compress { target_mb: Some(1.0), quality: 50, hevc: false, max_height: None, gpu: false };
+    let r = work(&Work::Edit { edit: Box::new(editing(vec![cutting(&noisy, 0.0, 4.0, None)], false, false)), fit: Some(fit) }, None, &Ctx::silent()).unwrap();
+    assert!(r.outputs.len() == 1 && std::fs::metadata(&r.outputs[0]).unwrap().len() <= 1_000_000);
+    no_leftovers(d.path());
+}
+
+#[test]
+fn a_song_loses_its_vocals_and_mono_says_why_not() {
+    let d = dir();
+    let (song, mono) = (d.path().join("song.wav"), d.path().join("mono.wav"));
+    ffmpeg("-f lavfi -i sine=440:d=4 -f lavfi -i sine=1000:d=4 -filter_complex [0:a][1:a]amerge=inputs=2,pan=stereo|c0=c0+c1|c1=c0", &song);
+    ffmpeg("-f lavfi -i sine=440:d=2 -ac 2", &mono);
+    let out = edit::vocals(&song, 0, false, &Ctx::silent()).unwrap();
+    assert!((media::probe(&out).unwrap().duration - 4.0).abs() < 0.03);
+    // All that was on the right was the voice.
+    let right = d.path().join("right.wav");
+    ffmpeg(&format!("-i {} -af pan=mono|c0=c1", out.display().to_string().replace('\\', "/")), &right);
+    assert!(loud(&right, 0, 1.0, 3.0) < 90 && loud(&out, 0, 1.0, 3.0) > 110, "{} {}", loud(&right, 0, 1.0, 3.0), loud(&out, 0, 1.0, 3.0));
+    assert!(edit::vocals(&mono, 0, false, &Ctx::silent()).unwrap_err().contains("mono"));
 }
 
 // ---- new names
@@ -1035,7 +1138,7 @@ fn hdr_video_keeps_its_brightness() {
         let st = Staging::new(d.path()).unwrap();
         if let Some(o) = media::compress(&src, &small, &st, &Ctx::silent()).unwrap().output { assert!((215..=245).contains(&bright(&o)) && !media::probe(&o).unwrap().hdr, "{curve} compressed"); }
         for gpu in [false, true] {
-            let r = work(&Work::Video { clips: vec![cutting(&src, 0.1, 0.9, None)], gpu, fast: false }, None, &Ctx::silent()).unwrap();
+            let r = edited(editing(vec![cutting(&src, 0.1, 0.9, None)], gpu, false)).unwrap();
             assert!((215..=245).contains(&bright(&r.outputs[0])), "{curve} edited: {}", bright(&r.outputs[0]));
         }
     }
@@ -1067,7 +1170,7 @@ fn an_instant_cut_copies_the_video() {
     let d = dir();
     let src = d.path().join("long.mp4");
     ffmpeg("-f lavfi -i testsrc2=s=640x360:r=30:d=12 -f lavfi -i sine=440:d=12 -c:v libx264 -preset ultrafast -g 60 -c:a aac", &src);
-    let r = work(&Work::Video { clips: vec![cutting(&src, 5.0, 9.0, None)], gpu: false, fast: true }, None, &Ctx::silent()).unwrap();
+    let r = edited(editing(vec![cutting(&src, 5.0, 9.0, None)], false, true)).unwrap();
     let i = media::probe(&r.outputs[0]).unwrap();
     // Whole pictures come every 2 seconds, so it starts at 4 instead of 5.
     assert!(i.duration > 3.9 && i.duration < 5.2, "{}", i.duration);

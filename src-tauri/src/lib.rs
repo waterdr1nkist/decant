@@ -2,6 +2,7 @@
 
 mod clean;
 mod docs;
+mod edit;
 mod download;
 mod formats;
 mod frame;
@@ -26,6 +27,7 @@ mod speech;
 mod tests;
 mod updates;
 mod video;
+mod vocals;
 mod watch;
 mod words;
 
@@ -47,10 +49,9 @@ enum Work {
     Download { options: download::Download },
     /// Several photos into one PDF.
     Album { srcs: Vec<PathBuf> },
-    /// Trimming, cropping and joining.
-    Video { clips: Vec<video::Clip>, gpu: bool, #[serde(default)] fast: bool },
+    /// Everything the editor makes. `fit` shrinks the result, for sending it somewhere with a limit.
+    Edit { edit: Box<edit::Edit>, fit: Option<media::Compress> },
     Photo { src: PathBuf, edit: photos::Edit },
-    Sound { mix: sound::Mix },
     /// Taking hidden details out.
     Clean { src: PathBuf },
     /// Fetching a newer Decant.
@@ -115,23 +116,19 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             let made = images::album(srcs, &st, ctx)?;
             Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
         }
-        Work::Video { clips, gpu, fast } => {
-            let st = Staging::new(&beside(&clips.first().ok_or("Add a video first.")?.src)?)?;
-            let made = match &clips[..] {
-                [one] if *fast && one.crop.is_none() => video::cut_fast(one, &st, ctx)?,
-                _ => video::make(clips, *gpu, &st, ctx)?,
-            };
-            Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
+        Work::Edit { edit, fit } => {
+            let first = edit.clips.first().map(|c| &c.src).or_else(|| edit.rows.iter().flat_map(|r| &r.pieces).map(|p| &p.src).next()).ok_or("Add a file first.")?;
+            let st = Staging::new(&beside(first)?)?;
+            let made = edit::make(edit, &st, ctx)?;
+            let Some(fit) = fit else { return Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() }) };
+            let r = media::compress(&made, fit, &st, ctx)?;
+            // Nothing comes back if it was small enough already.
+            Ok(Done { outputs: vec![match r.output { Some(small) => small, None => st.commit(&made)? }], note: r.note, before: Some(r.before), after: Some(r.after) })
         }
         Work::Photo { src, edit } => {
             if !src.exists() { return Err("This photo was moved or deleted.".into()); }
             let st = Staging::new(&beside(src)?)?;
             let made = photos::make(src, edit, &st, ctx)?;
-            Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
-        }
-        Work::Sound { mix } => {
-            let st = Staging::new(&beside(&mix.pieces.first().ok_or("Add an audio file first.")?.src)?)?;
-            let made = sound::make(mix, &st, ctx)?;
             Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
         }
         Work::Clean { src } => {
@@ -314,7 +311,38 @@ fn remover_ready() -> bool { photos::model_ready() }
 #[tauri::command(async)]
 fn forget_remover() -> Res { photos::forget_model() }
 #[tauri::command(async)]
-fn sound_wave(path: PathBuf, seconds: f64) -> Res<tauri::ipc::Response> { sound::wave(&path, seconds).map(tauri::ipc::Response::new) }
+fn sound_wave(path: PathBuf, track: usize, seconds: f64) -> Res<tauri::ipc::Response> { sound::wave(&path, track, seconds).map(tauri::ipc::Response::new) }
+/// How many decibels bring a stretch of sound to the usual loudness.
+#[tauri::command(async)]
+fn sound_level(path: PathBuf, track: usize, start: f64, end: f64) -> f64 { sound::level(&path, track, start, end) }
+
+/// Runs something the editor waits for. Progress goes out as a job's does, and `cancel_job` stops it.
+fn aside<T>(app: &AppHandle, jobs: &State<Jobs>, id: String, run: impl FnOnce(&Ctx) -> Res<T>) -> Res<T> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    jobs.0.lock().unwrap().insert(id.clone(), cancel.clone());
+    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&context(app, &id, cancel)))).unwrap_or_else(|_| Err("This file couldn't be processed. It may be damaged.".into()));
+    jobs.0.lock().unwrap().remove(&id);
+    made
+}
+/// One audio track as a file the window can play.
+#[tauri::command(async)]
+fn sound_track(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize) -> Res<PathBuf> {
+    let made = aside(&app, &jobs, id, |c| edit::track(&path, track, c))?;
+    app.asset_protocol_scope().allow_file(&made).map_err(|e| e.to_string())?;
+    Ok(made)
+}
+#[tauri::command(async)]
+fn split_vocals(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, voice: bool) -> Res<PathBuf> {
+    let made = aside(&app, &jobs, id, |c| edit::vocals(&path, track, voice, c))?;
+    app.asset_protocol_scope().allow_file(&made).map_err(|e| e.to_string())?;
+    Ok(made)
+}
+/// Every word that's said, and when.
+#[tauri::command(async)]
+fn hear_words(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, model: String) -> Res<Vec<edit::Word>> { aside(&app, &jobs, id, |c| speech::words(&path, track, &model, c)) }
+/// How many displays there are, and whether Decant moves away from a game.
+#[tauri::command(async)]
+fn beside_games(change: Option<bool>) -> (usize, bool) { frame::beside(change) }
 #[tauri::command(async)]
 fn hidden_details(path: PathBuf) -> Res<Vec<clean::Detail>> { clean::find(&path) }
 #[tauri::command(async)]
@@ -468,6 +496,7 @@ pub fn run() {
             }
             download::set_home(app.path().app_local_data_dir()?.join("downloader"));
             speech::set_home(app.path().app_local_data_dir()?.join("speech"));
+            edit::set_home(app.path().app_local_data_dir()?.join("edits"));
             photos::set_home(app.path().app_local_data_dir()?.join("photos"));
             recorder::listen(app.handle());
             Ok(())
@@ -475,7 +504,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
-            photo_preview, remover_ready, forget_remover, sound_wave, hidden_details, plan_names, rename_files, files_in, still_there,
+            photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, hear_words, beside_games, hidden_details, plan_names, rename_files, files_in, still_there,
             recorder::record_sources, recorder::record_shot, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_find, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])

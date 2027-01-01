@@ -109,6 +109,11 @@ pub fn run(shared: &Shared, config: &Options, stop: &AtomicBool, report: impl Fn
             }
             let sound = match &mut voice {
                 None => (p, None),
+                // The microphone alone covers exactly the same time, on silence.
+                Some(v) if config.separate => {
+                    let quiet = Packet { data: vec![0; p.data.len()].into(), ..p.clone() };
+                    (p, Some(mix(quiet, &mut v.packets, config.mic_volume)))
+                }
                 Some(v) => (mix(p, &mut v.packets, config.mic_volume), None),
             };
             shared.lock().unwrap().push_audio(sound);

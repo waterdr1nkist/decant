@@ -17,6 +17,11 @@ pub struct Info {
     pub fps: f64,
     pub video: String,
     pub audio: String,
+    /// What each audio track is called, if it has a name.
+    pub tracks: Vec<String>,
+    /// Whether each of them has only one channel.
+    #[serde(skip)]
+    pub mono: Vec<bool>,
     pub audio_kbps: u32,
     /// Brighter and more colourful than ordinary video, as most new phones record it.
     pub hdr: bool,
@@ -42,7 +47,15 @@ pub fn probe(path: &Path) -> Res<Info> {
         let n = |i: usize| c[i].parse::<f64>().unwrap_or(0.0);
         info.duration = n(1) * 3600.0 + n(2) * 60.0 + n(3);
     }
+    let mut naming = false;
     for line in text.lines() {
+        if line.contains("Stream #") {
+            naming = line.contains("Audio:");
+            if naming { info.tracks.push(String::new()); info.mono.push(line.contains(" mono") || line.contains(" 1 channels")); }
+        } else if let (true, Some(name), Some(last)) = (naming, capture(r"^\s+(?:handler_name|title)\s+: (.+)$", line), info.tracks.last_mut()) {
+            // Most programs leave their own name here, or a word that means nothing.
+            if last.is_empty() && !["SoundHandler", "Sound Media Handler", "SoundHandle"].contains(&name.trim()) && !name.contains("Handler") { *last = name.trim().into(); }
+        }
         if line.contains("Video:") && line.contains("attached pic") {
             info.cover |= line.contains("mjpeg") || line.contains("png");
         } else if line.contains("Video:") && info.video.is_empty() {
@@ -234,8 +247,8 @@ pub fn convert_subtitle(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Re
 }
 
 /// The plain mono sound that speech recognition expects.
-pub fn voice(src: &Path, out: &Path, seconds: f64, ctx: &Ctx) -> Res {
-    ffmpeg(Args::default().input(src).s("-map 0:a:0 -vn -ac 1 -ar 16000 -c:a pcm_s16le").one(out), seconds, ctx, "Reading audio", 0.0, 0.05)
+pub fn voice(src: &Path, track: usize, out: &Path, seconds: f64, ctx: &Ctx) -> Res {
+    ffmpeg(Args::default().input(src).s(&format!("-map 0:a:{track} -vn -ac 1 -ar 16000 -c:a pcm_s16le")).one(out), seconds, ctx, "Reading audio", 0.0, 0.05)
 }
 
 /// Stills that the Rust image library can't read or write go through ffmpeg.

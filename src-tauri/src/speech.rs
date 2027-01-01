@@ -1,6 +1,7 @@
 //! Turning speech into subtitles, on this PC, with whisper.cpp.
 
 use crate::proc::{plain, quiet, run, stem, tool, Ctx, Res, Staging, CANCELLED};
+use crate::edit::Word;
 use crate::{media, net};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -44,7 +45,8 @@ fn cue(line: &str) -> Option<Cue> {
     Some(Cue { from: secs(a)?, to: secs(b)?, text: text.trim().into() })
 }
 
-pub fn write_down(src: &Path, target: &str, model: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
+/// What's said, in lines, or word by word. Empty if nobody speaks.
+fn hear(src: &Path, track: usize, model: &str, words: bool, st: &Staging, ctx: &Ctx) -> Res<Vec<Cue>> {
     let info = media::probe(src)?;
     if info.audio.is_empty() { return Err("This file has no audio track.".into()); }
     let m = MODELS.iter().find(|m| m.id == model).unwrap_or(&MODELS[0]);
@@ -56,19 +58,45 @@ pub fn write_down(src: &Path, target: &str, model: &str, st: &Staging, ctx: &Ctx
         if !brain.exists() { net::file(&format!("{SOURCE}{}", m.file), m.size, m.sha256, &brain, ctx, "Downloading the speech model (one time)")?; }
     }
     let wav = st.path("speech.wav");
-    media::voice(src, &wav, info.duration, ctx)?;
+    media::voice(src, track, &wav, info.duration, ctx)?;
 
     ctx.progress(0.05, "Transcribing");
     let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(2, 8));
     let mut cmd = quiet(tool("whisper-cli.exe"));
     cmd.arg("--model").arg(&brain).arg("--file").arg(&wav).args(["--language", "auto", "--no-prints", "--threads", &threads.to_string()]);
+    if words { cmd.args(["--max-len", "1", "--split-on-word"]); }
     let mut cues: Vec<Cue> = vec![];
     run(&mut cmd, ctx, |l| if let Some(c) = cue(l) {
         ctx.progress(0.05 + 0.95 * (c.to / info.duration.max(0.1)) as f32, "Transcribing");
         cues.push(c);
     }).map_err(|e| if e == CANCELLED { e } else { format!("Couldn't transcribe this file.\n{e}") })?;
-    // Sounds are written as [Music] or (applause). That isn't speech.
-    cues.retain(|c| !c.text.is_empty() && !(c.text.starts_with(['[', '(']) && c.text.ends_with([']', ')'])));
+    // Sounds are written as [Music] or (applause), and arrive in pieces when it goes word by word. That isn't speech.
+    let mut aside = false;
+    cues.retain(|c| {
+        aside |= c.text.starts_with(['[', '(', '♪', '*']);
+        let keep = !aside && !c.text.is_empty();
+        if c.text.ends_with([']', ')', '♪', '*']) { aside = false; }
+        keep
+    });
+    Ok(cues)
+}
+
+/// Every word and when it's said, for captions.
+pub fn words(src: &Path, track: usize, model: &str, ctx: &Ctx) -> Res<Vec<Word>> {
+    let st = Staging::new(&std::env::temp_dir())?;
+    let mut out: Vec<Word> = vec![];
+    for c in hear(src, track, model, true, &st, ctx)? {
+        match out.last_mut() {
+            // A full stop on its own belongs to the word before it.
+            Some(w) if !c.text.contains(char::is_alphanumeric) => { w.text += &c.text; w.to = c.to.max(w.to); }
+            _ => out.push(Word { from: c.from, to: c.to.max(c.from + 0.05), text: c.text }),
+        }
+    }
+    Ok(out)
+}
+
+pub fn write_down(src: &Path, target: &str, model: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
+    let cues = hear(src, 0, model, false, st, ctx)?;
     if cues.is_empty() { return Err("No speech was found in this file.".into()); }
 
     let out = st.path(format!("{}.{target}", stem(src)));

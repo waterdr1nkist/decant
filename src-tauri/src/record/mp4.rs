@@ -14,8 +14,8 @@ pub struct Mp4Writer {
     writer: IMFSinkWriter,
     video: u32,
     audio: u32,
-    /// If the microphone is kept apart: files with only the sound of the PC and only the microphone.
-    /// They are not tracks of the video, because Windows plays only the last one and CapCut may show only the first.
+    /// If the microphone is kept apart: files with only the sound of the PC and only the microphone, while it's being written.
+    /// `join` makes them the second and third track. They're marked as extras, so players still choose the first, with everything.
     parts: Vec<(IMFSinkWriter, u32)>,
     frame: i64,
     /// Time of the first keyframe, which becomes 0 in the file.
@@ -231,11 +231,34 @@ pub fn save_replay(folder: &Path, kind: &str, s: Snapshot) -> std::result::Resul
         w.finish()
     };
     write().map_err(|e| e.message().to_string())?;
+    if s.apart {
+        let made = path.with_extension("tmp");
+        if join(&path, &made) && std::fs::rename(&made, &path).is_ok() { drop_parts(&path); } else { let _ = std::fs::remove_file(&made); }
+    }
     Ok(path)
 }
 
 /// What a recording is called until it's finished. Whatever goes wrong, this file plays up to its last few seconds.
 const GROWING: &str = " (recording).mp4";
+
+/// Puts the two parts into the video, after the track with everything. Nothing is encoded again.
+fn join(clip: &Path, made: &Path) -> bool {
+    let whole = |p: &PathBuf| crate::media::probe(p).is_ok_and(|i| !i.audio.is_empty());
+    let parts: Vec<PathBuf> = part_names(clip).into_iter().filter(whole).collect();
+    let run = |parts: &[PathBuf]| {
+        let mut args = crate::media::Args::default().input(clip);
+        for p in parts { args = args.input(p); }
+        args = args.s("-map 0");
+        for (n, name) in ["PC audio", "Microphone"].iter().enumerate().take(parts.len()) {
+            args = args.s(&format!("-map {}:a:0 -disposition:a:{} 0", n + 1, n + 1)).s(&format!("-metadata:s:a:{}", n + 1)).one(format!("handler_name={name}"));
+        }
+        if !parts.is_empty() { args = args.s("-disposition:a:0 default -metadata:s:a:0 handler_name=Mix"); }
+        crate::media::ffmpeg(args.s("-c copy -f mp4").one(made), 0.0, &crate::proc::Ctx::quiet(), "", 0.0, 1.0).is_ok()
+    };
+    // Both or neither: one of them alone would have the wrong name. The video matters more than either.
+    (parts.len() == 2 && run(&parts)) || run(&[])
+}
+fn drop_parts(clip: &Path) { for p in part_names(clip) { let _ = std::fs::remove_file(p); } }
 
 /// Turns a file that was written in pieces into an ordinary MP4, without touching its picture or sound.
 /// If that fails, for example because the drive is full, the pieces are kept: most programs play those too.
@@ -244,14 +267,13 @@ pub fn settle(growing: &Path) -> std::result::Result<PathBuf, String> {
     let want = growing.with_file_name(format!("{}.mp4", name.strip_suffix(GROWING).unwrap_or(&name)));
     let made = growing.with_extension("tmp");
     let long = |p: &Path| crate::media::probe(p).map(|i| i.duration);
-    let args = crate::media::Args::default().input(growing).s("-map 0 -c copy -f mp4").one(&made);
-    let fine = crate::media::ffmpeg(args, 0.0, &crate::proc::Ctx::quiet(), "", 0.0, 1.0).is_ok()
+    let fine = join(growing, &made)
         // Looked at before the first one goes.
         && matches!((long(growing), long(&made)), (Ok(a), Ok(b)) if b > 0.0 && b + 2.0 > a);
     let out = crate::proc::unique(&want);
     let from = if fine { &made } else { let _ = std::fs::remove_file(&made); growing };
     std::fs::rename(from, &out).map_err(|e| format!("Couldn't save {}: {e}", out.display()))?;
-    if fine { let _ = std::fs::remove_file(growing); }
+    if fine { let _ = std::fs::remove_file(growing); drop_parts(growing); }
     Ok(out)
 }
 
@@ -410,5 +432,49 @@ mod tests {
         assert!(i.duration > 6.0 && !i.audio.is_empty(), "{i:?}");
         assert_eq!(file.file_name().unwrap(), "Recording.mp4");
         assert_eq!(std::fs::read_dir(left.path()).unwrap().count(), 1);
+    }
+
+    /// The tracks Windows' own players choose by themselves: (sound or not, chosen).
+    fn chosen(file: &Path) -> Vec<(bool, bool)> {
+        use windows::core::Interface;
+        unsafe {
+            let (mut kind, mut found) = (MF_OBJECT_INVALID, None);
+            MFCreateSourceResolver().unwrap().CreateObjectFromURL(&HSTRING::from(file), MF_RESOLUTION_MEDIASOURCE.0 as u32, None, &mut kind, &mut found).unwrap();
+            let source: IMFMediaSource = found.unwrap().cast().unwrap();
+            let about = source.CreatePresentationDescriptor().unwrap();
+            let list = (0..about.GetStreamDescriptorCount().unwrap()).map(|i| {
+                let (mut on, mut stream) = (Default::default(), None);
+                about.GetStreamDescriptorByIndex(i, &mut on, &mut stream).unwrap();
+                (stream.unwrap().GetMediaTypeHandler().unwrap().GetMajorType().unwrap() == MFMediaType_Audio, on.as_bool())
+            }).collect();
+            let _ = source.Shutdown();
+            list
+        }
+    }
+
+    #[test]
+    fn the_microphone_gets_a_track_of_its_own() {
+        begin();
+        let d = tempfile::tempdir().unwrap();
+        // The PC is silent and the microphone isn't.
+        let list: Vec<Event> = events().into_iter().map(|e| match e {
+            Event::Format(f, _) => Event::Format(f, true),
+            Event::Audio((p, _)) => {
+                let voice: Vec<u8> = (0..p.data.len() / 4).flat_map(|i| { let v = ((i as f32 * 0.06).sin() * 12_000.0) as i16; [v.to_le_bytes(), v.to_le_bytes()].concat() }).collect();
+                Event::Audio((Packet { data: vec![0; p.data.len()].into(), ..p.clone() }, Some(Packet { data: voice.into(), ..p })))
+            }
+            e => e,
+        }).collect();
+        let (send, get) = std::sync::mpsc::channel();
+        for e in list { send.send(e).unwrap(); }
+        drop(send);
+        let (made, trouble) = record(d.path(), "Recording", get, &AtomicBool::new(false));
+        assert!(trouble.is_none() && made.len() == 1, "{trouble:?} {made:?}");
+        let i = crate::media::probe(&made[0]).unwrap();
+        assert_eq!(i.tracks, ["Mix", "PC audio", "Microphone"]);
+        let loud = |track| crate::sound::wave(&made[0], track, i.duration).unwrap()[200..800].iter().copied().max().unwrap();
+        assert!(loud(0) > 150 && loud(1) == 0 && loud(2) > 150, "{} {} {}", loud(0), loud(1), loud(2));
+        assert_eq!(chosen(&made[0]).into_iter().filter(|c| c.0).map(|c| c.1).collect::<Vec<_>>(), [true, false, false]);
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1, "the parts are gone");
     }
 }

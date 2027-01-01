@@ -7,7 +7,7 @@ mod audio;
 mod buffer;
 mod drive;
 mod encoder;
-mod game;
+pub mod game;
 pub mod keys;
 mod mp4;
 mod toast;
@@ -56,6 +56,9 @@ pub struct Options {
     pub mic: bool,
     pub mic_device: String,
     pub mic_volume: u32,
+    /// Also keeps the PC and the microphone on audio tracks of their own.
+    #[serde(default)]
+    pub separate: bool,
 }
 
 /// Performance counter time in 100 ns.
@@ -348,7 +351,7 @@ mod tests {
     use super::*;
 
     fn options(source: Source) -> Options {
-        Options { source, area: None, fps: 30, max_height: 0, quality: 1, hevc: false, cursor: true, sound: true, game_only: false, mic: false, mic_device: String::new(), mic_volume: 100 }
+        Options { source, area: None, fps: 30, max_height: 0, quality: 1, hevc: false, cursor: true, sound: true, game_only: false, separate: false, mic: false, mic_device: String::new(), mic_volume: 100 }
     }
 
     #[test]

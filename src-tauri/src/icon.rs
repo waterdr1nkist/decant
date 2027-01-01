@@ -89,7 +89,9 @@ fn relabel(link: &Path, exe: &Path, icon: &Path) -> windows::core::Result<bool> 
 fn shortcuts(app: &AppHandle) -> Vec<PathBuf> {
     let roaming = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default();
     let places = [app.path().desktop_dir().unwrap_or_default(), roaming.join(r"Microsoft\Windows\Start Menu\Programs"), roaming.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar")];
-    places.iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|e| e.path())
+    let inside = |d: &Path| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    // The Start menu can have folders, and someone may have put Decant in one.
+    places.iter().flat_map(|d| inside(d)).flat_map(|p| if p.is_dir() && p.ancestors().any(|a| a.ends_with("Start Menu")) { inside(&p) } else { vec![p] })
         .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk"))).collect()
 }
 
@@ -114,6 +116,11 @@ pub fn wear_icon(app: AppHandle, window: tauri::WebviewWindow, request: tauri::i
         }
     }).map_err(|e| e.to_string())?;
     crate::recorder::retell(&app);
+
+    // Choosing quickly starts several of these at once. They take turns, and only the newest writes anything.
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(|p| p.into_inner());
+    if !WORN.lock().unwrap().as_ref().is_some_and(|w| Arc::ptr_eq(w, &all)) { return Ok(()) }
 
     // Explorer remembers icons by their file's name, so a new icon gets a new name.
     let bytes = file(&all);

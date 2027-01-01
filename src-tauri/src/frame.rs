@@ -10,7 +10,9 @@ use tauri::{App, AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilde
 use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL};
 use windows::core::Interface;
 use windows::core::w;
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT};
@@ -24,7 +26,7 @@ type Rgb = [u8; 3];
 /// With these it can open at once, in place and in the right colours, while Edge's engine takes half a second to start.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
-struct Kept { place: Option<Place>, big: bool, light: Option<Face>, dark: Option<Face> }
+struct Kept { place: Option<Place>, big: bool, light: Option<Face>, dark: Option<Face>, /** Stays where it is, even over a game. */ stay: bool }
 
 /// The colour behind the page, and the panel its tools sit on.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -66,7 +68,7 @@ pub fn open(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let [r, g, b] = face.back;
     // The page starts out see-through (that's the 0), so what launch paints on the window shows until the page has something to show.
     let mut window = WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?.background_color(Color(r, g, b, 0)).maximized(kept.big);
-    // If that screen is gone, Windows picks a place on one that's there.
+    // If that screen is gone, the library finds no display for the place, and Windows picks one that's there.
     window = match kept.place {
         Some(p) => window.inner_size(p.w, p.h).position(p.x, p.y),
         None => window.center(),
@@ -74,6 +76,7 @@ pub fn open(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     launch::begin(face, kept.big);
     *KEPT.lock().unwrap() = (Some(kept), Some(file));
     let window = window.build()?;
+    beside_game(&window);
     launch::uncover();
     let w = window.clone();
     window.on_window_event(move |e| match e {
@@ -83,6 +86,49 @@ pub fn open(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         _ => {}
     });
     Ok(())
+}
+
+/// While a game covers one display, Decant goes to another, so the game stays in view. It keeps its size if that fits.
+fn beside_game(w: &WebviewWindow) {
+    if KEPT.lock().unwrap().0.as_ref().is_some_and(|k| k.stay) { return }
+    let (Some(game), Ok(hwnd)) = (crate::record::game::display(), w.hwnd()) else { return };
+    unsafe {
+        let hwnd = HWND(hwnd.0);
+        if MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) != game { return }
+        let Some(to) = displays().into_iter().find(|d| d.0 != game) else { return };
+        let mut now = RECT::default();
+        if GetWindowRect(hwnd, &mut now).is_err() { return }
+        let scale = |m| { let (mut x, mut y) = (96, 96); let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut x, &mut y); f64::from(x) };
+        let r = middle(to.1, now, scale(to.0) / scale(game));
+        let big = IsZoomed(hwnd).as_bool();
+        if big { let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE); }
+        // Twice: crossing to a display with another scale makes Windows resize it in between.
+        for _ in 0..2 { let _ = SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_NOZORDER); }
+        if big { let _ = ShowWindow(hwnd, SW_MAXIMIZE); }
+    }
+}
+/// Every display with the part of it that isn't taskbar.
+fn displays() -> Vec<(HMONITOR, RECT)> {
+    unsafe extern "system" fn add(m: HMONITOR, _: HDC, _: *mut RECT, all: LPARAM) -> windows::core::BOOL {
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        unsafe { if GetMonitorInfoW(m, &mut i).as_bool() { (*(all.0 as *mut Vec<(HMONITOR, RECT)>)).push((m, i.rcWork)); } }
+        true.into()
+    }
+    let mut all: Vec<(HMONITOR, RECT)> = vec![];
+    let _ = unsafe { EnumDisplayMonitors(None, None, Some(add), LPARAM(&raw mut all as isize)) };
+    all
+}
+/// The middle of `room`, for a window like `now` after its scale changes by `k`.
+fn middle(room: RECT, now: RECT, k: f64) -> RECT {
+    let fit = |size: i32, most: i32| ((f64::from(size) * k) as i32).min(most);
+    let (w, h) = (fit(now.right - now.left, room.right - room.left), fit(now.bottom - now.top, room.bottom - room.top));
+    let (x, y) = (room.left + (room.right - room.left - w) / 2, room.top + (room.bottom - room.top - h) / 2);
+    RECT { left: x, top: y, right: x + w, bottom: y + h }
+}
+/// How many displays there are, and whether Decant moves away from games.
+pub fn beside(change: Option<bool>) -> (usize, bool) {
+    if let Some(yes) = change { self::change(|k| k.stay = !yes); write(); }
+    (displays().len(), !KEPT.lock().unwrap().0.as_ref().is_some_and(|k| k.stay))
 }
 
 fn minimised(w: &WebviewWindow) -> bool { w.hwnd().is_ok_and(|h| unsafe { IsIconic(HWND(h.0)) }.as_bool()) }
@@ -229,6 +275,7 @@ pub fn show(w: &WebviewWindow) {
     rest(w, false);
     let _ = w.show();
     let _ = w.unminimize();
+    beside_game(w);
     let _ = w.set_focus();
 }
 
@@ -321,7 +368,11 @@ mod tests {
         let read = |s: &str| serde_json::from_str::<Kept>(s).unwrap();
         assert_eq!(read("{}"), Kept::default());
         assert_eq!(read(r#"{"light":{"back":[1,2,3],"panel":null},"something_new":true}"#).light, Some(Face { back: [1, 2, 3], panel: None }));
-        let kept = Kept { place: Some(Place { x: -1200.5, y: 40.0, w: 1180.0, h: 780.0 }), big: true, light: Some(LIGHT), dark: Some(DARK) };
+        let kept = Kept { place: Some(Place { x: -1200.5, y: 40.0, w: 1180.0, h: 780.0 }), big: true, light: Some(LIGHT), dark: Some(DARK), stay: true };
+        // A window moves to the middle of the other display, at that display's scale, and never grows past it.
+        let rect = |l, t, r, b| RECT { left: l, top: t, right: r, bottom: b };
+        assert_eq!(middle(rect(-2560, -84, 0, 1308), rect(100, 100, 1300, 900), 1.0), rect(-1880, 212, -680, 1012));
+        assert_eq!(middle(rect(0, 0, 1000, 700), rect(0, 0, 900, 600), 1.5), rect(0, 0, 1000, 700));
         assert_eq!(read(&serde_json::to_string(&kept).unwrap()), kept);
     }
 }

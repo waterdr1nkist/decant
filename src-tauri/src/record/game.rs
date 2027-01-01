@@ -5,10 +5,10 @@
 // MIT License, Copyright (c) 2026 kleo6647. The full licence is in THIRD_PARTY.md.
 
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::PWSTR;
+use windows::core::{BOOL, PWSTR};
 
 /// Apps that can cover the whole screen without being a game, by file name.
 const NOT_GAMES: &[&str] = &[
@@ -36,6 +36,25 @@ pub fn current() -> Option<Game> {
         let name = file_name(process)?;
         (process != GetCurrentProcessId() && !NOT_GAMES.contains(&name.as_str())).then_some(Game { window, process })
     }
+}
+
+/// The display a game covers, also while another window is in front. The topmost window of every display counts.
+pub fn display() -> Option<HMONITOR> {
+    unsafe extern "system" fn look(window: HWND, found: LPARAM) -> BOOL {
+        unsafe {
+            let extra = GetWindowLongW(window, GWL_EXSTYLE) as u32;
+            // Overlays lie over games without being one.
+            if !IsWindowVisible(window).as_bool() || IsIconic(window).as_bool() || extra & (WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) != 0 || !covers_screen(window) { return true.into() }
+            let mut process = 0;
+            GetWindowThreadProcessId(window, Some(&mut process));
+            if process == GetCurrentProcessId() || file_name(process).is_none_or(|n| NOT_GAMES.contains(&n.as_str())) { return true.into() }
+            *(found.0 as *mut Option<HMONITOR>) = Some(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST));
+            false.into()
+        }
+    }
+    let mut found = None;
+    let _ = unsafe { EnumWindows(Some(look), LPARAM(&raw mut found as isize)) };
+    found
 }
 
 unsafe fn covers_screen(window: HWND) -> bool {
