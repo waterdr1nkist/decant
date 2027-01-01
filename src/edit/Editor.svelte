@@ -120,7 +120,8 @@
     const i = edit.source(c.path).info
     edit.do(() => { c.shape = s; c.crop = boxFor(s, i.width, i.height, c.crop) })
   }
-  const clip = $derived(pick?.clip ?? here?.clip ?? null)
+  /** What the crop is for: the chosen clip, or the one in view when nothing is chosen. A sound has none. */
+  const clip = $derived(pick ? pick.clip : here?.clip)
 
   function keys(e: KeyboardEvent) {
     if (edit.empty || e.altKey || (e.target as Element).closest('input:not([type=checkbox], [type=range]), textarea, dialog')) return
