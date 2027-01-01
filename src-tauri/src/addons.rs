@@ -6,7 +6,7 @@
 
 use crate::net::{self, Want};
 use crate::proc::{plain, Ctx, Res};
-use crate::{photos, rename::patient, stems};
+use crate::{ort, photos, rename::patient, stems};
 use serde::Serialize;
 use std::any::Any;
 use std::io::{Read, Write};
@@ -91,6 +91,73 @@ pub const ADDONS: &[AddonSpec] = &[
         }],
         license: "Apache-2.0", license_url: "https://github.com/xuebinqin/U-2-Net/blob/master/LICENSE", notice: include_str!("../notices/silueta.txt"),
         prefers_gpu: true, version: 1, label: "Downloading the background remover (one time)", shared: false,
+    },
+    // whisper.cpp has never published a build for Windows that uses Vulkan, but its ggml looks for other parts beside it when it starts. So this is
+    // whisper.cpp 1.9.2 as it's published, with the Vulkan part from its sister project. Release b10261 of llama.cpp was built from exactly the
+    // same ggml: the git trees of ggml/src (470d13ba) and ggml/include (9b4706c9) are the same in both. Never raise one without the other.
+    AddonSpec {
+        id: "whisper-vulkan", name: "Faster captions (graphics card)", summary: "Writes captions and transcripts on your graphics card, many times faster than the processor. The first time takes a little longer.", category: Category::Video,
+        used_by: &["Convert", "Edit video", "Edit audio"], folder: "whisper-vulkan", early: false, requires: &[],
+        artifacts: &[
+            Artifact {
+                url: "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.2/whisper-bin-x64.zip", file: "whisper-bin-x64.zip",
+                size: 8_194_445, sha256: "49dcc16de826f20bd53d44f947a1ae49dfa81f86cad67a64d80820cb192d674a",
+                extract: &[
+                    Extract { from: "Release/whisper-cli.exe", to: "whisper-cli.exe", size: 479_232, sha256: "95e3c0b0e778ad9499eb0125f97c1dcf437dd9eb4ea77050b043574f93c2631d" },
+                    Extract { from: "Release/whisper.dll", to: "whisper.dll", size: 1_368_064, sha256: "792fc523c7ad16e6b9c348e30ad5e5f591165cbcf6a80ca8d0db02a38ce3eea2" },
+                    Extract { from: "Release/ggml.dll", to: "ggml.dll", size: 67_584, sha256: "894c6237ee7849843213906a2b6a0b371aaa6234048d465f206d910ae846fafb" },
+                    Extract { from: "Release/ggml-base.dll", to: "ggml-base.dll", size: 666_624, sha256: "1482359d921b4c1b183d49db1d770f9b5e90d86a618b8b648d4845c2471ad6b0" },
+                    Extract { from: "Release/ggml-cpu-x64.dll", to: "ggml-cpu-x64.dll", size: 794_112, sha256: "af0f1c2f28ff9e3f472481dd969907bda85fa39d4fde17617d4bb0b389301b60" },
+                    Extract { from: "Release/ggml-cpu-sse42.dll", to: "ggml-cpu-sse42.dll", size: 790_016, sha256: "7318a9a3b95a85b2453c437b274412bbbae89e5ecdf5babb19b99edc06ded063" },
+                    Extract { from: "Release/ggml-cpu-sandybridge.dll", to: "ggml-cpu-sandybridge.dll", size: 803_328, sha256: "ee47db7dc40fb30eca73e62a05306059c2c3c42aecddf2e8d6ad7e530069b815" },
+                    Extract { from: "Release/ggml-cpu-haswell.dll", to: "ggml-cpu-haswell.dll", size: 811_008, sha256: "f8cf2f35a06498d783d77fde42004dd54d2f8236b0d42ac323b94bba65a603c4" },
+                    Extract { from: "Release/ggml-cpu-skylakex.dll", to: "ggml-cpu-skylakex.dll", size: 852_992, sha256: "164e2793897944a43ee071ce6c0b09018088bdf4dd8b14ac0755c58849cf8c50" },
+                    Extract { from: "Release/ggml-cpu-cannonlake.dll", to: "ggml-cpu-cannonlake.dll", size: 853_504, sha256: "2ef36f05fa252ff4fdcb8d42ebce1ceba4f3d3de12b93bed15bdee6237dccd63" },
+                    Extract { from: "Release/ggml-cpu-cascadelake.dll", to: "ggml-cpu-cascadelake.dll", size: 850_944, sha256: "505899aaf3f99c5d714361640f561458ea97f8a09eb0614568a66bead2115cb0" },
+                    Extract { from: "Release/ggml-cpu-icelake.dll", to: "ggml-cpu-icelake.dll", size: 850_944, sha256: "78ad143ee2e674d037b4840ef33b5748a0659762a26e0ae2b621c4f9451cbde8" },
+                    Extract { from: "Release/ggml-cpu-alderlake.dll", to: "ggml-cpu-alderlake.dll", size: 809_984, sha256: "d1c5411561361f7ce71ff8455ecf01f666f581b0608fa91a1dfe7d3fd6a25bd1" },
+                ],
+            },
+            Artifact {
+                url: "https://github.com/ggml-org/llama.cpp/releases/download/b10261/llama-b10261-bin-win-vulkan-x64.zip", file: "llama-b10261-bin-win-vulkan-x64.zip",
+                size: 34_126_589, sha256: "18acca09fc5607253d825b640d5d4c4b9a6f01679774a4ef29df7d889820f165",
+                extract: &[Extract { from: "ggml-vulkan.dll", to: "ggml-vulkan.dll", size: 52_332_032, sha256: "dbfa155884848ad59a77d77fc176c2cf194f9063393bb0c94b6b371ed02709a9" }],
+            },
+        ],
+        license: "MIT", license_url: "https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE", notice: include_str!("../notices/whisper-vulkan.txt"),
+        prefers_gpu: true, version: 1, label: "Downloading faster captions (one time)", shared: false,
+    },
+    // The address names the commit, so what's there can't change. Its sum is also the name the file has in the repository's own large file storage.
+    AddonSpec {
+        id: "privacy-blur", name: "Face finder", summary: "Finds faces in a photo, so you can blur them with one click.", category: Category::Photo,
+        used_by: &["Edit photos"], folder: "privacy-blur", early: false, requires: &[],
+        artifacts: &[Artifact {
+            url: "https://github.com/opencv/opencv_zoo/raw/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/face_detection_yunet_2023mar.onnx", file: "face_detection_yunet_2023mar.onnx",
+            size: 232_589, sha256: "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4", extract: &[],
+        }],
+        license: "MIT", license_url: "https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE", notice: include_str!("../notices/yunet.txt"),
+        prefers_gpu: false, version: 1, label: "Downloading the face finder (one time)", shared: false,
+    },
+    AddonSpec {
+        id: "silero-vad", name: "Speech finder", summary: "Tells speech from music, games and noise, so the dead air between can be cut out.", category: Category::Audio,
+        used_by: &["Edit video", "Edit audio"], folder: "silero-vad", early: false, requires: &["onnx-directml"],
+        artifacts: &[Artifact {
+            url: "https://github.com/snakers4/silero-vad/raw/v5.1.2/src/silero_vad/data/silero_vad.onnx", file: "silero_vad.onnx",
+            size: 2_327_524, sha256: "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f", extract: &[],
+        }],
+        license: "MIT", license_url: "https://github.com/snakers4/silero-vad/blob/master/LICENSE", notice: include_str!("../notices/silero.txt"),
+        prefers_gpu: false, version: 1, label: "Downloading the speech finder (one time)", shared: false,
+    },
+    // A program of its own with DeepFilterNet3 inside. Decant runs it, and isn't linked with it.
+    AddonSpec {
+        id: "voice-denoise", name: "AI voice cleaner", summary: "Takes fans, hiss, traffic and keyboards out from behind a voice, far better than the basic method.", category: Category::Audio,
+        used_by: &["Edit video", "Edit audio"], folder: "voice-denoise", early: false, requires: &[],
+        artifacts: &[Artifact {
+            url: "https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-pc-windows-msvc.exe", file: "deep-filter.exe",
+            size: 26_912_256, sha256: "75e11fa16445f560cb6b021521ddb89e89270d13b83089705d98776f58fd7915", extract: &[],
+        }],
+        license: "MIT / Apache-2.0", license_url: "https://github.com/Rikorose/DeepFilterNet#license", notice: include_str!("../notices/deepfilternet.txt"),
+        prefers_gpu: false, version: 1, label: "Downloading the AI voice cleaner (one time)", shared: false,
     },
     // ONNX Runtime 1.24.4, the newest one Microsoft has made with DirectML (there are newer ones without it). The package comes from NuGet, which
     // signs it. Its sum was worked out from the file, whose SHA-512 is the one in NuGet's catalogue, and the program inside is signed by Microsoft.
@@ -457,14 +524,14 @@ fn now() -> Res<MutexGuard<'static, ()>> {
 }
 /// Models that stay open between uses have to be closed first, and mustn't be opened again until it's over.
 fn release(id: &str) -> Res<Held> {
-    Ok(match id { "bg-remover" => photos::let_go(), "vocals-ai" => stems::let_go()?, _ => Box::new(()) })
+    Ok(match id { "bg-remover" => photos::let_go(), "vocals-ai" => stems::let_go()?, "onnx-directml" => ort::let_go()?, _ => Box::new(()) })
 }
 
 /// Stands in for a folder somebody has a model in, for tests that need one.
 #[cfg(test)]
 static STAND_IN: Mutex<Vec<(&str, PathBuf)>> = Mutex::new(vec![]);
 #[cfg(test)]
-pub fn stand_in(id: &'static str, dir: PathBuf) { STAND_IN.lock().unwrap().push((id, dir)); }
+pub fn stand_in(id: &'static str, dir: PathBuf) { STAND_IN.lock().unwrap().insert(0, (id, dir)); }
 
 /// Where an add-on's first file is, or would be.
 pub fn file(id: &str) -> PathBuf {
@@ -532,7 +599,7 @@ pub fn move_dir(picked: Option<PathBuf>, ctx: &Ctx) -> Res<Moved> {
     };
     let to = Shelf { own, ..was.clone() };
     if to.own == was.own { return Ok(Moved { dir: to.shown(), left: 0 }) }
-    let _held = (release("bg-remover")?, release("vocals-ai")?);
+    let _held = (release("bg-remover")?, release("vocals-ai")?, release("onnx-directml")?);
     if let Some(d) = &to.own { std::fs::create_dir_all(d).map_err(|e| format!("Can't save to {}: {e}", d.display()))?; }
     let moved = was.move_to(&to, ctx, || write_down(&to));
     match moved {
@@ -553,6 +620,14 @@ mod tests {
     fn artifact(file: &'static str, b: &[u8]) -> Artifact { Artifact { url: "https://example.com/a", file, size: b.len() as u64, sha256: hex(b), extract: &[] } }
     fn addon(id: &'static str, early: bool, requires: &'static [&'static str], artifacts: Vec<Artifact>) -> AddonSpec {
         AddonSpec { id, name: id, summary: "", category: Category::Audio, used_by: &[], folder: id, early, artifacts: artifacts.leak(), requires, license: "MIT", license_url: "", notice: "a licence", prefers_gpu: false, version: 1, label: "", shared: id == "engine" }
+    }
+    /// The graphics card's part only fits the tool it was built for, so both have to move on together.
+    #[test]
+    fn faster_captions_are_the_same_tool() {
+        let fast = &spec(ADDONS, "whisper-vulkan").unwrap().artifacts[0];
+        let own = &crate::extras::WHISPER;
+        assert_eq!((fast.url, fast.size, fast.sha256), (own.url, own.size, own.sha256));
+        assert_eq!(fast.extract.iter().map(|e| e.to).collect::<Vec<_>>(), own.files);
     }
     /// An early one, and two that share an engine.
     fn few() -> &'static [AddonSpec] {
@@ -826,6 +901,22 @@ mod tests {
     }
 
     /// Fetches 12 MB from NuGet, so it only runs when asked.
+    #[test]
+    #[ignore = "needs the internet"]
+    fn what_is_listed_is_what_arrives() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Shelf { all: ADDONS, local: d.path().to_path_buf(), own: None };
+        for id in ["whisper-vulkan", "privacy-blur", "silero-vad", "voice-denoise"] {
+            s.install(id, &Ctx::silent()).unwrap();
+            assert!(s.verify(id).unwrap(), "{id}");
+            println!("{id}: {} bytes", s.list().into_iter().find(|a| a.id == id).unwrap().bytes);
+        }
+        for (id, ask) in [("whisper-vulkan", "--help"), ("voice-denoise", "--version")] {
+            let a = spec(ADDONS, id).unwrap();
+            let exe = s.home(a).join(a.pieces()[0].name);
+            assert!(crate::proc::beside_tools(exe).arg(ask).status().unwrap().success(), "{id}");
+        }
+    }
     #[test]
     #[ignore = "needs the internet"]
     fn the_runtime_is_fetched_and_starts() {

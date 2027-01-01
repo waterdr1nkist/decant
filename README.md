@@ -25,13 +25,13 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **Compress.** Videos, photos and PDFs. Say how big the file may be, such as 20 MB for Discord, and Decant works out the rest. Or choose by quality, and save the settings you like as presets.
 
-**Edit video.** Put clips on a timeline, split them, cut parts out, crop, and drag the pieces into the order you want. Drop in music or sounds and each goes on a track of its own. Decant can find voices and write captions that light up word by word, even out the volume, turn music down while someone talks, and take the vocals out of a song, or keep only those. An optional AI model (59 MB, downloaded once) does that on your PC. **Fit for Discord** exports one file that's small enough to upload.
+**Edit video.** Put clips on a timeline, split them, cut parts out, crop, and drag the pieces into the order you want. Drop in music or sounds and each goes on a track of its own. Decant can find voices and write captions that light up word by word, even out the volume, turn music down while someone talks, and take the vocals out of a song, or keep only those. An optional AI model (59 MB, downloaded once) does that on your PC. Others take the noise out from behind a voice, and cut out the parts where nobody speaks even when a game is playing. **Fit for Discord** exports one file that's small enough to upload.
 
 ![Editing a video with three audio tracks and captions](docs/screenshots/video.png)
 
 **Edit audio.** The same timeline for sound: split, cut, fade, join and mix several files, with the loud parts shown in colour.
 
-**Edit photos.** Crop, turn, mirror and resize, add a watermark, or take the background away. One photo or a whole batch.
+**Edit photos.** Crop, turn, mirror and resize, add a watermark, or take the background away. Find faces or text and blur them with one click, or brush over whatever else shouldn't be seen. One photo or a whole batch.
 
 ![Cropping a photo and adding a watermark](docs/screenshots/photo.png)
 
@@ -72,7 +72,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 ## Good to know
 
 - Your originals are never changed or overwritten. The exceptions are pressing **Save** on a PDF you're editing (**Save a copy** leaves the first one alone), and Rename, which changes only the name.
-- Files are never uploaded. Decant goes online to look up and download videos, to see if there's a new version of itself (you can turn that off), to fetch updates when you ask, to fetch tools that a smaller installer left out, to fetch a speech model from Hugging Face the first time you make subtitles, to fetch the AI vocal remover from GitHub if you choose it, and to fetch the background remover from GitHub when you ask for it.
+- Files are never uploaded. Decant goes online to look up and download videos, to see if there's a new version of itself (you can turn that off), to fetch updates when you ask, to fetch tools that a smaller installer left out, to fetch a speech model from Hugging Face the first time you make subtitles, to fetch the AI vocal remover from GitHub if you choose it, and to fetch other add-ons, such as the background remover or the face finder, from GitHub or Microsoft when you ask for them.
 - A shortcut such as Ctrl+F10 is handled by Windows. If you choose a key that also types or moves something, such as `` ` `` or Insert, Decant has to listen to the keyboard while instant replay or a recording is on. It compares each key with your shortcut and keeps nothing.
 - Recording, instant replay and the microphone are off until you switch them on. While instant replay is on, the last moments are held in memory (or on your drive, if you choose that) and thrown away unless you save them. There's an icon by the clock the whole time. Ask before you record other people, and don't record what you're not allowed to.
 - On Windows 10, recording a single window shows Windows' own yellow border around it. Displays, areas and instant replay don't have it, and nor does anything on Windows 11.

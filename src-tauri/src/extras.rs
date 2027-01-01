@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 /// Sources and sums are the same as in scripts/fetch-tools.ps1, and there's a test that they stay so.
-pub struct Extra { pub id: &'static str, exe: &'static str, files: &'static [&'static str], url: &'static str, size: u64, sha256: &'static str, label: &'static str }
+pub struct Extra { pub id: &'static str, exe: &'static str, pub files: &'static [&'static str], pub url: &'static str, pub size: u64, pub sha256: &'static str, label: &'static str }
 pub const PANDOC: Extra = Extra {
     id: "documents", exe: "pandoc.exe", files: &["pandoc.exe"], size: 46_261_717, sha256: "e2a4ef90759932b574f4e4afcf624b7f8b9b14cbba8744e86266a9096d351247",
     url: "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-windows-x86_64.zip", label: "Downloading the document converter (one time)",

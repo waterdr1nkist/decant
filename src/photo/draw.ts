@@ -22,14 +22,16 @@ function rough(img: ImageBitmap, w: number, h: number, s: Stroke) {
   out.g.drawImage(small.el, 0, 0, cols * step, rows * step)
   return out.el
 }
-function brush(g: OffscreenCanvasRenderingContext2D, img: ImageBitmap, w: number, h: number, s: Stroke, had: Map<string, OffscreenCanvas>) {
-  const key = `${s.pixels} ${s.size}`, mask = sheet(w, h), m = mask.g
+const kind = (s: Stroke) => `${s.pixels} ${s.size}`
+/** Strokes of one kind. */
+function brush(g: OffscreenCanvasRenderingContext2D, img: ImageBitmap, w: number, h: number, all: Stroke[], had: Map<string, OffscreenCanvas>) {
+  const [s] = all, key = kind(s), mask = sheet(w, h), m = mask.g
   if (!had.has(key)) had.set(key, rough(img, w, h, s))
   m.lineCap = m.lineJoin = 'round'
   m.lineWidth = s.size * Math.min(w, h)
   m.beginPath()
   // A line that goes nowhere still leaves a dot.
-  s.points.forEach(([x, y], i) => { if (!i) m.moveTo(x * w, y * h); m.lineTo(x * w, y * h) })
+  for (const s of all) s.points.forEach(([x, y], i) => { if (!i) m.moveTo(x * w, y * h); m.lineTo(x * w, y * h) })
   m.stroke()
   m.globalCompositeOperation = 'source-in'
   m.drawImage(had.get(key)!, 0, 0)
@@ -46,10 +48,15 @@ function ground(p: Photo, w: number, h: number): CanvasImageSource {
       kept.on.g.drawImage(img, 0, 0, w, h)
     }
     // Every stroke but the last, which may still be growing.
-    for (const s of before.slice(kept.done.length)) { brush(kept.on.g, img, w, h, s, kept.coarse); kept.done.push(s) }
+    // Those of a kind that follow each other are painted in one go: a page of text can have a hundred.
+    for (let rest = before.slice(kept.done.length); rest.length;) {
+      const n = rest.findIndex((s) => kind(s) !== kind(rest[0])), some = rest.splice(0, n < 0 ? rest.length : n)
+      brush(kept.on.g, img, w, h, some, kept.coarse)
+      kept.done.push(...some)
+    }
     const all = sheet(w, h)
     all.g.drawImage(kept.on.el, 0, 0)
-    brush(all.g, img, w, h, hide.at(-1)!, kept.coarse)
+    brush(all.g, img, w, h, [hide.at(-1)!], kept.coarse)
     on = all.el
   } else kept = null
   if (!isLit(p.look)) return on

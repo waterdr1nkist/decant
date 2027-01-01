@@ -44,6 +44,14 @@ pub fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
     c
 }
 
+/// The same, for a program somewhere else that needs Microsoft's runtime. That lies beside Decant's own tools, and not every PC has it in Windows.
+pub fn beside_tools(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut c = quiet(program);
+    let all = [tool("")].into_iter().chain(std::env::var_os("PATH").iter().flat_map(std::env::split_paths).collect::<Vec<_>>());
+    if let Ok(path) = std::env::join_paths(all) { c.env("PATH", path); }
+    c
+}
+
 type Report = Arc<dyn Fn(Option<f32>, &str) + Send + Sync>;
 
 /// What a running job needs: a way to report progress and to learn it was cancelled.

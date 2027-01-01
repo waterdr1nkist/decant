@@ -22,7 +22,17 @@ The AI vocal remover isn't included. If you choose it, Decant downloads a model 
 
 Speech models aren't included. The first time you make subtitles, Decant downloads the one you chose, converted from OpenAI's Whisper (MIT), from [Hugging Face](https://huggingface.co/ggerganov/whisper.cpp).
 
-The Modern AI Runtime add-on isn't included, and nothing needs it yet. If you install it, Decant downloads [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.24.4 (MIT, Microsoft) with DirectML support, from Microsoft's [NuGet package](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.DirectML/1.24.4), and checks that it's the right file. It uses the DirectML that comes with Windows.
+Faster captions aren't included. If you install them, Decant downloads the same [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/v1.9.2) 1.9.2 (MIT) again, with the part that uses the graphics card through Vulkan. whisper.cpp doesn't publish that part for Windows, so it comes from release [b10261](https://github.com/ggml-org/llama.cpp/releases/tag/b10261) of llama.cpp (MIT), by the same developers, which was built from exactly the same ggml source.
+
+The face finder isn't included. If you ask for it, Decant downloads [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (MIT, Shiqi Yu) from OpenCV's model zoo. Windows' own machine learning runs it, or the Modern AI Runtime where Windows is too old for it.
+
+The speech finder isn't included. If you choose it, Decant downloads [Silero VAD](https://github.com/snakers4/silero-vad) 5.1.2 (MIT, Silero Team), and the Modern AI Runtime, which runs it.
+
+The AI voice cleaner isn't included. If you choose it, Decant downloads the `deep-filter` tool of [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) 0.5.6 (MIT or Apache-2.0, Hendrik Schröter), with the DeepFilterNet3 model inside it, and runs it as a program of its own.
+
+Decant checks that each of these is the right file, and isn't made or endorsed by any of their makers.
+
+The Modern AI Runtime add-on isn't included. If you install it, or something that needs it, Decant downloads [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.24.4 (MIT, Microsoft) with DirectML support, from Microsoft's [NuGet package](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.DirectML/1.24.4), and checks that it's the right file. It uses the DirectML that comes with Windows.
 
 Each add-on's licence is saved with it: in `addons\licenses` in Decant's data folder, or in `licenses` in the folder you chose.
 

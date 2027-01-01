@@ -1,6 +1,7 @@
 // An edit as a file of its own. It holds what was done and where the files are, never the files themselves.
 import type { Word } from '../lib/api'
 import type { Data } from './edit.svelte'
+import { CLEAN } from './voice.ts'
 
 export type Project = {
   kind: 'video' | 'sound'; name: string; data: Data
@@ -18,7 +19,7 @@ const number = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const piece = (v: unknown): v is Record<string, unknown> & { path: string } => record(v) && typeof v.path === 'string' && number(v.id) && number(v.start) && number(v.end) && v.start >= 0 && v.end > v.start && number(v.gain)
 const KEEPS = /^(all|(music|voice)( ai)?)$/
-const row = (v: unknown) => record(v) && number(v.gain) && typeof v.mute === 'boolean' && KEEPS.test(String(v.keep))
+const row = (v: unknown) => record(v) && number(v.gain) && typeof v.mute === 'boolean' && KEEPS.test(String(v.keep)) && (v.clean === undefined || CLEAN.test(String(v.clean)))
 const area = (v: unknown) => v === null || (record(v) && number(v.x) && number(v.y) && number(v.w) && number(v.h) && v.w > 0 && v.h > 0)
 
 /** Reads one back. 'newer' if it was made by a later Decant, and nothing if it isn't a project, or is damaged. Files come from anywhere, so nothing is taken on trust. */

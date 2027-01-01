@@ -900,6 +900,7 @@ dependencies = [
  "flate2",
  "image",
  "jpeg-encoder",
+ "libloading",
  "moxcms",
  "pdfium-render",
  "regex",

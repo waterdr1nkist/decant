@@ -4,7 +4,7 @@
   import { lang, t } from '../lang/index.svelte'
   import { addons } from '../lib/addons.svelte'
   import { api, folderOf, precise } from '../lib/api'
-  import { say } from '../lib/app.svelte'
+  import { app, askGpu, say } from '../lib/app.svelte'
   import { Captions, FileText, LoaderCircle, MicVocal, RefreshCw, Scissors, X } from '../look/icons'
   import { settings } from '../lib/settings.svelte'
   import { said, type Edit } from './edit.svelte'
@@ -12,6 +12,10 @@
   const model = $derived(addons.speech.find((m) => m.id === settings.speech))
   /** Clips whose words haven't been looked for yet. */
   const left = $derived(edit.clips.some((c) => { const s = edit.source(c.path); return s && edit.unheard(c.path) && s.info.tracks.length }))
+  askGpu()
+  /** What makes it quicker on this PC, if it isn't here yet. */
+  const faster = $derived(app.gpu && addons.known && !addons.has('whisper-vulkan') ? addons.of('whisper-vulkan') : undefined)
+  const coming = $derived(addons.going['whisper-vulkan'])
   const busy = $derived(edit.busy?.text === 'Transcribing')
   const now = $derived(edit.lines.findLastIndex((l) => l.from <= edit.now + 0.01))
   let list = $state<HTMLElement>()
@@ -59,6 +63,7 @@
       {@render how()}
       <button class="btn pour" onclick={find}><Captions size={17} />Find voices</button>
       {#if model && !model.ready}<small class="soft">Needs a one-time download of {model.mb} MB.</small>{/if}
+      {@render speed()}
     </div>
   {:else}
     <div class="do">
@@ -71,6 +76,7 @@
       <p class="soft">This replaces the lines below, and your corrections with them. Undo brings them back.</p>
       {#if model && !model.ready}<small class="soft">Needs a one-time download of {model.mb} MB.</small>{/if}
       <button class="btn pour" onclick={find}><Captions size={17} />Re-transcribe</button>
+      {@render speed()}
     </div>{/if}
   {/if}
   {#if edit.heard && !busy}
@@ -94,6 +100,12 @@
     <label>Language<select bind:value={settings.spoken}><option value="auto">Auto</option>{#each tongues as [code, name] (code)}<option value={code}>{name}</option>{/each}</select></label>
   </div>
 {/snippet}
+{#snippet speed()}
+  {#if faster}<div class="fast">
+    <span><b>Speed up captions with your graphics card</b><small class="soft">{#if coming}{t(coming.text)}{:else}Needs a one-time download of {Math.round(faster.size / 1e6)} MB.{/if}</small></span>
+    {#if coming}<button class="btn" onclick={() => addons.cancel(faster)}>Cancel</button><progress value={coming.progress ?? undefined} max="1"></progress>{:else}<button class="btn" onclick={() => addons.install(faster)}>Download</button>{/if}
+  </div>{/if}
+{/snippet}
 
 <style>
   aside { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; width: 21em; flex: none; border-radius: calc(var(--round) * 1.3); background: var(--surface); border: 1px solid var(--line); } aside > :global(*) { flex-shrink: 0; }
@@ -101,6 +113,7 @@
   .show { display: flex; align-items: center; gap: 1em; padding: 0.2em 1em 0.8em; } .show span { flex: 1; display: grid; } b { font-weight: 600; }
   .wait { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8em; padding: 1em 1.4em 1.4em; text-align: center; text-wrap: balance; }
   .how { display: grid; gap: 0.5em; justify-self: stretch; } .how label { display: flex; align-items: center; justify-content: space-between; gap: 0.8em; font-weight: 500; } .how select { max-width: 12em; }
+  .fast { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 0.8em; padding: 0.7em 0.8em; border-radius: var(--round); background: var(--sunk); text-align: start; align-self: stretch; } .fast span { flex: 1 1 9em; display: grid; } .again .fast { background: var(--surface); }
   .do { display: flex; flex-wrap: wrap; gap: 0.45em; padding: 0.1em 1em 0.8em; }
   .again { display: grid; gap: 0.7em; margin: 0 1em 0.8em; padding: 0.8em; border-radius: var(--round); background: var(--sunk); } .again .btn { justify-self: start; }
   progress { width: 100%; height: 6px; appearance: none; border: 0; } progress::-webkit-progress-bar { background: var(--sunk); border-radius: 6px; } progress::-webkit-progress-value { background: var(--pour); border-radius: 6px; transition: width 0.3s; }

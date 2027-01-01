@@ -17,7 +17,8 @@ export const SETTINGS: [name: string, tab: Tab, also: string, near?: string][] =
 /** Other words for each add-on, by its id. */
 export const ADDON: Record<string, string> = {
   'whisper-fast': 'whisper speech to text subtitles captions transcribe', 'whisper-accurate': 'whisper speech to text subtitles captions transcribe', 'vocals-ai': 'vocals uvr mdx karaoke instrumental stems voice',
-  'bg-remover': 'background silueta rembg cutout transparent', 'onnx-directml': 'onnx directml onnxruntime gpu',
+  'whisper-vulkan': 'gpu whisper vulkan speed up subtitles transcribe', 'voice-denoise': 'noise denoise deepfilternet hiss hum fan clean mic background noise', 'silero-vad': 'silence dead air pauses vad silero jump cut',
+  'bg-remover': 'background silueta rembg cutout transparent', 'privacy-blur': 'blur faces privacy censor pixelate yunet hide people', 'onnx-directml': 'onnx directml onnxruntime gpu',
 }
 export const ALSO = {
   addon: 'add-on addon plugin ai model install',

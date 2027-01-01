@@ -33,5 +33,5 @@
   :global([data-solid]) dialog::backdrop { backdrop-filter: none; background: #0008; }
   @keyframes open { from { opacity: 0; scale: 0.96; } }
   form { display: flex; flex-direction: column; gap: 1em; }
-  .row { display: flex; gap: 0.5em; margin-top: 0.4em; } .row span { flex: 1; }
+  .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5em; margin-top: 0.4em; } .row span { flex: 1; }
 </style>

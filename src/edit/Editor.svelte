@@ -1,8 +1,9 @@
 <script lang="ts">
   // Edit video and Edit audio are this same page. One has a picture where the other has a big set of bars.
   import { open as choose } from '@tauri-apps/plugin-dialog'
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { t } from '../lang/index.svelte'
+  import { mb, toGet } from '../lib/addon'
   import { addons } from '../lib/addons.svelte'
   import { api, precise } from '../lib/api'
   import { app, Job, queue, say, unsay } from '../lib/app.svelte'
@@ -25,6 +26,7 @@
   import type { Keep } from './source.svelte'
   import Timeline from './Timeline.svelte'
   import Unfinished from './Unfinished.svelte'
+  import { cleanOf } from './voice'
   import Voices from './Voices.svelte'
   import { letter } from '../lib/keynames'
   let { edit }: { edit: Edit } = $props()
@@ -57,6 +59,8 @@
   // Everything a track needs to be seen and heard is fetched as soon as it's on the timeline.
   $effect(() => { for (const x of edit.tracks) for (const p of x.pieces) p.source?.want(p.track, p.keep) })
   $effect(() => { if (edit.even) edit.measure() })
+  // A clip that's added to a clean track, or one without vocals, gets the same done to it.
+  $effect(() => { if (edit.behind.length && !edit.busy) untrack(() => void edit.catchUp()) })
   // While it's paused, whatever changes shows at once.
   $effect(() => {
     void edit.now; void edit.tracks; void edit.length
@@ -119,6 +123,7 @@
 
   function make() {
     player.pause()
+    if (edit.behind.length && edit.busy) return say('The clip you added is still being worked on. Export it in a moment.')
     const small = video && settings.fitDiscord
     if (edit.untouched && !small) return say(video ? 'Nothing to export yet. Cut, crop or add something first.' : 'Nothing to export yet. Cut, fade or add something first.')
     const first = edit.source(edit.clips[0].path).name.replace(/\.[^.]+$/, ''), more = edit.clips.length - 1
@@ -189,6 +194,49 @@
       else settings.vocals = 'ai'
       await edit.keep(on, `${what} ai` as Keep)
     }
+  }
+  /** What the question below is about, and whether the basic way has just failed. */
+  let need = $state<{ id: 'voice-denoise' | 'silero-vad'; stuck: boolean }>({ id: 'voice-denoise', stuck: false })
+  let needs = $state<Ask>()
+  const size = $derived.by(() => { const a = addons.of(need.id); return a ? mb(toGet(a, addons.all).size) : '' })
+  /** The AI way if it's here or they'd like it, the basic one if not, and nothing if they'd rather not. */
+  async function way(id: 'voice-denoise' | 'silero-vad', stuck = false): Promise<'ai' | 'basic' | ''> {
+    await addons.refresh()
+    if (addons.has(id)) return 'ai'
+    need = { id, stuck }
+    return ({ ok: 'ai', basic: 'basic' } as const)[await needs!.ask()] ?? ''
+  }
+  /** Where the strength is being dragged to. */
+  let strength = $state<number | null>(null)
+  const clean = $derived(cleanOf(track?.row.clean))
+  async function cleanVoice(on: boolean, how: '' | 'ai' | 'basic' = settings.cleaner, strength = settings.cleanStrength) {
+    const which = track
+    if (!which) return
+    if (!on) return edit.clean(which, undefined)
+    if (how !== 'basic') how = await way('voice-denoise')
+    if (!how) return
+    Object.assign(settings, { cleaner: how, cleanStrength: strength })
+    await edit.clean(which, `${how} ${strength}`)
+    await addons.refresh()
+  }
+  async function cutDeadAir() {
+    player.pause()
+    let how: 'ai' | 'basic' | '' = await (settings.speechFinder === 'basic' ? addons.refresh().then(() => (addons.has('silero-vad') ? 'ai' : 'basic')) : way('silero-vad'))
+    if (!how) return
+    settings.speechFinder = how === 'basic' ? 'basic' : ''
+    let n = await edit.cutDeadAir(how === 'ai')
+    if (n === 0 && how === 'basic') {
+      // It only hears how loud things are, so anything in the background fills every pause.
+      how = await way('silero-vad', true)
+      if (how !== 'ai') return
+      settings.speechFinder = ''
+      n = await edit.cutDeadAir(true)
+    }
+    await addons.refresh()
+    if (n === null) return
+    if (n === 'silent') say('No speech was found, so nothing was cut.')
+    else if (n) say(n === 1 ? '1 pause cut out.' : `${n} pauses cut out.`, false, { label: 'Undo', go: () => edit.undo() })
+    else say('There’s no dead air to cut.')
   }
 </script>
 
@@ -274,6 +322,11 @@
             if (what === 'all') { settings.vocals = way; return }
             await vocals(what, way); el.value = track?.row.keep.split(' ')[1] ?? 'basic'
           }}><option value="ai">AI model</option><option value="basic">Basic</option></select></label>
+          <label title="Takes hiss, fans and other background noise out from behind a voice, on this PC.">Clean voice<input class="switch" type="checkbox" role="switch" checked={!!clean} disabled={!!edit.busy} onchange={async (e) => { const el = e.currentTarget; await cleanVoice(el.checked); el.checked = !!cleanOf(track?.row.clean) }} /></label>
+          {#if clean}
+            <label>Strength<input type="range" min="10" max="100" step="5" value={clean.strength} disabled={!!edit.busy} oninput={(e) => (strength = +e.currentTarget.value)} onchange={async (e) => { const el = e.currentTarget; await cleanVoice(true, clean.how, +el.value); strength = null; el.value = String(cleanOf(track?.row.clean)?.strength ?? settings.cleanStrength) }} style="--at:{(((strength ?? clean.strength) - 10) / 90) * 100}%" /><span class="num soft db">{strength ?? clean.strength}%</span></label>
+            <label title="The AI model keeps the voice and takes out nearly everything else. The basic method turns down steady noise and needs no download.">Method<select value={clean.how} disabled={!!edit.busy} onchange={async (e) => { const el = e.currentTarget; settings.cleaner = el.value as 'ai' | 'basic'; await cleanVoice(true, settings.cleaner, clean.strength); el.value = cleanOf(track?.row.clean)?.how ?? 'basic' }}><option value="ai">AI model</option><option value="basic">Basic</option></select></label>
+          {/if}
           {#if track.lane}<label title="Turns this track down whenever something is heard on the others.">Lower under voices<input class="switch" type="checkbox" role="switch" checked={track.lane.duck} onchange={(e) => { const on = e.currentTarget.checked; edit.do(() => edit.tune(track!, { duck: on })) }} /></label>
             <button class="btn" onclick={() => edit.drop(track!.lane!)}><Trash2 size={15} />Remove track</button>{/if}
         </div>
@@ -282,6 +335,7 @@
     <div class="panel">
       <label title="Brings quiet and loud parts to the same loudness, and keeps peaks from distorting.">Auto volume<input class="switch" type="checkbox" role="switch" bind:checked={edit.even} /></label>
       <button class="btn" aria-pressed={voices} onclick={() => (voices = !voices)}><Captions size={17} />{video ? 'Voices & captions' : 'Find voices'}</button>
+      <button class="btn" title="Cuts out every part longer than 0.8 seconds in which nobody speaks" disabled={!!edit.busy || !edit.clips.some((c) => edit.source(c.path)?.info.tracks.length)} onclick={cutDeadAir}><Scissors size={16} />Cut dead air</button>
       {#if video}
         {#if edit.plain && !settings.fitDiscord && !edit.untouched}<label title="Saves in seconds with no quality loss. The video may start up to a few seconds earlier than the point you chose.">Trim without re-encoding<input class="switch" type="checkbox" role="switch" bind:checked={settings.fastTrim} /></label>{/if}
       {:else}
@@ -325,6 +379,14 @@
 <Ask bind:this={asks} title={q?.about === 'lost' ? `Can’t find ${q.name}` : 'Replace the current edit?'} ok={q?.about === 'lost' ? 'Locate file…' : 'Replace'} danger={q?.about === 'replace'}>
   {#if q?.about === 'lost'}<p>It may have been moved or renamed since this project was saved.</p>{:else}<p>It hasn’t been saved. To keep it, cancel and save it as a project first.</p>{/if}
   {#snippet extra(close)}{#if q?.about === 'lost'}<button type="button" class="btn" onclick={() => close('without')}>Open without it</button>{/if}{/snippet}
+</Ask>
+
+<Ask bind:this={needs} title={need.id === 'voice-denoise' ? 'Use AI to clean voices?' : 'Use AI to find speech?'} ok="Download">
+  {#if need.id === 'voice-denoise'}<p>The AI model takes out nearly everything behind a voice: fans, traffic, keyboards. The basic method only turns down steady noise.</p>
+  {:else if need.stuck}<p>The basic method found nothing quiet enough to cut. The AI model can tell speech from music, games and noise.</p>
+  {:else}<p>The AI model tells speech from music, games and noise. The basic method goes by how loud it is, so it only works in a quiet recording.</p>{/if}
+  <p class="soft">It’s a one-time {size} download. Your files stay on this PC.</p>
+  {#snippet extra(close)}{#if !need.stuck}<button type="button" class="btn" onclick={() => close('basic')}>Use basic method</button>{/if}{/snippet}
 </Ask>
 
 <Ask bind:this={offer} title="Use AI to separate vocals?" ok="Download">

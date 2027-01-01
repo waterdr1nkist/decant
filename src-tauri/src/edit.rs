@@ -65,7 +65,7 @@ pub struct Part { pub src: PathBuf, pub start: f64, pub end: f64, pub crop: Opti
 
 /// Sound taken out of a file for the editor: one track of several, or a song without its vocals. They're copies, kept a few days.
 static KEEP: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-fn home() -> PathBuf { KEEP.get().cloned().unwrap_or_else(|| std::env::temp_dir().join("decant-edits")) }
+pub fn home() -> PathBuf { KEEP.get().cloned().unwrap_or_else(|| std::env::temp_dir().join("decant-edits")) }
 /// The most they may take up together. The ones used longest ago go first.
 const ROOM: u64 = 1 << 30;
 /// Files an open edit plays, or an export is reading. They stay, whatever happens. One used twice is in here twice.
@@ -135,6 +135,14 @@ pub fn vocals(src: &Path, track: usize, voice: bool, learned: bool, ctx: &Ctx) -
     }
     let out = kept(src, &format!("vocals {track} {voice}"), "flac")?;
     if !out.exists() { crate::vocals::split(src, track, voice, &out, ctx)?; }
+    Ok(ready(out))
+}
+
+/// A track with a cleaner voice. `learned` uses the add-on. A track without its vocals, or only those, can be cleaned too: that's a copy of its own.
+pub fn cleaned(src: &Path, track: usize, strength: u8, learned: bool, ctx: &Ctx) -> Res<PathBuf> {
+    let _hold = Hold::new(vec![src.to_path_buf()]);
+    let out = kept(src, &format!("clean {track} {} {learned}", strength.min(100)), "flac")?;
+    if !out.exists() { crate::denoise::clean(src, track, strength, learned, &out, ctx)?; }
     Ok(ready(out))
 }
 

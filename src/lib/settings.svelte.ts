@@ -134,6 +134,11 @@ const defaults = {
   spoken: 'auto',
   /** How vocals are separated. Empty until somebody chooses. */
   vocals: '' as '' | 'ai' | 'basic',
+  /** The same for cleaning voices, and how much. */
+  cleaner: '' as '' | 'ai' | 'basic',
+  cleanStrength: 80,
+  /** How speech is told from quiet. The model is used whenever it's there, so this only says not to ask about it again. */
+  speechFinder: '' as '' | 'basic',
   /** A few steps with a name of their own. See steps.ts. */
   recipes: [] as Recipe[],
   /** Folders whose new files are seen to. See rules.ts. */
@@ -176,6 +181,8 @@ function load(): Settings {
     for (const k of ['gameAllow', 'gameIgnore'] as const) s[k] = s[k].filter((n) => typeof n === 'string' && n !== '')
     if (!(s.clips.most >= 0)) s.clips.most = 0
     if (!/^([a-z]{2,3}|auto)$/.test(s.spoken)) s.spoken = 'auto'
+    if (!['', 'ai', 'basic'].includes(s.cleaner)) s.cleaner = ''
+    if (!(s.cleanStrength >= 10 && s.cleanStrength <= 100)) s.cleanStrength = 80
     s.clipVolume = Math.max(0, Math.min(1, s.clipVolume))
     if (typeof s.pour !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.pour)) s.pour = null
     // A window from last time is long gone, and so is what an area was drawn on.

@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { t } from '../lang/index.svelte'
-  import { EyeOff, FlipVertical2, Plus, Redo2, RotateCcw, RotateCw, SquareSplitHorizontal, Undo2, X, ZoomIn, ZoomOut } from '../look/icons'
+  import { EyeOff, FlipVertical2, ScanFace, Type, Plus, Redo2, RotateCcw, RotateCw, SquareSplitHorizontal, Undo2, X, ZoomIn, ZoomOut } from '../look/icons'
+  import { mb, toGet } from '../lib/addon'
   import { addons } from '../lib/addons.svelte'
   import { api, type PhotoEdit, type Stroke } from '../lib/api'
   import { app, Job, loaded, queue, say } from '../lib/app.svelte'
@@ -15,6 +17,7 @@
   import Thumb from '../lib/Thumb.svelte'
   import { bench, type Photo } from '../photo/bench.svelte'
   import { draw } from '../photo/draw'
+  import { flick, hideAll, plain, showAll, shown, tag, type Kind } from '../photo/spots'
   import { back } from '../photo/tone'
   import { ratioOf, SHAPES, type Shape } from '../lib/crop'
   import { letter } from '../lib/keynames'
@@ -50,7 +53,7 @@
   }
   const unzoom = () => { zoom = 1; pan = { x: 0, y: 0 } }
   const id = $derived(p?.id)
-  $effect(() => { void id; unzoom(); before = false })
+  $effect(() => { void id; unzoom(); before = false; spots = '' })
   function wheel(e: WheelEvent) {
     if (!p?.pic || (!e.ctrlKey && zoom === 1)) return
     e.preventDefault()
@@ -61,6 +64,35 @@
 
   /** The photo as it was, for comparing. */
   let before = $state(false)
+  /** Whose boxes are on the photo: each can be clicked to show what's in it again, or to hide it. */
+  let spots = $state<Kind | ''>('')
+  const found = $derived(spots ? p?.found[spots] : undefined)
+  const hidden = $derived(new Set(p?.look.hide.map((s) => s.spot)))
+  const count = $derived(found?.filter((_, i) => hidden.has(tag(spots as Kind, i))).length ?? 0)
+  const finder = $derived(addons.of('privacy-blur'))
+  const getting = $derived(addons.going['privacy-blur'])
+  /** The face finder has to be downloaded first. */
+  const lacking = $derived(spots === 'faces' && !found && addons.known && !addons.has('privacy-blur'))
+  function look(kind: Kind) {
+    if (spots === kind) { spots = ''; return }
+    spots = kind
+    brush.on = before = false
+  }
+  // Looked for as soon as it can be, also when the download has just finished.
+  $effect(() => {
+    const kind = spots
+    if (!kind || !p?.pic || p.wait || p.found[kind] || lacking || (kind === 'faces' && !addons.known)) return
+    const now = p
+    untrack(() => void now.find(kind, brush.pixels).then(() => { if (!now.found[kind] && p === now) spots = '' }))
+  })
+  const all = (on: boolean) => { const k = spots; if (p?.pic && k && found) p.put({ hide: on ? hideAll(p.look.hide, k, found, p.pic.w, p.pic.h, brush.pixels) : showAll(p.look.hide, k) }) }
+  const toggle = (n: number) => { const k = spots; if (p?.pic && k && found) p.put({ hide: flick(p.look.hide, k, n, found[n], p.pic.w, p.pic.h, brush.pixels) }) }
+  /** The boxes change with the setting. What was painted by hand stays as it is. */
+  function style(pixels: boolean) {
+    brush.pixels = pixels
+    if (p && spots && count) p.put({ hide: p.look.hide.map((s) => (s.spot?.startsWith(`${spots} `) ? { ...s, pixels } : s)) })
+  }
+  const byHand = () => { spots = ''; brush.on = true }
   /** The brush that hides things, and where it is. */
   let brush = $state({ on: false, pixels: false, size: 8 })
   let tip = $state<{ x: number; y: number } | null>(null)
@@ -70,7 +102,7 @@
   /** Where the pointer is on the picture, as fractions of it. */
   const spot = (e: PointerEvent): [number, number] => { const r = frame!.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] }
   function press(e: PointerEvent) {
-    if (!p?.pic || !frame || before || (e.target as Element).closest('.wait')) return
+    if (!p?.pic || !frame || before || (e.target as Element).closest('.wait, .spot')) return
     const painting = brush.on && e.button === 0
     if (!painting && (zoom === 1 || e.button > 1)) return
     e.preventDefault()
@@ -108,8 +140,8 @@
     if (key === '+' || key === '=') closer(1.4)
     else if (key === '-') closer(1 / 1.4)
     else if (key === '0') unzoom()
-    else if (key === 'b') brush.on = !brush.on
-    else if (key === 'escape' && brush.on) brush.on = false
+    else if (key === 'b') { if (brush.on) brush.on = false; else byHand() }
+    else if (key === 'escape') { if (brush.on) brush.on = false; else spots = '' }
   }
   const LIGHT = [['exposure', 'Exposure', 3, 0.1], ['brightness', 'Brightness', 100, 1], ['contrast', 'Contrast', 100, 1]] as const
   const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}`
@@ -166,7 +198,7 @@
   function edit(x: Photo): PhotoEdit {
     const back = o.back === 'colour' ? o.colour : o.back === 'keep' ? null : o.back
     const { shape: _, hide, ...look } = x.look
-    return { ...look, hide: [...hide], longest: o.longest || null, mark: o.marked && o.mark.text.trim() ? { ...o.mark } : null, back, target: o.target, quality: settings.imageQuality }
+    return { ...look, hide: plain(hide), longest: o.longest || null, mark: o.marked && o.mark.text.trim() ? { ...o.mark } : null, back, target: o.target, quality: settings.imageQuality }
   }
   function make(which: Photo[]) {
     const changed = shared ? which : which.filter((x) => x.touched)
@@ -200,7 +232,9 @@
           <button class="btn" title="Flip horizontally" onclick={() => p.mirror()}><FlipVertical2 size={16} />Flip</button>
           <label>Crop<select value={p.look.shape} disabled={!p.pic} onchange={(e) => p.setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>
           {#if p.crop && bench.all.length > 1}<button class="link" onclick={everywhere}>Apply crop to all</button>{/if}
-          <button class="btn" title="Brush over faces, names or numbers to hide them (B)" aria-pressed={brush.on} disabled={!p.pic} onclick={() => (brush.on = !brush.on)}><EyeOff size={16} />Privacy brush</button>
+          <button class="btn" title="Brush over faces, names or numbers to hide them (B)" aria-pressed={brush.on} disabled={!p.pic} onclick={() => { if (brush.on) brush.on = false; else byHand() }}><EyeOff size={16} />Privacy brush</button>
+          <button class="btn" title="Find faces and hide them" aria-pressed={spots === 'faces'} disabled={!p.pic} onclick={() => look('faces')}><ScanFace size={16} />Blur faces</button>
+          <button class="btn" title="Find text and hide it" aria-pressed={spots === 'text'} disabled={!p.pic} onclick={() => look('text')}><Type size={16} />Blur text</button>
           <button class="btn" title="Show the photo as it was. You can also hold Space." aria-pressed={before} disabled={!p.pic} onclick={() => (before = !before)}><SquareSplitHorizontal size={16} />Before / after</button>
           <button class="btn" title="Undo everything you’ve done to this photo" disabled={!p.touched} onclick={() => p.reset()}><RotateCcw size={16} />Reset</button>
           <div class="see"><span class="num soft">{pixels}</span>
@@ -213,10 +247,15 @@
           <div class={['picture', { clear: cutting && o.back === 'clear' && p.alone && !before }]} bind:this={frame} style="width:{fit.w}px;height:{fit.h}px;translate:{shift.x}px {shift.y}px">
             <canvas bind:this={canvas}></canvas>
             {#if p.crop && p.pic && !before}<div class={{ idle: brush.on }}><CropBox bind:area={p.crop} w={fit.w} h={fit.h} ratio={ratioOf(p.look.shape)} begin={() => p.hold()} end={() => p.release()} /></div>{/if}
+            {#if found && !before}{#each found as a, i (i)}
+              {const at = $derived(shown(a, p.look.flip, p.look.turn))}
+              {const on = $derived(hidden.has(tag(spots as Kind, i)))}
+              <button class={['spot', { on }]} aria-pressed={on} aria-label={spots === 'faces' ? `Face ${i + 1}` : `Text ${i + 1}`} title={on ? 'Hidden. Click to show it again.' : 'Click to hide this'} onclick={() => toggle(i)} style="left:{at.x * 100}%;top:{at.y * 100}%;width:{at.w * 100}%;height:{at.h * 100}%"></button>
+            {/each}{/if}
             {#if brush.on && tip && !before}<i class="tip" style="left:{tip.x * 100}%;top:{tip.y * 100}%;width:{(brush.size / 100) * Math.min(fit.w, fit.h)}px"></i>{/if}
           </div>
           {#if before}<b class="then">Before</b>{/if}
-          {#if p.wait}<div class="wait lg-thick" role="status"><Jar size={38} level={0.6} state="running" /><span class="num">{t(p.wait)}</span>{#if p.cutting}<button class="btn" onclick={() => p.stop()}>Cancel</button>{/if}</div>
+          {#if p.wait}<div class="wait lg-thick" role="status"><Jar size={38} level={0.6} state="running" /><span class="num">{t(p.wait)}</span>{#if p.stops}<button class="btn" onclick={() => p.stop()}>Cancel</button>{/if}</div>
           {:else if p.trouble}<div class="wait lg-thick" role="alert"><span>{t(p.trouble)}</span>{#if cutting && p.pic}<button class="btn" onclick={() => (p.trouble = '')}>Try again</button>{/if}</div>{/if}
         </div>
         <ol class="glide ring">
@@ -237,6 +276,17 @@
           <div class="group"><Seg label="Privacy brush" bind:value={() => (brush.pixels ? 'pixels' : 'blur'), (v) => (brush.pixels = v === 'pixels')} options={[['blur', 'Blur'], ['pixels', 'Pixelate']]} />
             <label><span>Brush size</span><input type="range" min="2" max="30" bind:value={brush.size} style="--at:{((brush.size - 2) / 28) * 100}%" /></label>
             <p class="soft">Brush over what nobody should see. It can’t be brought back from the saved photo.</p></div>
+        {/if}
+        {#if lacking}
+          <div class="get"><p>This needs the face finder, a one-time {finder ? mb(toGet(finder, addons.all).size) : ''} download from GitHub. After that it works offline. Your photos stay on this PC.</p>
+            {#if getting}<button class="btn" onclick={() => addons.cancel(finder!)}>Cancel</button><small class="soft" role="status">{t(getting.text)}</small>{:else}<button class="btn pour" onclick={() => finder && addons.install(finder)}>Download</button><button class="btn" onclick={byHand}>Use the privacy brush</button>{/if}</div>
+        {:else if found}
+          <div class="group"><Seg label={spots === 'faces' ? 'Blur faces' : 'Blur text'} bind:value={() => (brush.pixels ? 'pixels' : 'blur'), (v) => style(v === 'pixels')} options={[['blur', 'Blur'], ['pixels', 'Pixelate']]} />
+            {#if found.length}
+              <div class="count"><b>{count} of {found.length} hidden</b>{#if count < found.length}<button class="link" onclick={() => all(true)}>Hide all</button>{/if}{#if count}<button class="link" onclick={() => all(false)}>Show all</button>{/if}</div>
+              <p class="soft">Click a box on the photo to hide or show it. Look it over before you share it: some may have been missed.</p>
+            {:else}<p class="soft">{spots === 'faces' ? 'No faces were found.' : 'No text was found.'}</p>{/if}
+            <button class="btn" onclick={byHand}><EyeOff size={16} />Privacy brush</button></div>
         {/if}
         {#each LIGHT as [key, name, most, step]}
           <label><span>{t(name)} <b class="num">{signed(p.look[key])}</b></span><input type="range" min={-most} max={most} {step} value={p.look[key]} disabled={!p.pic} onpointerdown={() => p.hold()} oninput={(e) => { p.hold(); p.put({ [key]: +e.currentTarget.value }) }} onchange={() => p.release()} ondblclick={() => p.put({ [key]: 0 })} style="--at:{((p.look[key] + most) / most / 2) * 100}%" /></label>
@@ -287,11 +337,14 @@
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; padding-bottom: 3px; } .tools label { flex-direction: row; align-items: center; gap: 0.5em; margin-inline-start: 0.4em; }
   .stage { position: relative; flex: 1 0 14em; display: grid; grid-template: 100% / 100%; place-items: center; overflow: hidden; border-radius: var(--round); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
   .near { cursor: grab; } .near:active { cursor: grabbing; } .brushing, .brushing:active { cursor: none; touch-action: none; } .idle { pointer-events: none; }
+  .spot { position: absolute; z-index: 1; padding: 0; border: 0; border-radius: 4px; background: none; outline: 2px dashed #fff; outline-offset: 0; box-shadow: 0 0 0 3px #0008, inset 0 0 0 1px #0006; transition: scale 0.18s var(--spring), background 0.1s; }
+  .spot.on { outline: 2px solid var(--pour); } .spot:hover { background: #fff3; } .spot:active { scale: 0.94; transition-duration: 0.04s; } .spot:focus-visible { outline: 3px solid var(--pour); background: #fff3; } .brushing .spot { pointer-events: none; }
   .tip { position: absolute; z-index: 2; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1.5px #000a, inset 0 0 0 1px #0006; pointer-events: none; }
   .then { position: absolute; top: 0.7em; inset-inline-start: 0.7em; padding: 0.2em 0.8em; border-radius: 99px; background: #000b; color: #fff; font-weight: 600; pointer-events: none; }
   .see { display: flex; align-items: center; gap: 0.3em; margin-inline-start: auto; } .see .soft { margin-inline-end: 0.4em; }
   .made { display: flex; align-items: center; padding-top: 0.4em; } .made h2 { flex: 1; }
   .group { display: grid; gap: 0.9em; padding: 0.9em; border-radius: var(--round); background: var(--sunk); } .group :global(.seg) { background: var(--surface); }
+  .count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3em 0.9em; } .count b { flex: 1 0 auto; }
   .png { align-self: start; padding: 0.15em 0.7em; border-radius: 99px; background: color-mix(in oklch, var(--pour) 22%, var(--surface)); font-weight: 600; }
   .picture { position: relative; } canvas { display: block; width: 100%; height: 100%; }
   .clear { background: repeating-conic-gradient(#fff 0 25%, #d4d4d4 0 50%) 0 0 / 18px 18px; }

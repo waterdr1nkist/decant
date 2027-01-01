@@ -1,10 +1,11 @@
 //! Turning speech into subtitles, on this PC, with whisper.cpp.
 
-use crate::proc::{quiet, run, stem, Ctx, Res, Staging, CANCELLED};
+use crate::proc::{beside_tools, quiet, run, stem, Ctx, Res, Staging, CANCELLED};
 use crate::edit::Word;
 use crate::{addons, media};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// What each model is called on the page, and as an add-on.
 const MODELS: [(&str, &str); 2] = [("fast", "whisper-fast"), ("accurate", "whisper-accurate")];
@@ -40,25 +41,40 @@ fn cue(line: &str) -> Option<Cue> {
 /// Two or three letters that name a language. Anything else lets the model find out.
 fn tongue(code: &str) -> &str { if (2..=3).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_lowercase()) { code } else { "auto" } }
 
+/// The same tool, with a part that uses the graphics card. It's an add-on.
+const FASTER: &str = "whisper-vulkan";
+/// It didn't work on this PC, so it isn't tried again until Decant is started again.
+static STUCK: AtomicBool = AtomicBool::new(false);
+/// The tools to try, in order. The one that only uses the processor always comes last, and is only fetched if it's needed.
+fn tools(faster: Option<PathBuf>, stuck: bool, card: impl FnOnce() -> bool) -> Vec<Option<PathBuf>> { faster.filter(|_| !stuck && card()).map(Some).into_iter().chain([None]).collect() }
+
 /// What's said, in lines, or word by word. Empty if nobody speaks.
 fn hear(src: &Path, track: usize, model: &str, language: &str, words: bool, st: &Staging, ctx: &Ctx) -> Res<Vec<Cue>> {
     let info = media::probe(src)?;
     if info.audio.is_empty() { return Err("This file has no audio track.".into()); }
     let brain = addons::need(addon(model), ctx)?;
-    let tool = crate::extras::WHISPER.get(ctx)?;
     let wav = st.path("speech.wav");
     media::voice(src, track, &wav, info.duration, ctx)?;
 
     ctx.progress(0.05, "Transcribing");
     let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(2, 8));
-    let mut cmd = quiet(tool);
-    cmd.arg("--model").arg(&brain).arg("--file").arg(&wav).args(["--language", tongue(language), "--no-prints", "--threads", &threads.to_string()]);
-    if words { cmd.args(["--max-len", "1", "--split-on-word"]); }
     let mut cues: Vec<Cue> = vec![];
-    run(&mut cmd, ctx, |l| if let Some(c) = cue(l) {
-        ctx.progress(0.05 + 0.95 * (c.to / info.duration.max(0.1)) as f32, "Transcribing");
-        cues.push(c);
-    }).map_err(|e| if e == CANCELLED { e } else { format!("Couldn't transcribe this file.\n{e}") })?;
+    for faster in tools(addons::ready(FASTER).then(|| addons::file(FASTER)), STUCK.load(Ordering::Relaxed), || media::card(false).is_some()) {
+        let mut cmd = match &faster { Some(t) => beside_tools(t), None => quiet(crate::extras::WHISPER.get(ctx)?) };
+        cmd.arg("--model").arg(&brain).arg("--file").arg(&wav).args(["--language", tongue(language), "--no-prints", "--threads", &threads.to_string()]);
+        if words { cmd.args(["--max-len", "1", "--split-on-word"]); }
+        cues.clear();
+        match run(&mut cmd, ctx, |l| if let Some(c) = cue(l) {
+            ctx.progress(0.05 + 0.95 * (c.to / info.duration.max(0.1)) as f32, "Transcribing");
+            cues.push(c);
+        }) {
+            Ok(()) => break,
+            Err(e) if e == CANCELLED => return Err(e),
+            // An old driver, or a card that's full. The processor takes longer, and always works.
+            Err(_) if faster.is_some() => { STUCK.store(true, Ordering::Relaxed); ctx.progress(0.05, "Transcribing"); }
+            Err(e) => return Err(format!("Couldn't transcribe this file.\n{e}")),
+        }
+    }
     // Sounds are written as [Music] or (applause), and arrive in pieces when it goes word by word. That isn't speech.
     Ok(without_sounds(cues))
 }
@@ -122,6 +138,34 @@ pub fn write_down(src: &Path, target: &str, model: &str, st: &Staging, ctx: &Ctx
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    #[test]
+    fn the_graphics_card_goes_first_and_the_processor_is_always_there() {
+        let faster = || Some(PathBuf::from("faster.exe"));
+        assert_eq!(tools(faster(), false, || true), [faster(), None]);
+        assert_eq!(tools(faster(), false, || false), [None], "no card");
+        assert_eq!(tools(faster(), true, || panic!("already known")), [None], "it failed before");
+        // Finding out about the card takes a moment, so nobody asks without the add-on.
+        assert_eq!(tools(None, false, || panic!("nothing to use it with")), [None]);
+    }
+    /// DECANT_SPEECH has the fast model in it, DECANT_FASTER the add-on, and DECANT_TALK is somebody speaking. A broken add-on gives the same words.
+    #[test]
+    #[ignore = "needs the add-on"]
+    fn the_add_on_is_used_and_isnt_needed() {
+        let var = |v: &str| PathBuf::from(std::env::var_os(v).unwrap());
+        addons::stand_in("whisper-fast", var("DECANT_SPEECH"));
+        let hear = || { let t = std::time::Instant::now(); let w = words(&var("DECANT_TALK"), 0, "fast", "en", &Ctx::silent()).unwrap(); println!("{} words in {:.1} s, stuck: {}", w.len(), t.elapsed().as_secs_f64(), STUCK.load(Ordering::Relaxed)); w.iter().map(|w| w.text.to_lowercase()).collect::<Vec<_>>().join(" ") };
+        let slow = hear();
+        assert!(slow.contains("country"));
+        let broken = tempfile::tempdir().unwrap();
+        std::fs::write(broken.path().join("whisper-cli.exe"), b"MZ").unwrap();
+        // The newest stand-in is the one that counts.
+        addons::stand_in(FASTER, broken.path().into());
+        assert_eq!(hear(), slow);
+        assert!(STUCK.swap(false, Ordering::Relaxed));
+        addons::stand_in(FASTER, var("DECANT_FASTER"));
+        assert!(hear().contains("country") && !STUCK.load(Ordering::Relaxed));
+    }
     /// Settings that were saved before these were add-ons still pick the right one.
     #[test]
     fn models_keep_their_old_names() {

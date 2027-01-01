@@ -1,9 +1,11 @@
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { api, type Marker, type MediaInfo, type Word } from '../lib/api'
+import type { Span } from './voice'
 
-/** What's kept of a track: all of it, or what's left without the voice, or only the voice. */
-/** What's heard of a track. Found with the AI model, or the basic way. */
+/** What's kept of a track: all of it, or what's left without the voice, or only the voice. Found with the AI model, or the basic way. */
 export type Keep = 'all' | 'music' | 'voice' | 'music ai' | 'voice ai'
+/** What's heard of a track: that, and how its voice was cleaned, if it was. See cleaned() in voice.ts. */
+export type Heard = string
 let next = 1
 
 /** A file being edited, and everything found out about it. The same file is only ever looked at once. */
@@ -15,10 +17,12 @@ export class Source {
   waves = $state.raw<Record<string, Uint8Array>>({})
   /** What each track is played from. Missing while it's being taken out of the file. */
   urls = $state.raw<Record<string, string>>({})
-  /** Tracks without their vocals, or only those: files of their own. */
+  /** Tracks without their vocals, only those, or with a cleaner voice: files of their own. */
   split = $state.raw<Record<string, string>>({})
   /** What's said, as it was first written down. Corrections belong to an edit, not to the file. */
   words = $state.raw<Word[] | null>(null)
+  /** Where somebody speaks, by track and by how that was found out. */
+  speech = $state.raw<Record<string, Span[]>>({})
   /** The moments that were marked while it was recorded. */
   marks = $state.raw<Marker[]>([])
   /** Files made for this one that are played from, and what's still being worked out. */
@@ -56,9 +60,9 @@ export class Source {
   url = $state('')
 
   /** Gets a track ready to be seen and heard. Asking again costs nothing. */
-  want(track: number, keep: Keep) { this.see(track, keep); void this.hear(track, keep) }
+  want(track: number, keep: Heard) { this.see(track, keep); void this.hear(track, keep) }
   /** Only how loud it is. */
-  see(track: number, keep: Keep) {
+  see(track: number, keep: Heard) {
     const key = `${track} ${keep}`
     const file = keep === 'all' ? this.path : this.split[key]
     if (!file || this.#asked.has(key)) return
@@ -66,7 +70,7 @@ export class Source {
     this.#look((id) => api.soundWave(id, file, keep === 'all' ? track : 0, this.info.duration)).then((b) => (this.waves = { ...this.waves, [key]: new Uint8Array(b) }), () => {})
   }
   /** Only its sound. Done once it can be played, or can't be. */
-  hear(track: number, keep: Keep): Promise<void> {
+  hear(track: number, keep: Heard): Promise<void> {
     const key = `${track} ${keep}`
     const file = keep === 'all' ? this.path : this.split[key]
     if (!file) return Promise.resolve()
@@ -79,7 +83,7 @@ export class Source {
     return heard
   }
   #take(track: number) { return this.#look((id) => api.soundTrack(id, this.path, track)).then((f) => this.#hold(f)) }
-  /** A track without its vocals, or only those, has been made. */
+  /** A track without its vocals, only those, or with a cleaner voice has been made. */
   parted(key: string, file: string) { this.split = { ...this.split, [key]: this.#hold(file) } }
   /** The window couldn't play it as it is, so it gets a copy it can. */
   retry(track: number) {
@@ -99,7 +103,7 @@ export class Source {
     this.urls = Object.fromEntries(Object.entries(this.urls).map(([k, v]) => [k, v === was ? url : v]))
   }
   /** What the engine reads for a track. */
-  from(track: number, keep: Keep): [string, number] { const s = this.split[`${track} ${keep}`]; return keep !== 'all' && s ? [s, 0] : [this.path, track] }
+  from(track: number, keep: Heard): [string, number] { const s = this.split[`${track} ${keep}`]; return keep !== 'all' && s ? [s, 0] : [this.path, track] }
 }
 
 /** Open files, by their path, when they last changed and how large they are. One that was changed by another program is looked at again. */

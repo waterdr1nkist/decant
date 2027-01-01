@@ -15,7 +15,7 @@ const add = (s, where) => {
   if (!found.has(key)) found.set(key, where.replaceAll('\\', '/').replace(/^src\//, ''))
 }
 const KEEP = new Set(readFileSync('src/lang/same.txt', 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#')))
-const CODE = /^(M[\d{]|inset|Arrow|\{\}(concat|anull|amix|,\{\})|Dialogue|\.|main|input|button,|\(pre|\(forced|linear-|cubic-|oklch|rgb|translate|circle|url|@page|page: |border:|opacity:|--|<|\d* ?\{\}px|Ctrl|https?:)|="|=>|\$\{|^[a-z]+(-[a-z]+)*$|^\S+\.(exe|png|txt|svelte|mp4)$/
+const CODE = /^(M[\d{]|inset|Arrow|\{\}(concat|anull|amix|,\{\})|Dialogue|\.|main|input|button,|\(pre|\(forced|linear-|cubic-|oklch|rgb|translate|circle|url|@page|page: |border:|opacity:|--|<|\d* ?\{\}px|Ctrl|https?:)|="|=>|\$\{|^[a-z]+(-[a-z]+)*$|^\S+\.(exe|dll|png|txt|svelte|mp4)$/
 
 // What's written between tags, and what's in a page's own code.
 const scripts = (n, where) => {

@@ -8,7 +8,9 @@ import type { Draft } from './drafts.svelte'
 import { pauses, SHORT, slice, srt, type Range } from './cuts'
 import { around, nearest, next as following, placed } from '../clips/marks'
 import { type Shape } from '../lib/crop'
-import { holds, open, release, type Keep, type Source } from './source.svelte'
+import { addons } from '../lib/addons.svelte'
+import { holds, open, release, type Heard, type Keep, type Source } from './source.svelte'
+import { best, cleaned, cleanOf, deadAir } from './voice'
 
 /** Who wants to know how each slow step is going. */
 const waiting = new Map<string, (note: string, progress: number | null) => void>()
@@ -18,12 +20,12 @@ listen<JobUpdate>('job', ({ payload: u }) => { if (u.state === 'running') waitin
 export type Clip = { id: number; path: string; start: number; end: number; gain: number; shape: Shape; crop: Area | null }
 /** A sound with a place of its own, `at` seconds into the edit. */
 export type Extra = { id: number; path: string; track: number; start: number; end: number; at: number; gain: number }
-export type Lane = { id: number; name: string; gain: number; mute: boolean; duck: boolean; keep: Keep; items: Extra[] }
-/** One of the audio tracks that belong to the clips. */
-export type Row = { gain: number; mute: boolean; keep: Keep }
+export type Lane = { id: number; name: string; gain: number; mute: boolean; duck: boolean; keep: Keep; clean?: string; items: Extra[] }
+/** One of the audio tracks that belong to the clips. `clean` is how its voice is cleaned, as in voice.ts. */
+export type Row = { gain: number; mute: boolean; keep: Keep; clean?: string }
 export type Data = { clips: Clip[]; rows: Row[]; lanes: Lane[]; captions: boolean }
 /** A piece of sound, worked out: what to play, from when to when, where and how loud. */
-export type Piece = { key: string; source: Source; track: number; keep: Keep; start: number; end: number; at: number; gain: number }
+export type Piece = { key: string; source: Source; track: number; keep: Heard; start: number; end: number; at: number; gain: number }
 /** A row of them, as shown, heard and exported. */
 export type Track = { key: string; name: string; row: Row | Lane; lane: Lane | null; pieces: Piece[] }
 export type Line = { from: number; to: number; words: Word[]; source: Source; first: number }
@@ -114,20 +116,20 @@ export class Edit {
     const d = this.#data
     const wide = Math.max(0, ...d.clips.map((c) => this.sources[c.path]?.tracks.length ?? 0))
     const own = Array.from({ length: wide }, (_, r): Track => {
-      const row = d.rows[r] ?? { gain: 0, mute: false, keep: 'all' }
+      const row: Row = d.rows[r] ?? { gain: 0, mute: false, keep: 'all' }
       const names = new Set(d.clips.map((c) => this.sources[c.path]?.tracks[r]?.name).filter(Boolean))
       return {
         key: `row ${r}`, row, lane: null,
         name: names.size === 1 && wide > 1 ? [...names][0]! : wide > 1 ? `Audio ${r + 1}` : 'Audio',
         pieces: d.clips.flatMap((c, i) => {
           const source = this.sources[c.path], t = source?.tracks[r]
-          return t ? [{ key: `${c.id} ${r}`, source, track: t.index, keep: row.keep, start: c.start, end: c.end, at: this.starts[i], gain: c.gain + row.gain + this.#lift(c.path, t.index, c) }] : []
+          return t ? [{ key: `${c.id} ${r}`, source, track: t.index, keep: best(source.split, t.index, row.keep, row.clean), start: c.start, end: c.end, at: this.starts[i], gain: c.gain + row.gain + this.#lift(c.path, t.index, c) }] : []
         }),
       }
     })
     return [...own, ...d.lanes.map((l): Track => ({
       key: `lane ${l.id}`, row: l, lane: l, name: l.name,
-      pieces: l.items.map((i) => ({ key: `${i.id}`, source: this.sources[i.path], track: i.track, keep: l.keep, start: i.start, end: i.end, at: i.at, gain: i.gain + l.gain + this.#lift(i.path, i.track, i) })),
+      pieces: l.items.map((i) => ({ key: `${i.id}`, source: this.sources[i.path], track: i.track, keep: best(this.sources[i.path]?.split ?? {}, i.track, l.keep, l.clean), start: i.start, end: i.end, at: i.at, gain: i.gain + l.gain + this.#lift(i.path, i.track, i) })),
     }))]
   })
   #lift(path: string, track: number, p: { start: number; end: number }) { return this.even ? (this.levels[levelKey(path, track, p)] ?? 0) : 0 }
@@ -217,18 +219,75 @@ export class Edit {
   cutPauses() { return this.cutAll(pauses(this.#data.clips.map((c) => ({ start: c.start, end: c.end, words: this.#words[c.path] as Word[] | undefined })))) }
   /** What's said as subtitles, with every correction. */
   get srt() { return srt(this.lines.map((l) => ({ from: l.from, to: l.to, text: said(l) }))) }
+  /**
+   * Cuts out every stretch in which nobody speaks. Returns how many there were, 'silent' if nobody speaks at all, or nothing if it was stopped. It
+   * listens to the microphone, when that has a track to itself.
+   */
+  async cutDeadAir(learned: boolean): Promise<number | 'silent' | null> {
+    const heard: Record<string, string> = {}
+    for (const path of new Set(this.#data.clips.map((c) => c.path))) {
+      const s = this.sources[path]
+      if (!s.info.tracks.length) continue
+      const track = s.tracks.find((t) => t.name === 'Microphone')?.index ?? 0, key = (heard[path] = `${track} ${learned}`)
+      if (s.speech[key]) continue
+      const found = await this.#slow('Listening for speech', (id) => api.findSpeech(id, path, track, learned))
+      if (!found) return null
+      s.speech = { ...s.speech, [key]: found }
+    }
+    const clips = this.#data.clips.map((c) => ({ start: c.start, end: c.end, speech: this.sources[c.path].speech[heard[c.path]] }))
+    if (!clips.some((c) => c.speech?.some((s) => s.to > c.start && s.from < c.end))) return 'silent'
+    return this.cutAll(deadAir(clips))
+  }
+
+  /** Makes every file a track needs, to be heard with or without its vocals and with a clean voice. False if one couldn't be. */
+  async #make(track: Track, keep: Keep, clean: string | undefined): Promise<boolean | 'mono'> {
+    let mono = false
+    const [what, how] = keep.split(' '), c = cleanOf(clean)
+    for (const { source: s, track: n } of track.pieces) {
+      let from: [string, number] = [s.path, n]
+      if (what !== 'all') {
+        const key = `${n} ${keep}`
+        if (!s.split[key]) {
+          const made = await this.#slow(what === 'voice' ? 'Keeping only vocals' : 'Removing vocals', (id) => api.splitVocals(id, s.path, n, what === 'voice', how === 'ai'), (e) => (mono = /^This audio is mono/.test(e)))
+          if (!made) return mono ? 'mono' : false
+          s.parted(key, made)
+        }
+        from = [s.split[key], 0]
+      }
+      if (!c) continue
+      const key = `${n} ${cleaned(keep, clean)}`
+      if (s.split[key]) continue
+      const made = await this.#slow('Cleaning up voices', (id) => api.cleanVoice(id, ...from, c.strength, c.how === 'ai'))
+      if (!made) return false
+      s.parted(key, made)
+    }
+    return true
+  }
   /** Takes the voice out of a track, or puts it back. Says so if the basic method can't, because both sides are the same. */
   async keep(track: Track, keep: Keep): Promise<'mono' | void> {
-    let mono = false
-    const [what, how] = keep.split(' ')
-    if (what !== 'all') for (const p of track.pieces) {
-      const key = `${p.track} ${keep}`
-      if (p.source.split[key]) continue
-      const made = await this.#slow(what === 'voice' ? 'Keeping only vocals' : 'Removing vocals', (id) => api.splitVocals(id, p.source.path, p.track, what === 'voice', how === 'ai'), (e) => (mono = /^This audio is mono/.test(e)))
-      if (!made) return mono ? 'mono' : undefined
-      p.source.parted(key, made)
-    }
-    this.do(() => { this.#own(track).keep = keep })
+    this.#refused = new Set()
+    const made = await this.#make(track, keep, track.row.clean)
+    if (made === 'mono') return 'mono'
+    if (made) this.do(() => { this.#own(track).keep = keep })
+  }
+  /** Cleans the voice on a track, or leaves it as it came. `clean` is how and how much, as in voice.ts. */
+  async clean(track: Track, clean: string | undefined) {
+    if (clean === track.row.clean) return
+    this.#refused = new Set()
+    if (await this.#make(track, track.row.keep, clean)) this.do(() => { const r = this.#own(track); if (clean) r.clean = clean; else delete r.clean })
+  }
+  /** Tracks that couldn't be made the way they're set, so they aren't tried over and over. */
+  #refused = $state.raw<ReadonlySet<string>>(new Set())
+  /** Tracks with something on them that came later than what was done to the rest. */
+  behind = $derived.by(() => this.tracks.filter((x) => {
+    const want = cleaned(x.row.keep, x.row.clean)
+    return want !== 'all' && x.pieces.some((p) => p.keep !== want && !this.#refused.has(`${p.source.path} ${p.track} ${want}`))
+  }))
+  /** Brings those up to date. */
+  async catchUp() {
+    const [x] = this.behind
+    if (!x || this.busy) return
+    if ((await this.#make(x, x.row.keep, x.row.clean)) !== true) this.#refused = new Set([...this.#refused, ...x.pieces.map((p) => `${p.source.path} ${p.track} ${cleaned(x.row.keep, x.row.clean)}`)])
   }
   /** The row's own settings, made the first time something about it changes. */
   #own(track: Track) {
@@ -413,7 +472,7 @@ export class Edit {
   get worth() {
     const d = this.#data, [c] = d.clips
     return !!c && (d.clips.length > 1 || d.lanes.length > 0 || !!c.crop || !!c.gain || c.start > 0.01 || c.end < (this.sources[c.path]?.info.duration ?? 0) - 0.05
-      || d.rows.some((r) => r.gain || r.mute || r.keep !== 'all') || d.clips.some((c) => this.#words[c.path]))
+      || d.rows.some((r) => r.gain || r.mute || r.clean || r.keep !== 'all') || d.clips.some((c) => this.#words[c.path]))
   }
   /** Carries on with an unfinished edit. Returns what couldn't be found, or nothing if it's all there. */
   async resume(d: Pick<Draft, 'data' | 'names' | 'words' | 'split'> & { id: number }): Promise<{ names: string[]; all: boolean } | null> {
@@ -453,6 +512,13 @@ export class Edit {
       this.#own(x).keep = 'all'
       say('The separated vocals have been cleared. Separate them again under Vocals.')
     }
+    // A clean voice is made again by itself, but nothing is downloaded for that without asking.
+    const without = this.tracks.filter((x) => cleanOf(x.row.clean)?.how === 'ai' && this.behind.includes(x))
+    if (without.length) await addons.refresh()
+    if (without.length && !addons.has('voice-denoise')) {
+      for (const x of without) this.#own(x).clean = x.row.clean!.replace('ai', 'basic')
+      say('The AI voice cleaner isn’t installed, so the basic method is used.')
+    }
     return names.length ? { names, all: false } : null
   }
 
@@ -460,7 +526,7 @@ export class Edit {
 
   get plain() {
     const [c] = this.#data.clips
-    return this.#data.clips.length === 1 && !this.#data.lanes.length && !c.crop && !c.gain && this.#data.rows.every((r) => !r.gain && !r.mute && r.keep === 'all') && !(this.captions && this.lines.length) && !this.even
+    return this.#data.clips.length === 1 && !this.#data.lanes.length && !c.crop && !c.gain && this.#data.rows.every((r) => !r.gain && !r.mute && !r.clean && r.keep === 'all') && !(this.captions && this.lines.length) && !this.even
       && !(this.kind === 'sound' && (settings.sound.fadeIn || settings.sound.fadeOut))
   }
   get untouched() { const [c] = this.#data.clips; return this.plain && c.end - c.start > this.sources[c.path].info.duration - 0.05 }

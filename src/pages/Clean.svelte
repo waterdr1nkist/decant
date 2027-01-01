@@ -11,7 +11,7 @@
 <script lang="ts">
   import { ChevronDown, Plus } from '../look/icons'
   import { api } from '../lib/api'
-  import { app, Job, loaded, say } from '../lib/app.svelte'
+  import { app, Job, loaded, say, show } from '../lib/app.svelte'
   import Batch from '../lib/Batch.svelte'
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
@@ -54,6 +54,8 @@
     const names = f.slice(0, 3).map((d) => d.name).join(', ')
     return f.length > 3 ? `Contains: ${names} (+${f.length - 3})` : `Contains: ${names}`
   }
+  /** Clean copies of photos that can be worked on further. */
+  const photos = $derived(jobs.filter((j) => j.state === 'done' && j.detail.kind === 'image').flatMap((j) => j.outputs).filter((f) => app.about?.photos.includes(f.split('.').pop()!.toLowerCase())))
   const run = (job: Job) => queue.start(job, { kind: 'clean', src: job.detail.path! }, settings.cleanDir)
 </script>
 
@@ -76,6 +78,7 @@
         {/if}
       {/snippet}
     </Rows>
+    {#if photos.length}<p class="tip"><button class="link" onclick={() => show('photo', photos)}>Also blur faces in Edit photos</button></p>{/if}
   {/if}
   <div class={['empty', { hide: jobs.length > 0 }]}>
     <Drop bind:this={drop} set="clean" title="Drop files to check for metadata" hint="Photos can store where they were taken (GPS). Documents can store your name. Check what’s inside, then save a clean copy to share." extensions={app.about?.cleanable ?? ['jpg']} />
@@ -90,5 +93,6 @@
   dl { margin: 0.3em 0 0.5em; padding: 0.7em 1.2em; border-radius: var(--round); background: var(--sunk); display: grid; gap: 0.3em; user-select: text; animation: down 0.16s var(--settle); }
   dl div { display: grid; grid-template-columns: 12em 1fr; gap: 1em; } dt { color: var(--soft); } dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
   @keyframes down { from { opacity: 0; translate: 0 -6px; } }
+  .tip { margin-top: 0.7em; } .tip .link { color: var(--soft); } .tip .link:hover { color: var(--ink); }
   .empty { flex: 1; display: flex; min-height: 0; } .hide { display: none; }
 </style>

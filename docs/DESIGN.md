@@ -237,6 +237,9 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
 - Each card has a jar that fills as it downloads, and its main button is always the next step: **Install**, **Resume**, **Cancel**, **Verify** or **Repair**. A download that's cut off
   carries on where it stopped.
 - Removing one that others need says which, and asks first. When the last add-on that needs a shared part goes, Decant offers to remove that part too.
+- A tool that can do without its add-on always does: loudness instead of the speech finder, ffmpeg's noise filter instead of the voice cleaner, the brush instead of the face finder,
+  the processor instead of the graphics card. The offer says what the download adds, and the other way is one click beside it.
+- What needs more than Windows' own machine learning runs on the Modern AI Runtime (`src-tauri/src/ort.rs`). It's loaded when a job starts and let go of when the job ends, so a game gets its video memory back.
 - The first four stay in the folders they've always been in, unless another folder is chosen. Across drives, a move copies and checks everything before it deletes anything, and a move that fails is undone.
 
 ## Recipes and watched folders
@@ -322,10 +325,14 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
   for beside the project first, and only then asked about. An edit that came from a project isn't saved over it until Save is pressed.
 - Files can be dropped in two places: "Join at the end" and "Add on its own track".
 - Removing vocals asks once: download an AI model (59 MB), or use the basic method that needs nothing. The choice is remembered, and **Method** beside it is always there to switch. When the basic method can't do it, as with mono audio, Decant uses the model if it's there and offers it if it isn't. One pass makes both the music and the voice, so changing between them is instant. It runs on the graphics card when that's quicker, otherwise on the processor, and lets go of the memory afterwards.
+- **Clean voice** works the same way, with a strength beside it. It can go on top of removed vocals, and a clip that's added later is cleaned too. The track plays as it came until that's done.
+- **Cut dead air** listens for speech and cuts everything longer than 0.8 seconds in which nobody speaks, in one step to undo. It doesn't write anything down first. A clip with no speech in it at all is left alone, because it's there for something else.
 - Captions show one short line with each word lighting up. They're off until someone finds the voices and switches them on.
 - The words are part of the edit, so correcting one can be undone like anything else. Cutting a line or all the pauses cuts the video there, in one step.
 - In Edit photos, crop, turn, light and the privacy brush belong to one photo and can be undone. Background, watermark, size and format go for all of them.
   The brush works from the finished pixels, so what it covers isn't in the saved file. Hold Space to see the photo as it was.
+- **Blur faces** and **Blur text** hide everything they find, and draw a box round each. A click shows one again, or hides it. They're strokes of the privacy brush, so they're saved and undone like any other.
+  The page says to look the photo over, because something can always be missed.
 - A PDF is as big as it is, and every change goes through all of it. So strokes that follow one another go in together when the pen rests, as one
   step to undo, and are on the page the moment they're drawn. Redacting many pages is one step too: all of them or none.
 - Email addresses, phone numbers, cards and ID numbers can be found by their shape. What's found is only boxed. Somebody looks it over, takes boxes off, and then redacts.

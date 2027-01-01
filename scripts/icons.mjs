@@ -61,6 +61,7 @@ FileX         document-dismiss          file-off            scan-delete         
 FileText      document-text             file-text           description                document
 FilePlus2     document-add              file-plus           note-add                   file-new
 EyeOff        eye-off                   eye-off             visibility-off             eye-close
+ScanFace      scan-person               smile               familiar-face-and-zone     faceid
 Download      arrow-download            download            download                   download-2
 Crop          crop                      crop                crop                       crop
 Copy          copy                      copy                content-copy               copy-2

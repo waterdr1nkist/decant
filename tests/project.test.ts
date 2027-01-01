@@ -25,6 +25,13 @@ test('what is not a project, or is broken, is turned away', () => {
   // Words that make no sense are left out, and the edit still opens.
   assert.deepEqual((broken((p) => (p.words[A][0].from = null)) as Project).words, {})
 })
+test('a clean voice is kept with the track, and a project from before there were any still opens', () => {
+  const p = project()
+  p.data.rows[0].clean = 'ai 70'; p.data.lanes[0].clean = 'basic 40'
+  assert.deepEqual(read(write(p)), p)
+  assert.equal('clean' in (read(write(project())) as Project).data.rows[0], false)
+  for (const bad of ['loud', 7, null, 'ai 70 && x']) { const q = JSON.parse(write(p)); q.data.rows[0].clean = bad; assert.equal(read(JSON.stringify(q)), null, String(bad)) }
+})
 test('files that moved are found in their new place everywhere', () => {
   const to = 'E:\\new\\talk é.mp4', p = relink(project(), { [A]: to })
   assert.deepEqual(files(p), [to, B])

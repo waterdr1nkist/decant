@@ -156,6 +156,12 @@ export const api = {
   /** These three can take a while. `id` is what progress is reported under, and what cancelJob stops. */
   soundTrack: (id: string, path: string, track: number) => invoke<string>('sound_track', { id, path, track }),
   splitVocals: (id: string, path: string, track: number, voice: boolean, learned: boolean) => invoke<string>('split_vocals', { id, path, track, voice, learned }),
+  /** A track with a cleaner voice. `strength` goes from 0 to 100. */
+  cleanVoice: (id: string, path: string, track: number, strength: number, learned: boolean) => invoke<string>('clean_voice', { id, path, track, strength, learned }),
+  /** Where somebody speaks, in seconds into the file. */
+  findSpeech: (id: string, path: string, track: number, learned: boolean) => invoke<{ from: number; to: number }[]>('find_speech', { id, path, track, learned }),
+  /** Where the faces are in a photo, or the lines of text, as fractions of it as it came. */
+  photoFind: (id: string, path: string, text: boolean) => invoke<Area[]>('photo_find', { id, path, text }),
   /** `language` is a short code such as "de", or "auto". */
   hearWords: (id: string, path: string, track: number, model: string, language: string) => invoke<Word[]>('hear_words', { id, path, track, model, language }),
   /** Says that an edit doesn't play these working copies any more. */

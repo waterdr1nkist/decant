@@ -9,7 +9,7 @@ use windows::AI::MachineLearning::{LearningModel, LearningModelBinding, Learning
 /// A model, and what there is to know about it.
 pub struct About {
     pub open: fn() -> Res<LearningModel>,
-    /// What goes in, and how many numbers come out.
+    /// What goes in, and how many numbers come out. A model with several answers gives them one after another, in its own order.
     pub shape: &'static [i64],
     pub out: usize,
     /// How long the graphics card may take before the processor gets a go too, in seconds.
@@ -21,7 +21,7 @@ pub struct About {
     pub best: Mutex<Option<(String, bool)>>,
 }
 
-struct Runner { session: LearningModelSession, input: HSTRING, output: HSTRING, about: &'static About }
+struct Runner { session: LearningModelSession, input: HSTRING, outputs: Vec<HSTRING>, about: &'static About }
 impl Drop for Runner { fn drop(&mut self) { let _ = self.session.Close(); } }
 impl Runner {
     fn new(about: &'static About, card: bool) -> Res<Self> {
@@ -31,8 +31,8 @@ impl Runner {
             let options = LearningModelSessionOptions::new()?;
             options.SetBatchSizeOverride(1)?;
             options.SetCloseModelOnSessionCreation(true)?;
-            let (input, output) = (model.InputFeatures()?.GetAt(0)?.Name()?, model.OutputFeatures()?.GetAt(0)?.Name()?);
-            Ok(Runner { session: LearningModelSession::CreateFromModelOnDeviceWithSessionOptions(&model, &device, &options)?, input, output, about })
+            let (input, outputs) = (model.InputFeatures()?.GetAt(0)?.Name()?, model.OutputFeatures()?.into_iter().map(|o| o.Name()).collect::<Result<_>>()?);
+            Ok(Runner { session: LearningModelSession::CreateFromModelOnDeviceWithSessionOptions(&model, &device, &options)?, input, outputs, about })
         };
         make().map_err(about.say)
     }
@@ -40,9 +40,14 @@ impl Runner {
         let think = || -> Result<Vec<f32>> {
             let bind = LearningModelBinding::CreateFromSession(&self.session)?;
             bind.Bind(&self.input, &TensorFloat::CreateFromShapeArrayAndDataArray(self.about.shape, data)?)?;
-            let view = self.session.Evaluate(&bind, &HSTRING::new())?.Outputs()?.Lookup(&self.output)?.cast::<TensorFloat>()?.GetAsVectorView()?;
-            let mut all = vec![0.0; view.Size()? as usize];
-            view.GetMany(0, &mut all)?;
+            let said = self.session.Evaluate(&bind, &HSTRING::new())?.Outputs()?;
+            let mut all = vec![];
+            for o in &self.outputs {
+                let view = said.Lookup(o)?.cast::<TensorFloat>()?.GetAsVectorView()?;
+                let from = all.len();
+                all.resize(from + view.Size()? as usize, 0.0);
+                view.GetMany(0, &mut all[from..])?;
+            }
             Ok(all)
         };
         let all = think().map_err(self.about.say)?;
@@ -63,7 +68,7 @@ impl Mind {
         if best != Some(false) { mind.card = Runner::new(about, true).ok(); }
         mind
     }
-    #[cfg(test)]
+    /// For a model so small that getting a graphics card ready would take longer.
     pub fn on_processor(about: &'static About) -> Self { Mind { about, cards: String::new(), card: None, processor: None, goes: 0, took: 0.0 } }
     fn settle(&self, card: bool) { *self.about.best.lock().unwrap_or_else(|p| p.into_inner()) = Some((self.cards.clone(), card)); }
     pub fn run(&mut self, data: &[f32]) -> Res<Vec<f32>> {

@@ -3,10 +3,12 @@
 mod addons;
 mod clean;
 mod clips;
+mod denoise;
 mod docs;
 mod edit;
 mod download;
 mod extras;
+mod faces;
 mod formats;
 mod frame;
 mod icon;
@@ -17,6 +19,7 @@ mod menu;
 mod mind;
 mod net;
 mod ocr;
+mod ort;
 mod outside;
 mod pdf;
 mod photos;
@@ -27,6 +30,7 @@ mod recorder;
 mod rename;
 mod sheets;
 mod shell;
+mod silence;
 mod sound;
 mod speech;
 #[cfg(test)]
@@ -392,6 +396,19 @@ fn split_vocals(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, tr
     app.asset_protocol_scope().allow_file(&made).map_err(|e| e.to_string())?;
     Ok(made)
 }
+/// A track with a cleaner voice, as a file the window can play. `strength` goes from 0 to 100.
+#[tauri::command(async)]
+fn clean_voice(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, strength: u8, learned: bool) -> Res<PathBuf> {
+    let made = aside(&app, &jobs, id, |c| edit::cleaned(&path, track, strength, learned, c))?;
+    app.asset_protocol_scope().allow_file(&made).map_err(|e| e.to_string())?;
+    Ok(made)
+}
+/// Where somebody speaks, in seconds into the file.
+#[tauri::command(async)]
+fn find_speech(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, learned: bool) -> Res<Vec<silence::Span>> { aside(&app, &jobs, id, |c| silence::speech(&path, track, learned, c)) }
+/// Where the faces are in a photo, or the lines of text.
+#[tauri::command(async)]
+fn photo_find(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, text: bool) -> Res<Vec<pdf::Area>> { aside(&app, &jobs, id, |c| faces::find(&path, text, c)) }
 /// Every word that's said, and when.
 #[tauri::command(async)]
 fn hear_words(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, model: String, language: Option<String>) -> Res<Vec<edit::Word>> { aside(&app, &jobs, id, |c| speech::words(&path, track, &model, language.as_deref().unwrap_or("auto"), c)) }
@@ -678,7 +695,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, picture_size, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folders, watch_clipboard, send_to_shown, show_send_to, recent_files, missing_tools, recipe_trouble, clip_markers,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, remote_thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
-            photo_preview, remover_ready, forget_remover, addons_list, addons_place, addon_install, addon_remove, addon_verify, addons_move_dir, downloader_state, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, let_go, edits_size, clear_edits, file_stamp, write_text, read_project, beside_games, hidden_details, plan_names, rename_files, sort_files, read_history, write_history, files_in, still_there, clip_library, clip_look, game_icon, recycle,
+            photo_preview, remover_ready, forget_remover, addons_list, addons_place, addon_install, addon_remove, addon_verify, addons_move_dir, downloader_state, sound_wave, sound_level, sound_track, split_vocals, clean_voice, find_speech, photo_find, vocals_ready, forget_vocals, hear_words, let_go, edits_size, clear_edits, file_stamp, write_text, read_project, beside_games, hidden_details, plan_names, rename_files, sort_files, read_history, write_history, files_in, still_there, clip_library, clip_look, game_icon, recycle,
             recorder::record_sources, recorder::record_preview, recorder::stop_preview, recorder::watch_levels, recorder::recorder_status, recorder::game_rules, recorder::recording_soon, recorder::hold_keys, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::mark_moment, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_find, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])

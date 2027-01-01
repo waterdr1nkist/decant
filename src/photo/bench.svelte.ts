@@ -1,14 +1,15 @@
 import { listen } from '@tauri-apps/api/event'
-import { api, picture, type Area, type JobUpdate, type Stroke } from '../lib/api'
+import { api, picture, type Area, type JobUpdate } from '../lib/api'
 import { say } from '../lib/app.svelte'
 import { Reel } from '../lib/reel.svelte'
 import { boxFor, onItsSide, type Shape } from '../lib/crop'
+import { hideAll, type Hidden, type Kind } from './spots'
 import { isLit, type Light } from './tone'
 
 /** Everything that's done to one photo. It's never changed, only replaced, so the steps to undo are the looks it had. */
 export type Look = Light & {
   /** Mirrored first, then turned, the way the engine does it. */
-  flip: boolean; turn: number; shape: Shape; crop: Area | null; hide: readonly Stroke[]
+  flip: boolean; turn: number; shape: Shape; crop: Area | null; hide: readonly Hidden[]
 }
 const FRESH: Look = { flip: false, turn: 0, shape: 'whole', crop: null, hide: [], exposure: 0, brightness: 0, contrast: 0 }
 
@@ -25,8 +26,10 @@ export class Photo {
   /** What's being waited for, and what went wrong. */
   wait = $state('')
   trouble = $state('')
-  /** It's the background that's being waited for. That can be stopped. */
-  cutting = $state(false)
+  /** What's being waited for can be stopped. */
+  stops = $state(false)
+  /** Where the faces are, and the lines of text, once somebody has asked. */
+  found = $state.raw<Partial<Record<Kind, Area[]>>>({})
   /** Closed for good. Whatever is still on its way is thrown away. */
   #gone = false
   /** It couldn't be opened, so it isn't tried again and again. */
@@ -79,7 +82,7 @@ export class Photo {
     this.#broken = false
     try {
       const stamp = (await api.fileStamp(this.path).catch(() => null))?.join() ?? ''
-      if (stamp !== this.#stamp) this.forget()
+      if (stamp !== this.#stamp) { this.forget(); this.found = {} }
       this.#stamp = stamp
       const p = picture(await api.photoPreview(this.#job, this.path, false)), img = await createImageBitmap(p.blob)
       if (this.#gone) img.close(); else this.pic = { w: p.w, h: p.h, img }
@@ -89,11 +92,23 @@ export class Photo {
     if (this.alone || this.wait) return
     this.wait = 'Finding the subject'
     this.trouble = ''
-    this.cutting = true
+    this.stops = true
     try {
       const img = await createImageBitmap(picture(await api.photoPreview(this.#job, this.path, true)).blob)
       if (this.#gone) img.close(); else { this.alone = img; keep(this) }
-    } catch (e) { if (!this.#gone) this.trouble = String(e) === 'cancelled' ? 'Cancelled' : String(e) } finally { this.wait = ''; this.cutting = false }
+    } catch (e) { if (!this.#gone) this.trouble = String(e) === 'cancelled' ? 'Cancelled' : String(e) } finally { this.wait = ''; this.stops = false }
+  }
+  /** Finds faces or text and hides them all. Every one of them can be shown again. */
+  async find(kind: Kind, pixels: boolean) {
+    if (this.found[kind] || this.wait || !this.pic) return
+    this.wait = kind === 'faces' ? 'Looking for faces' : 'Looking for text'
+    this.stops = true
+    try {
+      const all = await api.photoFind(this.#job, this.path, kind === 'text')
+      if (this.#gone) return
+      this.found = { ...this.found, [kind]: all }
+      if (all.length && this.pic) this.put({ hide: hideAll(this.#look.hide, kind, all, this.pic.w, this.pic.h, pixels) })
+    } catch (e) { if (!this.#gone && String(e) !== 'cancelled') say(String(e), true) } finally { this.wait = ''; this.stops = false }
   }
   stop() { api.cancelJob(this.#job) }
   /** Lets go of the picture while another photo is on the bench. */
