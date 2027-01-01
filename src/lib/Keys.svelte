@@ -16,23 +16,22 @@
   const ready = $derived(rec.clips !== null)
   function clip() { if (ready) api.record.saveClip(); else { clipsTab(); show('record') } }
   function tape() { if (rec.on) stop(); else start() }
-  const last = (k: string) => k.split('+').at(-1)
 </script>
 
 {#snippet caps(keys: string)}<span class="caps num">{#each keys.split('+') as k}<kbd>{k}</kbd>{/each}</span>{/snippet}
 
-<div class={['keys', { slim }]} role="group" aria-label="Keyboard shortcuts">
+<div class={['handy', { slim }]} role="group" aria-label="Keyboard shortcuts">
   <button class={{ off: !ready }} title={ready ? `Save clip (${settings.keys.save})` : 'Turn on instant replay to save clips'} onclick={clip}>
-    {#if slim}<Save size={15} /><kbd class="num">{last(settings.keys.save)}</kbd>{:else}<span class="clip">Save clip</span>{@render caps(settings.keys.save)}{/if}
+    {#if slim}<Save size={15} />{@render caps(settings.keys.save)}{:else}<span class="clip">Save clip</span>{@render caps(settings.keys.save)}{/if}
   </button>
   <button class={{ live: rec.on }} title={rec.on ? `Stop recording (${settings.keys.record})` : `Record (${settings.keys.record})`} disabled={rec.starting || rec.stopping} onclick={tape}>
-    {#if slim}{#if rec.on}<Square size={13} fill="currentColor" />{:else}<Circle size={15} />{/if}<kbd class="num">{last(settings.keys.record)}</kbd>{:else}<span class="clip">{rec.on ? 'Stop recording' : 'Record'}</span>{@render caps(settings.keys.record)}{/if}
+    {#if slim}{#if rec.on}<Square size={13} fill="currentColor" />{:else}<Circle size={15} />{/if}{@render caps(settings.keys.record)}{:else}<span class="clip">{rec.on ? 'Stop recording' : 'Record'}</span>{@render caps(settings.keys.record)}{/if}
   </button>
   {#if !slim}{#each here as [keys, what] (what)}<p><span class="clip">{t(what)}</span>{@render caps(keys)}</p>{/each}{/if}
 </div>
 
 <style>
-  .keys { flex: none; display: grid; margin-top: auto; padding: 0.5em 0.15em 0.55em; font-size: 0.9em; color: var(--on-glass-soft); }
+  .handy { flex: none; display: grid; margin-top: auto; padding: 0.5em 0.15em 0.55em; font-size: 0.9em; color: var(--on-glass-soft); }
   button, p { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; min-width: 0; min-height: 1.95em; margin: 0; padding: 0 0.45em; border: 0; border-radius: calc(var(--round) * 0.7); background: none; color: inherit; text-align: left; }
   button { transition: background-color 0.14s, color 0.1s; }
   button:hover { background: oklch(0.08 0.03 var(--h) / 0.28); color: var(--on-glass); } button:active { background: oklch(0.08 0.03 var(--h) / 0.45); } button:active kbd { translate: 0 1px; box-shadow: none; }
@@ -42,7 +41,8 @@
   kbd { min-width: 1.75em; padding: 0 0.42em; border-radius: calc(var(--round) * 0.4 + 1px); background: oklch(from var(--glass) calc(l + 0.07) c h); box-shadow: inset 0 1px 0 oklch(0.95 0.04 var(--h) / 0.2), 0 1.5px 0 oklch(0.08 0.03 var(--h) / 0.6); color: var(--on-glass); font: 500 0.88em/1.62 'Segoe UI Variable Text', 'Segoe UI', sans-serif; text-align: center; }
   .off kbd { opacity: 0.72; }
   :global([data-tone='oled']) kbd { background: #17181b; }
-  .slim { justify-items: center; gap: 2px; padding-inline: 0; } .slim button { flex-direction: column; justify-content: center; gap: 3px; width: 3.4em; padding: 4px 0; }
+  .slim { justify-items: center; gap: 2px; padding-inline: 0; } .slim button { flex-direction: column; justify-content: center; gap: 3px; width: 3.4em; padding: 4px 0; } .slim .caps { flex-direction: column; gap: 2.5px; } .slim kbd { font-size: 0.8em; }
+  @media (height < 700px) { .slim kbd:not(:last-child) { display: none; } }
   /* When it's short of height, the two that work everywhere stay. */
   @media (height < 850px) { p { display: none; } }
 </style>

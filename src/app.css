@@ -94,7 +94,7 @@ body {
 }
 h1, h2, h3, p { margin: 0; }
 h1, h2 { font-family: var(--display); font-size-adjust: none; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
-h1 { font-size: 2em; } h2 { font-size: 1.3em; }
+h1 { font-size: 2em; white-space: nowrap; } h2 { font-size: 1.3em; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: default; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -218,7 +218,7 @@ input[type='range']:active::-webkit-slider-thumb { scale: 1.45; border-width: 1p
 /* Printing a PDF: only its pages, each on a sheet of its own size. */
 .printed { display: none; }
 /* ---- narrow pages. Measured on the page itself, so the sidebar and the text size count too. Options move from beside the work to underneath it. */
-@container page (width < 47em) {
+@container page (width < 50em) {
   main .split.split { display: flex; flex-direction: column; overflow: hidden auto; gap: 1em; padding-bottom: var(--under); }
   main .split.split > * { flex: none; width: auto; max-height: none; overflow: visible; align-self: stretch; padding-bottom: 0; }
   main .split.split > aside { padding-bottom: 1.1em; }

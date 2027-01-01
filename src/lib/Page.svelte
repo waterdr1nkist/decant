@@ -7,7 +7,7 @@
 
 <!-- --under is the room the floating bar needs, so the last thing on the page can scroll clear of it. -->
 <section style:--under="{foot ? bar + 24 : 0}px">
-  <header class="arrive" data-tauri-drag-region="deep"><h1>{title}</h1><div>{@render actions?.()}</div></header>
+  <header class={['arrive', { more: !!actions }]} data-tauri-drag-region="deep"><h1>{title}</h1><div>{@render actions?.()}</div></header>
   <div class="body arrive">{@render children()}</div>
   {#if foot}<footer class="lg" bind:offsetHeight={bar} {@attach lens}>{@render foot()}</footer>{/if}
 </section>
@@ -18,5 +18,7 @@
   header div { display: flex; gap: 0.5em; min-width: 0; }
   .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.6em; padding: 0.4em 1.9em max(1.6em, var(--under)) 1.2em; }
   @container page (width < 40em) { .body { padding-inline: 0.9em; } header { padding-left: 0.9em; } }
+  /* With no room beside the window's buttons, a page's own buttons go under its name. */
+  @container page (width < 36em) { .more { height: auto; display: grid; grid-template: var(--top) / 1fr; gap: 0; padding: 0 0.9em 0.5em; } .more div { flex-wrap: wrap; margin-left: -0.15em; } footer { gap: 0.6em; padding-left: 0.9em; } }
   footer { --in: 0.55em; position: absolute; z-index: 5; inset: auto calc(1.9em - var(--in)) 10px calc(1.2em - var(--in)); display: flex; align-items: center; gap: 1.2em; padding: var(--in) var(--in) var(--in) 1.2em; border-radius: calc(var(--round) * 0.8 + var(--in)); }
 </style>

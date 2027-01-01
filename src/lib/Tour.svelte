@@ -7,7 +7,7 @@
   const STOPS = [
     ['.tray', 'Every tool is here', 'Pick one to open it. You can also drag files onto a tool, and it opens with them.'],
     ['main .drop', 'Add files any way you like', 'Drop them anywhere in the window, choose them here, or copy them and press Ctrl+V. Your originals are never changed.'],
-    ['.keys', 'Shortcuts, always in sight', 'The top two work in any app, even in a game. The others change with the tool you’re using.'],
+    ['.handy', 'Shortcuts, always in sight', 'The top two also work in games and other apps while instant replay is on. The rest change with the tool you’re using.'],
     ['.tray.end', 'Make it yours', 'Change the style, colours, sounds and tools in Settings. You can also start this tour again from there.'],
   ] as const
   let at = $state(0)
@@ -24,7 +24,7 @@
   // Beside what it's about, and always inside the window.
   const spot = $derived.by(() => {
     const beside = box.x + box.w + 16 + size.w < view.w
-    const x = beside ? box.x + box.w + 16 : box.x + (box.w - size.w) / 2, y = beside ? box.y + Math.min(24, box.h / 2) : box.y + box.h / 2 - size.h / 2
+    const x = beside ? box.x + box.w + 16 : box.x + (box.w - size.w) / 2, y = beside ? box.y + Math.min(24, box.h / 2) : box.y + 20
     return { x: Math.max(12, Math.min(view.w - size.w - 12, x)), y: Math.max(12, Math.min(view.h - size.h - 12, y)) }
   })
   onMount(() => { measure(); card!.showModal(); const again = setTimeout(measure, 300); return () => clearTimeout(again) })

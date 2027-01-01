@@ -65,6 +65,14 @@ Copy          copy                      copy                content-copy        
 ClipboardPaste clipboard-paste          clipboard           content-paste              paste
 Check         checkmark                 check               check                      check
 AudioLines    device-eq                 audio-waveform      graphic-eq                 voice
+Captions      closed-caption            subtitles           closed-caption             subtitle
+MicVocal      mic                       mic                 mic                        mic
+Music         music-note-2              music               music-note                 music
+SquareSplitHorizontal split-vertical    layout-columns      split-scene                columns-2
+Volume2       speaker-2                 volume-2            volume-up                  volume
+VolumeX       speaker-mute              volume-x            volume-off                 volume-off
+ZoomIn        zoom-in                   zoom-in             zoom-in                    zoom-in
+ZoomOut       zoom-out                  zoom-out            zoom-out                   zoom-out
 AppWindow     window                    app-windows         select-window-2            app-window
 `.trim().split('\n').map((l) => l.trim().split(/\s+/))
 // Drawn for Decant, where a family has nothing that fits.

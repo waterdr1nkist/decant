@@ -66,7 +66,7 @@
 </dialog>
 
 <style>
-  dialog { width: min(43em, calc(100vw - 32px)); height: min(37em, calc(100vh - 32px)); padding: 0; border: 1px solid var(--line); border-radius: calc(var(--round) + 0.9em); background: var(--surface); color: var(--ink); box-shadow: 0 24px 70px #0006; outline: none; animation: open 0.26s var(--spring); }
+  dialog { width: min(45em, calc(100vw - 32px)); height: min(37em, calc(100vh - 32px)); padding: 0; border: 1px solid var(--line); border-radius: calc(var(--round) + 0.9em); background: var(--surface); color: var(--ink); box-shadow: 0 24px 70px #0006; outline: none; animation: open 0.26s var(--spring); }
   dialog[open] { display: flex; flex-direction: column; }
   dialog::backdrop { background: oklch(0.2 0.02 var(--h) / 0.34); }
   @keyframes open { from { opacity: 0; scale: 0.97; } }
@@ -78,7 +78,7 @@
   .glass { padding: 2em 2.6em; border-radius: calc(var(--round) + 1.2em); background: radial-gradient(14em 10em at 10% -5%, oklch(from var(--glass) calc(l + 0.15) calc(c * 1.35) var(--h2)), transparent 75%), var(--glass); }
   .hello label { display: flex; align-items: center; gap: 0.8em; margin-top: 0.5em; font-weight: 500; }
   .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5em, 1fr)); gap: 0.55em; }
-  .tools button { display: flex; align-items: center; gap: 0.7em; min-width: 0; height: 3.3em; padding: 0 0.95em; border: 1px solid var(--line); border-radius: var(--round); background: none; color: var(--soft); text-align: left; transition: background 0.12s, color 0.12s, scale 0.2s var(--spring); }
+  .tools button { display: flex; align-items: center; gap: 0.6em; min-width: 0; height: 3.3em; padding: 0 0.8em; border: 1px solid var(--line); border-radius: var(--round); background: none; color: var(--soft); text-align: left; transition: background 0.12s, color 0.12s, scale 0.2s var(--spring); }
   .tools button:hover { background: var(--sunk); } .tools button:active { scale: 0.97; } .tools .on { color: var(--ink); background: var(--sunk); font-weight: 500; } .tools .clip { flex: 1; } .tools .on :global(svg:last-child) { color: var(--good); }
   .extras { display: grid; } .extras label { display: flex; align-items: center; gap: 1.1em; padding: 1.1em 0; border-top: 1px solid var(--line); font-weight: 500; } .extras label:first-child { border: 0; padding-top: 0.2em; } .extras span { flex: 1; } small { display: block; font-weight: 400; max-width: 34em; }
 </style>

@@ -150,7 +150,7 @@
   </div>
   {#snippet foot()}
     <SaveTo bind:dir={settings.recordDir} fallback="Videos\Decant" />
-    <button class="btn bare" onclick={() => api.record.folder(settings.recordDir).then(api.openFolder).catch((e) => say(String(e), true))}><FolderOpen size={16} />Open folder</button>
+    <button class="btn bare" onclick={() => api.record.folder(settings.recordDir).then(api.openFolder).catch((e) => say(String(e), true))}><FolderOpen size={16} /><span class="wide">Open folder</span></button>
     {#if rec.on}<button class="btn big" disabled={rec.stopping} onclick={() => api.record.pause(!rec.paused)}>{#if rec.paused}<Play size={16} />Resume{:else}<Pause size={16} />Pause{/if}</button>
       <button class="btn big halt" disabled={rec.stopping} onclick={stop}><Square size={14} fill="currentColor" />{rec.stopping ? 'Saving' : 'Stop recording'}</button>
     {:else if tab.now === 'record'}<button class="btn pour big" disabled={rec.starting} onclick={start}><Circle size={14} fill="currentColor" />{o.area ? 'Record area' : o.source.kind === 'window' ? 'Record window' : 'Record screen'}</button>{/if}
@@ -172,7 +172,7 @@
   aside { display: flex; flex-direction: column; gap: 0.95em; overflow: auto; padding: 1.1em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); align-self: start; max-height: calc(100% - var(--under)); }
   aside > * { flex: none; } hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }
   label { display: flex; flex-direction: column; gap: 0.35em; font-weight: 500; } .row { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 0.8em; font-weight: 500; }
-  small { display: block; font-weight: 400; }
+  small { display: block; font-weight: 400; } @container page (width < 40em) { .wide { display: none; } }
   .copy { display: flex; flex-direction: column; gap: 0.5em; font-weight: 500; }
   .marks { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.75em, 1fr)); gap: 5px; }
   .marks button { display: grid; justify-items: center; align-content: center; gap: 0.3em; min-width: 0; height: 4em; padding: 0 2px; border: 0; border-radius: calc(var(--round) * 0.9); background: var(--sunk); color: var(--soft); transition: color 0.1s, background 0.12s, scale 0.2s var(--spring); }

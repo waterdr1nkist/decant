@@ -130,5 +130,5 @@
   .ends { display: flex; justify-content: space-between; font-size: 0.9em; }
   label { display: flex; flex-direction: column; gap: 0.35em; font-weight: 500; }
   .row { flex-direction: row; justify-content: space-between; align-items: center; }
-  @container page (width < 56em) { .split { grid-template-columns: minmax(0, 1fr) 16em; gap: 1em; } }
+  @container page (width < 56em) { .split { grid-template-columns: minmax(0, 1fr) 17em; gap: 1em; } }
 </style>

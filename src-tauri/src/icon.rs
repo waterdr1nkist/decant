@@ -31,6 +31,12 @@ fn of(all: &[u8], size: u32) -> &[u8] {
 /// The icon as red, green, blue and alpha, if the page has drawn it yet.
 pub fn pixels(size: u32) -> Option<Vec<u8>> { WORN.lock().unwrap().as_ref().map(|all| of(all, size).to_vec()) }
 
+/// For drawing tests, which have no page to draw it: every size from one picture.
+#[cfg(test)]
+pub fn wear_for_test(i: &image::DynamicImage) {
+    *WORN.lock().unwrap() = Some(Arc::new(SIZES.iter().flat_map(|s| i.resize_exact(*s, *s, image::imageops::FilterType::Lanczos3).to_rgba8().into_raw()).collect()));
+}
+
 /// A Windows icon. Windows wants blue first.
 fn handle(all: &[u8], want: i32) -> Option<HICON> {
     let size = SIZES.into_iter().rev().find(|s| *s as i32 >= want).unwrap_or(64);

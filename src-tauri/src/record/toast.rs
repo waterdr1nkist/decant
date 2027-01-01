@@ -415,6 +415,7 @@ mod tests {
             let (mut gdi_plus, input) = (0, GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() });
             GdiplusStartup(&mut gdi_plus, &input, std::ptr::null_mut());
             let to = PathBuf::from(std::env::var("DECANT_DRAW").unwrap());
+            crate::icon::wear_for_test(&image::open("icons/icon.png").unwrap());
             let dc = CreateCompatibleDC(None);
             let thumb = crate::video::frame(std::path::Path::new(&std::env::var("DECANT_CLIP").unwrap()), 0.5).ok().and_then(|b| image::load_from_memory(&b).ok());
             for (name, kind, title, detail, thumb, t) in [
