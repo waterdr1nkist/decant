@@ -7,6 +7,7 @@
   import { untrack } from 'svelte'
   import { t, lang } from '../lang/index.svelte'
   import { ArrowLeft, ArrowRight, Copy, FolderOpen, Star, Trash2, X } from '../look/icons'
+  import Badge, { lookAgain } from '../clips/Badge.svelte'
   import Card from '../clips/Card.svelte'
   import Viewer from '../clips/Viewer.svelte'
   import { api, size } from '../lib/api'
@@ -58,7 +59,7 @@
 
   // Anything that finishes may have put a file in the folder, and so may coming back to Decant.
   const ended = $derived(queue.jobs.filter((j) => j.state === 'done').length)
-  $effect(() => { void ended; void settings.recordDir; library.refresh().catch(fail) })
+  $effect(() => { void ended; void settings.recordDir; untrack(lookAgain); library.refresh().catch(fail) })
   $effect(() => { if (game !== null && !library.games.some(([g]) => g === game)) game = null })
   for (const j of untrack(() => queue.of('clips'))) if (j.state === 'done') told.add(j.id)
   $effect(() => {
@@ -117,11 +118,11 @@
     {#if library.all.length}
       <div class="sieve">
         {#if library.games.length > 8}
-          <select aria-label="Game" value={game ?? '*'} onchange={(e) => { const v = e.currentTarget.value; game = v === '*' ? null : v }}><option value="*">All games</option>{#each library.games as [g, n] (g)}<option value={g}>{t(named(g))} ({n})</option>{/each}</select>
+          <select aria-label="Game" value={game ?? '*'} onchange={(e) => { const v = e.currentTarget.value; game = v === '*' ? null : v }}><option value="*">All games</option>{#each library.games as [g, n] (g)}<option value={g}><Badge game={g} />{t(named(g))} ({n})</option>{/each}</select>
         {:else}
           <div class="games" role="group" aria-label="Game">
             <button class="btn" aria-pressed={game === null} onclick={() => (game = null)}>All games <span class="num">{library.all.length}</span></button>
-            {#each library.games as [g, n] (g)}<button class="btn" aria-pressed={game === g} onclick={() => (game = game === g ? null : g)}><span class="clip">{t(named(g))}</span> <span class="num">{n}</span></button>{/each}
+            {#each library.games as [g, n] (g)}<button class="btn" aria-pressed={game === g} onclick={() => (game = game === g ? null : g)}><Badge game={g} /><span class="clip">{t(named(g))}</span> <span class="num">{n}</span></button>{/each}
           </div>
         {/if}
         <button class="btn" aria-pressed={stars} onclick={() => (stars = !stars)}><Star size={16} fill={stars ? 'currentColor' : 'none'} />Favourites</button>
@@ -130,7 +131,7 @@
     {#each jobs as job (job.id)}<Row {job} label="MP4" />{/each}
     {#each groups as [title, list] (title)}
       <section>
-        {#if title}<h2>{t(title)}</h2>{/if}
+        {#if title}<h2>{#if settings.clipSort === 'game'}<Badge game={list[0].game} />{/if}{t(title)}</h2>{/if}
         <ul>{#each list as c (c.path)}
           <Card clip={c} when={settings.clipSort === 'new' || settings.clipSort === 'old' ? hour.format(c.at) : short.format(c.at)} chosen={picked.includes(c.path)} choosing={chosen.length > 0} choose={() => choose(c)} copy={() => copy([c])} />
         {/each}</ul>
@@ -152,7 +153,7 @@
   .find { width: 13em; }
   .sieve { display: flex; align-items: flex-start; gap: 0.5em; padding-bottom: 0.3em; } .games { flex: 1; display: flex; flex-wrap: wrap; gap: 0.55em 0.45em; min-width: 0; } .games .btn { max-width: 16em; padding: 0 0.85em; } .games .num { font-weight: 400; opacity: 0.8; }
   .sieve > select { margin-right: auto; }
-  h2 { padding: 0.4em 0 0.65em; }
+  h2 { display: flex; align-items: center; gap: 0.5em; padding: 0.4em 0 0.65em; }
   ul { list-style: none; margin: 0 0 0.9em; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17em, 100%), 1fr)); gap: calc(1em * var(--gap)); }
   .none { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; } .none h2 { font-size: 1.7em; padding-top: 0.8em; } .none p { max-width: 46ch; text-wrap: balance; } .none .btn { margin-top: 1.2em; }
   .grow { flex: 1; }

@@ -237,3 +237,14 @@ Plus
 Control
 AltGraph
 Meta
+NV12
+{}:\\XboxGames\\{}\\Content
+WOW6432Node\\
+Software\\{}Microsoft\\Windows\\CurrentVersion\\Uninstall
+DisplayIcon
+{}_icon.jpg
+MicrosoftGame.config
+AppxManifest.xml
+Software\\Valve\\Steam
+SteamPath
+LaunchExecutable

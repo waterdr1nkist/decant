@@ -2,7 +2,7 @@
 
 use crate::proc::Res;
 use crate::words::{say, with};
-use crate::record::{self, keys, Options, Source};
+use crate::record::{self, keys, Options};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -174,7 +174,7 @@ pub fn leave() { let _ = record::stop(); record::stop_clips(); }
 #[tauri::command(async)]
 pub fn record_sources() -> record::Sources { record::sources() }
 #[tauri::command(async)]
-pub fn record_shot(source: Source) -> Res<tauri::ipc::Response> { record::shot(&source).map(tauri::ipc::Response::new) }
+pub fn record_preview(want: record::preview::Want) -> Res<tauri::ipc::Response> { record::preview::next(want).map(tauri::ipc::Response::new) }
 #[tauri::command(async)]
 pub fn recorder_now() -> Now { now() }
 /// The shortcuts and the colour of messages on the screen.

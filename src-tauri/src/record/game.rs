@@ -40,13 +40,15 @@ pub fn current() -> Option<Game> {
 }
 
 /// What's being played, for naming clips: the game in front, also in a window if it's known to be one, or else one behind Decant.
-pub fn playing() -> Option<String> {
-    if let Some(name) = current().and_then(|g| g.name()) { return Some(name); }
+/// With it comes its program, if that may be known.
+pub fn playing() -> Option<(String, Option<PathBuf>)> {
+    if let Some(found) = current().and_then(|g| Some((g.name()?, path(g.process)))) { return Some(found); }
     let window = unsafe { GetForegroundWindow() };
     let mut process = 0;
     unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
     let front = (!window.is_invalid()).then(|| Game { window, process });
-    front.and_then(|g| listed(&path(g.process)?, &g.title())).or_else(|| covering()?.0.name()).and_then(|n| clean(&n))
+    let known = front.and_then(|g| { let exe = path(g.process)?; Some((clean(&listed(&exe, &g.title())?)?, Some(exe))) });
+    known.or_else(|| { let g = covering()?.0; Some((g.name()?, path(g.process))) })
 }
 
 /// The display a game covers, also while another window is in front. The topmost window of every display counts.
@@ -142,6 +144,11 @@ const KNOWN: &[(&str, &str)] = &[
     ("eldenring", "ELDEN RING"), ("dota2", "Dota 2"), ("destiny2", "Destiny 2"),
 ];
 
+pub fn known(exe: &Path) -> Option<&'static str> {
+    let file = exe.file_stem()?.to_string_lossy().to_lowercase();
+    KNOWN.iter().find(|(f, _)| *f == file).map(|k| k.1)
+}
+
 /// A game's own name, if it's in a game shop's folder or a well-known one. None for anything that may not be a game.
 fn listed(exe: &Path, title: &str) -> Option<String> {
     let parts: Vec<String> = exe.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
@@ -153,29 +160,53 @@ fn listed(exe: &Path, title: &str) -> Option<String> {
     }
     if let Some(i) = at("XboxGames").filter(|i| parts.len() > i + 2) { return Some(parts[i + 1].clone()); }
     let file = exe.file_stem()?.to_string_lossy().to_lowercase();
-    if let Some((_, name)) = KNOWN.iter().find(|(f, _)| *f == file) { return Some((*name).into()); }
+    if let Some(name) = known(exe) { return Some(name.into()); }
     // The Java version runs in Java itself.
     if ["javaw", "java"].contains(&&*file) && title.starts_with("Minecraft") { return Some("Minecraft".into()); }
-    epic(&PathBuf::from(std::env::var_os("ProgramData")?).join("Epic/EpicGamesLauncher/Data/Manifests"), exe)
+    epic(&epic_folder()?, exe)
 }
-/// Steam keeps a small file about every installed game, with its folder and its name.
-fn steam(folder: &Path, game: &str) -> Option<String> {
-    std::fs::read_dir(folder).ok()?.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "acf")).find_map(|f| {
+/// Steam keeps a small file about every installed game, with its name, its folder and its number.
+fn steam_list(library: &Path) -> impl Iterator<Item = (String, String, String)> {
+    std::fs::read_dir(library).into_iter().flatten().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "acf")).filter_map(|f| {
         let text = std::fs::read_to_string(f.path()).ok()?;
-        let value = |key: &str| text.lines().find_map(|l| { let mut q = l.split('"'); (q.nth(1)? == key).then(|| q.nth(1).map(String::from))? });
-        value("installdir").filter(|d| d.eq_ignore_ascii_case(game)).and_then(|_| value("name"))
+        let value = |key: &str| text.lines().find_map(|l| quoted(l, key));
+        Some((value("name")?, value("installdir")?, value("appid").unwrap_or_default()))
+    })
+}
+/// The value in a line such as `"name"  "Terraria"`.
+fn quoted(line: &str, key: &str) -> Option<String> { let mut q = line.split('"'); (q.nth(1)? == key).then(|| q.nth(1).map(String::from))? }
+fn steam(library: &Path, game: &str) -> Option<String> { steam_list(library).find(|(_, folder, _)| folder.eq_ignore_ascii_case(game)).map(|g| g.0) }
+pub fn steam_home() -> Option<PathBuf> {
+    winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey("Software\\Valve\\Steam").ok()?.get_value::<String, _>("SteamPath").ok().map(PathBuf::from)
+}
+/// Every game Steam has installed on any drive: its name, folder and number.
+pub fn steam_games() -> Vec<(String, PathBuf, String)> {
+    let Some(home) = steam_home() else { return vec![] };
+    let text = std::fs::read_to_string(home.join("steamapps/libraryfolders.vdf")).unwrap_or_default();
+    let mut libraries: Vec<PathBuf> = text.lines().filter_map(|l| quoted(l, "path")).map(|p| p.replace("\\\\", "\\").into()).collect();
+    if libraries.is_empty() { libraries.push(home); }
+    libraries.iter().map(|l| l.join("steamapps")).flat_map(|l| steam_list(&l).map(|(name, folder, id)| (name, l.join("common").join(folder), id)).collect::<Vec<_>>()).collect()
+}
+
+fn epic_folder() -> Option<PathBuf> { Some(PathBuf::from(std::env::var_os("ProgramData")?).join("Epic/EpicGamesLauncher/Data/Manifests")) }
+/// Every game from Epic: its name, its folder and the program in it that starts it.
+pub fn epic_games() -> Vec<(String, PathBuf, String)> { epic_folder().map(|f| epic_list(&f).collect()).unwrap_or_default() }
+fn epic_list(folder: &Path) -> impl Iterator<Item = (String, PathBuf, String)> {
+    std::fs::read_dir(folder).into_iter().flatten().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "item")).filter_map(|f| {
+        let about: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(f.path()).ok()?).ok()?;
+        let text = |key: &str| about[key].as_str().map(String::from);
+        Some((text("DisplayName")?, text("InstallLocation")?.replace('/', "\\").into(), text("LaunchExecutable").unwrap_or_default()))
     })
 }
 fn epic(folder: &Path, exe: &Path) -> Option<String> {
     let exe = exe.to_string_lossy().replace('/', "\\").to_lowercase();
-    std::fs::read_dir(folder).ok()?.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "item")).find_map(|f| {
-        let about: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(f.path()).ok()?).ok()?;
-        let place = about["InstallLocation"].as_str()?.replace('/', "\\").to_lowercase();
-        (place.len() > 3 && exe.starts_with(&format!("{}\\", place.trim_end_matches('\\')))).then(|| about["DisplayName"].as_str().map(String::from))?
-    })
+    epic_list(folder).find(|(_, place, _)| {
+        let place = place.to_string_lossy().to_lowercase();
+        place.len() > 3 && exe.starts_with(&format!("{}\\", place.trim_end_matches('\\')))
+    }).map(|g| g.0)
 }
 
-fn clean(title: &str) -> Option<String> {
+pub fn clean(title: &str) -> Option<String> {
     // "Minecraft 1.21 - Multiplayer" would make a folder for each part of the game.
     let title = title.split(" - ").next().unwrap_or_default();
     let safe: String = title.chars().filter(|c| c.is_alphanumeric() || " .,'&()!+-_".contains(*c)).take(60).collect();

@@ -5,12 +5,13 @@
 </script>
 
 <script lang="ts">
-  import { AppWindow, Circle, Crop, FolderOpen, Minimize2, Monitor, RefreshCw, Save, Scissors, Slash, Square, Pause, Play } from '../look/icons'
-  import { onMount } from 'svelte'
-  import { api, clock, picture, type Source, type Sources } from '../lib/api'
+  import { AppWindow, Circle, Crop, FolderOpen, Minimize2, Monitor, Save, Scissors, Slash, Square, Pause, Play } from '../look/icons'
+  import { onMount, untrack } from 'svelte'
+  import { api, clock, type Source, type Sources } from '../lib/api'
   import { app, queue, say, show } from '../lib/app.svelte'
   import Brand from '../lib/Brand.svelte'
   import CropBox from '../lib/CropBox.svelte'
+  import { lite } from '../lib/feel'
   import Jar from '../lib/Jar.svelte'
   import KeyBox from '../lib/KeyBox.svelte'
   import { shared } from '../lib/keynames'
@@ -27,7 +28,9 @@
   const jobs = $derived(queue.of('record').toReversed())
   const copy = $derived(settings.presets.find((p) => p.name === c.then))
   let all = $state.raw<Sources>({ screens: [], windows: [], mics: [] })
-  let shot = $state.raw<{ url: string; w: number; h: number } | null>(null)
+  /** The size of what's in the preview. */
+  let shot = $state.raw<{ w: number; h: number } | null>(null)
+  let canvas = $state<HTMLCanvasElement>()
   let trouble = $state('')
   let stage = $state({ w: 0, h: 0 })
   let time = $state(0)
@@ -39,34 +42,68 @@
   const key = (s: Source) => `${s.kind}:${s.id}`
   const picked = $derived(o.source.kind === 'screen' && !all.screens.some((s) => s.id === o.source.id) ? `screen:${all.screens[0]?.id ?? ''}` : key(o.source))
 
-  async function look() {
-    trouble = ''
-    try {
-      all = await api.record.sources()
-      const s = o.source
-      if (s.kind === 'window' && !all.windows.some((w) => w.id === s.id)) Object.assign(o, { source: { kind: 'screen', id: '' }, area: null })
-      const p = picture(await api.record.shot($state.snapshot(o.source)))
-      if (shot) URL.revokeObjectURL(shot.url)
-      shot = { url: URL.createObjectURL(p.blob), w: p.w, h: p.h }
-    } catch (e) { shot = null; trouble = String(e) }
+  async function list() {
+    try { all = await api.record.sources() } catch { return }
+    const s = o.source
+    if (s.kind === 'window' && !all.windows.some((w) => w.id === s.id)) Object.assign(o, { source: { kind: 'screen', id: '' }, area: null })
   }
+  const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
+
+  // ---- what would be recorded, live. It asks for the next frame once it has drawn one, and the engine stops by itself when it doesn't.
+  const live = $derived(tab.now === 'record' && !rec.on && !rec.starting)
+  const from = $derived(key(o.source))
+  function draw(b: ArrayBuffer) {
+    const [w, h, width, height] = new Uint32Array(b, 0, 4)
+    const c = canvas
+    if (!c) return
+    if (c.width !== width || c.height !== height) Object.assign(c, { width, height })
+    const f = new VideoFrame(new Uint8Array(b, 16), { format: 'NV12', codedWidth: width, codedHeight: height, timestamp: 0, colorSpace: { matrix: 'bt709', primaries: 'bt709', transfer: 'bt709', fullRange: false } })
+    c.getContext('2d', { alpha: false })!.drawImage(f, 0, 0)
+    f.close()
+    if (shot?.w !== w || shot.h !== h) shot = { w, h }
+  }
+  async function watch(source: Source, cursor: boolean, going: () => boolean) {
+    while (going()) {
+      // Nobody sees it.
+      if (document.hidden) { await wait(250); continue }
+      try {
+        const b = await api.record.preview({ source, cursor, w: Math.round((stage.w || 640) * devicePixelRatio), h: Math.round((stage.h || 360) * devicePixelRatio), fps: lite() ? 15 : 60 })
+        if (!going()) return
+        if (b.byteLength) draw(b)
+        trouble = ''
+      } catch (e) {
+        if (!going()) return
+        shot = null; trouble = String(e)
+        // It's back as soon as the window is.
+        await wait(1200)
+        if (going()) await list()
+      }
+    }
+  }
+  $effect(() => {
+    void from
+    if (!live) return
+    let on = true
+    const cursor = o.cursor
+    untrack(() => void watch($state.snapshot(o.source), cursor, () => on))
+    return () => { on = false }
+  })
   function choose(v: string) {
     const [kind, ...id] = v.split(':')
     Object.assign(o, { source: kind === 'screen' ? { kind, id: id.join(':') } : { kind, id: Number(id[0]) }, area: null })
-    look()
   }
   onMount(() => {
-    look()
+    list()
     const t = setInterval(() => { if (rec.on && !rec.paused) time = (performance.now() - rec.since) / 1000 }, 250)
-    return () => { clearInterval(t); if (shot) URL.revokeObjectURL(shot.url) }
+    return () => clearInterval(t)
   })
-  // Whatever was on the screen has changed by the time a recording is over.
-  let was = false
-  $effect(() => { if (was && !rec.on) look(); was = rec.on; time = rec.on ? time : 0 })
+  $effect(() => { if (!rec.on) time = 0 })
 
   const LONG = [[15, '15 seconds'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [600, '10 minutes'], [1200, '20 minutes']] as const
   const long = $derived(LONG.find(([n]) => n === c.seconds)?.[1] ?? `${c.seconds} seconds`)
 </script>
+
+<svelte:window onfocus={list} />
 
 <Page title="Record">
   {#snippet actions()}
@@ -80,16 +117,15 @@
             <div><h2 class="num"><i></i>{clock(Math.max(1, time)) }</h2><p><Say of={rec.paused ? `Paused. Press <b>${settings.keys.record}</b> in any app to stop.` : `Recording. Press <b>${settings.keys.record}</b> in any app to stop.`} /></p></div></div>
         {:else}
           <div class="pick">
-            <select aria-label="What to record" value={picked} onchange={(e) => choose(e.currentTarget.value)}>
+            <select aria-label="What to record" value={picked} onpointerenter={list} onfocus={list} onchange={(e) => choose(e.currentTarget.value)}>
               {#each all.screens as s}<option value="screen:{s.id}"><Monitor size={15} />{t(s.name)}</option>{/each}
               {#each all.windows as w}<option value="window:{w.id}"><AppWindow size={15} /><span class="clip">{w.title}</span></option>{/each}
             </select>
             <button class="btn" aria-pressed={!!o.area} disabled={!shot} onclick={() => (o.area = o.area ? null : { x: 0.2, y: 0.2, w: 0.6, h: 0.6 })}><Crop size={16} />Select area</button>
-            <button class="btn bare icon" title="Refresh" aria-label="Refresh" onclick={look}><RefreshCw size={16} /></button>
           </div>
           <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
-            {#if shot}<div class="picture" style="width:{fit.w}px;height:{fit.h}px"><img src={shot.url} alt="Preview of the recording" draggable="false" />{#if o.area}<CropBox bind:area={o.area} w={fit.w} h={fit.h} label="Recording area" />{/if}</div>
-            {:else if trouble}<p class="soft">{t(trouble)}</p>{/if}
+            <div class="picture" hidden={!shot} style="width:{fit.w}px;height:{fit.h}px"><canvas bind:this={canvas} aria-label="Preview of the recording"></canvas>{#if shot && o.area}<CropBox bind:area={o.area} w={fit.w} h={fit.h} label="Recording area" />{/if}</div>
+            {#if !shot && trouble}<p class="soft">{t(trouble)}</p>{/if}
           </div>
         {/if}
       {:else}
@@ -163,7 +199,7 @@
   .left { min-width: 0; min-height: 0; overflow: hidden auto; padding-bottom: var(--under); display: flex; flex-direction: column; gap: 0.7em; }
   .pick { display: flex; flex-wrap: wrap; gap: 0.5em; padding-bottom: 3px; } .pick select { flex: 1 1 12em; min-width: 0; white-space: nowrap; } option { max-width: 34em; }
   .stage { position: relative; flex: 1 0 15em; display: grid; place-items: center; overflow: hidden; border-radius: var(--round); background: #0b0d0c; text-align: center; }
-  .picture { position: relative; } img { width: 100%; height: 100%; display: block; } .stage > .soft { color: #c4cac7; max-width: 30em; padding: 1em; }
+  .picture { position: relative; } canvas { width: 100%; height: 100%; display: block; } .stage > .soft { color: #c4cac7; max-width: 30em; padding: 1em; }
   .taping { grid-auto-flow: column; justify-content: center; gap: 2em; text-align: left; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); padding: 1em; }
   .taping h2 { display: flex; align-items: center; gap: 0.35em; font-size: 3em; } .taping i { width: 0.36em; height: 0.36em; border-radius: 50%; background: #e53935; animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: 0.35; } }
   .clips { display: flex; align-items: center; gap: 2em; flex: 1 0 auto; padding: 2em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); }

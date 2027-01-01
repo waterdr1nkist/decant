@@ -1,6 +1,7 @@
 <script lang="ts">
   import { convertFileSrc } from '@tauri-apps/api/core'
   import { Copy, Star } from '../look/icons'
+  import Badge from './Badge.svelte'
   import { api, clock, size } from '../lib/api'
   import { app, say } from '../lib/app.svelte'
   import { library, look, type Clip, type Look } from '../lib/clips.svelte'
@@ -41,6 +42,7 @@
   <input class="pick" type="checkbox" checked={chosen} aria-label="Select {clip.name}" title="Select" onchange={choose} />
   <button class={['star', { on: starred }]} aria-pressed={starred} aria-label="Favourite" title={starred ? 'Remove from favourites' : 'Add to favourites'} onclick={() => library.star(clip)}><Star size={16} fill={starred ? 'currentColor' : 'none'} /></button>
   <div class="about">
+    <Badge game={clip.game} size="2.3em" />
     <div><div class="name clip" title={clip.path}>{clip.name}{#if clip.rest}<span class="soft" style="margin-left:0.35em">{clip.rest}</span>{/if}</div>
       <div class="soft num clip">{[clip.game !== clip.name && clip.game, when, size(clip.size)].filter(Boolean).join(' · ')}</div></div>
     <button class="btn bare icon" title="Copy, to paste in a chat" aria-label="Copy {clip.name}" onclick={copy}><Copy size={16} /></button>
@@ -65,6 +67,6 @@
   .pick::after { content: ''; position: absolute; inset: 0.5em; border: 2px solid #fff; border-radius: calc(var(--round) * 0.3); }
   .pick:checked::after { background: var(--pour); box-shadow: inset 0 0 0 2px #0b0c0e; }
   li:hover :is(.star, .pick), .star.on, .pick:checked, .choosing .pick, :is(.star, .pick):focus-visible { opacity: 1; }
-  .about { display: flex; align-items: center; gap: 0.4em; padding: 0.55em 0.4em 0.6em 0.85em; } .about > div { flex: 1; min-width: 0; }
+  .about { display: flex; align-items: center; gap: 0.65em; padding: 0.55em 0.4em 0.6em 0.75em; } .about .btn { margin-left: -0.3em; } .about > div { flex: 1; min-width: 0; }
   .name { font-weight: 600; } .name .soft { font-weight: 400; } .about .soft { font-size: 0.93em; }
 </style>

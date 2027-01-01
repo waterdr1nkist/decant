@@ -385,6 +385,9 @@ fn files_in(paths: Vec<PathBuf>) -> Vec<PathBuf> {
 }
 #[tauri::command(async)]
 fn clip_library(app: AppHandle, dir: Option<PathBuf>) -> Res<Vec<clips::Found>> { recorder::recordings_folder(app, dir).map(|d| clips::library(&d)) }
+/// The icon of a game, by its name. Nothing if it isn't known.
+#[tauri::command(async)]
+fn game_icon(game: String) -> tauri::ipc::Response { tauri::ipc::Response::new(record::badge::of(&game).unwrap_or_default()) }
 #[tauri::command(async)]
 fn clip_picture(path: PathBuf, at: f64) -> Res<tauri::ipc::Response> { clips::picture(&path, at).map(tauri::ipc::Response::new) }
 #[tauri::command(async)]
@@ -528,13 +531,14 @@ pub fn run() {
             photos::set_home(app.path().app_local_data_dir()?.join("photos"));
             stems::set_home(app.path().app_local_data_dir()?.join("vocals"));
             recorder::listen(app.handle());
+            if let Ok(d) = app.path().app_local_data_dir() { record::badge::keep_in(d.join("game-icons")); }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
-            photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, beside_games, hidden_details, plan_names, rename_files, files_in, still_there, clip_library, clip_picture, recycle,
-            recorder::record_sources, recorder::record_shot, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,
+            photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, beside_games, hidden_details, plan_names, rename_files, files_in, still_there, clip_library, clip_picture, game_icon, recycle,
+            recorder::record_sources, recorder::record_preview, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_find, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])
         .build(tauri::generate_context!())

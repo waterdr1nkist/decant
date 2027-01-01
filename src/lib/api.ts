@@ -119,11 +119,14 @@ export const api = {
   clips: {
     all: (dir: string | null) => invoke<ClipFile[]>('clip_library', { dir }),
     picture: (path: string, at: number) => invoke<ArrayBuffer>('clip_picture', { path, at }),
+    /** A PNG, or nothing. */
+    icon: (game: string) => invoke<ArrayBuffer>('game_icon', { game }),
     recycle: (paths: string[]) => invoke('recycle', { paths }),
   },
   record: {
     sources: () => invoke<Sources>('record_sources'),
-    shot: (source: Source) => invoke<ArrayBuffer>('record_shot', { source }),
+    /** The newest frame, when there is one. Ask again for the next. */
+    preview: (want: { source: Source; cursor: boolean; w: number; h: number; fps: number }) => invoke<ArrayBuffer>('record_preview', { want }),
     now: () => invoke<Recorder>('recorder_now'),
     look: (save: string, record: string, colour: number) => invoke('recorder_look', { save, record, colour }),
     start: (options: Capture, dir: string | null, hide: boolean) => invoke('start_recording', { options, dir, hide }),

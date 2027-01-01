@@ -4,12 +4,14 @@
 //! Decant. Clips stay in memory or in temporary files Windows deletes by itself, until someone saves one.
 
 mod audio;
+pub mod badge;
 mod buffer;
 mod drive;
 mod encoder;
 pub mod game;
 pub mod keys;
 pub(crate) mod mp4;
+pub mod preview;
 mod toast;
 mod video;
 
@@ -24,7 +26,7 @@ use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 pub use video::Source;
-use windows::core::{Interface, BOOL};
+use windows::core::BOOL;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW};
@@ -144,57 +146,6 @@ pub fn sources() -> Sources {
     Sources { screens: screens(), windows: windows(), mics: audio::microphones().unwrap_or_default() }
 }
 
-/// One picture of a source, to choose from: its width and height as two numbers, then a JPEG.
-pub fn shot(source: &Source) -> Res<Vec<u8>> {
-    use windows::Graphics::Capture::Direct3D11CaptureFramePool;
-    use windows::Graphics::DirectX::{Direct3D11::IDirect3DDevice, DirectXPixelFormat};
-    use windows::Win32::Graphics::Direct3D11::*;
-    use windows::Win32::System::WinRT::Direct3D11::*;
-    unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
-    let take = || -> windows::core::Result<(u32, u32, image::RgbImage)> {
-        unsafe {
-            let (device, context) = video::create_device()?;
-            let item = source.item()?;
-            let size = item.Size()?;
-            let winrt: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<windows::Win32::Graphics::Dxgi::IDXGIDevice>()?)?.cast()?;
-            let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&winrt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 1, size)?;
-            let capture = pool.CreateCaptureSession(&item)?;
-            let _ = capture.SetIsBorderRequired(false);
-            let _ = capture.SetIsCursorCaptureEnabled(false);
-            capture.StartCapture()?;
-            let begun = Instant::now();
-            let frame = loop {
-                match pool.TryGetNextFrame() {
-                    Ok(f) => break f,
-                    Err(e) if begun.elapsed().as_millis() > 1200 => { let _ = capture.Close(); return Err(e); }
-                    Err(_) => std::thread::sleep(std::time::Duration::from_millis(8)),
-                }
-            };
-            let texture = frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface::<ID3D11Texture2D>()?;
-            let mut d = D3D11_TEXTURE2D_DESC::default();
-            texture.GetDesc(&mut d);
-            (d.Usage, d.BindFlags, d.CPUAccessFlags, d.MiscFlags) = (D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32, 0);
-            let mut copy = None;
-            device.CreateTexture2D(&d, None, Some(&mut copy))?;
-            let copy = copy.unwrap();
-            context.CopyResource(&copy, &texture);
-            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
-            context.Map(&copy, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
-            let rows = std::slice::from_raw_parts(m.pData as *const u8, m.RowPitch as usize * d.Height as usize);
-            let picture = image::RgbImage::from_fn(d.Width, d.Height, |x, y| { let i = y as usize * m.RowPitch as usize + x as usize * 4; image::Rgb([rows[i + 2], rows[i + 1], rows[i]]) });
-            context.Unmap(&copy, 0);
-            let _ = capture.Close();
-            let _ = pool.Close();
-            Ok((d.Width, d.Height, picture))
-        }
-    };
-    let (w, h, picture) = take().map_err(|_| "No preview. The window may be minimised or closed.".to_string())?;
-    let small = image::DynamicImage::from(picture).thumbnail(1280, 1280).to_rgb8();
-    let mut out = [w.to_le_bytes(), h.to_le_bytes()].concat();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82).encode_image(&small).map_err(|e| e.to_string())?;
-    Ok(out)
-}
-
 // ---------------------------------------------------------------- the two machines
 
 /// Capture and sound, running into a shared buffer until it's stopped.
@@ -269,11 +220,13 @@ pub fn start(o: Options, folder: &Path, report: impl Fn(&str, &str) + Send + Syn
     let paused = Arc::new(AtomicBool::new(false));
     let rest = paused.clone();
     // The Clips page sorts by game, and a recording can be told from a clip by this.
-    let name = game::playing().map_or("Recording".into(), |g| format!("{g} recording"));
+    let playing = game::playing();
+    let name = playing.as_ref().map_or("Recording".into(), |(g, _)| format!("{g} recording"));
     let writer = std::thread::spawn(move || {
         let _media = Media::start();
         let (made, trouble) = mp4::record(&folder, &name, events, &rest);
         if let Some(e) = trouble { tell(if e == mp4::FULL { "full" } else { "file" }, &e); }
+        if let Some((game, Some(exe))) = playing { badge::remember(&game, &exe); }
         made
     });
     let engine = Engine::start(Arc::new(Mutex::new(buffer)), o, None, report);
@@ -336,14 +289,14 @@ pub fn save_clip() -> Res<PathBuf> {
         let shot = engine.as_ref().ok_or("No game is running, so there's no replay to save.")?.shared.lock().unwrap().snapshot();
         (shot.ok_or("Nothing to save yet. Try again in a few seconds."), c.folder.clone())
     };
-    let name = game::playing().unwrap_or_else(|| "Clip".into());
+    let (name, exe) = game::playing().unwrap_or_else(|| ("Clip".into(), None));
     let made = shot.map_err(String::from).and_then(|s| {
         let long = s.video.last().map_or(0, |l| (l.pts - s.video[0].pts) / buffer::SECOND);
         let _media = Media::start();
         mp4::save_replay(&folder, &name, s).map(|p| (p, long))
     });
     match made {
-        Ok((path, _)) => { tell(Kind::Done, &say("Clip saved"), &path.file_stem().unwrap_or_default().to_string_lossy(), Some(path.clone())); Ok(path) }
+        Ok((path, _)) => { tell(Kind::Done, &say("Clip saved"), &path.file_stem().unwrap_or_default().to_string_lossy(), Some(path.clone())); if let Some(exe) = exe { badge::remember(&name, &exe); } Ok(path) }
         Err(e) => { tell(Kind::Bad, &say("Clip not saved"), &say(&e), None); Err(e) }
     }
 }
@@ -378,8 +331,6 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let report = |a: &str, b: &str| panic!("{a}: {b}");
         println!("{:?}\n{:?}", screens(), windows());
-        let b = shot(&Source::Screen(String::new())).unwrap();
-        println!("picture {} x {}", u32::from_le_bytes(b[..4].try_into().unwrap()), u32::from_le_bytes(b[4..8].try_into().unwrap()));
         for on_disk in [false, true] {
             start_clips(options(Source::Screen(String::new())), 5, d.path().join("clips"), on_disk, false, report).unwrap();
             // Both at once: clips keep going while something is recorded.

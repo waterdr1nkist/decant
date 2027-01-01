@@ -284,7 +284,7 @@ pub struct Converter {
 const MAX_VIEWS: usize = 16;
 
 impl Converter {
-    fn new(
+    pub fn new(
         device: &ID3D11Device,
         context: &ID3D11DeviceContext,
         screen_width: u32,
@@ -327,7 +327,7 @@ impl Converter {
         }
     }
 
-    fn set_input(&mut self, texture: &ID3D11Texture2D) -> Result<()> {
+    pub fn set_input(&mut self, texture: &ID3D11Texture2D) -> Result<()> {
         if let Some((_, view)) = self.inputs.iter().find(|(t, _)| t == texture) {
             self.input = Some(view.clone());
             return Ok(());

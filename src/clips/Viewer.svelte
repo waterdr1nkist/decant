@@ -1,5 +1,6 @@
 <script lang="ts">
   // One clip, large, with what people do to clips most: cut off the ends, mute a track, send it.
+  import Badge from './Badge.svelte'
   import { onDestroy, untrack } from 'svelte'
   import { Copy, ExternalLink, FolderOpen, Minimize2, Pause, Play, RotateCcw, Save, Scissors, Star, Trash2, Volume2, VolumeX } from '../look/icons'
   import { t, lang } from '../lang/index.svelte'
@@ -153,7 +154,7 @@
     </div>
     <aside>
       <label>Name<input class="input" value={clip.name} spellcheck="false" onkeydown={blur} onchange={(e) => library.rename(clip, e.currentTarget.value).catch(fail)} /></label>
-      <label>Game<input class="input" value={clip.game} list="games" placeholder="Not recognised" spellcheck="false" onkeydown={blur} onchange={(e) => library.setGame(clip, e.currentTarget.value)} /></label>
+      <label>Game<span class="game"><Badge game={clip.game} size="2.1em" /><input class="input" value={clip.game} list="games" placeholder="Not recognised" spellcheck="false" onkeydown={blur} onchange={(e) => library.setGame(clip, e.currentTarget.value)} /></span></label>
       <datalist id="games">{#each library.games as [g] (g)}{#if g}<option value={g}></option>{/if}{/each}</datalist>
       <p class="soft num">{date}<br />{facts}</p>
       <div class="acts">
@@ -210,7 +211,7 @@
   .start { position: absolute; display: grid; place-items: center; width: 4.6em; height: 4.6em; padding: 0 0 0 0.3em; border: 0; border-radius: 50%; background: var(--pour); color: var(--on-pour); box-shadow: var(--shine), 0 4px 18px #0008; transition: scale 0.22s var(--spring); }
   .start:hover { scale: 1.06; } .start:active { scale: 0.93; transition-duration: 0.04s; }
   aside { display: flex; flex-direction: column; gap: 0.75em; min-width: 0; overflow: auto; padding: 1px 1px 4px; }
-  aside label { display: grid; gap: 0.25em; font-weight: 600; } aside .input { font-weight: 400; } aside p { line-height: 1.6; }
+  aside label { display: grid; gap: 0.25em; font-weight: 600; } aside .input { font-weight: 400; } .game { display: flex; align-items: center; gap: 0.55em; } .game .input { flex: 1; min-width: 0; } aside p { line-height: 1.6; }
   .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em 0.5em; } .acts .btn { justify-content: flex-start; padding: 0 0.7em; white-space: normal; text-align: left; line-height: 1.15; }
   .line { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 0.55em 0.9em; align-items: center; flex: none; padding-right: 8px; }
   .head { display: flex; align-items: center; gap: 0.7em; }
