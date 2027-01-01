@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { ArrowRight, FolderPlus, Plus, X } from '@lucide/svelte'
+  import { ArrowRight, FolderPlus, Plus, X } from '../look/icons'
   import { open } from '@tauri-apps/plugin-dialog'
   import { api, fileName, folderName, folderOf, type NewName } from '../lib/api'
   import { app, say } from '../lib/app.svelte'

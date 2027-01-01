@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { AppWindow, Circle, Crop, FolderOpen, Minimize2, Monitor, RefreshCw, Save, Scissors, Square } from '@lucide/svelte'
+  import { AppWindow, Circle, Crop, FolderOpen, Minimize2, Monitor, RefreshCw, Save, Scissors, Square } from '../look/icons'
   import { onMount } from 'svelte'
   import { api, clock, picture, type Source, type Sources } from '../lib/api'
   import { app, queue, say, show } from '../lib/app.svelte'

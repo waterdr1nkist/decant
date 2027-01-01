@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Plus } from '@lucide/svelte'
+  import { Plus } from '../look/icons'
   import { api } from '../lib/api'
   import { app, askGpu, Job, queue, loaded, say } from '../lib/app.svelte'
   import Drop from '../lib/Drop.svelte'

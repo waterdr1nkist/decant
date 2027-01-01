@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  import { ChevronDown, Plus } from '@lucide/svelte'
+  import { ChevronDown, Plus } from '../look/icons'
   import { api } from '../lib/api'
   import { app, Job, loaded, queue, say } from '../lib/app.svelte'
   import Drop from '../lib/Drop.svelte'

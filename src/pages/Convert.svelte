@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Images, Plus } from '@lucide/svelte'
+  import { Images, Plus } from '../look/icons'
   import { api, type Kind, type SpeechModel } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
   import Drop from '../lib/Drop.svelte'

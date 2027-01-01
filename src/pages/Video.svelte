@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Minimize2, Pause, Play, Plus } from '@lucide/svelte'
+  import { Minimize2, Pause, Play, Plus } from '../look/icons'
   import { convertFileSrc } from '@tauri-apps/api/core'
   import { api, precise } from '../lib/api'
   import { app, Job, queue, say, show } from '../lib/app.svelte'

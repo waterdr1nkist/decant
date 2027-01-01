@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowUpCircle, AudioLines, Download, FileText, History as HistoryIcon, Image, Minimize2, MonitorDot, Repeat, Scissors, Settings2, ShieldCheck, TextCursorInput, X } from '@lucide/svelte'
+  import { ArrowUpCircle, AudioLines, Download, FileText, History as HistoryIcon, Image, Minimize2, MonitorDot, Repeat, Scissors, Settings2, ShieldCheck, TextCursorInput, X } from './look/icons'
   import { listen } from '@tauri-apps/api/event'
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
@@ -15,6 +15,7 @@
   import { applyLook, compressWith, pourColour, save, settings, theme, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
   import WindowKeys from './lib/WindowKeys.svelte'
+  import { hush, tune } from './look/sound'
   import Compress from './pages/Compress.svelte'
   import Convert from './pages/Convert.svelte'
   import DownloadPage from './pages/Download.svelte'
@@ -66,6 +67,8 @@
     dress(css(0.27, 0.055), css(0.92, 0.022), pourColour()).catch(() => {})
   })
   $effect(save)
+  $effect(() => { void tune() })
+  $effect(() => { if (rec.on) return hush() })
   $effect(keepUp)
 
   function go(view: Tool | 'settings') {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ExternalLink, FolderOpen, RotateCcw, Undo2, X } from '@lucide/svelte'
+  import { ExternalLink, FolderOpen, RotateCcw, Undo2, X } from '../look/icons'
   import { api } from '../lib/api'
   import { app, Job, NAMES, queue, say } from '../lib/app.svelte'
   import Ask from '../lib/Ask.svelte'

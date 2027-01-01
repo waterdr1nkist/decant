@@ -1,9 +1,12 @@
 <script lang="ts">
-  import { ArrowDown, ArrowUp, Check } from '@lucide/svelte'
+  import { ArrowDown, ArrowUp, Check } from '../look/icons'
   import { open } from '@tauri-apps/plugin-dialog'
   import { api, folderName, type SpeechModel } from '../lib/api'
   import { app, NAMES, say } from '../lib/app.svelte'
-  import { sound, spread } from '../lib/feel'
+  import { spread } from '../lib/feel'
+  import { Crop, Scissors } from '../look/icons'
+  import { LOOKS, type LookId } from '../look/looks'
+  import { audition } from '../look/sound'
   import Jar from '../lib/Jar.svelte'
   import Page from '../lib/Page.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
@@ -75,6 +78,19 @@
     <div class="col">
     <section>
       <h2>Appearance</h2>
+      <fieldset>
+        <legend>Style</legend>
+        <div class="looks glide ring">
+          {#each Object.entries(LOOKS) as [id, l]}
+            {const on = $derived(settings.look === id)}
+            <button class={['look', `as-${id}`, { here: on }]} aria-pressed={on} title={l.about} onclick={() => { spread(() => { settings.look = id as LookId; settings.round = l.round }); if (settings.sounds) audition(id as LookId) }}>
+              <span class="taste"><Jar size={28} level={0.6} look={id as LookId} /><Scissors size={16} look={id} /><Crop size={16} look={id} /></span>
+              <span class="called">{l.name}</span>
+            </button>
+          {/each}
+        </div>
+        <small class="soft">{LOOKS[settings.look].about}. {settings.look === 'glow' && document.documentElement.dataset.mode === 'light' ? 'Looks best in Dark or OLED.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
+      </fieldset>
       <Seg label="Mode" bind:value={() => settings.mode, (m) => spread(() => (settings.mode = m))} options={[['system', 'Auto'], ['light', 'Light'], ['slate', 'Slate'], ['dark', 'Dark'], ['oled', 'OLED']]} />
       {#if settings.mode === 'system'}<small class="soft">Auto follows Windows.</small>{/if}
       <fieldset>
@@ -107,7 +123,8 @@
       <label class="line"><span>Animation effects</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.motion} /></label>
       <label class="line"><span>Transparency effects<small class="soft">See-through bars and menus. Off when transparency is off in Windows.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.effects} /></label>
       <label class="line"><span>Thumbnails<small class="soft">Shows a preview beside each photo, video and PDF.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.previews} /></label>
-      <label class="line"><span>Sound effects<small class="soft">Plays on button clicks and when a file is done.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.sounds, (on) => { settings.sounds = on; if (on) sound('done') }} /></label>
+      <label class="line"><span>Sound effects<small class="soft">Plays on button clicks and when a file is done.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.sounds, (on) => { settings.sounds = on; if (on) audition(settings.look) }} /></label>
+      {#if settings.sounds}<label class="line"><span>Volume</span><input type="range" min="10" max="100" bind:value={settings.volume} onchange={() => audition(settings.look)} style="--at:{((settings.volume - 10) / 90) * 100}%" /></label>{/if}
     </section>
       <section>
         <h2>Keyboard shortcuts</h2>
@@ -183,6 +200,13 @@
   section > :global(.seg > label) { padding-inline: 0.3em; }
   section { display: flex; flex-direction: column; align-items: stretch; gap: calc(1em * var(--gap)); padding: 1.3em 1.4em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); min-width: 0; }
   fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } legend { padding: 0 0 0.5em; font-weight: 500; }
+  .looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6em 0.5em; margin-bottom: 0.5em; } .looks::before { border-radius: var(--round); }
+  .look { display: grid; gap: 0.5em; padding: 0.7em 0.2em 0.55em; min-width: 0; border: 1px solid var(--line); border-radius: var(--round); background: var(--sunk); text-align: center; }
+  .look:hover { background: color-mix(in oklch, var(--sunk), var(--ink) 5%); } .look:active { scale: 0.97; }
+  .taste { display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .called { font: 600 1.05em/1.2 var(--display); } .look.here .called { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--pour); }
+  .as-glass .called, .as-deck .called { font-family: 'Familjen Grotesk Variable', sans-serif; } .as-deck .called { font-family: Bahnschrift, sans-serif; } .as-plain .called { font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif; } .as-paper .called { font-family: 'Sitka Heading', Georgia, serif; }
+  .as-clay .called { font-family: 'Nunito Variable', sans-serif; font-weight: 850; } .as-pixel .called { font-family: 'Jersey 15', sans-serif; font-weight: 400; font-size: 1.35em; line-height: 0.93; } .as-glow .called { font-family: 'Segoe UI Variable Display Light', 'Segoe UI Light', sans-serif; font-weight: 350; }
   .glasses { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6em 0.5em; }
   .made { grid-column: 1 / -1; margin-top: 0.3em; font-weight: 500; } .made small { display: block; font-weight: 400; }
   .black { grid-column: span 2; } .glasses .black .pane { background: #000; box-shadow: inset 0 0 0 1.5px oklch(0.55 calc(0.08 * var(--c)) var(--h)); --sunk: #000; }

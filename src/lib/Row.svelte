@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { ExternalLink, FolderOpen, RotateCcw, X } from '@lucide/svelte'
+  import { ExternalLink, FolderOpen, RotateCcw, X } from '../look/icons'
   import { api, clock, size } from './api'
   import { queue, say, type Job } from './app.svelte'
   import Jar from './Jar.svelte'

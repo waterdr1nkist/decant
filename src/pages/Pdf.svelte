@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Bold, Circle, Copy, EyeOff, FilePlus2, Highlighter, ImagePlus, Italic, Lock, LockOpen, Minus, MousePointer2, Pencil, Plus, Redo2, RotateCw, Save, Signature, Square, Trash2, Type, Undo2, Slash, FileX } from '@lucide/svelte'
+  import { Bold, Circle, Copy, EyeOff, FilePlus2, Highlighter, ImagePlus, Italic, Lock, LockOpen, Minus, MousePointer2, Pencil, Plus, Redo2, RotateCw, Save, Signature, Square, Trash2, Type, Undo2, Slash, FileX } from '../look/icons'
   import { listen } from '@tauri-apps/api/event'
   import { open, save as saveAs } from '@tauri-apps/plugin-dialog'
   import { onMount, tick } from 'svelte'

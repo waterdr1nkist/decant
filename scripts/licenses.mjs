@@ -26,7 +26,7 @@ const meta = JSON.parse(execFileSync('cargo', ['metadata', '--manifest-path', jo
   '--filter-platform', 'x86_64-pc-windows-msvc'], { encoding: 'utf8', maxBuffer: 1 << 28 }))
 for (const p of meta.packages) if (p.source) add(`${p.name} ${p.version}`, p.license ?? 'see its repository', dirname(p.manifest_path))
 
-for (const name of ['svelte', '@lucide/svelte', '@fontsource-variable/familjen-grotesk', '@tauri-apps/api', '@tauri-apps/plugin-dialog', '@tauri-apps/plugin-opener']) {
+for (const name of ['svelte', '@lucide/svelte', '@fontsource-variable/familjen-grotesk', '@fontsource-variable/nunito', '@fontsource/jersey-15', '@tauri-apps/api', '@tauri-apps/plugin-dialog', '@tauri-apps/plugin-opener']) {
   const dir = join(root, 'node_modules', name)
   if (!existsSync(dir)) continue
   const p = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))

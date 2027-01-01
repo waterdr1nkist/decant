@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FlipVertical2, Plus, RotateCw, X } from '@lucide/svelte'
+  import { FlipVertical2, Plus, RotateCw, X } from '../look/icons'
   import { api, type PhotoEdit } from '../lib/api'
   import { app, Job, loaded, queue, say } from '../lib/app.svelte'
   import CropBox from '../lib/CropBox.svelte'

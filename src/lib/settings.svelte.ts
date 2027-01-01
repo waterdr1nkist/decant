@@ -1,3 +1,4 @@
+import { LOOKS, type LookId } from '../look/looks'
 import type { Capture, Rule } from './api'
 
 export type Tool = 'convert' | 'download' | 'compress' | 'video' | 'sound' | 'photo' | 'pdf' | 'record' | 'clean' | 'rename' | 'history'
@@ -44,7 +45,10 @@ const defaults = {
   motion: true,
   effects: true,
   slim: false,
+  /** What the app is made of: materials, icons, jars, sounds and movement. See src/look/looks.ts. */
+  look: 'glass' as LookId,
   sounds: false,
+  volume: 70,
   previews: true,
   order: [...TOOLS] as Tool[],
   hidden: [] as Tool[],
@@ -136,6 +140,7 @@ function load(): Settings {
       for (const p of s.presets) if (p.name === 'WhatsApp' && p.mb === 16) p.mb = 64; else if (p.name === 'Email' && p.mb === 25) p.mb = 18
       s.rev = 2
     }
+    if (!Object.hasOwn(LOOKS, s.look)) s.look = 'glass'
     if (!(s.glass in GLASS)) s.glass = 'bottle'
     if (s.oled && !(s.oled in OLED)) s.oled = null
     return s
@@ -148,8 +153,8 @@ export const settings = $state<Settings>(load())
 export const save = () => localStorage.setItem(KEY, JSON.stringify(settings))
 
 export function resetLook() {
-  const { mode, glass, oled, pour, round, spacing, text, motion, effects, slim, sounds, previews } = structuredClone(defaults)
-  Object.assign(settings, { mode, glass, oled, pour, round, spacing, text, motion, effects, slim, sounds, previews })
+  const { look, mode, glass, oled, pour, round, spacing, text, motion, effects, slim, sounds, volume, previews } = structuredClone(defaults)
+  Object.assign(settings, { look, mode, glass, oled, pour, round, spacing, text, motion, effects, slim, sounds, volume, previews })
 }
 
 export const compressWith = (p: Omit<Preset, 'name'>, gpu: boolean) =>
@@ -177,6 +182,7 @@ export function applyLook(systemDark: boolean, systemSolid: boolean, systemStill
   // Slate and OLED are both dark, with their own greys on top.
   root.dataset.mode = tone === 'light' ? 'light' : 'dark'
   root.dataset.tone = tone
+  root.dataset.look = settings.look
   root.toggleAttribute('data-still', systemStill || !settings.motion)
   root.toggleAttribute('data-solid', systemSolid || !settings.effects)
   const vars = {

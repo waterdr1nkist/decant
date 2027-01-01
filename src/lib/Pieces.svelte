@@ -1,6 +1,6 @@
 <script lang="ts" generics="T extends { id: number; name: string; length: number }">
   // The pieces of a video or a sound, in the order they're joined.
-  import { ArrowLeft, ArrowRight, X } from '@lucide/svelte'
+  import { ArrowLeft, ArrowRight, X } from '../look/icons'
   import { precise } from './api'
   import type { Reel } from './reel.svelte'
   let { reel }: { reel: Reel<T> } = $props()

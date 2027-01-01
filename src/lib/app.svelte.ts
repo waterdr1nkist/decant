@@ -1,7 +1,7 @@
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow, ProgressBarStatus, UserAttentionType } from '@tauri-apps/api/window'
 import { api, type About, type JobUpdate, type Work } from './api'
-import { sound } from './feel'
+import { sound } from '../look/sound'
 import { past } from './history.svelte'
 import { settings, type Tool } from './settings.svelte'
 
@@ -154,7 +154,7 @@ class Queue {
     if (u.state === 'failed') job.text = u.message
     if (u.state === 'cancelled') job.text = ''
     this.#pump()
-    if (u.state !== 'cancelled') sound(u.state === 'done' ? 'done' : 'bad')
+    if (u.state !== 'cancelled') sound(u.state === 'done' ? 'done' : 'error')
     if (u.state === 'done' && u.outputs.length) this.#made.set(job.tool, (this.#made.get(job.tool) ?? 0) + 1)
     if (!this.of(job.tool).some((j) => j.busy)) {
       const made = this.#made.get(job.tool) ?? 0

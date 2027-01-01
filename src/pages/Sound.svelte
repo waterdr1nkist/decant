@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Pause, Play, Plus } from '@lucide/svelte'
+  import { Pause, Play, Plus } from '../look/icons'
   import { convertFileSrc } from '@tauri-apps/api/core'
   import { onDestroy } from 'svelte'
   import { api, precise } from '../lib/api'

@@ -12,12 +12,12 @@ level is the real progress. Everything else stays quiet so the jars are what you
 | Download | Paste a link, pick video or sound, go |
 | Compress | Say how small, or press a preset, and see how much was saved |
 | Edit video | Drag two handles, keep that part |
-| Edit sound | Drag two handles on the wave, keep that part |
+| Edit audio | Drag two handles on the wave, keep that part |
 | Edit photos | See the photo as it will be saved, and do the same to all of them |
 | Edit PDF | Click something on the page and change it |
 | Record | Choose what to record on a picture of the screen, press one button |
 | Record, Clips | Save what just happened with one key, without leaving the game |
-| Clean files | See what a file says about you before you share it |
+| Remove metadata | See what a file says about you before you share it |
 | Rename files | See every new name before anything changes |
 | History | Find the thing you made yesterday |
 
@@ -177,8 +177,8 @@ The model is an old tape deck: keys in a slot, one of them held down.
 ## Empty pages
 
 Each tool's empty page shows what it does, told with jars: a shelf for Convert, a tap for Download, a funnel for
-Compress, a cut strip of film for Edit video, a wave with its middle kept for Edit sound, a framed photo for Edit photos,
-a page and ink for Edit PDF, a sieve for Clean files, three numbered jars for Rename files, and a row of emptying jars for History. They move once as they arrive, then
+Compress, a cut strip of film for Edit video, a wave with its middle kept for Edit audio, a framed photo for Edit photos,
+a page and ink for Edit PDF, a sieve for Remove metadata, three numbered jars for Rename files, and a row of emptying jars for History. They move once as they arrive, then
 stay still until files are held over them.
 
 ## Files in a list
@@ -249,3 +249,23 @@ show, the tool Decant opens with, where each tool saves, and how many jobs run a
   check files on drop, always offer a browse button, write errors people can act on.
 - [Dabbit](https://dabbit.app/), [Pip](https://pipdot.app/) and [Congrue](https://www.congrue.ai/), for
   how far one accent, solid colour and confident type can carry a small app.
+
+## Looks
+
+A look changes what Decant is made of: materials, type for titles, icons, jars, window buttons, sounds and movement. It never changes layout, wording, sizes or shortcuts, so nobody has to
+learn the app again after switching. Any look goes with any theme and any mode, and choosing one also sets the corner rounding it was drawn for.
+
+| Look | Made of | Pressing | Moving | Icons |
+| --- | --- | --- | --- | --- |
+| Glass | Coloured glass and liquid | Keys sink and spring back | Springs | Lucide |
+| Plain | Flat Windows surfaces | The face dims | Short and plain | Fluent |
+| Paper | Ink lines, a serif, a marker pen | Slides onto its shadow | Pages slide in sideways | Material Symbols Sharp, outlined |
+| Deck | Metal, deep keys, a lamp beside the tool that's on | Travels 3 px | None between pages; the key does the moving | Material Symbols Sharp, filled |
+| Clay | Soft, round and puffed up | Squashes | A bigger bounce | MingCute |
+| Pixel | Two-pixel lines and square corners | Jumps 2 px | Whole steps, never smooth | Pixelarticons |
+| Glow | Lit outlines on near-black | The tube brightens | Fades | Lucide |
+
+- **Where they live:** `src/look/looks.ts` lists them, `looks.css` has one block for each, `voices/` has their sounds, and `icons.json` is made by `scripts/icons.mjs` from open families.
+- **Adding an icon:** put it in `src/look/icons.ts` and in the table in `scripts/icons.mjs`, then run the script. It stops if any family lacks a match.
+- **Sounds** are recipes, not files. `node --test tests/sounds.test.ts` checks every one for loudness, length and clicks, so no look is louder than another. They're off until switched on.
+- **Contrast** of the sidebar, titles, hints and buttons was measured in all 336 combinations of look, mode and theme, and is at least 4.5:1.

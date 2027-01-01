@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ClipboardPaste, LoaderCircle, Scissors, Search } from '@lucide/svelte'
+  import { ClipboardPaste, LoaderCircle, Scissors, Search } from '../look/icons'
   import { api, clock, parseTime, type Entry } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
   import Scene from '../lib/Scene.svelte'
