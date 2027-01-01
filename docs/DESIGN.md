@@ -69,7 +69,9 @@ you had before comes back when you leave it.
 | Onyx | A black window with the pixels off. Shadows can't show on black, so edges are drawn with light |
 
 There's no title bar, so the page reaches every edge of the window. The hairline round it follows the theme on
-Windows 11, and so does the D in the sidebar and on the taskbar.
+Windows 11, and so does the D in the sidebar and on the taskbar. Explorer only looks at an installed app's icon again when it's next opened,
+so Decant's window goes by a name of its own there and can change at once. If Decant is pinned, it takes the pinned name, so that the two
+stay one button, and the icon follows the next time it's opened.
 
 ### The logo
 
@@ -206,10 +208,12 @@ stay still until files are held over them.
 - Recording, clips and the microphone are off until they're switched on, and it's never a secret that they're on: a dot on the
   sidebar, a drop by the clock, and a red taskbar button while a recording runs.
 - The preview is live, because a still picture can't show that the right thing is picked. It's drawn at the size it's shown, only while
-  someone can see it, at 60 fps, or 15 in performance mode and 10 while a game is in front.
+  someone can see it, at 60 fps, or 15 in performance mode and 10 while a game is in front. While other windows hide
+  Decant it's 2, and it ends the moment a recording starts or the page is left.
 - Nothing is drawn around what's recorded. Windows 10 can't hide its yellow border, so displays are captured there with Desktop Duplication,
   which has none. It can't do single windows, and the page says so when one is picked.
-- One key works in every program, and only while there's something for it to do, so Decant doesn't take keys from other programs.
+- One key works in every program, and only while there's something for it to do, so Decant doesn't take keys from other programs. While a
+  new one is being chosen, pressing the old one does nothing else. Outside games, a key with Ctrl or Alt held is someone else's shortcut.
 - The card that says a clip is saved sits in the top right corner of the display being played on, at that display's own scale. It shows a
   frame of the clip, a tick that draws itself, and the app's icon. It never takes the keyboard, lets clicks through to a game, and isn't in the recording.
 - A clip also has a sound, with a switch of its own, because a game can cover the card.
@@ -237,7 +241,7 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
 - The cutting tool is a dotted line that runs through every lane. Click to split, drag to cut a part out. Keys: S, C, Space, Delete, I and O, Ctrl+Z.
 - Sound is drawn as rounded bars, green to amber to red by loudness, so peaks show without reading a scale.
 - Files can be dropped in two places: "Join at the end" and "Add on its own track".
-- Removing vocals asks once: download an AI model (59 MB), or use the basic method that needs nothing. The choice is remembered, and **Method** beside it switches. One pass makes both the music and the voice, so changing between them is instant. It runs on the graphics card when that's quicker, otherwise on the processor, and lets go of the memory afterwards.
+- Removing vocals asks once: download an AI model (59 MB), or use the basic method that needs nothing. The choice is remembered, and **Method** beside it is always there to switch. When the basic method can't do it, as with mono audio, Decant uses the model if it's there and offers it if it isn't. One pass makes both the music and the voice, so changing between them is instant. It runs on the graphics card when that's quicker, otherwise on the processor, and lets go of the memory afterwards.
 - Captions show one short line with each word lighting up. They're off until someone finds the voices and switches them on.
 - Discord's own mark and colour are on the switch that's about Discord, and nowhere else.
 

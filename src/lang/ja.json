@@ -824,6 +824,8 @@
  "There's no update to install.": "インストールする更新はありません。",
  "These settings apply to all {} photos. Rotate, flip and crop change one photo at a time.": "この設定は {} 枚すべての写真に適用されます。回転、反転、切り抜きは 1 枚ずつ変更します。",
  "Thickness": "太さ",
+ "This audio is mono, so Decant used the AI model.": "この音声はモノラルのため、AI モデルを使用しました。",
+ "This audio is mono, so the basic method can't separate its vocals. The AI model can.": "この音声はモノラルのため、簡易方式ではボーカルを分離できません。AI モデルなら分離できます。",
  "This JSON has no rows to put in a table.": "この JSON には表にする行がありません。",
  "This key still works as usual in other apps, so typing it saves a clip too.": "このキーはほかのアプリでも通常どおり使えます。そのため、入力するとクリップも保存されます。",
  "This key still works as usual in other apps, so typing it starts or stops a recording too.": "このキーはほかのアプリでも通常どおり使えます。そのため、入力すると録画も開始または停止します。",

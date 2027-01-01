@@ -875,6 +875,8 @@
   "other": "Bu ayarlar {} fotoğrafın tümüne uygulanır. Döndürme, çevirme ve kırpma her seferinde tek fotoğrafı değiştirir."
  },
  "Thickness": "Kalınlık",
+ "This audio is mono, so Decant used the AI model.": "Bu ses mono olduğu için Decant yapay zekâ modelini kullandı.",
+ "This audio is mono, so the basic method can't separate its vocals. The AI model can.": "Bu ses mono olduğu için basit yöntem vokali ayıramaz. Yapay zekâ modeli ayırabilir.",
  "This JSON has no rows to put in a table.": "Bu JSON'da tabloya konacak satır yok.",
  "This key still works as usual in other apps, so typing it saves a clip too.": "Bu tuş diğer uygulamalarda her zamanki gibi çalışır, bu yüzden yazarken basmak da klip kaydeder.",
  "This key still works as usual in other apps, so typing it starts or stops a recording too.": "Bu tuş diğer uygulamalarda her zamanki gibi çalışır, bu yüzden yazarken basmak da kaydı başlatır veya durdurur.",

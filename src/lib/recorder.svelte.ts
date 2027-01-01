@@ -17,6 +17,8 @@ function follow(r: Recorder) {
   queue.taskbar()
 }
 api.record.now().then(follow)
+// In case the page went away while a shortcut was being chosen.
+api.record.hold(false).catch(() => {})
 // Anything a crash or a power cut left unfinished last time.
 api.record.rescue(settings.recordDir).then((files) => {
   files.forEach((p) => made(p, false))

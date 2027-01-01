@@ -120,9 +120,8 @@ fn shortcuts(app: &AppHandle) -> Vec<PathBuf> {
 // ---- the button on the taskbar
 
 const fn about(pid: u32) -> PROPERTYKEY { PROPERTYKEY { fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3), pid } }
-/// What opens the window again, its icon and its name, for when someone pins the button. Then the name the button goes by.
+/// What opens the window again and what that's called, for when someone pins the button. Then the name the button goes by.
 const COMMAND: PROPERTYKEY = about(2);
-const PICTURE: PROPERTYKEY = about(3);
 const TITLE: PROPERTYKEY = about(4);
 const NAME: PROPERTYKEY = about(5);
 fn value(s: &str) -> windows::core::Result<PROPVARIANT> {
@@ -145,25 +144,26 @@ fn is_icon(p: &Path) -> bool { p.file_name().is_some_and(|n| n.to_string_lossy()
 /// goes by a name of its own has its own icon, and that changes at once. But what's pinned only joins windows that go by the same name,
 /// so if Decant is pinned, the window takes that one.
 pub fn settle(app: &AppHandle, window: HWND) {
-    static LAST: Mutex<Option<(Option<SystemTime>, Option<PathBuf>)>> = Mutex::new(None);
-    let now = (std::fs::metadata(pins()).and_then(|m| m.modified()).ok(), kept(app));
+    static LAST: Mutex<Option<Option<SystemTime>>> = Mutex::new(None);
+    let changed = || std::fs::metadata(pins()).and_then(|m| m.modified()).ok();
     let mut last = LAST.lock().unwrap_or_else(|p| p.into_inner());
-    if last.as_ref() == Some(&now) { return }
+    if *last == Some(changed()) { return }
     let Ok(exe) = std::env::current_exe() else { return };
     let set = || unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        // What was just pinned has the icon Decant comes with.
+        if let Some(icon) = kept(app) { for f in std::fs::read_dir(pins()).into_iter().flatten().flatten() { let _ = relabel(&f.path(), &exe, &icon); } }
         let name = std::fs::read_dir(pins()).into_iter().flatten().flatten().find_map(|f| ours(&f.path(), &exe))
-            .map_or_else(|| format!("{}.window", app.config().identifier), |l| l.cast::<IPropertyStore>().and_then(|s| s.GetValue(&NAME)).map(|v| v.to_string()).unwrap_or_default());
+            .map_or_else(|| app.config().identifier.clone() + ".window", |l| l.cast::<IPropertyStore>().and_then(|s| s.GetValue(&NAME)).map(|v| v.to_string()).unwrap_or_default());
         let about: IPropertyStore = SHGetPropertyStoreForWindow(window)?;
         // A shortcut without a name goes by its program, and so do windows without one.
         let or_none = |s: String| if name.is_empty() { Ok(PROPVARIANT::default()) } else { value(&s) };
         about.SetValue(&COMMAND, &or_none(format!("\"{}\"", exe.display()))?)?;
         about.SetValue(&TITLE, &or_none(app.package_info().name.clone())?)?;
-        about.SetValue(&PICTURE, &or_none(format!("{},0", now.1.as_ref().unwrap_or(&exe).display()))?)?;
         about.SetValue(&NAME, &or_none(name.clone())?)?;
         about.Commit()
     };
-    if set().is_ok() { *last = Some(now); }
+    if set().is_ok() { *last = Some(changed()); }
 }
 /// Before the window shows: it opens with the icon it had.
 pub fn at_start(app: &AppHandle, window: HWND) {
@@ -226,7 +226,6 @@ pub fn wear_icon(app: AppHandle, window: tauri::WebviewWindow, request: tauri::i
     for old in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()) {
         if is_icon(&old) && old != icon { let _ = std::fs::remove_file(old); }
     }
-    settle(&app, HWND(at as _));
     Ok(())
 }
 

@@ -909,6 +909,8 @@
   "other": "Эти настройки действуют на все {} фото. Поворот, отражение и кадрирование меняют по одному фото."
  },
  "Thickness": "Толщина",
+ "This audio is mono, so Decant used the AI model.": "Это монозапись, поэтому Decant использовал модель ИИ.",
+ "This audio is mono, so the basic method can't separate its vocals. The AI model can.": "Это монозапись, поэтому простым способом вокал не отделить. Модель ИИ это умеет.",
  "This JSON has no rows to put in a table.": "В этом JSON нет строк для таблицы.",
  "This key still works as usual in other apps, so typing it saves a clip too.": "В других приложениях эта клавиша работает как обычно, поэтому при её вводе тоже сохраняется клип.",
  "This key still works as usual in other apps, so typing it starts or stops a recording too.": "В других приложениях эта клавиша работает как обычно, поэтому при её вводе тоже начинается или останавливается запись.",

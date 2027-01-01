@@ -824,6 +824,8 @@
  "There's no update to install.": "설치할 업데이트가 없습니다.",
  "These settings apply to all {} photos. Rotate, flip and crop change one photo at a time.": "이 설정은 사진 {}장 모두에 적용됩니다. 회전, 뒤집기, 자르기는 한 번에 한 장씩 바뀝니다.",
  "Thickness": "두께",
+ "This audio is mono, so Decant used the AI model.": "이 오디오는 모노라서 AI 모델을 사용했습니다.",
+ "This audio is mono, so the basic method can't separate its vocals. The AI model can.": "이 오디오는 모노라서 기본 방식으로는 보컬을 분리할 수 없습니다. AI 모델로는 가능합니다.",
  "This JSON has no rows to put in a table.": "이 JSON에는 표에 넣을 행이 없습니다.",
  "This key still works as usual in other apps, so typing it saves a clip too.": "이 키는 다른 앱에서도 평소처럼 작동하므로, 입력하면 클립도 저장됩니다.",
  "This key still works as usual in other apps, so typing it starts or stops a recording too.": "이 키는 다른 앱에서도 평소처럼 작동하므로, 입력하면 녹화도 시작되거나 중지됩니다.",

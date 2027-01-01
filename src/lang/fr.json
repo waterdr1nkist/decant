@@ -875,6 +875,8 @@
   "other": "Ces réglages s’appliquent aux {} photos. Pivoter, retourner et rogner agissent sur une photo à la fois."
  },
  "Thickness": "Épaisseur",
+ "This audio is mono, so Decant used the AI model.": "Cet audio est en mono, Decant a donc utilisé le modèle d’IA.",
+ "This audio is mono, so the basic method can't separate its vocals. The AI model can.": "Cet audio est en mono, la méthode simple ne peut donc pas séparer la voix. Le modèle d’IA, lui, le peut.",
  "This JSON has no rows to put in a table.": "Ce JSON n’a aucune ligne à mettre dans un tableau.",
  "This key still works as usual in other apps, so typing it saves a clip too.": "Cette touche garde son rôle habituel dans les autres applis : la taper enregistre donc aussi un clip.",
  "This key still works as usual in other apps, so typing it starts or stops a recording too.": "Cette touche garde son rôle habituel dans les autres applis : la taper lance ou arrête donc aussi un enregistrement.",

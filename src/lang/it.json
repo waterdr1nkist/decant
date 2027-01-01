@@ -875,6 +875,8 @@
   "other": "Queste impostazioni valgono per tutte e {} le foto. Ruota, capovolgi e ritaglia cambiano una foto alla volta."
  },
  "Thickness": "Spessore",
+ "This audio is mono, so Decant used the AI model.": "Questo audio è mono, quindi Decant ha usato il modello IA.",
+ "This audio is mono, so the basic method can't separate its vocals. The AI model can.": "Questo audio è mono, quindi il metodo semplice non può separare la voce. Il modello IA può farlo.",
  "This JSON has no rows to put in a table.": "Questo JSON non ha righe da mettere in una tabella.",
  "This key still works as usual in other apps, so typing it saves a clip too.": "Questo tasto continua a funzionare come sempre nelle altre app, quindi digitandolo si salva anche una clip.",
  "This key still works as usual in other apps, so typing it starts or stops a recording too.": "Questo tasto continua a funzionare come sempre nelle altre app, quindi digitandolo si avvia o si ferma anche una registrazione.",

@@ -169,6 +169,7 @@
     if (await edit.keep(on, `${what}${how === 'ai' ? ' ai' : ''}` as Keep) === 'mono') {
       // The basic method compares left with right, so there's nothing it can do here. The model can.
       stuck = true
+      await look()
       const had = learned
       if (await wanted() !== 'ai') return
       if (had) say('This audio is mono, so Decant used the AI model.')

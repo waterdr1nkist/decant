@@ -178,7 +178,7 @@ export class Edit {
     if (what !== 'all') for (const p of track.pieces) {
       const key = `${p.track} ${keep}`
       if (p.source.split[key]) continue
-      const made = await this.#slow(what === 'voice' ? 'Keeping only vocals' : 'Removing vocals', (id) => api.splitVocals(id, p.source.path, p.track, what === 'voice', how === 'ai'), (e) => (mono = e.startsWith('This audio is mono')))
+      const made = await this.#slow(what === 'voice' ? 'Keeping only vocals' : 'Removing vocals', (id) => api.splitVocals(id, p.source.path, p.track, what === 'voice', how === 'ai'), (e) => (mono = /^This audio is mono/.test(e)))
       if (!made) return mono ? 'mono' : undefined
       p.source.split = { ...p.source.split, [key]: made }
     }

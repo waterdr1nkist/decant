@@ -824,6 +824,8 @@
  "There's no update to install.": "沒有可安裝的更新。",
  "These settings apply to all {} photos. Rotate, flip and crop change one photo at a time.": "這些設定會套用至全部 {} 張相片。旋轉、翻轉和裁剪一次只會變更一張相片。",
  "Thickness": "粗細",
+ "This audio is mono, so Decant used the AI model.": "此音訊為單聲道，因此 Decant 使用了 AI 模型。",
+ "This audio is mono, so the basic method can't separate its vocals. The AI model can.": "此音訊為單聲道，基本方式無法分離人聲，但 AI 模型可以。",
  "This JSON has no rows to put in a table.": "此 JSON 沒有可放入表格的資料列。",
  "This key still works as usual in other apps, so typing it saves a clip too.": "此按鍵在其他應用程式中仍照常使用，因此輸入它時也會儲存片段。",
  "This key still works as usual in other apps, so typing it starts or stops a recording too.": "此按鍵在其他應用程式中仍照常使用，因此輸入它時也會開始或停止錄製。",

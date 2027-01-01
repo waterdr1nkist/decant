@@ -875,6 +875,8 @@
   "other": "Diese Einstellungen gelten für alle {} Fotos. Drehen, Spiegeln und Zuschneiden ändern jeweils ein Foto."
  },
  "Thickness": "Stärke",
+ "This audio is mono, so Decant used the AI model.": "Dieses Audio ist mono, daher hat Decant das KI-Modell verwendet.",
+ "This audio is mono, so the basic method can't separate its vocals. The AI model can.": "Dieses Audio ist mono, daher kann die einfache Methode den Gesang nicht trennen. Das KI-Modell kann es.",
  "This JSON has no rows to put in a table.": "Dieses JSON enthält keine Zeilen für eine Tabelle.",
  "This key still works as usual in other apps, so typing it saves a clip too.": "Diese Taste funktioniert in anderen Apps weiter wie gewohnt. Wer sie tippt, speichert also auch einen Clip.",
  "This key still works as usual in other apps, so typing it starts or stops a recording too.": "Diese Taste funktioniert in anderen Apps weiter wie gewohnt. Wer sie tippt, startet oder beendet also auch eine Aufnahme.",
