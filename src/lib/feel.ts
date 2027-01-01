@@ -4,7 +4,7 @@ import { settings } from './settings.svelte'
 
 export const still = () => document.documentElement.hasAttribute('data-still')
 /** Nothing that moves the whole window or never stops. */
-const lite = () => document.documentElement.hasAttribute('data-lite')
+export const lite = () => document.documentElement.hasAttribute('data-lite')
 
 // ---- liquid with weight. One damped spring tilts the liquid in everything on screen, so it all moves as one.
 let angle = 0

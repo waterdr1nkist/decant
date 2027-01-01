@@ -170,8 +170,8 @@ fn script(lines: &[Vec<Word>], w: u32, h: u32) -> String {
         for word in line {
             let at = ((word.from - from) * 1000.0).max(0.0) as u64;
             // Braces and backslashes mean something in this language.
-            let text: String = word.text.trim().chars().filter(|c| !matches!(c, '{' | '}' | '\\' | '\n' | '\r')).collect();
-            let _ = write!(out, "{{\\alpha&H88&\\t({at},{},\\alpha&H00&)}}{text} ", at + 110);
+            let text: String = word.text.chars().filter(|c| !matches!(c, '{' | '}' | '\\' | '\n' | '\r')).collect();
+            let _ = write!(out, "{{\\alpha&H88&\\t({at},{},\\alpha&H00&)}}{text}", at + 110);
         }
         out.push('\n');
     }

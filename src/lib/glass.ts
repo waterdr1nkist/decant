@@ -75,7 +75,7 @@ export function lens(el: HTMLElement) {
 
   let size = ''
   let timer: ReturnType<typeof setTimeout>
-  const watch = new ResizeObserver(() => {
+  const look = () => {
     const [w, h] = [el.offsetWidth, el.offsetHeight]
     const radius = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, h / 2)
     const now = `${w} ${h} ${radius}`
@@ -88,7 +88,11 @@ export function lens(el: HTMLElement) {
       if (size === now) el.style.setProperty('--lens', `url(#${filter.id})`)
     }, size ? 90 : 0)
     size = ' '
-  })
+  }
+  const watch = new ResizeObserver(look)
   watch.observe(el, { box: 'border-box' })
-  return () => { watch.disconnect(); clearTimeout(timer); svg.remove() }
+  // The Corners slider and the styles change how round it is without changing its size.
+  const worn = new MutationObserver(look)
+  worn.observe(document.documentElement, { attributeFilter: ['style', 'data-look'] })
+  return () => { watch.disconnect(); worn.disconnect(); clearTimeout(timer); svg.remove() }
 }

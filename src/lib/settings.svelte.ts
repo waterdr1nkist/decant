@@ -65,6 +65,10 @@ const defaults = {
   cleanDir: null as string | null,
   /** Trims by copying the video, which takes a moment but can start a little early. */
   fastTrim: false,
+  /** Exported videos are made small enough for Discord. */
+  fitDiscord: false,
+  /** Brings a video's sound to one loudness. */
+  evenVideo: false,
   /** null is Decant in the Videos folder. */
   recordDir: null as string | null,
   /** null is the Windows Downloads folder. */
@@ -87,7 +91,7 @@ const defaults = {
   rename: { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0 } as Rule,
   record: {
     source: { kind: 'screen', id: '' }, area: null, fps: 60, maxHeight: 0, quality: 1, hevc: false, cursor: true, sound: true, gameOnly: false,
-    mic: false, micDevice: '', micVolume: 100,
+    mic: false, micDevice: '', micVolume: 100, separate: true,
   } as Capture,
   /** Minimises Decant while it records. */
   recordHide: true,

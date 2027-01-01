@@ -1,0 +1,369 @@
+// What's being edited. Clips sit back to back on the main row, and everything else has a place in time.
+// Nothing here touches a file: the engine gets a list of pieces at the end (src-tauri/src/edit.rs).
+import { api, type Area, type Word, type Work } from '../lib/api'
+import { say } from '../lib/app.svelte'
+import { settings } from '../lib/settings.svelte'
+import { open, type Keep, type Source } from './source.svelte'
+
+export const SHAPES = { whole: 'None', free: 'Free', '16:9': '16:9 (landscape)', '9:16': '9:16 (vertical)', '1:1': '1:1 (square)', '4:5': '4:5 (portrait)' } as const
+export type Shape = keyof typeof SHAPES
+/** `start` and `end` are seconds into the file. */
+export type Clip = { id: number; path: string; start: number; end: number; gain: number; shape: Shape; crop: Area | null }
+/** A sound with a place of its own, `at` seconds into the edit. */
+export type Extra = { id: number; path: string; track: number; start: number; end: number; at: number; gain: number }
+export type Lane = { id: number; name: string; gain: number; mute: boolean; duck: boolean; keep: Keep; items: Extra[] }
+/** One of the audio tracks that belong to the clips. */
+export type Row = { gain: number; mute: boolean; keep: Keep }
+type Data = { clips: Clip[]; rows: Row[]; lanes: Lane[]; captions: boolean }
+/** A piece of sound, worked out: what to play, from when to when, where and how loud. */
+export type Piece = { key: string; source: Source; track: number; keep: Keep; start: number; end: number; at: number; gain: number }
+/** A row of them, as shown, heard and exported. */
+export type Track = { key: string; name: string; row: Row | Lane; lane: Lane | null; pieces: Piece[] }
+export type Line = { from: number; to: number; words: Word[]; source: Source; first: number }
+
+const SHORT = 0.05
+let next = 1
+
+/** Width over height a chosen shape must keep, if any. */
+export const ratioOf = (s: Shape) => { const [a, b] = s.split(':').map(Number); return b ? a / b : null }
+/** The box a shape starts with, on a picture this big. */
+export function boxFor(s: Shape, w: number, h: number, was: Area | null): Area | null {
+  const ratio = ratioOf(s)
+  if (s === 'whole') return null
+  if (!ratio) return was ?? { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }
+  // The biggest box of that shape, in the middle.
+  const k = (ratio * h) / w, bw = Math.min(1, k), bh = Math.min(1, 1 / k)
+  return { x: (1 - bw) / 2, y: (1 - bh) / 2, w: bw, h: bh }
+}
+
+export class Edit {
+  kind: 'video' | 'sound' = 'video'
+  #data = $state<Data>({ clips: [], rows: [], lanes: [], captions: false })
+  sources = $state.raw<Record<string, Source>>({})
+  /** Where the marker is, in seconds into the edit. */
+  now = $state(0)
+  playing = $state(false)
+  chosen = $state<number | null>(null)
+  /** The track whose settings are shown, by key. */
+  row = $state('')
+  /** The cutting tool is in hand. */
+  cutting = $state(false)
+  /** How loud stretches were found to be, for the automatic volume. */
+  levels = $state.raw<Record<string, number>>({})
+  /** Something slow is being worked out: what, how far along, and how to stop it. */
+  busy = $state<{ id: string; text: string; progress: number | null } | null>(null)
+  #past = $state.raw<string[]>([])
+  #future = $state.raw<string[]>([])
+  #held = false
+  constructor(kind: 'video' | 'sound') { this.kind = kind }
+
+  get clips() { return this.#data.clips }
+  get lanes() { return this.#data.lanes }
+  get empty() { return !this.#data.clips.length }
+  get captions() { return this.#data.captions }
+  set captions(on: boolean) { this.#data.captions = on }
+  source(path: string) { return this.sources[path] }
+  /** Brings everything to one loudness. Each page remembers its own choice. */
+  get even() { return this.kind === 'video' ? settings.evenVideo : settings.sound.even }
+  set even(on: boolean) { if (this.kind === 'video') settings.evenVideo = on; else settings.sound.even = on }
+
+  /** Where each clip starts. */
+  starts = $derived.by(() => { let at = 0; return this.#data.clips.map((c) => { const s = at; at += c.end - c.start; return s }) })
+  /** How long the clips are together. */
+  main = $derived(this.#data.clips.reduce((a, c) => a + c.end - c.start, 0))
+  /** A video is as long as its picture. Sound goes on for as long as anything can be heard. */
+  length = $derived(this.kind === 'video' ? this.main : Math.max(this.main, ...this.#data.lanes.flatMap((l) => l.items.map((i) => i.at + i.end - i.start))))
+  /** As far as the timeline has to reach. */
+  reach = $derived(Math.max(this.length, ...this.#data.lanes.flatMap((l) => l.items.map((i) => i.at + i.end - i.start))))
+  /** The clip under the marker. At the very end, that's still the last one. */
+  here = $derived.by(() => {
+    const d = this.#data.clips
+    if (!d.length) return null
+    let i = this.starts.findLastIndex((s) => s <= this.now + 1e-6)
+    i = Math.max(0, i)
+    return { clip: d[i], index: i, at: this.starts[i], source: this.sources[d[i].path] }
+  })
+  pick = $derived.by(() => {
+    const clip = this.#data.clips.find((c) => c.id === this.chosen)
+    if (clip) return { clip, extra: null, lane: null, piece: clip, source: this.sources[clip.path] }
+    for (const lane of this.#data.lanes) { const extra = lane.items.find((i) => i.id === this.chosen); if (extra) return { clip: null, extra, lane, piece: extra, source: this.sources[extra.path] } }
+    return null
+  })
+
+  tracks = $derived.by((): Track[] => {
+    const d = this.#data
+    const wide = Math.max(0, ...d.clips.map((c) => this.sources[c.path]?.tracks.length ?? 0))
+    const own = Array.from({ length: wide }, (_, r): Track => {
+      const row = d.rows[r] ?? { gain: 0, mute: false, keep: 'all' }
+      const names = new Set(d.clips.map((c) => this.sources[c.path]?.tracks[r]?.name).filter(Boolean))
+      return {
+        key: `row ${r}`, row, lane: null,
+        name: names.size === 1 && wide > 1 ? [...names][0]! : wide > 1 ? `Audio ${r + 1}` : 'Audio',
+        pieces: d.clips.flatMap((c, i) => {
+          const source = this.sources[c.path], t = source?.tracks[r]
+          return t ? [{ key: `${c.id} ${r}`, source, track: t.index, keep: row.keep, start: c.start, end: c.end, at: this.starts[i], gain: c.gain + row.gain + this.#lift(c.path, t.index, c) }] : []
+        }),
+      }
+    })
+    return [...own, ...d.lanes.map((l): Track => ({
+      key: `lane ${l.id}`, row: l, lane: l, name: l.name,
+      pieces: l.items.map((i) => ({ key: `${i.id}`, source: this.sources[i.path], track: i.track, keep: l.keep, start: i.start, end: i.end, at: i.at, gain: i.gain + l.gain + this.#lift(i.path, i.track, i) })),
+    }))]
+  })
+  #lift(path: string, track: number, p: { start: number; end: number }) { return this.even ? (this.levels[levelKey(path, track, p)] ?? 0) : 0 }
+  /** Measures what hasn't been yet. Called whenever the pieces change while the automatic volume is on. */
+  measure() {
+    const all = [...this.#data.clips.flatMap((c) => (this.sources[c.path]?.tracks ?? []).map((t) => [c.path, t.index, c] as const)), ...this.#data.lanes.flatMap((l) => l.items.map((i) => [i.path, i.track, i] as const))]
+    for (const [path, track, p] of all) {
+      const key = levelKey(path, track, p)
+      if (key in this.levels || asked.has(key)) continue
+      asked.add(key)
+      api.soundLevel(path, track, p.start, p.end).then((v) => (this.levels = { ...this.levels, [key]: Math.round(v * 2) / 2 }), () => asked.delete(key))
+    }
+  }
+
+  // ---------------------------------------------------------------- captions
+
+  /** What's said in the edit as it is now: words in parts that were cut out are gone. */
+  lines = $derived.by((): Line[] => {
+    const out: Line[] = []
+    this.#data.clips.forEach((c, i) => {
+      const source = this.sources[c.path], shift = this.starts[i] - c.start
+      let said: { w: Word; n: number }[] = []
+      const end = () => { if (said.length) out.push(...share(said).map((l) => ({ from: l[0].w.from, to: l.at(-1)!.w.to, words: l.map((x) => x.w), source, first: l[0].n }))); said = [] }
+      source?.words?.forEach((w, n) => {
+        const mid = (w.from + w.to) / 2
+        if (mid < c.start || mid >= c.end) return end()
+        const last = said.at(-1)?.w, from = Math.max(w.from, c.start) + shift
+        // A pause or the end of a sentence always starts a new line.
+        if (last && (from - last.to > 0.6 || /[.!?…。！？]$/.test(last.text))) end()
+        said.push({ w: { ...w, from, to: Math.min(w.to, c.end) + shift }, n })
+      })
+      end()
+    })
+    return out
+  })
+  heard = $derived(this.#data.clips.some((c) => this.sources[c.path]?.words))
+  /** Changes what a line says. The new words share its time by how long they are. */
+  rewrite(line: Line, text: string) {
+    const words = line.source.words
+    if (!words) return
+    const old = words.slice(line.first, line.first + line.words.length)
+    const fresh = text.trim().split(/\s+/).filter(Boolean)
+    const from = old[0].from, all = fresh.reduce((a, w) => a + w.length + 1, 0), long = old.at(-1)!.to - from
+    let at = from
+    line.source.words = [...words.slice(0, line.first), ...fresh.map((w) => { const a = at; at += (long * (w.length + 1)) / all; return { from: a, to: at, text: w } }), ...words.slice(line.first + old.length)]
+  }
+  async listen() {
+    for (const path of new Set(this.#data.clips.map((c) => c.path))) {
+      const s = this.sources[path]
+      if (s.words || !s.info.tracks.length) continue
+      // The microphone, when it has a track to itself: that's where the voice is clearest.
+      const mic = s.tracks.find((t) => t.name === 'Microphone')
+      const found = await this.#slow('Transcribing', (id) => api.hearWords(id, path, mic?.index ?? 0, settings.speech))
+      if (!found) return false
+      s.words = found
+    }
+    return true
+  }
+  /** Takes the voice out of a track, or puts it back. */
+  async keep(track: Track, keep: Keep) {
+    if (keep !== 'all') for (const p of track.pieces) {
+      const key = `${p.track} ${keep}`
+      if (p.source.split[key]) continue
+      const made = await this.#slow(keep === 'voice' ? 'Keeping only vocals' : 'Removing vocals', (id) => api.splitVocals(id, p.source.path, p.track, keep === 'voice'))
+      if (!made) return
+      p.source.split = { ...p.source.split, [key]: made }
+    }
+    this.do(() => { this.#own(track).keep = keep })
+  }
+  /** The row's own settings, made the first time something about it changes. */
+  #own(track: Track) {
+    if (track.lane) return this.#data.lanes.find((l) => l.id === track.lane!.id)!
+    const r = Number(track.key.slice(4))
+    while (this.#data.rows.length <= r) this.#data.rows.push({ gain: 0, mute: false, keep: 'all' })
+    return this.#data.rows[r]
+  }
+  tune(track: Track, to: Partial<Row & Lane>) { Object.assign(this.#own(track), to) }
+  async #slow<T>(text: string, run: (id: string) => Promise<T>): Promise<T | null> {
+    const id = `edit${next++}`
+    this.busy = { id, text, progress: null }
+    try { return await run(id) } catch (e) { if (String(e) !== 'cancelled' && this.busy) say(String(e), true); return null } finally { this.busy = null }
+  }
+  stop() { if (this.busy) { api.cancelJob(this.busy.id); this.busy = null } }
+
+  // ---------------------------------------------------------------- changing it
+
+  #keep() { return JSON.stringify($state.snapshot(this.#data)) }
+  /** Makes a change that can be taken back. */
+  do(change: () => void) {
+    if (!this.#held) { this.#past = [...this.#past.slice(-99), this.#keep()]; this.#future = [] }
+    change()
+    this.now = Math.min(this.now, this.length)
+  }
+  /** Everything until `release` is one change, however many steps it takes. Used while dragging. */
+  hold() { if (!this.#held) { this.#past = [...this.#past.slice(-99), this.#keep()]; this.#future = []; this.#held = true } }
+  release() {
+    this.#held = false
+    // Picking something up and putting it back isn't a change.
+    if (this.#past.at(-1) === this.#keep()) this.#past = this.#past.slice(0, -1)
+  }
+  get canUndo() { return this.#past.length > 0 }
+  get canRedo() { return this.#future.length > 0 }
+  #step(from: 'past' | 'future') {
+    const list = from === 'past' ? this.#past : this.#future, to = list.at(-1)
+    if (!to) return
+    const was = this.#keep()
+    if (from === 'past') { this.#past = list.slice(0, -1); this.#future = [...this.#future, was] } else { this.#future = list.slice(0, -1); this.#past = [...this.#past, was] }
+    this.#data = JSON.parse(to)
+    this.now = Math.min(this.now, this.length)
+  }
+  undo() { this.#step('past') }
+  redo() { this.#step('future') }
+
+  /** `join` puts files after the last clip, `track` puts their sound on a track of its own, at the marker. */
+  async add(files: { path: string; name: string }[], how: 'join' | 'track' = 'join') {
+    const good: Source[] = []
+    for (const f of files) {
+      try {
+        const s = await open(f.path, f.name)
+        if (!s.info.tracks.length && (how === 'track' || this.kind === 'sound')) throw `${f.name} has no audio track.`
+        good.push(s)
+      } catch (e) { say(String(e), true) }
+    }
+    if (!good.length) return
+    if (this.kind === 'video' && this.empty && !good.some((s) => s.video && how === 'join')) return say('Add a video first. Then you can drop sounds onto it.', true)
+    this.sources = { ...this.sources, ...Object.fromEntries(good.map((s) => [s.path, s])) }
+    this.do(() => {
+      for (const s of good) {
+        const apart = how === 'track' || (this.kind === 'video' && !s.video)
+        const long = s.info.duration
+        if (!apart) {
+          const c: Clip = { id: next++, path: s.path, start: 0, end: long, gain: 0, shape: 'whole', crop: null }
+          this.#data.clips.push(c)
+          this.chosen = c.id
+          continue
+        }
+        const at = this.now >= this.length - 0.1 ? 0 : this.now
+        const i: Extra = { id: next++, path: s.path, track: s.tracks[0].index, start: 0, end: long, at, gain: 0 }
+        // A free stretch on a track that's there already, or a new one.
+        const lane = this.#data.lanes.find((l) => l.name === s.name.replace(/\.[^.]+$/, '') && free(l, i))
+        if (lane) lane.items.push(i)
+        else this.#data.lanes.push({ id: next++, name: s.name.replace(/\.[^.]+$/, ''), gain: 0, mute: false, duck: false, keep: 'all', items: [i] })
+        this.chosen = i.id
+      }
+    })
+  }
+  /** Cuts whatever is at this moment in two: one sound, or the clip with everything that belongs to it. */
+  split(t = this.now, id: number | null = this.pick?.extra && inside(this.pick.extra, t) ? this.chosen : null) {
+    const lane = this.#data.lanes.find((l) => l.items.some((i) => i.id === id))
+    const e = lane?.items.find((i) => i.id === id)
+    if (lane && e) {
+      if (!inside(e, t)) return
+      const cut = e.start + t - e.at
+      this.do(() => { const b = { ...e, id: next++, start: cut, at: t }; lane.items.push(b); e.end = cut; this.chosen = b.id })
+      return
+    }
+    const i = this.#data.clips.findIndex((c, n) => t > this.starts[n] + SHORT && t < this.starts[n] + c.end - c.start - SHORT)
+    if (i < 0) return
+    const c = this.#data.clips[i], cut = c.start + t - this.starts[i]
+    this.do(() => { const b: Clip = { ...$state.snapshot(c), id: next++, start: cut }; this.#data.clips.splice(i + 1, 0, b); c.end = cut; this.chosen = b.id })
+  }
+  /** Takes a stretch out. Clips close up behind it, and sounds stay where they are. */
+  cutOut(from: number, to: number, id: number | null = null) {
+    if (to - from < SHORT) return
+    this.do(() => {
+      const lane = this.#data.lanes.find((l) => l.items.some((i) => i.id === id))
+      if (lane) {
+        lane.items = lane.items.flatMap((i) => {
+          if (i.id !== id) return [i]
+          const end = i.at + i.end - i.start
+          return [{ ...i, end: i.start + Math.max(0, Math.min(from, end) - i.at) }, { ...i, id: next++, start: i.start + Math.max(0, to - i.at), at: Math.max(to, i.at) }].filter((p) => p.end - p.start > SHORT)
+        })
+        if (!lane.items.length) this.#data.lanes = this.#data.lanes.filter((l) => l !== lane)
+        return
+      }
+      const starts = this.starts
+      this.#data.clips = this.#data.clips.flatMap((c, n) => {
+        const a = starts[n], b = a + c.end - c.start
+        if (to <= a || from >= b) return [c]
+        return [{ ...c, end: c.start + Math.max(0, from - a) }, { ...c, id: next++, start: c.start + Math.min(b, to) - a }].filter((p) => p.end - p.start > SHORT)
+      })
+    })
+    this.now = Math.min(from, this.length)
+  }
+  remove(id = this.chosen) {
+    if (id === null) return
+    this.do(() => {
+      const i = this.#data.clips.findIndex((c) => c.id === id)
+      if (i >= 0) { this.#data.clips.splice(i, 1); this.chosen = this.#data.clips[Math.min(i, this.#data.clips.length - 1)]?.id ?? null; return }
+      for (const l of this.#data.lanes) l.items = l.items.filter((x) => x.id !== id)
+      this.#data.lanes = this.#data.lanes.filter((l) => l.items.length)
+      this.chosen = null
+    })
+  }
+  drop(lane: Lane) { this.do(() => (this.#data.lanes = this.#data.lanes.filter((l) => l.id !== lane.id))) }
+  move(id: number, to: number) {
+    const from = this.#data.clips.findIndex((c) => c.id === id)
+    if (from < 0 || to === from || to < 0 || to >= this.#data.clips.length) return
+    const [c] = this.#data.clips.splice(from, 1)
+    this.#data.clips.splice(to, 0, c)
+  }
+  /** Moves a sound in time, as far as its neighbours allow. */
+  slide(e: Extra, at: number) {
+    const lane = this.#data.lanes.find((l) => l.items.includes(e))
+    if (lane && free(lane, { ...e, at: Math.max(0, at) })) e.at = Math.max(0, at)
+  }
+  trim(p: Clip | Extra, side: 'start' | 'end', t: number) {
+    const long = this.sources[p.path].info.duration, was = p.start
+    if (side === 'start') {
+      p.start = Math.min(Math.max(0, t, 'at' in p ? p.start - p.at : 0), p.end - 0.1)
+      // A sound's other end stays put.
+      if ('at' in p) p.at += p.start - was
+    } else p.end = Math.max(Math.min(long, t), p.start + 0.1)
+  }
+  clear() { this.playing = false; this.do(() => (this.#data = { clips: [], rows: [], lanes: [], captions: false })); this.now = 0; this.chosen = null }
+
+  // ---------------------------------------------------------------- making it
+
+  get plain() {
+    const [c] = this.#data.clips
+    return this.#data.clips.length === 1 && !this.#data.lanes.length && !c.crop && !c.gain && this.#data.rows.every((r) => !r.gain && !r.mute && r.keep === 'all') && !(this.captions && this.lines.length) && !this.even
+      && !(this.kind === 'sound' && (settings.sound.fadeIn || settings.sound.fadeOut))
+  }
+  get untouched() { const [c] = this.#data.clips; return this.plain && c.end - c.start > this.sources[c.path].info.duration - 0.05 }
+  work(fit: Extract<Work, { kind: 'compress' }>['options'] | null): Work {
+    const s = settings.sound, name = this.sources[this.#data.clips[0].path].name.replace(/\.[^.]+$/, ''), video = this.kind === 'video'
+    return { kind: 'edit', fit, edit: {
+      clips: video ? this.#data.clips.map((c) => ({ src: c.path, start: c.start, end: c.end, crop: c.crop })) : [],
+      rows: this.tracks.filter((t) => !t.row.mute).map((t) => ({ duck: t.lane?.duck ?? false, pieces: t.pieces.map((p) => { const [src, track] = p.source.from(p.track, p.keep); return { src, track, start: p.start, end: p.end, at: p.at, gain: p.gain } }) })),
+      length: this.length, fadeIn: video ? 0 : s.fadeIn, fadeOut: video ? 0 : s.fadeOut, even: this.even,
+      captions: video && this.captions ? this.lines.map((l) => l.words.map((w, i) => ({ ...w, text: w.text + (i < l.words.length - 1 ? gap(w.text, l.words[i + 1].text) : '') }))) : [],
+      target: video ? 'mp4' : s.target, name: `${name} (${this.plain ? 'trimmed' : 'edited'})`, gpu: settings.compress.gpu, fast: video && settings.fastTrim && this.plain && !fit,
+    } }
+  }
+}
+
+const asked = new Set<string>()
+/** Divides a sentence into lines of about the same length, each short enough to read at a glance, so no word is left alone at the end. */
+function share<T extends { w: Word }>(said: T[]): T[][] {
+  const long = (l: T[]) => l.reduce((a, x) => a + x.w.text.length * (TIGHT.test(x.w.text) ? 2 : 1) + 1, 0)
+  const all = long(said), count = Math.ceil(all / 34), out: T[][] = [[]]
+  let done = 0
+  for (const x of said) {
+    const one = long([x])
+    if (out.length < count && out.at(-1)!.length && done + one / 2 > (all * out.length) / count) out.push([])
+    out.at(-1)!.push(x)
+    done += one
+  }
+  return out
+}
+const levelKey = (path: string, track: number, p: { start: number; end: number }) => `${path}|${track}|${p.start.toFixed(1)}|${p.end.toFixed(1)}`
+const inside = (e: Extra, t: number) => t > e.at + SHORT && t < e.at + e.end - e.start - SHORT
+const free = (l: Lane, e: Extra) => l.items.every((i) => i.id === e.id || e.at >= i.at + i.end - i.start - 1e-3 || i.at >= e.at + e.end - e.start - 1e-3)
+/** Chinese, Japanese and Thai don't put spaces between words. */
+const TIGHT = /[\u0e00-\u0e7f\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/
+export const gap = (a: string, b: string) => (TIGHT.test(a.slice(-1)) || TIGHT.test(b[0] ?? '') ? '' : ' ')
+
+export const cut = new Edit('video')
+export const mix = new Edit('sound')

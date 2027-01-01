@@ -1,0 +1,312 @@
+<script lang="ts">
+  // Edit video and Edit audio are this same page. One has a picture where the other has a big set of bars.
+  import { open as choose } from '@tauri-apps/plugin-dialog'
+  import { onDestroy, onMount } from 'svelte'
+  import { t } from '../lang/index.svelte'
+  import { api, precise } from '../lib/api'
+  import { app, Job, queue, say, show } from '../lib/app.svelte'
+  import Brand from '../lib/Brand.svelte'
+  import CropBox from '../lib/CropBox.svelte'
+  import Drop from '../lib/Drop.svelte'
+  import Page from '../lib/Page.svelte'
+  import Row from '../lib/Row.svelte'
+  import Rows from '../lib/Rows.svelte'
+  import SaveTo from '../lib/SaveTo.svelte'
+  import { compressWith, settings } from '../lib/settings.svelte'
+  import TimeBox from '../lib/TimeBox.svelte'
+  import { Captions, LoaderCircle, Minimize2, Music, Pause, Play, Plus, Redo2, Scissors, SquareSplitHorizontal, Trash2, Undo2, ZoomIn, ZoomOut } from '../look/icons'
+  import Bars from './Bars.svelte'
+  import { boxFor, gap, ratioOf, SHAPES, type Edit, type Shape } from './edit.svelte'
+  import { Player } from './player.svelte'
+  import type { Keep } from './source.svelte'
+  import Timeline from './Timeline.svelte'
+  import Voices from './Voices.svelte'
+  let { edit }: { edit: Edit } = $props()
+
+  // svelte-ignore state_referenced_locally
+  const video = edit.kind === 'video'
+  const o = $derived(settings.sound)
+  const jobs = $derived(queue.of(edit.kind))
+  let drop = $state<Drop>()
+  let line = $state<Timeline>()
+  let screen = $state<HTMLElement>()
+  let stage = $state({ w: 0, h: 0 })
+  let voices = $state(false)
+  // svelte-ignore state_referenced_locally
+  const player = new Player(edit, () => screen)
+  onMount(() => { screen?.append(...player.picture.slots.map((s) => s.el)) })
+  onDestroy(() => player.end())
+
+  const here = $derived(edit.here)
+  /** The picture's size on screen, fitted inside the stage. */
+  const fit = $derived.by(() => {
+    const i = here?.source?.info
+    if (!i?.width) return { w: 0, h: 0 }
+    const k = Math.min(stage.w / i.width, stage.h / i.height)
+    return { w: Math.round(i.width * k), h: Math.round(i.height * k) }
+  })
+  const pick = $derived(edit.pick)
+  const track = $derived(edit.tracks.find((x) => (pick?.lane ? x.lane?.id === pick.lane.id : x.key === edit.row)) ?? edit.tracks[0])
+  const discord = $derived(settings.presets.find((p) => /discord/i.test(p.name) && p.mode === 'size') ?? { mode: 'size' as const, mb: 20, quality: 50, hevc: false, maxHeight: 0 })
+
+  // Everything a track needs to be seen and heard is fetched as soon as it's on the timeline.
+  $effect(() => { for (const x of edit.tracks) for (const p of x.pieces) p.source?.want(p.track, p.keep) })
+  $effect(() => { if (edit.even) edit.measure() })
+  // While it's paused, whatever changes shows at once.
+  $effect(() => {
+    void edit.now; void edit.tracks; void edit.length
+    for (const x of edit.tracks) for (const p of x.pieces) void p.source?.urls
+    for (const c of edit.clips) { void edit.source(c.path)?.plays; void edit.source(c.path)?.url }
+    if (!edit.playing) player.sync(false)
+  })
+  // Still pictures, for videos the window can't play.
+  let still = $state('')
+  $effect(() => {
+    const h = here
+    if (!video || !h?.source || h.source.plays) return
+    const at = Math.min(h.clip.start + edit.now - h.at, h.source.info.duration - 0.1), path = h.clip.path
+    const wait = setTimeout(() => api.videoFrame(path, Math.max(0, at)).then((b) => { URL.revokeObjectURL(still); still = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })) }, () => {}), edit.playing ? 0 : 90)
+    return () => clearTimeout(wait)
+  })
+  onDestroy(() => URL.revokeObjectURL(still))
+
+  // ---------------------------------------------------------------- files coming in
+
+  /** Which half of the page files are being held over. */
+  let half = $state<'join' | 'track'>('join')
+  let zones = $state<HTMLElement>()
+  $effect(() => {
+    if (!app.dragging || !zones) return
+    const r = zones.getBoundingClientRect()
+    half = app.pointer.x > r.left + r.width / 2 ? 'track' : 'join'
+  })
+  $effect(() => {
+    if (!app.incoming.length) return
+    const paths = app.incoming, how = edit.empty ? 'join' : half
+    app.incoming = []
+    half = 'join'
+    add(paths, how)
+  })
+  async function add(paths: string[], how: 'join' | 'track') {
+    const slow = setTimeout(() => say(video ? 'Opening video' : 'Opening audio'), 500)
+    try {
+      const files = await api.inspect(paths)
+      const good = files.filter((f) => f.kind === 'audio' || f.kind === 'video')
+      if (good.length < files.length || !files.length) say('Only audio and video files can be edited here.', true)
+      await edit.add(good, how)
+    } finally { clearTimeout(slow); if (app.toast?.text === 'Opening video' || app.toast?.text === 'Opening audio') app.toast = null }
+  }
+  const SOUNDS = $derived([...new Set([...(app.about?.sounds ?? ['mp3']), ...(app.about?.videos ?? ['mp4'])])])
+  async function addSound() {
+    const picked = await choose({ multiple: true, filters: [{ name: t('Supported files'), extensions: SOUNDS }] })
+    if (picked) add([picked].flat(), 'track')
+  }
+
+  // ---------------------------------------------------------------- making it
+
+  function make() {
+    player.pause()
+    const small = video && settings.fitDiscord
+    if (edit.untouched && !small) return say(video ? 'Nothing to export yet. Cut, crop or add something first.' : 'Nothing to export yet. Cut, fade or add something first.')
+    const first = edit.source(edit.clips[0].path).name.replace(/\.[^.]+$/, ''), more = edit.clips.length - 1
+    const job = new Job(edit.kind, more ? `${first} (+${more})` : first, { duration: edit.length, badge: small ? 'Discord' : undefined })
+    job.target = video ? 'mp4' : o.target
+    queue.add(job)
+    queue.start(job, edit.work(small ? compressWith(discord, settings.compress.gpu) : null), video ? settings.videoDir : settings.soundDir)
+  }
+  function setShape(s: Shape) {
+    const c = pick?.clip ?? here?.clip
+    if (!c) return
+    const i = edit.source(c.path).info
+    edit.do(() => { c.shape = s; c.crop = boxFor(s, i.width, i.height, c.crop) })
+  }
+  const clip = $derived(pick?.clip ?? here?.clip ?? null)
+
+  function keys(e: KeyboardEvent) {
+    if (edit.empty || e.altKey || (e.target as Element).closest('input:not([type=checkbox], [type=range]), textarea, dialog')) return
+    const key = e.key.toLowerCase(), on = !(e.target as Element).closest('select')
+    if (e.ctrlKey) {
+      if (key === 'z') { e.preventDefault(); if (e.shiftKey) edit.redo(); else edit.undo() }
+      if (key === 'y') { e.preventDefault(); edit.redo() }
+      return
+    }
+    if (key === ' ' && on && !(e.target as Element).closest('button, [type=checkbox]')) { e.preventDefault(); player.toggle() }
+    if (!on || (e.target as Element).closest('[type=range]')) return
+    const p = pick?.piece
+    const did = {
+      s: () => edit.split(), c: () => (edit.cutting = !edit.cutting), escape: () => (edit.cutting = false), delete: () => edit.remove(), backspace: () => edit.remove(),
+      arrowleft: () => (edit.now = Math.max(0, edit.now - (e.shiftKey ? 1 : 1 / 30))), arrowright: () => (edit.now = Math.min(edit.length, edit.now + (e.shiftKey ? 1 : 1 / 30))),
+      home: () => (edit.now = 0), end: () => (edit.now = edit.length), '+': () => line?.closer(1.4), '=': () => line?.closer(1.4), '-': () => line?.closer(0.7),
+      // The marker becomes the start or the end of whatever is chosen.
+      i: () => { if (p) { const at = pick.extra ? pick.extra.at : edit.starts[edit.clips.indexOf(pick.clip!)]; edit.do(() => edit.trim(p, 'start', p.start + edit.now - at)); if (pick.clip) edit.now = at } },
+      o: () => { if (p) { const at = pick.extra ? pick.extra.at : edit.starts[edit.clips.indexOf(pick.clip!)]; edit.do(() => edit.trim(p, 'end', p.start + edit.now - at)) } },
+    }[key]
+    if (did) { e.preventDefault(); did() }
+  }
+  const said = $derived(edit.captions && edit.heard ? edit.lines.find((l, i) => edit.now >= l.from && edit.now < Math.min(l.to + 0.35, edit.lines[i + 1]?.from ?? Infinity)) : undefined)
+  const letters = $derived(here?.source ? Math.min(fit.h * 0.058, fit.w * 0.07) : 0)
+  const KEEPS: [Keep, string][] = [['all', 'Everything'], ['music', 'Remove vocals'], ['voice', 'Only vocals']]
+</script>
+
+<svelte:window onkeydown={keys} />
+
+<Page title={video ? 'Edit video' : 'Edit audio'}>
+  {#snippet actions()}
+    {#if !edit.empty}
+      <button class="btn bare icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!edit.canUndo} onclick={() => edit.undo()}><Undo2 size={18} /></button>
+      <button class="btn bare icon" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!edit.canRedo} onclick={() => edit.redo()}><Redo2 size={18} /></button>
+      <button class="btn" onclick={() => drop?.browse()}><Plus size={17} /><span>{video ? 'Add clips' : 'Add files'}</span></button>
+    {/if}
+  {/snippet}
+
+  <div class={['desk', { hide: edit.empty }]}>
+    <div class={['view', { video }]}>
+      <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
+        {#if video}
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <div class="picture" style="width:{fit.w}px;height:{fit.h}px" onclick={() => player.toggle()}>
+            <div class={['screen', { off: here?.source && !here.source.plays }]} bind:this={screen}></div>
+            {#if here?.source && !here.source.plays && still}<img src={still} alt="" draggable="false" />{/if}
+            {#if here?.clip.crop && !edit.playing}<CropBox bind:area={here.clip.crop} w={fit.w} h={fit.h} ratio={ratioOf(here.clip.shape)} />
+            {:else if here?.clip.crop}{const a = $derived(here.clip.crop)}<i class="cropped" style="left:{a.x * 100}%;top:{a.y * 100}%;width:{a.w * 100}%;height:{a.h * 100}%"></i>{/if}
+            {#if said}
+              {#key said.from}<p class="said" style="font-size:{letters}px;top:{fit.h > fit.w ? 78 : 90}%">{#each said.words as w, i}<span class={{ lit: edit.now >= w.from }}>{w.text}</span>{said.words[i + 1] ? gap(w.text, said.words[i + 1].text) : ''}{/each}</p>{/key}
+            {/if}
+          </div>
+        {:else}
+          <div class="spectrum"><Bars {player} playing={edit.playing} mirrored /></div>
+          {#if said || (edit.heard && edit.lines.length)}<p class="lyric">{edit.lines.findLast((l) => l.from <= edit.now)?.words.map((w) => w.text).join(' ') ?? ''}</p>{/if}
+        {/if}
+      </div>
+      {#if voices}<Voices {edit} close={() => (voices = false)} />{/if}
+    </div>
+
+    <div class="tools">
+      <button class="btn pour icon play" aria-label={edit.playing ? 'Pause' : 'Play'} title="Play (Space)" onclick={() => player.toggle()}>{#if edit.playing}<Pause size={18} />{:else}<Play size={18} />{/if}</button>
+      <span class="num at">{precise(edit.now)}<small class="soft"> / {precise(edit.length)}</small></span>
+      {#if video}<div class="mini"><Bars {player} playing={edit.playing} /></div>{/if}
+      <div class="group">
+        <button class="btn" title="Split at the marker (S)" onclick={() => edit.split()}><SquareSplitHorizontal size={16} /><span>Split</span></button>
+        <button class="btn" title="Click the timeline to split it there. Drag across it to cut a part out. (C)" aria-pressed={edit.cutting} onclick={() => (edit.cutting = !edit.cutting)}><Scissors size={16} /><span>Cut tool</span></button>
+        <button class="btn icon" aria-label="Remove" title="Remove what’s selected (Delete)" disabled={edit.chosen === null} onclick={() => edit.remove()}><Trash2 size={16} /></button>
+      </div>
+      <div class="group end">
+        <button class="btn bare icon" aria-label="Zoom out" title="Zoom out (−)" onclick={() => line?.closer(0.7)}><ZoomOut size={17} /></button>
+        <button class="btn bare icon" aria-label="Zoom in" title="Zoom in (+ or Ctrl+scroll)" onclick={() => line?.closer(1.4)}><ZoomIn size={17} /></button>
+      </div>
+    </div>
+
+    <Timeline bind:this={line} {edit} {player} {addSound} />
+    {#if edit.cutting}<p class="tip soft">Click to split. Drag to cut a part out. Press Esc when you’re done.</p>{/if}
+
+    <div class="panel">
+      {#if pick}
+        {const p = $derived(pick.piece)}
+        {const at = $derived(pick.extra ? pick.extra.at : edit.starts[edit.clips.indexOf(pick.clip!)])}
+        <div class="group">
+          <b class="clip what" title={pick.source.name}>{pick.source.name}</b>
+          <TimeBox label="Start" value={p.start} title="Start at current position (I)" set={(v) => { edit.do(() => edit.trim(p, 'start', v)); edit.now = at }} />
+          <TimeBox label="End" value={p.end} title="End at current position (O)" set={(v) => edit.do(() => edit.trim(p, 'end', v))} />
+          {#if pick.source.info.tracks.length}<label>Volume<input type="range" min="-24" max="18" step="1" value={p.gain} onpointerdown={() => edit.hold()} oninput={(e) => (p.gain = +e.currentTarget.value)} onchange={() => edit.release()} style="--at:{((p.gain + 24) / 42) * 100}%" /><span class="num soft db">{p.gain > 0 ? '+' : ''}{p.gain} dB</span></label>{/if}
+        </div>
+      {/if}
+      {#if video && clip}<label class="crop">Crop<select value={clip.shape} onchange={(e) => setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>{/if}
+      {#if edit.tracks.length > 1}<i class="turn"></i>{/if}
+      {#if track}
+        {const r = $derived(track.row)}
+        <div class="group">
+          {#if edit.tracks.length > 1}<b class="clip what" title={track.name}><Music size={15} />{t(track.name)}</b>
+            <label>Track volume<input type="range" min="-24" max="18" step="1" value={r.gain} onpointerdown={() => edit.hold()} oninput={(e) => edit.tune(track!, { gain: +e.currentTarget.value })} onchange={() => edit.release()} style="--at:{((r.gain + 24) / 42) * 100}%" /><span class="num soft db">{r.gain > 0 ? '+' : ''}{r.gain} dB</span></label>{/if}
+          <label title="Separates voices from music in stereo songs, on this PC.">Vocals<select value={r.keep} disabled={!!edit.busy} onchange={async (e) => { const el = e.currentTarget; await edit.keep(track!, el.value as Keep); el.value = track?.row.keep ?? 'all' }}>{#each KEEPS as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>
+          {#if track.lane}<label title="Turns this track down whenever something is heard on the others.">Lower under voices<input class="switch" type="checkbox" role="switch" checked={track.lane.duck} onchange={(e) => { const on = e.currentTarget.checked; edit.do(() => edit.tune(track!, { duck: on })) }} /></label>
+            <button class="btn" onclick={() => edit.drop(track!.lane!)}><Trash2 size={15} />Remove track</button>{/if}
+        </div>
+      {/if}
+    </div>
+    <div class="panel">
+      <label title="Brings quiet and loud parts to the same loudness, and keeps peaks from distorting.">Auto volume<input class="switch" type="checkbox" role="switch" bind:checked={edit.even} /></label>
+      <button class="btn" aria-pressed={voices} onclick={() => (voices = !voices)}><Captions size={17} />{video ? 'Voices & captions' : 'Find voices'}</button>
+      {#if video}
+        {#if edit.plain && !settings.fitDiscord && !edit.untouched}<label title="Saves in seconds with no quality loss. The video may start up to a few seconds earlier than the point you chose.">Trim without re-encoding<input class="switch" type="checkbox" role="switch" bind:checked={settings.fastTrim} /></label>{/if}
+      {:else}
+        <label>Fade in<select bind:value={o.fadeIn}>{#each [0, 0.5, 1, 2, 3, 5, 10] as n}<option value={n}>{n ? `${n} s` : 'None'}</option>{/each}</select></label>
+        <label>Fade out<select bind:value={o.fadeOut}>{#each [0, 0.5, 1, 2, 3, 5, 10] as n}<option value={n}>{n ? `${n} s` : 'None'}</option>{/each}</select></label>
+        <label>Format<select bind:value={o.target}>{#each [['mp3', 'MP3'], ['m4a', 'M4A'], ['wav', 'WAV'], ['flac', 'FLAC'], ['ogg', 'OGG'], ['opus', 'Opus']] as [v, name]}<option value={v}>{name}</option>{/each}</select></label>
+      {/if}
+      {#if edit.busy && edit.busy.text !== 'Transcribing'}<span class="busy"><LoaderCircle size={17} class="spin" />{t(edit.busy.text)}{#if edit.busy.progress !== null}<b class="num">{Math.round(edit.busy.progress * 100)}%</b>{/if}<button class="link" onclick={() => edit.stop()}>Cancel</button></span>{/if}
+      <button class="link clear" onclick={() => { player.pause(); edit.clear() }}>Clear all</button>
+    </div>
+  </div>
+
+  {#if jobs.length}
+    <Rows {jobs}>
+      {#snippet row(job)}
+        <Row {job} label={job.target} retry={() => queue.again(job)}>
+          {#snippet more()}{#if video}<button class="btn" onclick={() => show('compress', job.outputs)}><Minimize2 size={15} /><span>Compress</span></button>{/if}{/snippet}
+        </Row>
+      {/snippet}
+    </Rows>
+  {/if}
+  <div class={['empty', { hide: !edit.empty }]}>
+    {#if video}<Drop bind:this={drop} set="video" title="Drop a video to edit" hint="Cut parts out, join clips, add music and captions. The original is kept." button="Choose videos" extensions={app.about?.videos ?? ['mp4']} />
+    {:else}<Drop bind:this={drop} set="sound" title="Drop audio to edit" hint="Cut, fade, join and mix several files. Drop a video to use its audio." button="Choose files" extensions={SOUNDS} />{/if}
+  </div>
+  {#snippet foot()}
+    {#if video}<SaveTo bind:dir={settings.videoDir} />{:else}<SaveTo bind:dir={settings.soundDir} />{/if}
+    {#if video}
+      <label class={['discord', { on: settings.fitDiscord }]} title="Exports one video that’s small enough for Discord’s free upload limit.">
+        <Brand of="discord" size={21} /><span><b>Fit for Discord</b><small class="num">Under {discord.mb} MB</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.fitDiscord} />
+      </label>
+    {/if}
+    <button class="btn pour big" disabled={edit.empty} onclick={make}>{video ? 'Export video' : 'Export audio'}</button>
+  {/snippet}
+</Page>
+
+{#if app.dragging && !edit.empty}
+  <div class="zones" bind:this={zones}>
+    <div class={{ on: half === 'join' }}><Plus size={26} /><b>{video ? 'Join at the end' : 'Join at the end'}</b><small>{video ? 'Plays after the last clip' : 'Plays after the last file'}</small></div>
+    <div class={{ on: half === 'track' }}><Music size={26} /><b>Add on its own track</b><small>Plays at the same time</small></div>
+  </div>
+{/if}
+
+<style>
+  .desk { display: flex; flex-direction: column; gap: 0.6em; flex: 1 0 auto; min-height: 100%; } .hide { display: none !important; }
+  .view { flex: 1 1 0; min-height: 15em; display: flex; gap: 0.6em; } .view:not(.video) { min-height: 9em; }
+  .stage { flex: 1; min-width: 0; position: relative; display: grid; place-items: center; overflow: hidden; border-radius: calc(var(--round) * 1.3); background: #0b0d0c; }
+  .view:not(.video) .stage { background: var(--surface); border: 1px solid var(--line); }
+  .picture { position: relative; overflow: clip; }
+  .screen { position: absolute; inset: 0; } .screen.off { visibility: hidden; }
+  .screen :global(video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .picture > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .cropped { position: absolute; box-shadow: 0 0 0 200vmax #0b0d0c; pointer-events: none; }
+  /* Looks as the finished video will: see script() in edit.rs. */
+  .said { position: absolute; left: 50%; translate: -50% -100%; width: max-content; max-width: 90%; margin: 0; text-align: center; white-space: pre-wrap; text-wrap: balance; pointer-events: none; color: #fff; line-height: 1.22; font-family: 'Segoe UI Variable Display', 'Segoe UI', var(--cjk), sans-serif; font-weight: 600;
+    text-shadow: 0 0 0.16em #000c, 0 0.05em 0.14em #000b; animation: say 0.15s ease-out; }
+  @keyframes say { from { opacity: 0; transform: translateY(30%); } }
+  .said span { opacity: 0.47; transition: opacity 0.11s; } .said span.lit { opacity: 1; }
+  .spectrum { position: absolute; inset: 1.4em 1.6em; }
+  .lyric { position: absolute; inset: auto 1em 0.9em; text-align: center; font: 600 1.15em/1.3 var(--display); text-shadow: 0 0 8px var(--surface), 0 0 3px var(--surface); pointer-events: none; }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 1em; }
+  .play { border-radius: 50%; width: 2.7em; min-height: 2.7em; }
+  .at { min-width: 9.4em; font: 600 1.15em/1 var(--display); } .at small { font: 500 0.8em/1 var(--ui); }
+  .mini { width: 9.5em; height: 2em; flex: 0 1 auto; min-width: 4em; }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 0.9em; min-width: 0; } .tools .group { gap: 0.4em; } .end { margin-left: auto; }
+  .tip { font-size: 0.92em; }
+  .panel { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7em 1.4em; padding: 0.75em 1em 0.9em; border-radius: calc(var(--round) * 1.3); background: var(--surface); border: 1px solid var(--line); }
+  .panel label { display: flex; align-items: center; gap: 0.55em; font-weight: 500; } .panel input[type='range'] { width: 7.5em; } .db { min-width: 3.7em; font-weight: 400; }
+  .what { display: flex; align-items: center; gap: 0.4em; max-width: 13em; font-weight: 650; }
+  .busy { display: flex; align-items: center; gap: 0.5em; } .busy :global(.spin) { animation: turn 1s linear infinite; } @keyframes turn { to { rotate: 360deg; } }
+  .turn { flex-basis: 100%; height: 0; margin-top: -0.7em; }
+  .clear { margin-left: auto; color: var(--soft); }
+  .empty { flex: 1; display: flex; min-height: 0; }
+  /* Discord's own colour, so it's recognised before it's read. */
+  .discord { display: flex; align-items: center; gap: 0.65em; flex: none; padding: 0.3em 0.7em 0.3em 0.75em; border-radius: calc(var(--round) * 0.8); transition: background 0.15s, color 0.15s; }
+  .discord span { display: grid; line-height: 1.2; } .discord b { font-weight: 600; } .discord small { opacity: 0.85; }
+  .discord:hover { background: color-mix(in oklch, #5865f2 18%, transparent); } .discord.on { background: #4752c4; color: #fff; }
+  .discord .switch:checked { background: #fff; box-shadow: none; } .discord .switch:checked::after { background: #4752c4; }
+  .zones { position: absolute; z-index: 22; inset: calc(var(--top) + 0.4em) 1.9em 1.6em 1.2em; display: grid; grid-template-columns: 1fr 1fr; gap: 0.8em; pointer-events: none; animation: say 0.15s ease-out; }
+  .zones div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35em; text-align: center; border-radius: calc(var(--round) * 1.6); border: 2px dashed color-mix(in oklch, var(--pour) 70%, var(--ink)); background: color-mix(in oklch, var(--bg) 88%, transparent); transition: background 0.15s, scale 0.2s var(--spring), color 0.1s; }
+  .zones .on { background: var(--pour); color: var(--on-pour); border-style: solid; border-color: transparent; scale: 1.01; } .zones b { font: 600 1.35em/1.2 var(--display); }
+  @media (width < 980px) { .discord small { display: none; } .mini { display: none; } }
+  @media (width < 860px) { .view { flex-direction: column; } .view :global(aside) { width: auto; max-height: 15em; } .tools .group .btn span { display: none; } }
+</style>

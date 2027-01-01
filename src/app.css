@@ -16,6 +16,8 @@
   --on-glass-soft: oklch(0.8 calc(0.03 * var(--c)) var(--h));
   --focus: oklch(0.45 calc(0.09 * var(--c) + 0.02) var(--h));
   --bad: #b3261e; --bad-bg: #fbe9e7; --good: #1d6b3f;
+  /* Loudness: room to spare, getting loud, at the peak. */
+  --calm: oklch(0.62 0.13 168); --warm: oklch(0.72 0.16 72); --hot: oklch(0.56 0.21 25);
   --shadow: 0 1px 2px oklch(0.2 0.02 var(--h) / 0.06), 0 8px 28px oklch(0.2 0.02 var(--h) / 0.14);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   /* Real damped springs. --spring is for short hops and small things, --settle for longer trips, where a big bounce would overshoot its track. */
@@ -50,6 +52,7 @@
   --glass: oklch(0.268 calc(0.054 * var(--c)) var(--h));
   --focus: oklch(0.82 calc(0.09 * var(--c) + 0.02) var(--h));
   --bad: #ff9d92; --bad-bg: #43211e; --good: #7fd6a2;
+  --calm: oklch(0.76 0.13 172); --warm: oklch(0.82 0.16 82); --hot: oklch(0.62 0.22 25);
   --shadow: 0 1px 2px #0005, 0 10px 32px #0007;
   --lg: oklch(0.27 calc(0.036 * var(--c)) var(--h) / 0.76);
   --lg-thick: oklch(0.262 calc(0.022 * var(--c)) var(--h) / 0.92);

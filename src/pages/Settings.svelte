@@ -13,7 +13,7 @@
   import SaveTo from '../lib/SaveTo.svelte'
   import Seg from '../lib/Seg.svelte'
   import { check, update as newer } from '../lib/updates.svelte'
-  import { autoTone, GLASSES, look, modeColours, OLEDS, paint, pourColour, theme, resetLook, settings, type Mode, type Tool } from '../lib/settings.svelte'
+  import { autoTone, GLASSES, look, modeColours, OLEDS, paint, pourColour, theme, tone, resetLook, settings, type Mode, type Tool } from '../lib/settings.svelte'
   import { TILE_IDS, TILES } from '../look/tiles'
 
   const SHORTCUTS = [['Ctrl 1–9', 'Switch tool'], ['Ctrl O', 'Choose files'], ['Ctrl V', 'Paste files or a link'], ['Ctrl S', 'Save PDF'], ['Ctrl ,', 'Open settings'], ['F11', 'Full screen']]
@@ -100,7 +100,7 @@
             </button>
           {/each}
         </div>
-        <small class="soft">{t(LOOKS[settings.look].about)}. {settings.look === 'glow' && document.documentElement.dataset.mode === 'light' ? 'Looks best in Dark or Onyx.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
+        <small class="soft">{t(LOOKS[settings.look].about)}. {settings.look === 'glow' && tone() === 'light' ? 'Looks best in Dark or Onyx.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
       </fieldset>
       <fieldset>
         <legend>Mode</legend>
@@ -134,7 +134,7 @@
         <legend>Accent colour</legend>
         <div class="pours glide ring">
           {#each pours as [c, name]}
-            <button class={['dot', { here: picked === c }]} style="background:{c}" aria-label={t(name)} title={t(name)} aria-pressed={picked === c} onclick={() => spread(() => (settings.pour = c === theme().pour ? null : c))}>{#if picked === c}<Check size={16} color="#17120a" strokeWidth={3} />{/if}</button>
+            <button class={['dot', { here: picked === c }]} style="background:{c}" aria-label={t(name)} title={t(name)} aria-pressed={picked === c} onclick={() => spread(() => (settings.pour = c === theme().pour ? null : c))}>{#if picked === c}<Check size={16} color="var(--on-pour)" strokeWidth={3} />{/if}</button>
           {/each}
           <label class="custom" title="Custom colour"><input class={{ here: !pours.some(([c]) => c === picked) }} type="color" aria-label="Custom colour" value={picked} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
         </div>

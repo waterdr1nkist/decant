@@ -7,6 +7,7 @@
   import { api } from './lib/api'
   import { t } from './lang/index.svelte'
   import { app, Job, NAMES, queue, loaded, say } from './lib/app.svelte'
+  import { cut, mix } from './edit/edit.svelte'
   import Ask from './lib/Ask.svelte'
   import { knock, still } from './lib/feel'
   import Flood from './lib/Flood.svelte'
@@ -294,7 +295,7 @@
     {:else if app.view === 'settings'}<Settings />{/if}
     <!-- Stays alive so an open document isn't lost when switching tools. -->
     <div class="keep" hidden={app.view !== 'pdf'}><Pdf /></div>
-    {#if app.dragging}<Flood text={t(doing)!} />{/if}
+    {#if app.dragging && !(app.view === 'video' && !cut.empty) && !(app.view === 'sound' && !mix.empty)}<Flood text={t(doing)!} />{/if}
   </main>
 </div>
 

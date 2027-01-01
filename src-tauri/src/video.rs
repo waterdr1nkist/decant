@@ -52,9 +52,9 @@ pub fn frame(src: &Path, at: f64) -> Res<Vec<u8>> {
     jpeg(Args::default().s(&format!("-ss {:.3}", at.max(0.0))).input(src).s("-vf").one(format!("scale='min(1280,iw)':-2{}", media::to_sdr(&info))))
 }
 
-/// Ten frames side by side, to show what's where along the timeline.
+/// Sixteen frames side by side, to show what's where along the timeline.
 pub fn strip(src: &Path, seconds: f64) -> Res<Vec<u8>> {
-    const N: usize = 10;
+    const N: usize = 16;
     let info = media::probe(src)?;
     let mut args = Args::default();
     let (mut graph, mut pads) = (String::new(), String::new());

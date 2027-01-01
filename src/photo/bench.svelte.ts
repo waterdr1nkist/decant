@@ -2,7 +2,7 @@ import { listen } from '@tauri-apps/api/event'
 import { api, picture, type Area, type JobUpdate } from '../lib/api'
 import { say } from '../lib/app.svelte'
 import { Reel } from '../lib/reel.svelte'
-import { boxFor, type Shape } from '../video/cut.svelte'
+import { boxFor, type Shape } from '../edit/edit.svelte'
 
 let next = 1
 export class Photo {

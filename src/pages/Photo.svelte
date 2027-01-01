@@ -14,7 +14,7 @@
   import Thumb from '../lib/Thumb.svelte'
   import { bench, type Photo } from '../photo/bench.svelte'
   import { draw } from '../photo/draw'
-  import { ratioOf, SHAPES, type Shape } from '../video/cut.svelte'
+  import { ratioOf, SHAPES, type Shape } from '../edit/edit.svelte'
 
   const PLACES = [['br', 'Bottom right'], ['bl', 'Bottom left'], ['b', 'Bottom'], ['c', 'Centre'], ['tl', 'Top left'], ['tr', 'Top right'], ['t', 'Top'], ['tile', 'Tile']]
   const o = $derived(settings.photo)

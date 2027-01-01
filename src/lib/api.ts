@@ -8,9 +8,11 @@ export type Work =
   | { kind: 'compress'; src: string; options: { targetMb: number | null; quality: number; hevc: boolean; maxHeight: number | null; gpu: boolean } }
   | { kind: 'download'; options: { url: string; audio: string | null; maxHeight: number | null; subtitles: boolean; part: [number, number] | null } }
   | { kind: 'album'; srcs: string[] }
-  | { kind: 'video'; clips: { src: string; start: number; end: number; crop: Area | null }[]; gpu: boolean; fast: boolean }
+  | { kind: 'edit'; fit: Extract<Work, { kind: 'compress' }>['options'] | null; edit: {
+      clips: { src: string; start: number; end: number; crop: Area | null }[]
+      rows: { duck: boolean; pieces: { src: string; track: number; start: number; end: number; at: number; gain: number }[] }[]
+      length: number; fadeIn: number; fadeOut: number; even: boolean; captions: Word[][]; target: string; name: string; gpu: boolean; fast: boolean } }
   | { kind: 'photo'; src: string; edit: PhotoEdit }
-  | { kind: 'sound'; mix: { pieces: { src: string; start: number; end: number; gain: number }[]; fadeIn: number; fadeOut: number; even: boolean; target: string } }
   | { kind: 'clean'; src: string }
   | { kind: 'update' }
 export type Mark = { text: string; place: string; size: number; strength: number }
@@ -21,7 +23,7 @@ export type Rule = { pattern: string; find: string; replace: string; case: '' | 
 export type NewName = { from: string; to: string; problem: string | null }
 export type Source = { kind: 'screen'; id: string } | { kind: 'window'; id: number }
 export type Sources = { screens: { id: string; name: string; w: number; h: number; main: boolean }[]; windows: { id: number; title: string; app: string }[]; mics: [string, string][] }
-export type Capture = { source: Source; area: Area | null; fps: number; maxHeight: number; quality: number; hevc: boolean; cursor: boolean; sound: boolean; gameOnly: boolean; mic: boolean; micDevice: string; micVolume: number }
+export type Capture = { source: Source; area: Area | null; fps: number; maxHeight: number; quality: number; hevc: boolean; cursor: boolean; sound: boolean; gameOnly: boolean; mic: boolean; micDevice: string; micVolume: number; separate: boolean }
 /** Seconds recorded so far, and how many seconds a clip holds. null is off. */
 export type Recorder = { recording: number | null; paused: boolean; clips: number | null }
 export type JobUpdate =
@@ -44,7 +46,9 @@ export type Item =
 export type Doc = { path: string; name: string; pages: { key: number; w: number; h: number }[]; canUndo: boolean; canRedo: boolean; dirty: boolean; locked: boolean; signed: boolean }
 /** One place the searched text is, which can run over several lines. */
 export type Hit = { page: number; areas: Area[] }
-export type MediaInfo = { duration: number; width: number; height: number; fps: number; video: string; audio: string }
+export type MediaInfo = { duration: number; width: number; height: number; fps: number; video: string; audio: string; /** What each audio track is called, if it has a name. */ tracks: string[] }
+/** Something that's said, in seconds. */
+export type Word = { from: number; to: number; text: string }
 export type SpeechModel = { id: 'fast' | 'accurate'; mb: number; ready: boolean }
 export type Edit = { op: string; [k: string]: unknown }
 
@@ -94,7 +98,14 @@ export const api = {
   photoPreview: (id: string, path: string, cut: boolean) => invoke<ArrayBuffer>('photo_preview', { id, path, cut }),
   removerReady: () => invoke<boolean>('remover_ready'),
   forgetRemover: () => invoke('forget_remover'),
-  soundWave: (path: string, seconds: number) => invoke<ArrayBuffer>('sound_wave', { path, seconds }),
+  soundWave: (path: string, track: number, seconds: number) => invoke<ArrayBuffer>('sound_wave', { path, track, seconds }),
+  /** The decibels that bring a stretch to the usual loudness. */
+  soundLevel: (path: string, track: number, start: number, end: number) => invoke<number>('sound_level', { path, track, start, end }),
+  /** These three can take a while. `id` is what progress is reported under, and what cancelJob stops. */
+  soundTrack: (id: string, path: string, track: number) => invoke<string>('sound_track', { id, path, track }),
+  splitVocals: (id: string, path: string, track: number, voice: boolean) => invoke<string>('split_vocals', { id, path, track, voice }),
+  hearWords: (id: string, path: string, track: number, model: string) => invoke<Word[]>('hear_words', { id, path, track, model }),
+  besideGames: (change: boolean | null = null) => invoke<[number, boolean]>('beside_games', { change }),
   hiddenDetails: (path: string) => invoke<Detail[]>('hidden_details', { path }),
   planNames: (files: string[], rule: Rule) => invoke<NewName[]>('plan_names', { files, rule }),
   renameFiles: (pairs: [string, string][]) => invoke('rename_files', { pairs }),

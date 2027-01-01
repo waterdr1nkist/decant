@@ -122,8 +122,10 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             let made = edit::make(edit, &st, ctx)?;
             let Some(fit) = fit else { return Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() }) };
             let r = media::compress(&made, fit, &st, ctx)?;
-            // Nothing comes back if it was small enough already.
-            Ok(Done { outputs: vec![match r.output { Some(small) => small, None => st.commit(&made)? }], note: r.note, before: Some(r.before), after: Some(r.after) })
+            Ok(match r.output {
+                Some(small) => Done { outputs: vec![small], note: r.note, before: Some(r.before), after: Some(r.after) },
+                None => Done { outputs: vec![st.commit(&made)?], note: "Small enough already".into(), ..Default::default() },
+            })
         }
         Work::Photo { src, edit } => {
             if !src.exists() { return Err("This photo was moved or deleted.".into()); }

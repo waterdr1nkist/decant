@@ -261,7 +261,7 @@ pub fn start(o: Options, folder: &Path, report: impl Fn(&str, &str) + Send + Syn
     if !o.source.is_there() { return Err("That window has been closed. Choose another one.".into()); }
     std::fs::create_dir_all(folder).map_err(|e| format!("Can't save to {}: {e}", folder.display()))?;
     // Recording goes straight to the file. Only a moment is held in memory.
-    let mut buffer = Buffer::new(1, false);
+    let mut buffer = Buffer::new(1, o.mic && o.separate);
     let (send, events) = mpsc::channel();
     buffer.start_recording(send);
     let folder = folder.to_path_buf();
@@ -295,7 +295,7 @@ pub fn start_clips(o: Options, seconds: u32, folder: PathBuf, on_disk: bool, gam
     std::fs::create_dir_all(&folder).map_err(|e| format!("Can't save to {}: {e}", folder.display()))?;
     let seconds = seconds.clamp(5, 1200);
     let drive = on_disk.then(|| folder.clone());
-    let begin = move || Engine::start(Arc::new(Mutex::new(Buffer::new(seconds, false))), o.clone(), drive.clone(), report.clone());
+    let begin = move || Engine::start(Arc::new(Mutex::new(Buffer::new(seconds, o.mic && o.separate))), o.clone(), drive.clone(), report.clone());
     let (engine, stop) = (Arc::new(Mutex::new((!games_only).then(&begin))), Arc::new(AtomicBool::new(false)));
     if games_only {
         // Nothing is captured, and no graphics card is kept busy, until there's a game to capture.
