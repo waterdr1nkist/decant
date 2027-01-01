@@ -21,6 +21,6 @@ class History {
     return item
   }
   remove(p: Past) { this.#keep(this.all.filter((x) => x.id !== p.id)) }
-  clear() { this.#keep([]) }
+  clear() { this.#keep([]); localStorage.removeItem('decant.pages') }
 }
 export const past = new History()

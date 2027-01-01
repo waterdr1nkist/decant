@@ -117,6 +117,7 @@
  "Can't save sound as {}.": "Не можна зберегти звук як {}.",
  "Can't save to {}: {}": "Не вдається зберегти в {}: {}",
  "Cancel": "Скасувати",
+ "Cancel all": "Скасувати все",
  "Cancelled": "Скасовано",
  "Cancelling": "Скасування…",
  "Candy": "Льодяник",
@@ -1262,5 +1263,9 @@
  "Keeps your last five video and audio edits until you export them. They stay on this PC.": "Зберігає п’ять останніх монтажів відео й аудіо, доки ви їх не експортуєте. Вони залишаються на цьому комп’ютері.",
  "Opening edit": "Відкриття монтажу",
  "Some files are missing, so they were left out: {}": "Деяких файлів немає, тому їх пропущено: {}",
- "The separated vocals have been cleared. Separate them again under Vocals.": "Відокремлений вокал видалено. Відокремте його знову в полі «Вокал»."
+ "The separated vocals have been cleared. Separate them again under Vocals.": "Відокремлений вокал видалено. Відокремте його знову в полі «Вокал».",
+ "Find anything": "Знайдіть будь-що",
+ "Press Ctrl+K and type a few letters to reach any tool, setting, clip or finished file.": "Натисніть Ctrl+K і введіть кілька літер, щоб перейти до будь-якого інструмента, налаштування, кліпу чи готового файлу.",
+ "Page": "Сторінка",
+ "Page number": "Номер сторінки"
 }

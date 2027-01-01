@@ -117,6 +117,7 @@
  "Can't save sound as {}.": "Impossible d’enregistrer le son en {}.",
  "Can't save to {}: {}": "Impossible d’enregistrer dans {} : {}",
  "Cancel": "Annuler",
+ "Cancel all": "Tout annuler",
  "Cancelled": "Annulé",
  "Cancelling": "Annulation",
  "Candy": "Bonbon",
@@ -1208,5 +1209,9 @@
  "Keeps your last five video and audio edits until you export them. They stay on this PC.": "Garde vos cinq derniers montages vidéo et audio jusqu’à leur export. Ils restent sur ce PC.",
  "Opening edit": "Ouverture du montage",
  "Some files are missing, so they were left out: {}": "Des fichiers manquent et ont été laissés de côté : {}",
- "The separated vocals have been cleared. Separate them again under Vocals.": "Les voix séparées ont été effacées. Séparez-les à nouveau sous Voix chantée."
+ "The separated vocals have been cleared. Separate them again under Vocals.": "Les voix séparées ont été effacées. Séparez-les à nouveau sous Voix chantée.",
+ "Find anything": "Tout trouver",
+ "Press Ctrl+K and type a few letters to reach any tool, setting, clip or finished file.": "Appuyez sur Ctrl+K et tapez quelques lettres pour atteindre un outil, un réglage, un clip ou un fichier terminé.",
+ "Page": "Page",
+ "Page number": "Numéro de page"
 }

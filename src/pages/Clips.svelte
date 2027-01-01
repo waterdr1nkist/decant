@@ -98,7 +98,7 @@
   <button class="btn" onclick={() => remove(chosen)}><Trash2 size={16} />Delete</button>
 {/snippet}
 
-<Page title="Clips" foot={!now && chosen.length ? foot : undefined}>
+<Page wide title="Clips" foot={!now && chosen.length ? foot : undefined}>
   {#snippet actions()}
     {#if now}
       <button class="btn" title="Back to all clips (Esc)" onclick={() => (library.open = null)}><ArrowLeft size={16} />All clips</button>

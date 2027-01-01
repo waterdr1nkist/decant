@@ -11,8 +11,8 @@
   let { slim, part }: { slim: boolean; /** The two that work in any app, or the open tool's own. */ part: 'anywhere' | 'here' } = $props()
 
   const EDIT = [['Space', 'Play'], ['S', 'Split'], ['C', 'Cut tool']]
-  const FILES = [['Ctrl+V', 'Paste files'], ['Ctrl+O', 'Choose files']]
-  const HERE: Record<string, string[][]> = { clips: [['Space', 'Play'], ['I', 'Set start'], ['O', 'Set end']], video: EDIT, sound: EDIT, download: [['Ctrl+V', 'Paste link']], pdf: [['Ctrl+S', 'Save'], ['Ctrl+F', 'Find'], ['Ctrl+Z', 'Undo']] }
+  const FILES = [['Ctrl+V', 'Paste files'], ['Ctrl+O', 'Choose files'], ['Ctrl+K', 'Search']]
+  const HERE: Record<string, string[][]> = { clips: [['Space', 'Play'], ['I', 'Set start'], ['O', 'Set end']], video: EDIT, sound: EDIT, download: [['Ctrl+V', 'Paste link'], ['Ctrl+K', 'Search']], pdf: [['Ctrl+S', 'Save'], ['Ctrl+F', 'Find'], ['Ctrl+Z', 'Undo']] }
   const here = $derived(HERE[app.view] ?? FILES)
   const ready = $derived(rec.clips !== null)
   function clip() { if (ready) api.record.saveClip(); else { clipsTab(); show('record') } }

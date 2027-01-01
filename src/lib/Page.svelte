@@ -1,22 +1,22 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { lens } from './glass'
-  let { title, actions, children, foot }: { title: string; actions?: Snippet; children: Snippet; foot?: Snippet } = $props()
+  let { title, wide = false, actions, children, foot }: { title: string; /** Uses all the room there is, however big the window. Lists are easier to read when they stop somewhere. */ wide?: boolean; actions?: Snippet; children: Snippet; foot?: Snippet } = $props()
   let bar = $state(0)
 </script>
 
 <!-- --under is the room the floating bar needs, so the last thing on the page can scroll clear of it. -->
-<section style:--under="{foot ? bar + 24 : 0}px">
+<section class={{ wide }} style:--under="{foot ? bar + 24 : 0}px">
   <header class={['arrive', { more: !!actions }]} data-tauri-drag-region="deep"><h1>{title}</h1><div>{@render actions?.()}</div></header>
   <div class="body arrive">{@render children()}</div>
   {#if foot}<footer class="lg" bind:offsetHeight={bar} {@attach lens}>{@render foot()}</footer>{/if}
 </section>
 
 <style>
-  section { position: relative; height: 100%; display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 1em; height: var(--top); flex: none; padding: 0 var(--keys) 0 1.2em; }
+  section { --side: max(0px, (100cqi - 104em) / 2); position: relative; height: 100%; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 1em; height: var(--top); flex: none; padding: 0 max(var(--keys), 1.9em + var(--side)) 0 calc(1.2em + var(--side)); } .wide { --side: 0px; }
   header div { display: flex; gap: 0.5em; min-width: 0; }
-  .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.6em; padding: 0.4em 1.9em max(1.6em, var(--under)) 1.2em; }
+  .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.6em; padding: 0.4em calc(1.9em + var(--side)) max(1.6em, var(--under)) calc(1.2em + var(--side)); }
   @container page (width < 40em) { .body { padding-inline: 0.9em; } header { padding-left: 0.9em; } }
   /* With no room beside the window's buttons, a page's own buttons go under its name. */
   @container page (width < 36em) { .more { height: auto; display: grid; grid-template: var(--top) / minmax(0, 1fr); gap: 0; padding: 0 0.9em 0.5em; } .more h1 { padding-right: calc(var(--keys) - 0.9em); } .more div { flex-wrap: wrap; margin-left: -0.15em; } footer { gap: 0.6em; padding-left: 0.9em; } }
@@ -24,5 +24,5 @@
   @container page (width < 36em) { h1 { font-size: 1.55em !important; line-height: 1.1 !important; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; } }
   /* Two buttons with long names, as in Settings, need that sooner in some languages. */
   @container page (width < 52em) { .more:has(:global(.btn.bare:not(.icon) + .btn.bare:not(.icon))) { height: auto; display: grid; grid-template: var(--top) / minmax(0, 1fr); gap: 0; padding-bottom: 0.5em; } }
-  footer { --in: 0.55em; position: absolute; z-index: 5; inset: auto calc(1.9em - var(--in)) 10px calc(1.2em - var(--in)); display: flex; align-items: center; gap: 1.2em; padding: var(--in) var(--in) var(--in) 1.2em; border-radius: calc(var(--round) * 0.8 + var(--in)); }
+  footer { --in: 0.55em; position: absolute; z-index: 5; inset: auto calc(1.9em + var(--side) - var(--in)) 10px calc(1.2em + var(--side) - var(--in)); display: flex; align-items: center; gap: 1.2em; padding: var(--in) var(--in) var(--in) 1.2em; border-radius: calc(var(--round) * 0.8 + var(--in)); }
 </style>

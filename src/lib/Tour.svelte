@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Points at four things worth knowing and gets out of the way. Escape, Skip or a click outside ends it.
+  // Points at five things worth knowing and gets out of the way. Escape, Skip or a click outside ends it.
   import { onMount } from 'svelte'
   import { t } from '../lang/index.svelte'
   import { still } from './feel'
@@ -9,6 +9,7 @@
   const STOPS = [
     ['.studio', 'Clips and recording', 'Turn on instant replay, then save the last moments of a game with one shortcut. Your clips are kept here, sorted by game.'],
     ['nav > .tray', 'Every tool is here', 'Pick one to open it. You can also drag files onto a tool, and it opens with them.'],
+    ['.seek', 'Find anything', 'Press Ctrl+K and type a few letters to reach any tool, setting, clip or finished file.'],
     ['main .drop', 'Add files any way you like', 'Drop them anywhere in the window, choose them here, or copy them and press Ctrl+V. Your originals are never changed.'],
     ['.tray.end', 'Make it yours', 'Change the style, colours, sounds and tools in Settings. You can also start this tour again from there.'],
   ] as const

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowUpCircle, Search, Settings2, X } from './look/icons'
+  import { ArrowUpCircle, Search, Settings2 } from './look/icons'
   import { listen } from '@tauri-apps/api/event'
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
@@ -20,6 +20,7 @@
   import Logo from './lib/Logo.svelte'
   import Setup from './lib/Setup.svelte'
   import Splash from './lib/Splash.svelte'
+  import Toasts from './lib/Toasts.svelte'
   import Tour from './lib/Tour.svelte'
   import { clipsTab, keepUp, rec, start as tape } from './lib/recorder.svelte'
   import { letter, nameOf, readLayout, shared } from './lib/keynames'
@@ -369,13 +370,7 @@
   {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('keep')}>Keep running</button>{/snippet}
 </Ask>
 
-{#if app.toast}
-  <div class={['toast lg-thick', { bad: app.toast.bad }]} role={app.toast.bad ? 'alert' : 'status'}>
-    <span>{t(app.toast.text)}</span>
-    {#if app.toast.action}<button class="do" onclick={() => { const a = app.toast!.action!; app.toast = null; a.go() }}>{t(app.toast.action.label)}</button>{/if}
-    <button aria-label="Dismiss" onclick={() => (app.toast = null)}><X size={16} /></button>
-  </div>
-{/if}
+<Toasts />
 
 <style>
   .frame { height: 100%; display: grid; grid-template-columns: calc(16em + 20px) 1fr; }
@@ -450,14 +445,4 @@
   .slim nav i { position: absolute; top: 2px; right: 0; }
   main { min-width: 0; min-height: 0; position: relative; overflow: clip; container: page / inline-size; }
   .keep { height: 100%; }
-  .toast {
-    position: fixed; z-index: 50; left: 50%; bottom: 5.5em; translate: -50% 0; display: flex; align-items: center; gap: 0.8em; max-width: min(36em, 80vw);
-    padding: 0.7em 0.7em 0.7em 1.1em; border-radius: calc(var(--round) * 0.7 + 0.5em); animation: rise 0.22s var(--spring);
-  }
-  .toast span { white-space: pre-line; user-select: text; }
-  .toast.bad { background: color-mix(in oklch, var(--bad-bg) 94%, transparent); color: var(--bad); }
-  .toast button { display: grid; place-items: center; border: 0; background: none; padding: 4px; }
-  .toast .do:active { translate: 0 1px; box-shadow: var(--latched); }
-  .toast .do { padding: 0.35em 0.9em; border-radius: calc(var(--round) * 0.7); background: var(--gloss), var(--pour); box-shadow: var(--shine); color: var(--on-pour); font-weight: 600; }
-  @keyframes rise { from { opacity: 0; translate: -50% 8px; } }
 </style>

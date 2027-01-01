@@ -4,7 +4,7 @@
   import { onDestroy, onMount } from 'svelte'
   import { t } from '../lang/index.svelte'
   import { api, precise } from '../lib/api'
-  import { app, Job, queue, say } from '../lib/app.svelte'
+  import { app, Job, queue, say, unsay } from '../lib/app.svelte'
   import Ask from '../lib/Ask.svelte'
   import CropBox from '../lib/CropBox.svelte'
   import Drop from '../lib/Drop.svelte'
@@ -96,7 +96,7 @@
       const good = files.filter((f) => f.kind === 'audio' || f.kind === 'video')
       if (good.length < files.length || !files.length) say('Only audio and video files can be edited here.', true)
       await edit.add(good, how)
-    } finally { clearTimeout(slow); if (app.toast?.text === 'Opening video' || app.toast?.text === 'Opening audio') app.toast = null }
+    } finally { clearTimeout(slow); unsay('Opening video'); unsay('Opening audio') }
   }
   const SOUNDS = $derived([...new Set([...(app.about?.sounds ?? ['mp3']), ...(app.about?.videos ?? ['mp4'])])])
   async function addSound() {
@@ -185,7 +185,7 @@
 
 <svelte:window onkeydown={keys} />
 
-<Page title={video ? 'Edit video' : 'Edit audio'}>
+<Page wide title={video ? 'Edit video' : 'Edit audio'}>
   {#snippet actions()}
     {#if !edit.empty || edit.canUndo}
       <button class="btn bare icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!edit.canUndo} onclick={() => edit.undo()}><Undo2 size={18} /></button>

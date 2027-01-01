@@ -12,6 +12,7 @@
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
   import { settings } from '../lib/settings.svelte'
+  import { leftAt } from '../pdf/left'
   import { Editor, type Mode } from '../pdf/editor.svelte'
   import Sheet from '../pdf/Sheet.svelte'
   import { letter } from '../lib/keynames'
@@ -55,17 +56,22 @@
     const d = await withPassword((p) => api.pdf.open(path, p))
     if (!d) return false
     joined = ''
+    const last = settings.remember ? leftAt(d.path) : 0
     ed.show(null)
     ed.show(d)
     ed.zoom = 1
     ed.setMode('select')
     view?.scrollTo(0, 0)
+    const page = Math.min(last, d.pages.length - 1)
+    if (page > 0) { await tick(); ed.current = 0; go(page) }
     return true
   }
   let askJoin = $state<Ask>()
   let many = $state(0)
   /** A PDF made of several. It's saved as a new file, so the first one isn't written over. */
   let joined = ''
+  // Each PDF opens at the page it was left on.
+  $effect(() => { if (doc && settings.remember) leftAt(doc.path, ed.current) })
   async function several(paths: string[]) {
     const [first, ...rest] = paths
     let a = ''
@@ -421,7 +427,7 @@
 <svelte:window onkeydown={keys} />
 
 {#if !doc}
-  <Page title="Edit PDF">
+  <Page wide title="Edit PDF">
     <Drop set="pdf" title="Drop a PDF to edit" hint="Edit text, add images and signatures, highlight, fill in forms, redact, and reorder pages." button="Choose PDF" extensions={['pdf']} multiple={false} />
   </Page>
 {:else}
@@ -517,6 +523,9 @@
           </div>
         {/if}
         <div class="zoom lg" {@attach lens}>
+          {#if doc.pages.length > 1}<label class="num at">Page<input class="input num" inputmode="numeric" aria-label="Page number" value={ed.current + 1} style="width:{String(doc.pages.length).length + 2.6}ch"
+            onfocus={(e) => e.currentTarget.select()} onkeydown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+            onchange={(e) => { const n = Math.round(Number(e.currentTarget.value)); if (n >= 1) go(Math.min(n, doc!.pages.length) - 1); e.currentTarget.value = String(ed.current + 1) }} /><span>of {doc.pages.length}</span></label>{/if}
           <button class="btn bare icon" aria-label="Zoom out" onclick={() => zoomBy(0.8)}><Minus size={16} /></button>
           <button class="btn bare num" title="Reset zoom (Ctrl+0)" onclick={() => (ed.zoom = 1)}>{Math.round(ed.zoom * 100)}%</button>
           <button class="btn bare icon" aria-label="Zoom in" onclick={() => zoomBy(1.25)}><Plus size={16} /></button>
@@ -604,6 +613,7 @@
   .sheets { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: var(--bars) 28px 80px; width: max-content; min-width: 100%; }
   .find { left: 14px; bottom: 1.1em; gap: 2px; max-width: calc(100% - 15em); } .find .input { width: 14em; min-width: 6em; flex-shrink: 1; border-color: transparent; background: color-mix(in oklch, var(--surface) 70%, transparent); } .count { min-width: 5.4em; padding: 0 0.6em; white-space: nowrap; }
   @container (max-width: 46em) { .find { bottom: 4.2em; max-width: calc(100% - 28px); } }
+  .at { display: flex; align-items: center; gap: 0.45em; padding: 0 0.9em 0 0.7em; margin-right: 4px; border-right: 1px solid var(--line); font-weight: 500; } .at .input { min-height: 1.9em; padding: 0 0.3em; text-align: center; }
   .zoom { right: 1.6em; bottom: 1.1em; } .zoom .num { min-width: 4.2em; padding: 0; }
   [popover] { margin: 0; inset: auto; position-area: bottom span-left; margin-top: 5px; padding: 5px; border-radius: calc(var(--round) * 0.6 + 5px); }
   [popover] button { display: block; width: 100%; padding: 0.5em 0.9em; border: 0; border-radius: calc(var(--round) * 0.6); background: none; text-align: left; }

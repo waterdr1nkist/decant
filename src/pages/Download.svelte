@@ -4,6 +4,7 @@
   import { api, clock, parseTime, type Entry } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
   import Scene from '../lib/Scene.svelte'
+  import Batch from '../lib/Batch.svelte'
   import Page from '../lib/Page.svelte'
   import Row from '../lib/Row.svelte'
   import Rows from '../lib/Rows.svelte'
@@ -71,7 +72,7 @@
 
 <Page title="Download">
   {#snippet actions()}
-    {#if jobs.some((j) => !j.busy)}<button class="btn bare" onclick={() => queue.clear('download')}>Clear list</button>{/if}
+    <Batch tool="download" retry={run} />
   {/snippet}
   <form onsubmit={(e) => { e.preventDefault(); submit() }}>
     <textarea class="input" rows={Math.min(5, links.split('\n').length)} placeholder="Paste video links here, one per line" aria-label="Video links" spellcheck="false" bind:value={links}

@@ -3,6 +3,7 @@
   import { Images, Plus } from '../look/icons'
   import { api, type Kind, type SpeechModel } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
+  import Batch from '../lib/Batch.svelte'
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
   import Row from '../lib/Row.svelte'
@@ -60,7 +61,7 @@
 <Page title="Convert">
   {#snippet actions()}
     {#if jobs.length}
-      {#if jobs.some((j) => !j.busy)}<button class="btn bare" onclick={() => queue.clear('convert')}>Clear list</button>{/if}
+      <Batch tool="convert" retry={(j) => (j.detail.path ? run(j) : queue.again(j))} can={(j) => !!j.target} />
       <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add files</button>
     {/if}
   {/snippet}

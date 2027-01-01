@@ -84,7 +84,7 @@
   }
 </script>
 
-<Page title="Edit photos">
+<Page wide title="Edit photos">
   {#snippet actions()}
     {#if bench.all.length}
       {#if bench.all.length > 1}<button class="btn bare" onclick={() => { for (const x of [...bench.all]) bench.remove(x) }}>Close all</button>{/if}

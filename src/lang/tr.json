@@ -117,6 +117,7 @@
  "Can't save sound as {}.": "Ses {} olarak kaydedilemiyor.",
  "Can't save to {}: {}": "{} konumuna kaydedilemiyor: {}",
  "Cancel": "İptal",
+ "Cancel all": "Tümünü iptal et",
  "Cancelled": "İptal edildi",
  "Cancelling": "İptal ediliyor",
  "Candy": "Şeker",
@@ -1208,5 +1209,9 @@
  "Keeps your last five video and audio edits until you export them. They stay on this PC.": "Son beş video ve ses düzenlemenizi dışa aktarana kadar saklar. Bu bilgisayarda kalırlar.",
  "Opening edit": "Düzenleme açılıyor",
  "Some files are missing, so they were left out: {}": "Bazı dosyalar eksik olduğundan dışarıda bırakıldı: {}",
- "The separated vocals have been cleared. Separate them again under Vocals.": "Ayrılmış vokaller temizlendi. Vokal altından yeniden ayırın."
+ "The separated vocals have been cleared. Separate them again under Vocals.": "Ayrılmış vokaller temizlendi. Vokal altından yeniden ayırın.",
+ "Find anything": "Her şeyi bulun",
+ "Press Ctrl+K and type a few letters to reach any tool, setting, clip or finished file.": "Ctrl+K'ye basıp birkaç harf yazarak istediğiniz araca, ayara, klibe veya biten dosyaya ulaşın.",
+ "Page": "Sayfa",
+ "Page number": "Sayfa numarası"
 }

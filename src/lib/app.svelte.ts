@@ -23,11 +23,10 @@ export const app = $state({
   taping: false,
   /** The open PDF has changes that aren't saved. */
   unsaved: false,
-  toast: null as { text: string; bad: boolean; action?: Action } | null,
 })
 
 type Action = { label: string; go: () => void }
-let timer: ReturnType<typeof setTimeout>
+let next = 1
 /** Wait for this before judging a file: files can arrive before `app.about` does when Decant is opened with them. */
 export const loaded = api.about().then((a) => { app.about = a })
 
@@ -35,15 +34,34 @@ export const loaded = api.about().then((a) => { app.about = a })
 let asked = false
 export function askGpu() { if (!asked) { asked = true; api.gpuReady().then((yes) => (app.gpu = yes), () => {}) } }
 
+export type Toast = { id: number; text: string; bad: boolean; action?: Action; ms: number }
+/** What's on screen now, the newest last. See Toasts.svelte. */
+export const toasts = $state<Toast[]>([])
+const timers = new Map<number, ReturnType<typeof setTimeout>>()
+let held = false
+const wait = (m: Toast) => { clearTimeout(timers.get(m.id)); if (!held) timers.set(m.id, setTimeout(() => unsay(m), m.ms)) }
+/** Takes a message away, or every message with these words. */
+export function unsay(which: Toast | string) {
+  for (const m of toasts.filter((m) => (typeof which === 'string' ? m.text === which : m.id === which.id))) {
+    clearTimeout(timers.get(m.id))
+    timers.delete(m.id)
+    toasts.splice(toasts.indexOf(m), 1)
+  }
+  if (!toasts.length) held = false
+}
+/** They wait while the mouse is over them. */
+export function hold(on: boolean) { held = on; for (const m of toasts) { if (on) clearTimeout(timers.get(m.id)); else wait(m) } }
 /** For things that aren't about one particular file. Those go on the file's row. */
 export function say(text: string, bad = false, action?: Action, ms = action ? 15000 : bad ? 9000 : 4000) {
-  app.toast = { text, bad, action }
-  clearTimeout(timer)
-  timer = setTimeout(() => (app.toast = null), ms)
+  // The same thing again, or a remark nobody has to act on, makes way for the new one. An Undo or a problem stays.
+  for (const m of [...toasts]) if (m.text === text || (!m.action && !m.bad)) unsay(m)
+  while (toasts.length > 2) unsay(toasts[0])
+  const m: Toast = { id: next++, text, bad, action, ms }
+  toasts.push(m)
+  wait(m)
 }
 
 export type JobState = 'ready' | 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'
-let next = 1
 export const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', video: 'Edit video', sound: 'Edit audio', photo: 'Edit photos', pdf: 'Edit PDF', record: 'Record', clips: 'Clips', clean: 'Remove metadata', rename: 'Rename files', history: 'History' }
 /** Opens a tool, with files for it if there are any. */
 export function show(tool: Tool, files: string[] = []) {
@@ -121,6 +139,8 @@ class Queue {
   }
   /** Runs a job again exactly as it was. */
   again(job: Job) { const p = this.#plans.get(job.id); if (p) this.start(job, p.work, p.dir) }
+  /** Cancels everything a tool is doing. Those still waiting go first, so none of them starts in the gap. */
+  stop(tool: Tool) { const all = this.of(tool).filter((j) => j.busy); for (const j of [...all.filter((j) => j.state === 'waiting'), ...all.filter((j) => j.state === 'running')]) this.cancel(j) }
   cancel(job: Job) {
     if (job.state === 'waiting') job.state = 'cancelled'
     else if (job.state === 'running') { job.text = 'Cancelling'; api.cancelJob(job.id) }

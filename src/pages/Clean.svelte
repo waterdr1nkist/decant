@@ -10,6 +10,7 @@
   import { ChevronDown, Plus } from '../look/icons'
   import { api } from '../lib/api'
   import { app, Job, loaded, queue, say } from '../lib/app.svelte'
+  import Batch from '../lib/Batch.svelte'
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
   import Row from '../lib/Row.svelte'
@@ -56,7 +57,7 @@
 <Page title="Remove metadata">
   {#snippet actions()}
     {#if jobs.length}
-      {#if jobs.some((j) => !j.busy)}<button class="btn bare" onclick={() => queue.clear('clean')}>Clear list</button>{/if}
+      <Batch tool="clean" retry={run} />
       <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add files</button>
     {/if}
   {/snippet}

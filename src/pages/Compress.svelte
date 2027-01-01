@@ -3,6 +3,7 @@
   import { Plus } from '../look/icons'
   import { api } from '../lib/api'
   import { app, askGpu, Job, queue, loaded, say } from '../lib/app.svelte'
+  import Batch from '../lib/Batch.svelte'
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
   import Row from '../lib/Row.svelte'
@@ -52,7 +53,7 @@
 <Page title="Compress">
   {#snippet actions()}
     {#if jobs.length}
-      {#if jobs.some((j) => !j.busy)}<button class="btn bare" onclick={() => queue.clear('compress')}>Clear list</button>{/if}
+      <Batch tool="compress" retry={run} can={(j) => j.detail.size !== undefined} />
       <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add files</button>
     {/if}
   {/snippet}

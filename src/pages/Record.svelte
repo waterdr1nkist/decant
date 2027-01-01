@@ -109,7 +109,7 @@
 
 <svelte:window onfocus={list} />
 
-<Page title="Record">
+<Page wide title="Record">
   {#snippet actions()}
     <Seg label="Recording mode" bind:value={tab.now} options={[['record', 'Screen recording'], ['clips', 'Instant replay']]} />
   {/snippet}

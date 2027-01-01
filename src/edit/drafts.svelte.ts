@@ -1,6 +1,6 @@
 // Edits that weren't finished. They save themselves as they're made, so closing Decant, or a crash, loses nothing.
 import { api, type Word } from '../lib/api'
-import { say, show } from '../lib/app.svelte'
+import { say, show, unsay } from '../lib/app.svelte'
 import { settings } from '../lib/settings.svelte'
 import { cut, mix, type Data, type Edit } from './edit.svelte'
 
@@ -57,7 +57,7 @@ class Drafts {
     show(d.kind)
     if (edit.draft === d.id) return
     const slow = setTimeout(() => say('Opening edit'), 500)
-    const lost = await edit.resume(d).finally(() => clearTimeout(slow))
+    const lost = await edit.resume(d).finally(() => { clearTimeout(slow); unsay('Opening edit') })
     if (!lost) return
     if (edit.empty || lost.all) say(`Can’t find ${lost.names[0]}. Put it back, or connect the drive it’s on, then try again.`, true)
     // The whole edit stays in the list, in case the files come back.

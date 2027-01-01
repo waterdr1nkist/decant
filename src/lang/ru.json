@@ -117,6 +117,7 @@
  "Can't save sound as {}.": "Нельзя сохранить звук как {}.",
  "Can't save to {}: {}": "Не удается сохранить в {}: {}",
  "Cancel": "Отмена",
+ "Cancel all": "Отменить все",
  "Cancelled": "Отменено",
  "Cancelling": "Отмена…",
  "Candy": "Леденец",
@@ -1262,5 +1263,9 @@
  "Keeps your last five video and audio edits until you export them. They stay on this PC.": "Хранит пять последних монтажей видео и аудио, пока вы их не экспортируете. Они остаются на этом компьютере.",
  "Opening edit": "Открытие монтажа",
  "Some files are missing, so they were left out: {}": "Некоторых файлов нет, поэтому они пропущены: {}",
- "The separated vocals have been cleared. Separate them again under Vocals.": "Отделенный вокал удален. Отделите его снова в поле «Вокал»."
+ "The separated vocals have been cleared. Separate them again under Vocals.": "Отделенный вокал удален. Отделите его снова в поле «Вокал».",
+ "Find anything": "Найдите что угодно",
+ "Press Ctrl+K and type a few letters to reach any tool, setting, clip or finished file.": "Нажмите Ctrl+K и введите несколько букв, чтобы перейти к любому инструменту, параметру, клипу или готовому файлу.",
+ "Page": "Страница",
+ "Page number": "Номер страницы"
 }
