@@ -41,7 +41,7 @@
   <input class="pick" type="checkbox" checked={chosen} aria-label="Select {clip.name}" title="Select" onchange={choose} />
   <button class={['star', { on: starred }]} aria-pressed={starred} aria-label="Favourite" title={starred ? 'Remove from favourites' : 'Add to favourites'} onclick={() => library.star(clip)}><Star size={16} fill={starred ? 'currentColor' : 'none'} /></button>
   <div class="about">
-    <div><div class="name clip" title={clip.path}>{clip.name}{#if clip.rest} <span class="soft">{clip.rest}</span>{/if}</div>
+    <div><div class="name clip" title={clip.path}>{clip.name}{#if clip.rest}<span class="soft" style="margin-left:0.35em">{clip.rest}</span>{/if}</div>
       <div class="soft num clip">{[clip.game !== clip.name && clip.game, when, size(clip.size)].filter(Boolean).join(' · ')}</div></div>
     <button class="btn bare icon" title="Copy, to paste in a chat" aria-label="Copy {clip.name}" onclick={copy}><Copy size={16} /></button>
   </div>

@@ -226,7 +226,7 @@
   .sound { position: relative; height: 2.6em; border-radius: calc(var(--round) * 0.6); background: var(--sunk); overflow: hidden; } .sound.silent :global(.wave) { opacity: 0.28; }
   .mute { justify-content: flex-start; min-width: 0; padding: 0 0.75em; }
   /* What's off shouldn't be the brightest thing in sight. */
-  .mute.silent, .mute.silent:hover:not(:disabled) { background: var(--sunk); border-color: var(--line); color: var(--soft); } .mute.silent span { text-decoration: line-through; }
+  .btn.mute.silent[aria-pressed='true'], .btn.mute.silent[aria-pressed='true']:hover:not(:disabled) { background: var(--sunk); border-color: var(--line); color: var(--soft); } .mute.silent span { text-decoration: line-through; }
   footer { --in: 0.55em; position: sticky; z-index: 5; bottom: 0; flex: none; display: flex; align-items: center; gap: 0.9em; margin-inline: calc(-1 * var(--in)); padding: var(--in) var(--in) var(--in) 1.1em; border-radius: calc(var(--round) * 0.8 + var(--in)); }
   .loud { display: flex; align-items: center; gap: 0.6em; width: 9em; flex: none; } .len { flex: 1; white-space: nowrap; }
   @container page (width < 50em) { .top { grid-template-columns: 1fr; flex: none; } .stage { aspect-ratio: 16 / 9; } aside { overflow: visible; } .view { flex: none; } .acts { grid-template-columns: repeat(auto-fill, minmax(9.5em, 1fr)); } }

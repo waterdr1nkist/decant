@@ -21,7 +21,7 @@
 {#snippet caps(keys: string)}<span class="caps num">{#each keys.split('+') as k}<kbd>{k}</kbd>{/each}</span>{/snippet}
 
 {#if part === 'here'}
-  {#if !slim}<div class="handy here" role="group" aria-label="Keyboard shortcuts">{#each here as [keys, what] (what)}<p><span class="clip">{t(what)}</span>{@render caps(keys)}</p>{/each}</div>{/if}
+  {#if !slim}<div class="handy own" role="group" aria-label="Keyboard shortcuts">{#each here as [keys, what] (what)}<p><span class="clip">{t(what)}</span>{@render caps(keys)}</p>{/each}</div>{/if}
 {:else}
 <div class={['handy', { slim }]} role="group" aria-label="Keyboard shortcuts">
   <button class={{ off: !ready }} title={ready ? `Save clip (${settings.keys.save})` : 'Turn on instant replay to save clips'} onclick={clip}>
@@ -34,7 +34,7 @@
 {/if}
 
 <style>
-  .handy { flex: none; display: grid; padding: 0.4em 0.1em 0.4em; font-size: 0.9em; color: var(--on-glass-soft); } .here { margin-top: auto; padding-inline: 0.15em; }
+  .handy { flex: none; display: grid; padding: 0.4em 0.1em 0.4em; font-size: 0.9em; color: var(--on-glass-soft); } .own { margin-top: auto; padding-inline: 0.15em; }
   button, p { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; min-width: 0; min-height: 1.95em; margin: 0; padding: 0 0.45em; border: 0; border-radius: calc(var(--round) * 0.7); background: none; color: inherit; text-align: left; }
   button { transition: background-color 0.14s, color 0.1s; }
   button:hover { background: oklch(0.08 0.03 var(--h) / 0.28); color: var(--on-glass); } button:active { background: oklch(0.08 0.03 var(--h) / 0.45); } button:active kbd { translate: 0 1px; box-shadow: none; }
@@ -47,5 +47,7 @@
   .slim { justify-items: center; gap: 2px; padding-inline: 0; } .slim button { flex-direction: column; justify-content: center; gap: 3px; width: 3.4em; padding: 4px 0; } .slim .caps { flex-direction: column; gap: 2.5px; } .slim kbd { font-size: 0.8em; }
   @media (height < 700px) { .slim kbd:not(:last-child) { display: none; } }
   /* When it's short of height, the two that work everywhere stay. */
-  @media (height < 900px) { .here { padding: 0; } p { display: none; } }
+  @media (height < 900px) { .own { padding: 0; } p { display: none; } }
+  /* In the smallest window the tools need the room more. */
+  @media (height < 520px) { .slim { display: none; } }
 </style>
