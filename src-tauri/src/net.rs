@@ -32,7 +32,7 @@ pub fn file(url: &str, size: u64, sha256: &str, to: &Path, ctx: &Ctx, label: &st
     std::thread::scope(|s| {
         s.spawn(|| while !done.load(std::sync::atomic::Ordering::Relaxed) {
             let now = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-            ctx.progress(now as f32 / size.max(1) as f32, &format!("{label} · {} of {} MB", now / 1_000_000, size.div_ceil(1_000_000)));
+            ctx.progress(now as f32 / size.max(1) as f32, &format!("{label} · {} of {} MB", now / 1_000_000, (size + 500_000) / 1_000_000));
             std::thread::sleep(std::time::Duration::from_millis(200));
         });
         let r = run(curl().args(["--retry", "3", "--output"]).arg(&*part).arg("--").arg(url), ctx, |_| {}).map_err(explain);

@@ -109,6 +109,8 @@ const defaults = {
   /** Keeps a list of what Decant has made, on this PC only. */
   remember: true,
   speech: 'fast' as 'fast' | 'accurate',
+  /** How vocals are separated. Empty until somebody chooses. */
+  vocals: '' as '' | 'ai' | 'basic',
   /** `then` is a format to convert to, or "preset:" and a preset's name. */
   watch: { on: false, dir: null as string | null, then: 'jpg' },
   clipboard: false,

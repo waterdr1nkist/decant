@@ -1,9 +1,14 @@
 // What's being edited. Clips sit back to back on the main row, and everything else has a place in time.
 // Nothing here touches a file: the engine gets a list of pieces at the end (src-tauri/src/edit.rs).
-import { api, type Area, type Word, type Work } from '../lib/api'
+import { listen } from '@tauri-apps/api/event'
+import { api, type Area, type JobUpdate, type Word, type Work } from '../lib/api'
 import { say } from '../lib/app.svelte'
 import { settings } from '../lib/settings.svelte'
 import { open, type Keep, type Source } from './source.svelte'
+
+/** Who wants to know how each slow step is going. */
+const waiting = new Map<string, (note: string, progress: number | null) => void>()
+listen<JobUpdate>('job', ({ payload: u }) => { if (u.state === 'running') waiting.get(u.id)?.(u.text, u.progress) })
 
 export const SHAPES = { whole: 'None', free: 'Free', '16:9': '16:9 (landscape)', '9:16': '9:16 (vertical)', '1:1': '1:1 (square)', '4:5': '4:5 (portrait)' } as const
 export type Shape = keyof typeof SHAPES
@@ -50,8 +55,8 @@ export class Edit {
   cutting = $state(false)
   /** How loud stretches were found to be, for the automatic volume. */
   levels = $state.raw<Record<string, number>>({})
-  /** Something slow is being worked out: what, how far along, and how to stop it. */
-  busy = $state<{ id: string; text: string; progress: number | null } | null>(null)
+  /** Something slow is being worked out: what, how far along, and how to stop it. `note` is the engine's own words for the step it's on. */
+  busy = $state<{ id: string; text: string; note?: string; progress: number | null } | null>(null)
   #past = $state.raw<string[]>([])
   #future = $state.raw<string[]>([])
   #held = false
@@ -168,10 +173,11 @@ export class Edit {
   }
   /** Takes the voice out of a track, or puts it back. */
   async keep(track: Track, keep: Keep) {
-    if (keep !== 'all') for (const p of track.pieces) {
+    const [what, how] = keep.split(' ')
+    if (what !== 'all') for (const p of track.pieces) {
       const key = `${p.track} ${keep}`
       if (p.source.split[key]) continue
-      const made = await this.#slow(keep === 'voice' ? 'Keeping only vocals' : 'Removing vocals', (id) => api.splitVocals(id, p.source.path, p.track, keep === 'voice'))
+      const made = await this.#slow(what === 'voice' ? 'Keeping only vocals' : 'Removing vocals', (id) => api.splitVocals(id, p.source.path, p.track, what === 'voice', how === 'ai'))
       if (!made) return
       p.source.split = { ...p.source.split, [key]: made }
     }
@@ -188,7 +194,8 @@ export class Edit {
   async #slow<T>(text: string, run: (id: string) => Promise<T>): Promise<T | null> {
     const id = `edit${next++}`
     this.busy = { id, text, progress: null }
-    try { return await run(id) } catch (e) { if (String(e) !== 'cancelled' && this.busy) say(String(e), true); return null } finally { this.busy = null }
+    waiting.set(id, (note, progress) => { if (this.busy?.id === id) Object.assign(this.busy, { note, progress }) })
+    try { return await run(id) } catch (e) { if (String(e) !== 'cancelled' && this.busy) say(String(e), true); return null } finally { waiting.delete(id); this.busy = null }
   }
   stop() { if (this.busy) { api.cancelJob(this.busy.id); this.busy = null } }
 
@@ -335,6 +342,7 @@ export class Edit {
   work(fit: Extract<Work, { kind: 'compress' }>['options'] | null): Work {
     const s = settings.sound, name = this.sources[this.#data.clips[0].path].name.replace(/\.[^.]+$/, ''), video = this.kind === 'video'
     return { kind: 'edit', fit, edit: {
+      from: this.#data.clips[0].path,
       clips: video ? this.#data.clips.map((c) => ({ src: c.path, start: c.start, end: c.end, crop: c.crop })) : [],
       rows: this.tracks.filter((t) => !t.row.mute).map((t) => ({ duck: t.lane?.duck ?? false, pieces: t.pieces.map((p) => { const [src, track] = p.source.from(p.track, p.keep); return { src, track, start: p.start, end: p.end, at: p.at, gain: p.gain } }) })),
       length: this.length, fadeIn: video ? 0 : s.fadeIn, fadeOut: video ? 0 : s.fadeOut, even: this.even,

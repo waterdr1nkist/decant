@@ -37,6 +37,10 @@ pub struct Word { pub from: f64, pub to: f64, pub text: String }
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Edit {
+    /// The file it started from, and so the folder it's saved beside. A piece may be a working copy of Decant's own instead,
+    /// such as a song without its vocals.
+    #[serde(default)]
+    pub from: Option<PathBuf>,
     pub clips: Vec<Part>,
     pub rows: Vec<Row>,
     pub length: f64,
@@ -87,8 +91,13 @@ pub fn track(src: &Path, track: usize, ctx: &Ctx) -> Res<PathBuf> {
     std::fs::rename(&part, &out).map_err(|e| e.to_string())?;
     Ok(out)
 }
-/// A track without its vocals, or only those.
-pub fn vocals(src: &Path, track: usize, voice: bool, ctx: &Ctx) -> Res<PathBuf> {
+/// A track without its vocals, or only those. `learned` uses the model, which finds both at once.
+pub fn vocals(src: &Path, track: usize, voice: bool, learned: bool, ctx: &Ctx) -> Res<PathBuf> {
+    if learned {
+        let (music, voices) = (kept(src, &format!("stems {track} music"), "flac")?, kept(src, &format!("stems {track} voice"), "flac")?);
+        if !music.exists() || !voices.exists() { crate::stems::split(src, track, &music, &voices, ctx)?; }
+        return Ok(if voice { voices } else { music });
+    }
     let out = kept(src, &format!("vocals {track} {voice}"), "flac")?;
     if !out.exists() { crate::vocals::split(src, track, voice, &out, ctx)?; }
     Ok(out)

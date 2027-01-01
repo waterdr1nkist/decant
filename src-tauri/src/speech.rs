@@ -22,7 +22,7 @@ fn home() -> PathBuf { HOME.get().cloned().unwrap_or_else(|| std::env::temp_dir(
 pub struct ModelInfo { id: &'static str, mb: u64, ready: bool }
 
 pub fn models() -> Vec<ModelInfo> {
-    MODELS.iter().map(|m| ModelInfo { id: m.id, mb: m.size.div_ceil(1_000_000), ready: home().join(m.file).exists() }).collect()
+    MODELS.iter().map(|m| ModelInfo { id: m.id, mb: (m.size + 500_000) / 1_000_000, ready: home().join(m.file).exists() }).collect()
 }
 
 pub fn forget(id: &str) -> Res {

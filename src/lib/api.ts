@@ -8,7 +8,7 @@ export type Work =
   | { kind: 'compress'; src: string; options: { targetMb: number | null; quality: number; hevc: boolean; maxHeight: number | null; gpu: boolean } }
   | { kind: 'download'; options: { url: string; audio: string | null; maxHeight: number | null; subtitles: boolean; part: [number, number] | null } }
   | { kind: 'album'; srcs: string[] }
-  | { kind: 'edit'; fit: Extract<Work, { kind: 'compress' }>['options'] | null; edit: {
+  | { kind: 'edit'; fit: Extract<Work, { kind: 'compress' }>['options'] | null; edit: { from: string;
       clips: { src: string; start: number; end: number; crop: Area | null }[]
       rows: { duck: boolean; pieces: { src: string; track: number; start: number; end: number; at: number; gain: number }[] }[]
       length: number; fadeIn: number; fadeOut: number; even: boolean; captions: Word[][]; target: string; name: string; gpu: boolean; fast: boolean } }
@@ -103,7 +103,9 @@ export const api = {
   soundLevel: (path: string, track: number, start: number, end: number) => invoke<number>('sound_level', { path, track, start, end }),
   /** These three can take a while. `id` is what progress is reported under, and what cancelJob stops. */
   soundTrack: (id: string, path: string, track: number) => invoke<string>('sound_track', { id, path, track }),
-  splitVocals: (id: string, path: string, track: number, voice: boolean) => invoke<string>('split_vocals', { id, path, track, voice }),
+  splitVocals: (id: string, path: string, track: number, voice: boolean, learned: boolean) => invoke<string>('split_vocals', { id, path, track, voice, learned }),
+  vocalsReady: () => invoke<boolean>('vocals_ready'),
+  forgetVocals: () => invoke('forget_vocals'),
   hearWords: (id: string, path: string, track: number, model: string) => invoke<Word[]>('hear_words', { id, path, track, model }),
   besideGames: (change: boolean | null = null) => invoke<[number, boolean]>('beside_games', { change }),
   hiddenDetails: (path: string) => invoke<Detail[]>('hidden_details', { path }),

@@ -27,6 +27,7 @@ mod speech;
 mod tests;
 mod updates;
 mod video;
+mod stems;
 mod vocals;
 mod watch;
 mod words;
@@ -117,7 +118,7 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
         }
         Work::Edit { edit, fit } => {
-            let first = edit.clips.first().map(|c| &c.src).or_else(|| edit.rows.iter().flat_map(|r| &r.pieces).map(|p| &p.src).next()).ok_or("Add a file first.")?;
+            let first = edit.from.as_ref().or(edit.clips.first().map(|c| &c.src)).or_else(|| edit.rows.iter().flat_map(|r| &r.pieces).map(|p| &p.src).next()).ok_or("Add a file first.")?;
             let st = Staging::new(&beside(first)?)?;
             let made = edit::make(edit, &st, ctx)?;
             let Some(fit) = fit else { return Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() }) };
@@ -312,6 +313,10 @@ fn photo_preview(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, c
 #[tauri::command(async)]
 fn remover_ready() -> bool { photos::model_ready() }
 #[tauri::command(async)]
+fn vocals_ready() -> bool { stems::model_ready() }
+#[tauri::command(async)]
+fn forget_vocals() -> Res { stems::forget_model() }
+#[tauri::command(async)]
 fn forget_remover() -> Res { photos::forget_model() }
 #[tauri::command(async)]
 fn sound_wave(path: PathBuf, track: usize, seconds: f64) -> Res<tauri::ipc::Response> { sound::wave(&path, track, seconds).map(tauri::ipc::Response::new) }
@@ -335,8 +340,8 @@ fn sound_track(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, tra
     Ok(made)
 }
 #[tauri::command(async)]
-fn split_vocals(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, voice: bool) -> Res<PathBuf> {
-    let made = aside(&app, &jobs, id, |c| edit::vocals(&path, track, voice, c))?;
+fn split_vocals(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, track: usize, voice: bool, learned: bool) -> Res<PathBuf> {
+    let made = aside(&app, &jobs, id, |c| edit::vocals(&path, track, voice, learned, c))?;
     app.asset_protocol_scope().allow_file(&made).map_err(|e| e.to_string())?;
     Ok(made)
 }
@@ -501,13 +506,14 @@ pub fn run() {
             speech::set_home(app.path().app_local_data_dir()?.join("speech"));
             edit::set_home(app.path().app_local_data_dir()?.join("edits"));
             photos::set_home(app.path().app_local_data_dir()?.join("photos"));
+            stems::set_home(app.path().app_local_data_dir()?.join("vocals"));
             recorder::listen(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
-            photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, hear_words, beside_games, hidden_details, plan_names, rename_files, files_in, still_there,
+            photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, beside_games, hidden_details, plan_names, rename_files, files_in, still_there,
             recorder::record_sources, recorder::record_shot, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_find, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])

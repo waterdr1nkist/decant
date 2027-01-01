@@ -578,7 +578,7 @@ fn editing(clips: Vec<edit::Part>, gpu: bool, fast: bool) -> edit::Edit {
         if !media::probe(&c.src).unwrap().audio.is_empty() { pieces.push(edit::Piece { src: c.src.clone(), track: 0, start: c.start, end: c.end, at, gain: 0.0 }); }
         at += c.end - c.start;
     }
-    edit::Edit { clips, rows: vec![edit::Row { duck: false, pieces }], length: at, fade_in: 0.0, fade_out: 0.0, even: false, captions: vec![], target: "mp4".into(), name: "made".into(), gpu, fast }
+    edit::Edit { from: None, clips, rows: vec![edit::Row { duck: false, pieces }], length: at, fade_in: 0.0, fade_out: 0.0, even: false, captions: vec![], target: "mp4".into(), name: "made".into(), gpu, fast }
 }
 fn edited(edit: edit::Edit) -> Res<Done> { work(&Work::Edit { edit: Box::new(edit), fit: None }, None, &Ctx::silent()) }
 
@@ -881,7 +881,7 @@ fn loud(p: &Path, track: usize, from: f64, to: f64) -> i32 {
 }
 fn piece(src: &Path, track: usize, start: f64, end: f64, at: f64, gain: f64) -> edit::Piece { edit::Piece { src: src.into(), track, start, end, at, gain } }
 fn sounding(rows: Vec<edit::Row>, length: f64, target: &str) -> edit::Edit {
-    edit::Edit { clips: vec![], rows, length, fade_in: 0.0, fade_out: 0.0, even: false, captions: vec![], target: target.into(), name: "made".into(), gpu: false, fast: false }
+    edit::Edit { from: None, clips: vec![], rows, length, fade_in: 0.0, fade_out: 0.0, even: false, captions: vec![], target: target.into(), name: "made".into(), gpu: false, fast: false }
 }
 
 #[test]
@@ -978,13 +978,17 @@ fn a_song_loses_its_vocals_and_mono_says_why_not() {
     let (song, mono) = (d.path().join("song.wav"), d.path().join("mono.wav"));
     ffmpeg("-f lavfi -i sine=440:d=4 -f lavfi -i sine=1000:d=4 -filter_complex [0:a][1:a]amerge=inputs=2,pan=stereo|c0=c0+c1|c1=c0", &song);
     ffmpeg("-f lavfi -i sine=440:d=2 -ac 2", &mono);
-    let out = edit::vocals(&song, 0, false, &Ctx::silent()).unwrap();
+    let out = edit::vocals(&song, 0, false, false, &Ctx::silent()).unwrap();
     assert!((media::probe(&out).unwrap().duration - 4.0).abs() < 0.03);
     // All that was on the right was the voice.
     let right = d.path().join("right.wav");
     ffmpeg(&format!("-i {} -af pan=mono|c0=c1", out.display().to_string().replace('\\', "/")), &right);
     assert!(loud(&right, 0, 1.0, 3.0) < 90 && loud(&out, 0, 1.0, 3.0) > 110, "{} {}", loud(&right, 0, 1.0, 3.0), loud(&out, 0, 1.0, 3.0));
-    assert!(edit::vocals(&mono, 0, false, &Ctx::silent()).unwrap_err().contains("mono"));
+    assert!(edit::vocals(&mono, 0, false, false, &Ctx::silent()).unwrap_err().contains("mono"));
+    // It's saved beside the song, not beside Decant's own copy of it without vocals.
+    let row = edit::Row { duck: false, pieces: vec![edit::Piece { src: out, track: 0, start: 0.0, end: 4.0, at: 0.0, gain: 0.0 }] };
+    edited(edit::Edit { from: Some(song), ..sounding(vec![row], 4.0, "mp3") }).unwrap();
+    assert!(d.path().join("made.mp3").exists());
 }
 
 // ---- new names

@@ -210,6 +210,7 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
 - The cutting tool is a dotted line that runs through every lane. Click to split, drag to cut a part out. Keys: S, C, Space, Delete, I and O, Ctrl+Z.
 - Sound is drawn as rounded bars, green to amber to red by loudness, so peaks show without reading a scale.
 - Files can be dropped in two places: "Join at the end" and "Add on its own track".
+- Removing vocals asks once: download an AI model (59 MB), or use the basic method that needs nothing. The choice is remembered, and **Method** beside it switches. One pass makes both the music and the voice, so changing between them is instant. It runs on the graphics card when that's quicker, otherwise on the processor, and lets go of the memory afterwards.
 - Captions show one short line with each word lighting up. They're off until someone finds the voices and switches them on.
 - Discord's own mark and colour are on the switch that's about Discord, and nowhere else.
 

@@ -5,7 +5,7 @@
 use crate::media::{self, Args};
 use crate::proc::{quiet, tool, Ctx, Res};
 use std::io::{BufReader, BufWriter, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 const N: usize = 4096;
@@ -13,21 +13,21 @@ const HOP: usize = N / 4;
 const RATE: f32 = 48_000.0;
 
 #[derive(Clone, Copy, Default)]
-struct C { re: f32, im: f32 }
+pub struct C { pub re: f32, pub im: f32 }
 
-/// The plain radix-2 transform, with its tables made once.
-struct Fft { turn: Vec<C>, order: Vec<usize> }
+/// The plain radix-2 transform of `n` samples, with its tables made once.
+pub struct Fft { n: usize, turn: Vec<C>, order: Vec<usize> }
 impl Fft {
-    fn new() -> Self {
-        let turn = (0..N / 2).map(|i| { let a = -std::f64::consts::TAU * i as f64 / N as f64; C { re: a.cos() as f32, im: a.sin() as f32 } }).collect();
-        let bits = N.trailing_zeros();
-        Fft { turn, order: (0..N).map(|i| i.reverse_bits() >> (usize::BITS - bits)).collect() }
+    pub fn new(n: usize) -> Self {
+        let turn = (0..n / 2).map(|i| { let a = -std::f64::consts::TAU * i as f64 / n as f64; C { re: a.cos() as f32, im: a.sin() as f32 } }).collect();
+        let bits = n.trailing_zeros();
+        Fft { n, turn, order: (0..n).map(|i| i.reverse_bits() >> (usize::BITS - bits)).collect() }
     }
-    fn run(&self, x: &mut [C], back: bool) {
+    pub fn run(&self, x: &mut [C], back: bool) {
         for (i, j) in self.order.iter().copied().enumerate() { if i < j { x.swap(i, j) } }
         let mut size = 2;
-        while size <= N {
-            let (half, step) = (size / 2, N / size);
+        while size <= self.n {
+            let (half, step) = (size / 2, self.n / size);
             for block in x.chunks_exact_mut(size) {
                 let (low, high) = block.split_at_mut(half);
                 for k in 0..half {
@@ -41,7 +41,7 @@ impl Fft {
             }
             size *= 2;
         }
-        if back { for v in x { v.re /= N as f32; v.im /= N as f32; } }
+        if back { for v in x { v.re /= self.n as f32; v.im /= self.n as f32; } }
     }
 }
 
@@ -56,7 +56,7 @@ impl Splitter {
             ((hz - 100.0) / 90.0).clamp(0.0, 1.0) * (1.0 - 0.6 * ((hz - 9_000.0) / 5_000.0).clamp(0.0, 1.0))
         }).collect();
         Splitter {
-            fft: Fft::new(), window: (0..N).map(|i| (std::f32::consts::PI * (i as f32 + 0.5) / N as f32).sin()).collect(),
+            fft: Fft::new(N), window: (0..N).map(|i| (std::f32::consts::PI * (i as f32 + 0.5) / N as f32).sin()).collect(),
             input: vec![[0.0; 2]; N], output: vec![[0.0; 2]; N], ll: vec![0.0; bins], rr: vec![0.0; bins], lr: vec![0.0; bins], mask: vec![0.0; bins], band, voice,
         }
     }
@@ -106,52 +106,80 @@ impl Splitter {
     }
 }
 
+/// A track of a file as plain stereo samples, read as they're needed.
+pub struct Hear { from: std::process::Child, read: BufReader<std::process::ChildStdout>, raw: Vec<u8> }
+impl Hear {
+    pub fn new(src: &Path, track: usize, rate: usize) -> Res<Self> {
+        let mut from = quiet(tool("ffmpeg.exe")).args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"]).arg(src)
+            .args(format!("-map 0:a:{track} -vn -ac 2 -ar {rate} -af aresample=async=1:first_pts=0 -f f32le pipe:1").split(' ')).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+        let read = BufReader::with_capacity(1 << 18, from.stdout.take().ok_or("No sound")?);
+        Ok(Hear { from, read, raw: vec![] })
+    }
+    /// Fills `into`, with silence after the end. Says how much was real.
+    pub fn next(&mut self, into: &mut [[f32; 2]]) -> Res<usize> {
+        self.raw.resize(into.len() * 8, 0);
+        let mut have = 0;
+        while have < self.raw.len() { match self.read.read(&mut self.raw[have..]).map_err(|e| e.to_string())? { 0 => break, n => have += n } }
+        let count = have / 8;
+        for (s, b) in into.iter_mut().zip(self.raw.chunks_exact(8)).take(count) { *s = [f32::from_le_bytes([b[0], b[1], b[2], b[3]]), f32::from_le_bytes([b[4], b[5], b[6], b[7]])]; }
+        into[count..].fill([0.0; 2]);
+        Ok(count)
+    }
+}
+impl Drop for Hear { fn drop(&mut self) { let _ = self.from.kill(); let _ = self.from.wait(); } }
+
+/// A FLAC being made. It only gets its name once it's whole, and leaves nothing behind otherwise.
+pub struct Keep { into: std::process::Child, write: Option<BufWriter<std::process::ChildStdin>>, part: PathBuf, to: PathBuf }
+impl Keep {
+    pub fn new(to: &Path, rate: usize) -> Res<Self> {
+        let part = to.with_extension("part");
+        let args = Args::default().s(&format!("-hide_banner -loglevel error -nostdin -y -f f32le -ar {rate} -ac 2 -i pipe:0 -c:a flac -compression_level 3 -sample_fmt s16 -f flac")).one(&part);
+        let mut into = quiet(tool("ffmpeg.exe")).args(args.0).stdin(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+        let write = into.stdin.take().map(|w| BufWriter::with_capacity(1 << 18, w));
+        Ok(Keep { into, write, part, to: to.into() })
+    }
+    pub fn add(&mut self, sound: impl Iterator<Item = [f32; 2]>) -> Res {
+        let w = self.write.as_mut().ok_or("No sound")?;
+        for s in sound { for v in s { w.write_all(&v.clamp(-1.0, 1.0).to_le_bytes()).map_err(|_| FULL)?; } }
+        Ok(())
+    }
+    pub fn done(mut self) -> Res {
+        self.write.take().ok_or("No sound")?.flush().map_err(|_| FULL)?;
+        if !self.into.wait().is_ok_and(|s| s.success()) { return Err(FULL.into()); }
+        std::fs::rename(&self.part, &self.to).map_err(|e| e.to_string())
+    }
+}
+impl Drop for Keep { fn drop(&mut self) { drop(self.write.take()); let _ = self.into.kill(); let _ = self.into.wait(); let _ = std::fs::remove_file(&self.part); } }
+const FULL: &str = "Couldn't save the separated audio. Check that the drive isn't full.";
+
 /// `voice` keeps the voice, otherwise everything else is kept. Writes a FLAC.
 pub fn split(src: &Path, track: usize, voice: bool, to: &Path, ctx: &Ctx) -> Res {
     let long = media::probe(src)?.duration.max(0.1);
-    ctx.progress(0.0, if voice { "Keeping only vocals" } else { "Removing vocals" });
-    let mut from = quiet(tool("ffmpeg.exe")).args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"]).arg(src)
-        .args(format!("-map 0:a:{track} -vn -ac 2 -ar 48000 -af aresample=async=1:first_pts=0 -f f32le pipe:1").split(' ')).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
-    let part = to.with_extension("part");
-    let args = Args::default().s("-hide_banner -loglevel error -nostdin -y -f f32le -ar 48000 -ac 2 -i pipe:0 -c:a flac -compression_level 3 -sample_fmt s16 -f flac").one(&part);
-    let mut into = quiet(tool("ffmpeg.exe")).args(args.0).stdin(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| { let _ = from.kill(); e.to_string() })?;
-    let result = (|| -> Res {
-        let mut read = BufReader::with_capacity(1 << 18, from.stdout.take().ok_or("No sound")?);
-        let mut write = BufWriter::with_capacity(1 << 18, into.stdin.take().ok_or("No sound")?);
-        let mut work = Splitter::new(voice);
-        let (mut raw, mut sound) = (vec![0u8; HOP * 8], vec![[0.0f32; 2]; HOP]);
-        let (mut heard, mut skip, mut left, mut apart) = (0usize, N - HOP, 0usize, 0.0f64);
-        loop {
-            let mut have = 0;
-            while have < raw.len() { match read.read(&mut raw[have..]).map_err(|e| e.to_string())? { 0 => break, n => have += n } }
-            let count = have / 8;
-            if count == 0 && left == 0 { break }
-            for (s, b) in sound.iter_mut().zip(raw.chunks_exact(8)) { *s = [f32::from_le_bytes([b[0], b[1], b[2], b[3]]), f32::from_le_bytes([b[4], b[5], b[6], b[7]])]; }
-            sound[count..].fill([0.0; 2]);
-            apart += sound[..count].iter().map(|s| f64::from((s[0] - s[1]).abs())).sum::<f64>();
-            heard += count;
-            left += count;
-            work.step(&mut sound);
-            let from = skip.min(HOP);
-            skip -= from;
-            let give = (HOP - from).min(left);
-            for s in &sound[from..from + give] { write.write_all(&s[0].clamp(-1.0, 1.0).to_le_bytes()).and_then(|()| write.write_all(&s[1].clamp(-1.0, 1.0).to_le_bytes())).map_err(|e| e.to_string())?; }
-            left -= give;
-            if heard / HOP % 24 == 0 { ctx.check()?; ctx.progress((heard as f64 / RATE as f64 / long) as f32, if voice { "Keeping only vocals" } else { "Removing vocals" }); }
-        }
-        if heard == 0 { return Err("This file has no audio track.".into()); }
-        // Without two different sides there's no middle to tell apart.
-        if apart / (heard as f64) < 2e-4 { return Err("This audio is mono, so its vocals can't be separated.".into()); }
-        write.flush().map_err(|e| e.to_string())
-    })();
-    let _ = from.kill();
-    let _ = from.wait();
-    drop(into.stdin.take());
-    let fine = into.wait().is_ok_and(|s| s.success());
-    if let Err(e) = result { let _ = std::fs::remove_file(&part); return Err(e); }
-    if !fine { let _ = std::fs::remove_file(&part); return Err("Couldn't save the separated audio. Check that the drive isn't full.".into()); }
-    std::fs::rename(&part, to).map_err(|e| e.to_string())
+    let label = if voice { "Keeping only vocals" } else { "Removing vocals" };
+    ctx.progress(0.0, label);
+    let (mut from, mut into) = (Hear::new(src, track, RATE as usize)?, Keep::new(to, RATE as usize)?);
+    let (mut work, mut sound) = (Splitter::new(voice), vec![[0.0f32; 2]; HOP]);
+    let (mut heard, mut skip, mut left, mut apart) = (0usize, N - HOP, 0usize, 0.0f64);
+    loop {
+        let count = from.next(&mut sound)?;
+        if count == 0 && left == 0 { break }
+        apart += sound[..count].iter().map(|s| f64::from((s[0] - s[1]).abs())).sum::<f64>();
+        heard += count;
+        left += count;
+        work.step(&mut sound);
+        let first = skip.min(HOP);
+        skip -= first;
+        let give = (HOP - first).min(left);
+        into.add(sound[first..first + give].iter().copied())?;
+        left -= give;
+        if heard / HOP % 24 == 0 { ctx.check()?; ctx.progress((heard as f64 / RATE as f64 / long) as f32, label); }
+    }
+    if heard == 0 { return Err(NONE.into()); }
+    // Without two different sides there's no middle to tell apart.
+    if apart / (heard as f64) < 2e-4 { return Err("This audio is mono, so the basic method can't separate its vocals. Try the AI model instead.".into()); }
+    into.done()
 }
+pub const NONE: &str = "This file has no audio track.";
 
 #[cfg(test)]
 mod tests {

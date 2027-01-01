@@ -2,7 +2,8 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import { api, type MediaInfo, type Word } from '../lib/api'
 
 /** What's kept of a track: all of it, or what's left without the voice, or only the voice. */
-export type Keep = 'all' | 'music' | 'voice'
+/** What's heard of a track. Found with the AI model, or the basic way. */
+export type Keep = 'all' | 'music' | 'voice' | 'music ai' | 'voice ai'
 let next = 1
 
 /** A file being edited, and everything found out about it. The same file is only ever looked at once. */

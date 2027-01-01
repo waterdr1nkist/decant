@@ -24,7 +24,10 @@
   readModels()
   let remover = $state(false)
   const readRemover = () => api.removerReady().then((r) => (remover = r))
+  let singer = $state(false)
+  const readSinger = () => api.vocalsReady().then((r) => (singer = r))
   readRemover()
+  readSinger()
   async function setWatch(on: boolean) {
     if (on && !settings.watch.dir) {
       const dir = await open({ directory: true, title: 'Choose a folder to watch' })
@@ -141,6 +144,7 @@
           <div class="line"><span>{m.id === 'fast' ? 'Speech model (fast)' : 'Speech model (accurate)'}<small class="soft num">{m.mb} MB. Downloads again when needed.</small></span><button class="btn" onclick={() => api.forgetSpeechModel(m.id).then(readModels, (e) => say(String(e), true))}>Remove</button></div>
         {/each}
         {#if remover}<div class="line"><span>Background remover<small class="soft num">44 MB. Downloads again when needed.</small></span><button class="btn" onclick={() => api.forgetRemover().then(readRemover, (e) => say(String(e), true))}>Remove</button></div>{/if}
+        {#if singer}<div class="line"><span>AI vocal remover<small class="soft num">59 MB. Downloads again when needed.</small></span><button class="btn" onclick={() => api.forgetVocals().then(readSinger, (e) => say(String(e), true))}>Remove</button></div>{/if}
       </section>
       <section>
         <h2>Automation</h2>

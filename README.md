@@ -25,7 +25,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **Compress.** Videos, photos and PDFs. Say how big the file may be, such as 20 MB for Discord, and Decant works out the rest. Or choose by quality, and save the settings you like as presets.
 
-**Edit video.** Put clips on a timeline, split them, cut parts out, crop, and drag the pieces into the order you want. Drop in music or sounds and each goes on a track of its own. Decant can find voices and write captions that light up word by word, even out the volume, turn music down while someone talks, and remove vocals from stereo songs. **Fit for Discord** exports one file that's small enough to upload.
+**Edit video.** Put clips on a timeline, split them, cut parts out, crop, and drag the pieces into the order you want. Drop in music or sounds and each goes on a track of its own. Decant can find voices and write captions that light up word by word, even out the volume, turn music down while someone talks, and take the vocals out of a song, or keep only those. An optional AI model (59 MB, downloaded once) does that on your PC. **Fit for Discord** exports one file that's small enough to upload.
 
 ![Editing a video with three audio tracks and captions](docs/screenshots/video.png)
 

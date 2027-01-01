@@ -18,6 +18,8 @@ Decant's screen recorder (`src-tauri/src/record`) is built on code from [Crust](
 
 The background remover isn't included either. The first time you ask for it, Decant downloads a small U²-Net model called silueta (Apache-2.0, from [U-2-Net](https://github.com/xuebinqin/U-2-Net)), as published by [rembg](https://github.com/danielgatis/rembg) (MIT), and checks that it's the right file. Windows' own machine learning runs it.
 
+The AI vocal remover isn't included. If you choose it, Decant downloads a model called UVR-MDX-NET-Inst_HQ_4, made by the developers of [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (Anjok07 and aufr33), who let other apps use their models under the MIT licence with credit. It's an [MDX-Net](https://github.com/kuielab/mdx-net) (MIT, KUIELab and Woosung Choi), as published by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Decant checks that it's the right file, and Windows' own machine learning runs it. Decant isn't made or endorsed by any of them.
+
 Speech models aren't included. The first time you make subtitles, Decant downloads the one you chose, converted from OpenAI's Whisper (MIT), from [Hugging Face](https://huggingface.co/ggerganov/whisper.cpp).
 
 The Discord and WhatsApp marks are from [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0). They're trademarks of their owners and only name where a file is going.

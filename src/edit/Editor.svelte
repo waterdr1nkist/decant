@@ -5,6 +5,7 @@
   import { t } from '../lang/index.svelte'
   import { api, precise } from '../lib/api'
   import { app, Job, queue, say, show } from '../lib/app.svelte'
+  import Ask from '../lib/Ask.svelte'
   import Brand from '../lib/Brand.svelte'
   import CropBox from '../lib/CropBox.svelte'
   import Drop from '../lib/Drop.svelte'
@@ -146,7 +147,24 @@
   }
   const said = $derived(edit.captions && edit.heard ? edit.lines.find((l, i) => edit.now >= l.from && edit.now < Math.min(l.to + 0.35, edit.lines[i + 1]?.from ?? Infinity)) : undefined)
   const letters = $derived(here?.source ? Math.min(fit.h * 0.058, fit.w * 0.07) : 0)
-  const KEEPS: [Keep, string][] = [['all', 'Everything'], ['music', 'Remove vocals'], ['voice', 'Only vocals']]
+  const KEEPS: [string, string][] = [['all', 'Everything'], ['music', 'Remove vocals'], ['voice', 'Only vocals']]
+  let offer = $state<Ask>()
+  let learned = $state(false)
+  const look = () => api.vocalsReady().then((r) => (learned = r), () => {})
+  look()
+  /** Separates a track, or puts it back. Asks before downloading the model. */
+  async function vocals(what: string, how = settings.vocals) {
+    if (!track) return
+    if (what === 'all') return edit.keep(track, 'all')
+    if (how === 'ai' || !how) {
+      await look()
+      how = learned ? 'ai' : (({ ok: 'ai', basic: 'basic' } as const)[await offer!.ask()] ?? '')
+      if (!how) return
+    }
+    settings.vocals = how
+    await edit.keep(track, `${what}${how === 'ai' ? ' ai' : ''}` as Keep)
+    look()
+  }
 </script>
 
 <svelte:window onkeydown={keys} />
@@ -218,7 +236,9 @@
         <div class="group">
           {#if edit.tracks.length > 1}<b class="clip what" title={track.name}><Music size={15} />{t(track.name)}</b>
             <label>Track volume<input type="range" min="-24" max="18" step="1" value={r.gain} onpointerdown={() => edit.hold()} oninput={(e) => edit.tune(track!, { gain: +e.currentTarget.value })} onchange={() => edit.release()} style="--at:{((r.gain + 24) / 42) * 100}%" /><span class="num soft db">{r.gain > 0 ? '+' : ''}{r.gain} dB</span></label>{/if}
-          <label title="Separates voices from music in stereo songs, on this PC.">Vocals<select value={r.keep} disabled={!!edit.busy} onchange={async (e) => { const el = e.currentTarget; await edit.keep(track!, el.value as Keep); el.value = track?.row.keep ?? 'all' }}>{#each KEEPS as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>
+          {const [what, how] = $derived(r.keep.split(' '))}
+          <label title="Separates voices from music, on this PC.">Vocals<select value={what} disabled={!!edit.busy} onchange={async (e) => { const el = e.currentTarget; await vocals(el.value); el.value = track?.row.keep.split(' ')[0] ?? 'all' }}>{#each KEEPS as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>
+          {#if what !== 'all'}<label title="The AI model tells voices and instruments apart far better. The basic method needs no download.">Method<select value={how ?? 'basic'} disabled={!!edit.busy} onchange={async (e) => { const el = e.currentTarget; await vocals(what, el.value as 'ai' | 'basic'); el.value = track?.row.keep.split(' ')[1] ?? 'basic' }}><option value="ai">AI model</option><option value="basic">Basic</option></select></label>{/if}
           {#if track.lane}<label title="Turns this track down whenever something is heard on the others.">Lower under voices<input class="switch" type="checkbox" role="switch" checked={track.lane.duck} onchange={(e) => { const on = e.currentTarget.checked; edit.do(() => edit.tune(track!, { duck: on })) }} /></label>
             <button class="btn" onclick={() => edit.drop(track!.lane!)}><Trash2 size={15} />Remove track</button>{/if}
         </div>
@@ -234,7 +254,7 @@
         <label>Fade out<select bind:value={o.fadeOut}>{#each [0, 0.5, 1, 2, 3, 5, 10] as n}<option value={n}>{n ? `${n} s` : 'None'}</option>{/each}</select></label>
         <label>Format<select bind:value={o.target}>{#each [['mp3', 'MP3'], ['m4a', 'M4A'], ['wav', 'WAV'], ['flac', 'FLAC'], ['ogg', 'OGG'], ['opus', 'Opus']] as [v, name]}<option value={v}>{name}</option>{/each}</select></label>
       {/if}
-      {#if edit.busy && edit.busy.text !== 'Transcribing'}<span class="busy"><LoaderCircle size={17} class="spin" />{t(edit.busy.text)}{#if edit.busy.progress !== null}<b class="num">{Math.round(edit.busy.progress * 100)}%</b>{/if}<button class="link" onclick={() => edit.stop()}>Cancel</button></span>{/if}
+      {#if edit.busy && edit.busy.text !== 'Transcribing'}<span class="busy"><LoaderCircle size={17} class="spin" />{t(edit.busy.note || edit.busy.text)}{#if edit.busy.progress !== null}<b class="num">{Math.round(edit.busy.progress * 100)}%</b>{/if}<button class="link" onclick={() => edit.stop()}>Cancel</button></span>{/if}
       <button class="link clear" onclick={() => { player.pause(); edit.clear() }}>Clear all</button>
     </div>
   </div>
@@ -269,6 +289,12 @@
     <div class={{ on: half === 'track' }}><Music size={26} /><b>Add on its own track</b><small>Plays at the same time</small></div>
   </div>
 {/if}
+
+<Ask bind:this={offer} title="Use AI to separate vocals?" ok="Download">
+  <p>The AI model tells voices and instruments apart far better than the basic method, and works on mono audio too.</p>
+  <p class="soft">It’s a one-time 59 MB download. Your files stay on this PC.</p>
+  {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('basic')}>Use basic method</button>{/snippet}
+</Ask>
 
 <style>
   .desk { display: flex; flex-direction: column; gap: 0.6em; flex: 1 0 auto; min-height: 100%; } .hide { display: none !important; }
