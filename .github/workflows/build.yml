@@ -20,7 +20,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: rust
         with:
           path: |
             ~/.cargo/registry
@@ -35,8 +36,25 @@ jobs:
       - run: npm run check
       - run: npm run words
       - run: npm test
-      - run: cargo test --lib
+      # What went wrong is also shown on the run's own page, where anyone can read it.
+      - name: Test the engine
         working-directory: src-tauri
+        shell: bash
+        run: |
+          if ! cargo test --lib 2>&1 | tee ../engine.log; then
+            what=$(grep -E '^error|^test .*FAILED|panicked at|exit code: 0x|^test result' -A 3 ../engine.log | head -c 12000 || true)
+            what="${what//'%'/'%25'}"; what="${what//$'\r'/}"; what="${what//$'\n'/'%0A'}"
+            echo "::error title=Engine tests::$what"
+            exit 1
+          fi
+      # Compiling takes a quarter of an hour, so it's kept even when a test fails.
+      - uses: actions/cache/save@v6
+        if: always() && steps.rust.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: ${{ steps.rust.outputs.cache-primary-key }}
       - run: npm run dist
       - uses: actions/upload-artifact@v7
         with:
