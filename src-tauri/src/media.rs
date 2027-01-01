@@ -178,7 +178,7 @@ fn table(pq: bool) -> Option<PathBuf> {
 }
 
 /// Most codecs need even dimensions.
-const EVEN: &str = "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+pub const EVEN: &str = "scale=trunc(iw/2)*2:trunc(ih/2)*2";
 
 pub fn convert(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     let info = probe(src)?;

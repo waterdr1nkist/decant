@@ -4,6 +4,7 @@
 // From Crust, https://github.com/kleo6647/Crust, changed to fit Decant.
 // MIT License, Copyright (c) 2026 kleo6647. The full licence is in THIRD_PARTY.md.
 
+use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
 use windows::Win32::System::Threading::*;
@@ -38,8 +39,19 @@ pub fn current() -> Option<Game> {
     }
 }
 
+/// What's being played, for naming clips: the game in front, also in a window if it's known to be one, or else one behind Decant.
+pub fn playing() -> Option<String> {
+    if let Some(name) = current().and_then(|g| g.name()) { return Some(name); }
+    let window = unsafe { GetForegroundWindow() };
+    let mut process = 0;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+    let front = (!window.is_invalid()).then(|| Game { window, process });
+    front.and_then(|g| listed(&path(g.process)?, &g.title())).or_else(|| covering()?.0.name()).and_then(|n| clean(&n))
+}
+
 /// The display a game covers, also while another window is in front. The topmost window of every display counts.
-pub fn display() -> Option<HMONITOR> {
+pub fn display() -> Option<HMONITOR> { covering().map(|(_, at)| at) }
+fn covering() -> Option<(Game, HMONITOR)> {
     unsafe extern "system" fn look(window: HWND, found: LPARAM) -> BOOL {
         unsafe {
             let extra = GetWindowLongW(window, GWL_EXSTYLE) as u32;
@@ -48,11 +60,11 @@ pub fn display() -> Option<HMONITOR> {
             let mut process = 0;
             GetWindowThreadProcessId(window, Some(&mut process));
             if process == GetCurrentProcessId() || file_name(process).is_none_or(|n| NOT_GAMES.contains(&n.as_str())) { return true.into() }
-            *(found.0 as *mut Option<HMONITOR>) = Some(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST));
+            *(found.0 as *mut Option<(Game, HMONITOR)>) = Some((Game { window, process }, MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST)));
             false.into()
         }
     }
-    let mut found = None;
+    let mut found: Option<(Game, HMONITOR)> = None;
     let _ = unsafe { EnumWindows(Some(look), LPARAM(&raw mut found as isize)) };
     found
 }
@@ -75,15 +87,15 @@ unsafe fn covers_screen(window: HWND) -> bool {
 }
 
 /// Lowercase, without the folder and `.exe`.
-pub unsafe fn file_name(process: u32) -> Option<String> {
+pub unsafe fn file_name(process: u32) -> Option<String> { Some(path(process)?.file_stem()?.to_string_lossy().to_lowercase()) }
+fn path(process: u32) -> Option<PathBuf> {
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
         let (mut text, mut length) = ([0u16; 1024], 1024);
         let found = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(text.as_mut_ptr()), &mut length);
         let _ = CloseHandle(handle);
         found.ok()?;
-        let path = String::from_utf16_lossy(&text[..length as usize]);
-        Some(std::path::Path::new(&path).file_stem()?.to_string_lossy().to_lowercase())
+        Some(String::from_utf16_lossy(&text[..length as usize]).into())
     }
 }
 
@@ -108,12 +120,59 @@ impl Game {
         }
     }
 
-    /// Its window title, made safe for a file name.
-    pub fn name(&self) -> Option<String> {
+    fn title(&self) -> String {
         let mut text = [0u16; 256];
         let length = unsafe { GetWindowTextW(self.window, &mut text) };
-        clean(&String::from_utf16_lossy(&text[..length.max(0) as usize]))
+        String::from_utf16_lossy(&text[..length.max(0) as usize])
     }
+    /// What it's called, made safe for a file name. Its window title is only used if it isn't known any other way.
+    pub fn name(&self) -> Option<String> {
+        let title = self.title();
+        path(self.process).and_then(|p| listed(&p, &title)).and_then(|n| clean(&n)).or_else(|| clean(&title))
+    }
+}
+
+/// Games whose window title isn't their name, or changes, by file name.
+const KNOWN: &[(&str, &str)] = &[
+    ("robloxplayerbeta", "Roblox"), ("valorant-win64-shipping", "VALORANT"), ("league of legends", "League of Legends"), ("fortniteclient-win64-shipping", "Fortnite"),
+    ("minecraft.windows", "Minecraft"), ("cs2", "Counter-Strike 2"), ("r5apex", "Apex Legends"), ("r5apex_dx12", "Apex Legends"), ("overwatch", "Overwatch"),
+    ("cod", "Call of Duty"), ("gta5", "Grand Theft Auto V"), ("gta5_enhanced", "Grand Theft Auto V"), ("fivem_gtaprocess", "FiveM"), ("rocketleague", "Rocket League"),
+    ("rainbowsix", "Rainbow Six Siege"), ("escapefromtarkov", "Escape from Tarkov"), ("genshinimpact", "Genshin Impact"), ("starrail", "Honkai Star Rail"),
+    ("zenlesszonezero", "Zenless Zone Zero"), ("osu!", "osu!"), ("wow", "World of Warcraft"), ("diablo iv", "Diablo IV"), ("marvel-win64-shipping", "Marvel Rivals"),
+    ("eldenring", "ELDEN RING"), ("dota2", "Dota 2"), ("destiny2", "Destiny 2"),
+];
+
+/// A game's own name, if it's in a game shop's folder or a well-known one. None for anything that may not be a game.
+fn listed(exe: &Path, title: &str) -> Option<String> {
+    let parts: Vec<String> = exe.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    let at = |name: &str| parts.iter().position(|p| p.eq_ignore_ascii_case(name));
+    if let Some(i) = at("steamapps").filter(|i| parts.len() > i + 3 && parts[i + 1].eq_ignore_ascii_case("common")) {
+        let folder: PathBuf = exe.components().take(i + 1).collect();
+        // Steam's own tools live there too, but each has a name as well.
+        return Some(steam(&folder, &parts[i + 2]).unwrap_or_else(|| parts[i + 2].clone()));
+    }
+    if let Some(i) = at("XboxGames").filter(|i| parts.len() > i + 2) { return Some(parts[i + 1].clone()); }
+    let file = exe.file_stem()?.to_string_lossy().to_lowercase();
+    if let Some((_, name)) = KNOWN.iter().find(|(f, _)| *f == file) { return Some((*name).into()); }
+    // The Java version runs in Java itself.
+    if ["javaw", "java"].contains(&&*file) && title.starts_with("Minecraft") { return Some("Minecraft".into()); }
+    epic(&PathBuf::from(std::env::var_os("ProgramData")?).join("Epic/EpicGamesLauncher/Data/Manifests"), exe)
+}
+/// Steam keeps a small file about every installed game, with its folder and its name.
+fn steam(folder: &Path, game: &str) -> Option<String> {
+    std::fs::read_dir(folder).ok()?.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "acf")).find_map(|f| {
+        let text = std::fs::read_to_string(f.path()).ok()?;
+        let value = |key: &str| text.lines().find_map(|l| { let mut q = l.split('"'); (q.nth(1)? == key).then(|| q.nth(1).map(String::from))? });
+        value("installdir").filter(|d| d.eq_ignore_ascii_case(game)).and_then(|_| value("name"))
+    })
+}
+fn epic(folder: &Path, exe: &Path) -> Option<String> {
+    let exe = exe.to_string_lossy().replace('/', "\\").to_lowercase();
+    std::fs::read_dir(folder).ok()?.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "item")).find_map(|f| {
+        let about: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(f.path()).ok()?).ok()?;
+        let place = about["InstallLocation"].as_str()?.replace('/', "\\").to_lowercase();
+        (place.len() > 3 && exe.starts_with(&format!("{}\\", place.trim_end_matches('\\')))).then(|| about["DisplayName"].as_str().map(String::from))?
+    })
 }
 
 fn clean(title: &str) -> Option<String> {
@@ -148,6 +207,25 @@ mod tests {
         ] {
             assert_eq!(clean(title).as_deref(), name, "{title}");
         }
+    }
+
+    #[test]
+    fn games_are_known_by_their_shop_or_file_name() {
+        let d = tempfile::tempdir().unwrap();
+        let apps = d.path().join("SteamLibrary/steamapps");
+        std::fs::create_dir_all(&apps).unwrap();
+        std::fs::write(apps.join("appmanifest_1.acf"), "\"AppState\"\n{\n\t\"appid\"\t\t\"1\"\n\t\"name\"\t\t\"Half-Life: Two\u{2122}\"\n\t\"installdir\"\t\t\"HL Two\"\n}\n").unwrap();
+        let name = |p: PathBuf, title: &str| listed(&p, title).and_then(|n| clean(&n));
+        assert_eq!(name(apps.join("common/hl two/bin/hl2.exe"), "x").as_deref(), Some("Half-Life Two"));
+        assert_eq!(name(apps.join("common/Unlisted Game/a.exe"), "x").as_deref(), Some("Unlisted Game"));
+        assert_eq!(name("C:/XboxGames/Sea of Things/Content/sot.exe".into(), "x").as_deref(), Some("Sea of Things"));
+        assert_eq!(name("C:/Riot/VALORANT-Win64-Shipping.exe".into(), "VALORANT  ").as_deref(), Some("VALORANT"));
+        assert_eq!(name("C:/jre/javaw.exe".into(), "Minecraft 1.21.4 - Singleplayer").as_deref(), Some("Minecraft"));
+        assert_eq!(name("C:/jre/javaw.exe".into(), "Some editor"), None);
+        assert_eq!(name("C:/Windows/notepad.exe".into(), "notes"), None);
+        std::fs::write(d.path().join("a.item"), r#"{"DisplayName":"Rocket Cars","InstallLocation":"C:/Epic/cars"}"#).unwrap();
+        assert_eq!(epic(d.path(), Path::new("C:\\Epic\\cars\\bin\\r.exe")).as_deref(), Some("Rocket Cars"));
+        assert_eq!(epic(d.path(), Path::new("C:\\Epic\\carsales\\r.exe")), None);
     }
 
     #[test]

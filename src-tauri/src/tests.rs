@@ -1,7 +1,7 @@
 //! Runs every feature on real files: each test makes its own inputs with the bundled tools.
 
 use crate::proc::{ext, quiet, tool, Ctx, Staging, CANCELLED};
-use crate::{edit, clean, download, formats, images, keep, media, ocr, opened, pdf, photos, rename, sound, video, work, Done, Opened, Work};
+use crate::{edit, clean, clips, download, formats, images, keep, media, ocr, opened, pdf, photos, rename, sound, video, work, Done, Opened, Work};
 use crate::proc::Res;
 use pdf::{Area, Edit, Item, Session, Style};
 use std::path::{Path, PathBuf};
@@ -1279,4 +1279,44 @@ fn what_is_hidden_leaves_no_second_copy() {
     s.undo().unwrap();
     s.save(&out).unwrap();
     assert!(all(&out).contains("SECRET-FIELD") && all(&out).contains("SECRET-TITLE"));
+}
+
+// ---- clips
+
+#[test]
+fn clips_are_cut_quickly_and_keep_their_tracks() {
+    let d = dir();
+    let src = d.path().join("My Game 2027-01-01 18-22-11.mp4");
+    // A mix, a low note for the PC and a high one for the microphone.
+    ffmpeg("-f lavfi -i testsrc2=s=320x240:r=30:d=6 -f lavfi -i sine=300:d=6 -f lavfi -i sine=2000:d=6 -filter_complex [1:a][2:a]amix=inputs=2:normalize=0[m] -map 0:v -map [m] -map 1:a -map 2:a -g 60 -pix_fmt yuv420p -metadata:s:a:0 handler_name=Mix -metadata:s:a:1 handler_name=PC -metadata:s:a:2 handler_name=Microphone", &src);
+    assert_eq!(media::probe(&src).unwrap().tracks, ["Mix", "PC", "Microphone"]);
+    std::fs::write(d.path().join("Recording 2027-01-01 18-30-00 (recording).mp4"), "x").unwrap();
+    std::fs::write(d.path().join("notes.txt"), "x").unwrap();
+    let all = clips::library(d.path());
+    assert_eq!(all.len(), 1);
+    assert_eq!((&*all[0].title, all[0].taken.as_deref(), &*all[0].rest), ("My Game", Some("2027-01-01T18:22:11"), ""));
+    let cut = |start, end, tracks: Option<Vec<usize>>| {
+        let out = work(&Work::Clip { cut: clips::Cut { src: src.clone(), start, end, tracks, gpu: false, fast: false }, fit: None }, None, &Ctx::silent()).unwrap().outputs[0].clone();
+        let i = media::probe(&out).unwrap();
+        (out, i)
+    };
+    // Only the end: copied, with every track.
+    let (out, i) = cut(0.0, 4.0, None);
+    assert_eq!(out.file_name().unwrap(), "My Game 2027-01-01 18-22-11 (edited).mp4");
+    assert!((i.duration - 4.0).abs() < 0.1, "{i:?}");
+    assert_eq!(i.tracks, ["Mix", "PC", "Microphone"]);
+    // From the middle, to the frame: the picture is made again, and the sound stays in time.
+    let (_, i) = cut(1.5, 3.5, None);
+    assert!((i.duration - 2.0).abs() < 0.1 && i.tracks.len() == 3, "{i:?}");
+    // Without the microphone. Its note is gone, and the PC's is still there.
+    let (out, i) = cut(0.0, 6.0, Some(vec![1]));
+    assert_eq!(i.tracks, ["PC"]);
+    let high = d.path().join("high.wav");
+    assert!(quiet(tool("ffmpeg.exe")).args(["-loglevel", "error", "-i"]).arg(&out).args(["-af", "highpass=f=1500:p=2,highpass=f=1500:p=2", "-ac", "1"]).arg(&high).status().unwrap().success());
+    assert!(loud(&high, 0, 1.0, 5.0) < 90 && loud(&out, 0, 1.0, 5.0) > 110, "{} {}", loud(&high, 0, 1.0, 5.0), loud(&out, 0, 1.0, 5.0));
+    // Nothing but the picture, and a mix made again from two of them.
+    assert!(cut(0.0, 6.0, Some(vec![])).1.tracks.is_empty());
+    assert_eq!(cut(0.0, 2.0, Some(vec![1, 2])).1.tracks, ["Mix", "PC", "Microphone"]);
+    assert!(clips::picture(&src, 3.0).unwrap().len() > 1000);
+    no_leftovers(d.path());
 }

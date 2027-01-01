@@ -1,6 +1,7 @@
 //! Decant's backend: commands the window can call, and the jobs it runs.
 
 mod clean;
+mod clips;
 mod docs;
 mod edit;
 mod download;
@@ -52,6 +53,8 @@ enum Work {
     Album { srcs: Vec<PathBuf> },
     /// Everything the editor makes. `fit` shrinks the result, for sending it somewhere with a limit.
     Edit { edit: Box<edit::Edit>, fit: Option<media::Compress> },
+    /// A quick cut from the Clips page.
+    Clip { cut: clips::Cut, fit: Option<media::Compress> },
     Photo { src: PathBuf, edit: photos::Edit },
     /// Taking hidden details out.
     Clean { src: PathBuf },
@@ -61,6 +64,17 @@ enum Work {
 
 #[derive(Serialize, Clone, Default, Debug)]
 struct Done { outputs: Vec<PathBuf>, note: String, before: Option<u64>, after: Option<u64> }
+
+/// Hands over what an editor made, shrunk first if it's going somewhere with a limit.
+fn fitted(made: PathBuf, fit: Option<&media::Compress>, st: &Staging, ctx: &Ctx) -> Res<Done> {
+    let Some(fit) = fit else { return Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() }) };
+    // The full-size edit is only a step on the way, so the small one takes its name and isn't compared with it.
+    let (note, after, made) = match media::compress(&made, fit, st, ctx)? {
+        media::Shrunk { output: Some(small), after, .. } => { let to = made.with_extension("mp4"); std::fs::rename(&small, &to).map_err(|e| e.to_string())?; (String::new(), after, to) }
+        _ => ("Small enough already".into(), std::fs::metadata(&made).map_err(|e| e.to_string())?.len(), made),
+    };
+    Ok(Done { outputs: vec![st.commit(&made)?], note, before: None, after: Some(after) })
+}
 
 fn work(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
     let done = make(w, out_dir, ctx)?;
@@ -121,13 +135,13 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             let first = edit.from.as_ref().or(edit.clips.first().map(|c| &c.src)).or_else(|| edit.rows.iter().flat_map(|r| &r.pieces).map(|p| &p.src).next()).ok_or("Add a file first.")?;
             let st = Staging::new(&beside(first)?)?;
             let made = edit::make(edit, &st, ctx)?;
-            let Some(fit) = fit else { return Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() }) };
-            // The full-size edit is only a step on the way, so the small one takes its name and isn't compared with it.
-            let (note, after) = match media::compress(&made, fit, &st, ctx)? {
-                media::Shrunk { output: Some(small), after, .. } => { std::fs::rename(&small, &made).map_err(|e| e.to_string())?; (String::new(), after) }
-                _ => ("Small enough already".into(), std::fs::metadata(&made).map_err(|e| e.to_string())?.len()),
-            };
-            Ok(Done { outputs: vec![st.commit(&made)?], note, before: None, after: Some(after) })
+            fitted(made, fit.as_ref(), &st, ctx)
+        }
+        Work::Clip { cut, fit } => {
+            if !cut.src.exists() { return Err("This clip was moved or deleted.".into()); }
+            let st = Staging::new(&beside(&cut.src)?)?;
+            let made = clips::cut(cut, &st, ctx)?;
+            fitted(made, fit.as_ref(), &st, ctx)
         }
         Work::Photo { src, edit } => {
             if !src.exists() { return Err("This photo was moved or deleted.".into()); }
@@ -370,6 +384,12 @@ fn files_in(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     }).collect()
 }
 #[tauri::command(async)]
+fn clip_library(app: AppHandle, dir: Option<PathBuf>) -> Res<Vec<clips::Found>> { recorder::recordings_folder(app, dir).map(|d| clips::library(&d)) }
+#[tauri::command(async)]
+fn clip_picture(path: PathBuf, at: f64) -> Res<tauri::ipc::Response> { clips::picture(&path, at).map(tauri::ipc::Response::new) }
+#[tauri::command(async)]
+fn recycle(paths: Vec<PathBuf>) -> Res { clips::recycle(&paths) }
+#[tauri::command(async)]
 fn still_there(paths: Vec<PathBuf>) -> Vec<bool> { paths.iter().map(|p| p.exists()).collect() }
 
 /// Files handed to Decant from outside, and the tool they're meant for if the person chose one.
@@ -513,7 +533,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
-            photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, beside_games, hidden_details, plan_names, rename_files, files_in, still_there,
+            photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, beside_games, hidden_details, plan_names, rename_files, files_in, still_there, clip_library, clip_picture, recycle,
             recorder::record_sources, recorder::record_shot, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_find, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])

@@ -39,6 +39,8 @@ Search        search                    search              search              
 Repeat        arrow-sync                repeat              swap-horiz                 repeat
 RefreshCw     arrow-clockwise           reload              refresh                    refresh-2
 Pencil        edit                      edit                edit                       edit-2
+Clapperboard  movies-and-tv             movie               movie                      movie
+Star          star                      star                star                       star
 MousePointer2 cursor                    cursor-minimal      arrow-selector-tool        cursor
 MonitorDot    record                    radio-on            screen-record              record-mail
 Monitor       desktop                   monitor             desktop-windows            display

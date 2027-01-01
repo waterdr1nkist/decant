@@ -9,7 +9,7 @@ mod drive;
 mod encoder;
 pub mod game;
 pub mod keys;
-mod mp4;
+pub(crate) mod mp4;
 mod toast;
 mod video;
 
@@ -268,9 +268,11 @@ pub fn start(o: Options, folder: &Path, report: impl Fn(&str, &str) + Send + Syn
     let tell = report.clone();
     let paused = Arc::new(AtomicBool::new(false));
     let rest = paused.clone();
+    // The Clips page sorts by game, and a recording can be told from a clip by this.
+    let name = game::playing().map_or("Recording".into(), |g| format!("{g} recording"));
     let writer = std::thread::spawn(move || {
         let _media = Media::start();
-        let (made, trouble) = mp4::record(&folder, "Recording", events, &rest);
+        let (made, trouble) = mp4::record(&folder, &name, events, &rest);
         if let Some(e) = trouble { tell(if e == mp4::FULL { "full" } else { "file" }, &e); }
         made
     });
@@ -334,7 +336,7 @@ pub fn save_clip() -> Res<PathBuf> {
         let shot = engine.as_ref().ok_or("No game is running, so there's no replay to save.")?.shared.lock().unwrap().snapshot();
         (shot.ok_or("Nothing to save yet. Try again in a few seconds."), c.folder.clone())
     };
-    let name = game::current().and_then(|g| g.name()).unwrap_or_else(|| "Clip".into());
+    let name = game::playing().unwrap_or_else(|| "Clip".into());
     let made = shot.map_err(String::from).and_then(|s| {
         let long = s.video.last().map_or(0, |l| (l.pts - s.video[0].pts) / buffer::SECOND);
         let _media = Media::start();

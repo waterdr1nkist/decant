@@ -239,7 +239,7 @@ pub fn save_replay(folder: &Path, kind: &str, s: Snapshot) -> std::result::Resul
 }
 
 /// What a recording is called until it's finished. Whatever goes wrong, this file plays up to its last few seconds.
-const GROWING: &str = " (recording).mp4";
+pub(crate) const GROWING: &str = " (recording).mp4";
 
 /// Puts the two parts into the video, after the track with everything. Nothing is encoded again.
 fn join(clip: &Path, made: &Path) -> bool {
