@@ -5,7 +5,9 @@ use super::game::{clean, epic_games, known, steam_games};
 use image::DynamicImage;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use windows::core::{BOOL, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{FreeLibrary, HMODULE};
 use windows::Win32::Storage::FileSystem::GetDriveTypeW;
@@ -20,10 +22,23 @@ static HOME: OnceLock<PathBuf> = OnceLock::new();
 pub fn keep_in(folder: PathBuf) { let _ = HOME.set(folder); }
 fn place(game: &str) -> Option<PathBuf> { Some(HOME.get()?.join(format!("{}.png", clean(game)?))) }
 
+/// Games no icon was found for, and when. Looking goes through every game and program on the PC, so it isn't done again right away.
+static MISSING: Mutex<Option<HashMap<PathBuf, Instant>>> = Mutex::new(None);
+/// How long that stands. The game may have been installed since.
+const MISSED: Duration = Duration::from_secs(600);
+fn is_missing(at: &Path) -> bool { super::lock(&MISSING).as_ref().and_then(|m| m.get(at)).is_some_and(|t| t.elapsed() < MISSED) }
+fn miss(at: &Path, yes: bool) {
+    let mut all = super::lock(&MISSING);
+    let all = all.get_or_insert_default();
+    if yes { all.insert(at.into(), Instant::now()); } else { all.remove(at); }
+}
+
 /// Keeps the icon of a game that's running, unless there is one already.
 pub fn remember(game: &str, exe: &Path) {
     let Some(to) = place(game).filter(|p| !p.exists()) else { return };
-    if let Some(i) = of_program(exe).or_else(|| find(game)) { keep(&i, &to); }
+    let found = of_program(exe).or_else(|| if is_missing(&to) { None } else { find(game) });
+    miss(&to, found.is_none());
+    if let Some(i) = found { keep(&i, &to); }
 }
 /// The icon of a game by its name, as a PNG.
 pub fn of(game: &str) -> Option<Vec<u8>> {
@@ -31,7 +46,9 @@ pub fn of(game: &str) -> Option<Vec<u8>> {
     let had = std::fs::read(&to).ok();
     // 0.7 kept Unreal's logo as if it were the game's.
     if had.as_ref().is_some_and(|b| image::load_from_memory(b).is_ok_and(|i| !stock(&i))) { return had }
-    let Some(found) = find(game) else { let _ = std::fs::remove_file(&to); return None };
+    if had.is_none() && is_missing(&to) { return None }
+    let Some(found) = find(game) else { let _ = std::fs::remove_file(&to); miss(&to, true); return None };
+    miss(&to, false);
     keep(&found, &to);
     std::fs::read(to).ok()
 }
@@ -55,12 +72,27 @@ fn stock(i: &DynamicImage) -> bool {
     small.pixels().zip(UNREAL).map(|(p, u)| light(p).abs_diff(u as u32)).sum::<u32>() / 64 < 6
 }
 
+/// Folders that hold many games, or anything at all. Looking through one could find another game's icon, and takes forever.
+fn is_shelf(folder: &Path) -> bool {
+    const SHELVES: &[&str] = &["common", "steamapps", "xboxgames", "games", "my games", "epic games", "epicgames", "gog games", "gog galaxy", "ea games", "origin games", "riot games", "ubisoft", "ubisoft game launcher",
+        "program files", "program files (x86)", "programs", "windowsapps", "modifiablewindowsapps", "desktop", "downloads", "documents", "users"];
+    folder.parent().is_none() || folder.file_name().is_none_or(|n| SHELVES.contains(&&*n.to_string_lossy().to_lowercase()))
+}
+/// The folder of an Unreal game, from its program. That's in Game\Binaries\Win64, or in Game\Project\Binaries\Win64 beside a small one that starts it.
+fn unreal(exe: &Path) -> Option<&Path> {
+    let (project, above) = (exe.ancestors().nth(3)?, exe.ancestors().nth(4));
+    let Some(above) = above.filter(|a| !is_shelf(a)) else { return Some(project).filter(|p| !is_shelf(p)) };
+    // On a shelf, every folder is one game. Anywhere else, what Unreal puts at the top of a game tells.
+    let top = || above.join("Engine").is_dir() || std::fs::read_dir(above).into_iter().flatten().flatten().any(|f| f.path().extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")));
+    Some(if above.parent().is_some_and(is_shelf) || top() { above } else { project })
+}
+
 /// From the program that's running. Java's own icon says nothing about the game.
 fn of_program(exe: &Path) -> Option<DynamicImage> {
     let name = exe.file_stem()?.to_string_lossy().to_lowercase();
     if ["java", "javaw"].contains(&&*name) { return None }
     // Unreal games run from a second program deep inside, which often has Unreal's own icon.
-    let inner = name.ends_with("-shipping").then(|| exe.ancestors().nth(4)).flatten().and_then(|root| best(root, &name[..name.find('-').unwrap_or(0)]));
+    let inner = name.ends_with("-shipping").then(|| unreal(exe)).flatten().and_then(|root| best(root, &name[..name.find('-').unwrap_or(0)]));
     inner.or_else(|| from_file(exe)).or_else(|| exe.ancestors().skip(1).take(3).find_map(package))
 }
 
@@ -238,6 +270,39 @@ mod tests {
         put(r"C:\Windows\explorer.exe", "bin/tools/editor.exe");
         put(r"C:\Windows\regedit.exe", "bin/seagame.exe");
         assert_eq!(best(&root, "Sea Game: Deluxe").unwrap().as_bytes(), from_file(Path::new(r"C:\Windows\regedit.exe")).unwrap().as_bytes());
+    }
+    #[test]
+    fn an_unreal_game_ends_at_its_own_folder() {
+        let of = |p: &str| unreal(Path::new(p)).map(|r| r.to_string_lossy().into_owned());
+        for (exe, root) in [
+            (r"C:\Games\MyGame\Binaries\Win64\MyGame-Win64-Shipping.exe", r"C:\Games\MyGame"),
+            (r"C:\Games\MyGame\Proj\Binaries\Win64\Proj-Win64-Shipping.exe", r"C:\Games\MyGame"),
+            (r"D:\SteamLibrary\steamapps\common\My Game\Binaries\Win64\a-Win64-Shipping.exe", r"D:\SteamLibrary\steamapps\common\My Game"),
+            (r"D:\SteamLibrary\steamapps\common\My Game\Proj\Binaries\Win64\a-Win64-Shipping.exe", r"D:\SteamLibrary\steamapps\common\My Game"),
+            (r"E:\MyGame\Binaries\Win64\MyGame-Win64-Shipping.exe", r"E:\MyGame"),
+            (r"C:\XboxGames\MyGame\Binaries\WinGDK\a-WinGDK-Shipping.exe", r"C:\XboxGames\MyGame"),
+            // Nothing there says which it is, so it's the smaller one.
+            (r"E:\Stuff\Old\MyGame\Binaries\Win64\MyGame-Win64-Shipping.exe", r"E:\Stuff\Old\MyGame"),
+        ] { assert_eq!(of(exe).as_deref(), Some(root), "{exe}"); }
+        for none in [r"C:\Games\Binaries\Win64\a-Win64-Shipping.exe", r"C:\Binaries\Win64\a-Win64-Shipping.exe", r"C:\a-Win64-Shipping.exe"] { assert_eq!(of(none), None, "{none}"); }
+        // Kept somewhere of one's own, it's told by what's at the top of it.
+        let d = tempfile::tempdir().unwrap();
+        let game = d.path().join("mine/My Game");
+        std::fs::create_dir_all(game.join("Engine")).unwrap();
+        assert_eq!(unreal(&game.join("Proj/Binaries/Win64/Proj-Win64-Shipping.exe")), Some(&*game));
+    }
+    #[test]
+    fn a_game_without_an_icon_is_looked_for_once() {
+        home();
+        let at = place("Never Heard Of It").unwrap();
+        assert!(of("Never Heard Of It").is_none() && is_missing(&at));
+        let t = Instant::now();
+        for _ in 0..100 { assert!(of("never heard of it").is_none()); }
+        assert!(t.elapsed() < Duration::from_millis(500), "{:?}", t.elapsed());
+        // Playing it is what brings one.
+        remember("Never Heard Of It", Path::new(r"C:\Windows\regedit.exe"));
+        assert!(!is_missing(&at) && of("Never Heard Of It").is_some());
+        let _ = std::fs::remove_file(at);
     }
     fn home() { HOME.get_or_init(|| std::env::var_os("DECANT_ICONS").map_or_else(|| tempfile::tempdir().unwrap().keep(), PathBuf::from)); }
     #[test]

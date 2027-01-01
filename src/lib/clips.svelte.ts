@@ -12,7 +12,7 @@ function read(): Notes {
   try { const n = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { stars: Array.isArray(n.stars) ? n.stars : [], games: n.games && typeof n.games === 'object' ? n.games : {} } } catch { return { stars: [], games: {} } }
 }
 /** "Counter-Strike 2 recording" is a recording of Counter-Strike 2. Without a game it's only "Clip" or "Recording". */
-const gameIn = (title: string) => (title === 'Clip' || title === 'Recording' ? '' : title.replace(/ recording$/, ''))
+export const gameIn = (title: string) => (title === 'Clip' || title === 'Recording' ? '' : title.replace(/ recording$/, ''))
 const id = (f: ClipFile) => f.taken ?? f.path
 
 class Library {

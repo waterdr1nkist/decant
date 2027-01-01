@@ -2,7 +2,7 @@ import type { Language } from '../lang/index.svelte'
 import { LOOKS, type LookId } from '../look/looks'
 import { fit, hex } from '../look/colour'
 import type { Paint } from '../look/logo'
-import { palette, type Tone } from '../look/palette'
+import { palette, type Palette, type Tone } from '../look/palette'
 import { BLENDS, COLOURED, FOR_OLED, QUIET, RETIRED, THEMES, type ThemeId } from '../look/themes'
 import { TILE_IDS, type TileId } from '../look/tiles'
 import type { Capture, Rule } from './api'
@@ -227,14 +227,28 @@ export function paint(): Paint {
 /** What a mode looks like: its page, a card on it, and an edge. */
 export const modeColours = (t: Tone) => { const p = palette(THEMES.clear, t); return [p.bg, p.surface, p.line] }
 
+/** The colours of one tone, on the page. */
+function wear(tone: Tone, p: Palette) {
+  const root = document.documentElement
+  const darkText = p['on-pour'] !== '#ffffff'
+  // Ash and Onyx are both dark, with their own greys on top.
+  root.dataset.mode = tone === 'light' ? 'light' : 'dark'
+  root.dataset.tone = tone
+  for (const k of ['bg', 'sunk', 'surface', 'line', 'edge', 'ink', 'soft', 'pour', 'on-pour', 'bad', 'bad-bg', 'good'] as const) root.style.setProperty(`--${k}`, p[k])
+  // The sheen always moves away from the text colour, so it can only add contrast.
+  root.style.setProperty('--gloss', darkText ? 'linear-gradient(oklch(1 0 0 / 0.3), transparent 60%)' : 'linear-gradient(transparent 40%, oklch(0 0 0 / 0.16))')
+}
+/** What `read` finds on the page in light if it's dark now, and the other way round. It's back as it was before anything is drawn. */
+export function inOtherTone<T>(read: () => T): T {
+  const other: Tone = tone() === 'light' ? 'dark' : 'light'
+  wear(other, palette(THEMES[worn()], other, { accent: settings.pour, more }))
+  try { return read() } finally { wear(tone(), colours) }
+}
+
 export function applyLook(systemSolid: boolean, systemStill: boolean, slow: boolean) {
   const root = document.documentElement
   const glass = theme()
-  const p = colours
-  const darkText = p['on-pour'] !== '#ffffff'
-  // Ash and Onyx are both dark, with their own greys on top.
-  root.dataset.mode = tone() === 'light' ? 'light' : 'dark'
-  root.dataset.tone = tone()
+  wear(tone(), colours)
   root.dataset.look = settings.look
   root.toggleAttribute('data-still', systemStill || !settings.motion)
   const lite = settings.lite === 'on' || (settings.lite === 'auto' && slow)
@@ -242,9 +256,6 @@ export function applyLook(systemSolid: boolean, systemStill: boolean, slow: bool
   root.toggleAttribute('data-solid', systemSolid || !settings.effects || lite)
   const vars = {
     '--h': glass.h, '--h2': glass.h2, '--c': glass.c,
-    ...Object.fromEntries((['bg', 'sunk', 'surface', 'line', 'edge', 'ink', 'soft', 'pour', 'on-pour', 'bad', 'bad-bg', 'good'] as const).map((k) => [`--${k}`, p[k]])),
-    // The sheen always moves away from the text colour, so it can only add contrast.
-    '--gloss': darkText ? 'linear-gradient(oklch(1 0 0 / 0.3), transparent 60%)' : 'linear-gradient(transparent 40%, oklch(0 0 0 / 0.16))',
     '--round': `${settings.round}px`, '--gap': settings.spacing === 'compact' ? 0.65 : 1, '--text': `${settings.text}px`,
   }
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, String(v))

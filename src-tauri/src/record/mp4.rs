@@ -230,10 +230,17 @@ pub fn save_replay(folder: &Path, kind: &str, s: Snapshot) -> std::result::Resul
         }
         w.finish()
     };
-    write().map_err(|e| e.message().to_string())?;
+    if let Err(e) = write() {
+        // Half a clip is of no use to anyone.
+        let _ = std::fs::remove_file(&path);
+        drop_parts(&path);
+        return Err(e.message().to_string());
+    }
     if s.apart {
         let made = path.with_extension("tmp");
-        if join(&path, &made) && std::fs::rename(&made, &path).is_ok() { drop_parts(&path); } else { let _ = std::fs::remove_file(&made); }
+        if !(join(&path, &made) && std::fs::rename(&made, &path).is_ok()) { let _ = std::fs::remove_file(&made); }
+        // The clip has all the sound in it, also when the parts couldn't be added.
+        drop_parts(&path);
     }
     Ok(path)
 }
@@ -263,26 +270,36 @@ fn drop_parts(clip: &Path) { for p in part_names(clip) { let _ = std::fs::remove
 /// Turns a file that was written in pieces into an ordinary MP4, without touching its picture or sound.
 /// If that fails, for example because the drive is full, the pieces are kept: most programs play those too.
 pub fn settle(growing: &Path) -> std::result::Result<PathBuf, String> {
+    // For a while it's there twice. Filling the drive only to fail at the end helps nobody.
+    let size: u64 = part_names(growing).iter().map(PathBuf::as_path).chain([growing]).filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum();
+    settle_in(growing, growing.parent().and_then(room).is_none_or(|free| free >= size + LEAST_ROOM))
+}
+fn settle_in(growing: &Path, roomy: bool) -> std::result::Result<PathBuf, String> {
     let name = growing.file_name().unwrap_or_default().to_string_lossy();
     let want = growing.with_file_name(format!("{}.mp4", name.strip_suffix(GROWING).unwrap_or(&name)));
     let made = growing.with_extension("tmp");
     let long = |p: &Path| crate::media::probe(p).map(|i| i.duration);
-    let fine = join(growing, &made)
+    let fine = roomy && join(growing, &made)
         // Looked at before the first one goes.
         && matches!((long(growing), long(&made)), (Ok(a), Ok(b)) if b > 0.0 && b + 2.0 > a);
     let out = crate::proc::unique(&want);
     let from = if fine { &made } else { let _ = std::fs::remove_file(&made); growing };
     std::fs::rename(from, &out).map_err(|e| format!("Couldn't save {}: {e}", out.display()))?;
-    if fine { let _ = std::fs::remove_file(growing); drop_parts(growing); }
+    if fine { let _ = std::fs::remove_file(growing); }
+    // The video has all the sound in it, also when the parts couldn't be added.
+    drop_parts(growing);
     Ok(out)
+}
+/// Takes away the start of a file with nothing in it yet, which is a few hundred bytes.
+fn drop_empty(growing: &Path) {
+    if std::fs::metadata(growing).is_ok_and(|m| m.len() < 4096) { let _ = std::fs::remove_file(growing); drop_parts(growing); }
 }
 
 /// Recordings that were cut off by a crash or a power cut, made whole. Only for when nothing is being recorded.
 pub fn rescue(folder: &Path) -> Vec<PathBuf> {
     let files = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path());
     files.filter(|p| p.to_string_lossy().ends_with(GROWING)).filter_map(|p| {
-        // A few hundred bytes are only the start of a file, with nothing in it yet.
-        if crate::media::probe(&p).is_err() { if std::fs::metadata(&p).is_ok_and(|m| m.len() < 4096) { let _ = std::fs::remove_file(&p); } return None }
+        if crate::media::probe(&p).is_err() { drop_empty(&p); return None }
         settle(&p).ok()
     }).collect()
 }
@@ -313,8 +330,8 @@ pub fn record(folder: &Path, kind: &str, events: Receiver<Event>, paused: &Atomi
                     }
                     let path = new_path(folder, kind).map_err(|e| e.to_string())?;
                     let path = path.with_file_name(format!("{}{GROWING}", path.file_stem().unwrap_or_default().to_string_lossy()));
+                    files.push(path.clone());
                     writer = Some(Mp4Writer::new(&path, &f, apart, true).map_err(text)?);
-                    files.push(path);
                 }
                 Event::Video(p) => {
                     if let Some(w) = &mut writer {
@@ -337,7 +354,7 @@ pub fn record(folder: &Path, kind: &str, events: Receiver<Event>, paused: &Atomi
     let ended = run().err();
     // Even after something went wrong: what's there already can be kept.
     let last = writer.and_then(|w| w.finish().err()).map(|e| e.message().to_string());
-    let made = files.iter().filter(|f| crate::media::probe(f).is_ok()).filter_map(|f| settle(f).ok()).collect();
+    let made = files.iter().filter(|f| crate::media::probe(f).is_ok() || { drop_empty(f); false }).filter_map(|f| settle(f).ok()).collect();
     (made, ended.or(last))
 }
 pub const FULL: &str = "The drive is almost full, so the recording was stopped and saved.";
@@ -478,5 +495,37 @@ mod tests {
         assert!(loud(0) > 150 && loud(1) == 0 && loud(2) > 150, "{} {} {}", loud(0), loud(1), loud(2));
         assert_eq!(chosen(&made[0]).into_iter().filter(|c| c.0).map(|c| c.1).collect::<Vec<_>>(), [true, false, false]);
         assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1, "the parts are gone");
+    }
+
+    #[test]
+    fn a_full_drive_keeps_the_recording_as_it_is() {
+        begin();
+        let d = tempfile::tempdir().unwrap();
+        let grown = d.path().join(format!("Recording{GROWING}"));
+        let mut list = events().into_iter();
+        let Some(Event::Format(f, _)) = list.next() else { panic!() };
+        let mut w = Mp4Writer::new(&grown, &f, true, true).unwrap();
+        for e in list { match e { Event::Video(p) => w.write_video(&p).unwrap(), Event::Audio((p, _)) => w.write_audio(&(p.clone(), Some(p))).unwrap(), _ => {} } }
+        w.finish().unwrap();
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 3);
+        let before = std::fs::read(&grown).unwrap();
+        let made = settle_in(&grown, false).unwrap();
+        assert_eq!(made.file_name().unwrap(), "Recording.mp4");
+        assert!(std::fs::read(&made).unwrap() == before, "not touched");
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1, "and nothing beside it");
+    }
+
+    #[test]
+    fn a_clip_that_fails_leaves_nothing() {
+        begin();
+        let d = tempfile::tempdir().unwrap();
+        let mut b = crate::record::buffer::Buffer::new(5, true);
+        // No encoder makes a picture of no size, and no file takes one.
+        b.set_format(VideoFormat { width: 0, height: 0, fps: 30, bitrate: 1, hevc: false, header: vec![] });
+        b.push_video(Packet { pts: SECOND, key: true, data: vec![0; 64].into() });
+        let sound = Packet { pts: SECOND, key: true, data: vec![0; 6400].into() };
+        b.push_audio((sound.clone(), Some(sound)));
+        assert!(save_replay(d.path(), "Clip", b.snapshot().unwrap()).is_err());
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0);
     }
 }

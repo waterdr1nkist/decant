@@ -3,8 +3,10 @@
 use super::buffer::SECOND;
 use super::desk::{Glance, View};
 use super::video::{device_on, Source};
+use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::{h, Interface, Result};
 use windows::Foundation::{Metadata::ApiInformation, TimeSpan, TypedEventHandler};
 use windows::Graphics::Capture::*;
@@ -25,7 +27,20 @@ pub fn has_border() -> bool {
 }
 
 pub enum Next { Nothing, Resized, Picture(ID3D11Texture2D) }
-pub struct Feed { pub device: ID3D11Device, pub context: ID3D11DeviceContext, way: Way }
+pub struct Feed { pub device: ID3D11Device, pub context: ID3D11DeviceContext, way: Way, /** How long to leave a display alone between looks. */ rest: Cell<Duration> }
+/// How long anyone who's told to stop may take to notice.
+const NOTICE: Duration = Duration::from_millis(12);
+/// Sleeps, unless it's told to stop.
+pub fn nap(long: Duration, stop: &AtomicBool) {
+    let until = Instant::now() + long;
+    while !stop.load(Ordering::Relaxed) {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() { return }
+        std::thread::sleep(left.min(NOTICE));
+    }
+}
+/// Two looks for each picture that's wanted, so none comes late.
+fn rest(fps: u32) -> Duration { Duration::from_millis((1000 / u64::from(fps.max(1)) / 2).clamp(5, 50)) }
 enum Way { Desk(View), Capture(Capture) }
 
 impl Feed {
@@ -35,7 +50,7 @@ impl Feed {
             // The one before may still be closing.
             for _ in 0..4 {
                 match View::open(source.monitor(), cursor) {
-                    Ok(v) => { let (device, context) = v.device(); return Ok(Feed { device, context, way: Way::Desk(v) }) }
+                    Ok(v) => { let (device, context) = v.device(); return Ok(Feed { device, context, way: Way::Desk(v), rest: Cell::new(rest(60)) }) }
                     // It won't change its mind.
                     Err(e) if e.code() == windows::Win32::Graphics::Dxgi::DXGI_ERROR_UNSUPPORTED => break,
                     Err(_) => {}
@@ -46,11 +61,12 @@ impl Feed {
         }
         let (device, context) = device_on(None)?;
         let capture = Capture::new(&device, source, cursor, wake)?;
-        Ok(Feed { device, context, way: Way::Capture(capture) })
+        Ok(Feed { device, context, way: Way::Capture(capture), rest: Cell::new(rest(60)) })
     }
     pub fn begin(&self) -> Result<()> { if let Way::Capture(c) = &self.way { c.session.StartCapture()?; } Ok(()) }
     /// How many pictures a second are wanted.
     pub fn pace(&self, fps: u32) {
+        self.rest.set(rest(fps));
         // Windows waits 16.7 ms between pictures unless asked, rounded up to a whole refresh of the screen: at
         // 144 Hz that is 48 a second. Half a frame never skips one, and costs nothing, because only one buffer
         // is free per video frame. Older versions can't be asked.
@@ -67,11 +83,13 @@ impl Feed {
             Way::Capture(c) => c.next(),
         }
     }
-    /// Until there may be something new.
-    pub fn wait(&self, most: Duration) {
-        match &self.way {
-            Way::Capture(Capture { arrived: Some(a), .. }) => { let _ = a.recv_timeout(most); }
-            _ => std::thread::sleep(most.min(Duration::from_millis(5))),
+    /// Until there may be something new, or it's told to stop.
+    pub fn wait(&self, most: Duration, stop: &AtomicBool) {
+        let Way::Capture(Capture { arrived: Some(a), .. }) = &self.way else { return nap(most.min(self.rest.get()), stop) };
+        let until = Instant::now() + most;
+        while !stop.load(Ordering::Relaxed) {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() || a.recv_timeout(left.min(NOTICE)) != Err(mpsc::RecvTimeoutError::Timeout) { return }
         }
     }
 }
@@ -141,6 +159,21 @@ mod tests {
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
     use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 
+    #[test]
+    fn a_nap_ends_when_it_has_to() {
+        let (stop, t) = (AtomicBool::new(false), Instant::now());
+        nap(Duration::from_millis(40), &stop);
+        assert!(t.elapsed() >= Duration::from_millis(40));
+        std::thread::scope(|s| {
+            let sleeper = s.spawn(|| { nap(Duration::from_secs(30), &stop); Instant::now() });
+            std::thread::sleep(Duration::from_millis(50));
+            let told = Instant::now();
+            stop.store(true, Ordering::Relaxed);
+            assert!(sleeper.join().unwrap().saturating_duration_since(told) < Duration::from_millis(200), "not thirty seconds, even on a busy PC");
+        });
+        assert_eq!([1, 2, 10, 15, 30, 60, 240].map(|f| rest(f).as_millis()), [50, 50, 50, 33, 16, 8, 5]);
+    }
+
     /// Looks at this PC's own screen both ways, so it only runs when asked.
     #[test]
     #[ignore]
@@ -155,9 +188,9 @@ mod tests {
             for cursor in [false, true] {
                 let desk = View::open(source.monitor(), cursor).unwrap();
                 let (device, context) = desk.device();
-                let mut a = Feed { device, context, way: Way::Desk(desk) };
+                let mut a = Feed { device, context, way: Way::Desk(desk), rest: Cell::new(rest(60)) };
                 let (device, context) = device_on(None).unwrap();
-                let mut b = Feed { way: Way::Capture(Capture::new(&device, &source, cursor, true).unwrap()), device, context };
+                let mut b = Feed { way: Way::Capture(Capture::new(&device, &source, cursor, true).unwrap()), device, context, rest: Cell::new(rest(60)) };
                 let t = Instant::now();
                 b.begin().unwrap();
                 let (mut x, mut y, mut first) = (None, None, [None; 2]);

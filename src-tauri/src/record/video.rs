@@ -8,6 +8,7 @@ use super::feed::{Feed, Next};
 use super::now;
 use std::cell::RefCell;
 use std::mem::ManuallyDrop;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use windows::Graphics::Capture::GraphicsCaptureItem;
@@ -89,6 +90,11 @@ pub fn run(shared: &Shared, config: &Options, stop: &AtomicBool, report: impl Fn
         if !config.source.is_there() {
             return report(super::GONE);
         }
+        // There's nothing to see of it, and asking for a picture only gives an error. It goes on once the window is back.
+        if config.source.is_away() {
+            std::thread::sleep(Duration::from_millis(200));
+            continue;
+        }
         // Ends normally when the display changes, then starts again with the new size.
         if let Err(e) = session(shared, config, stop) {
             let text = format!("{} ({:#010x})", e.message(), e.code().0);
@@ -123,8 +129,8 @@ fn session(shared: &Shared, config: &Options, stop: &AtomicBool) -> Result<()> {
         let start = now();
         let mut frame = 0i64;
         let mut have_format = false;
-        let _ = SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
         let mut help = Help::default();
+        let mut _first = None;
 
         while !stop.load(Ordering::Relaxed) {
             // If the PC fell behind, skip to the current frame instead of rushing through old ones.
@@ -166,7 +172,7 @@ fn session(shared: &Shared, config: &Options, stop: &AtomicBool) -> Result<()> {
                 help.lost += dropped;
             }
             if encoder.is_chip() && help.is_needed(fps) {
-                let _ = SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
+                _first = Some(First::new());
             }
 
             if frame % fps as i64 == 0 {
@@ -198,6 +204,30 @@ impl Help {
         self.given = self.lost * 10 >= self.frames;
         (self.frames, self.lost) = (0, 0);
         self.given
+    }
+}
+
+/// Decant runs before other programs for as long as anyone holds one of these. A recording and a replay can each have their own, so
+/// one that ends doesn't take it away from the other.
+struct First;
+static FIRST: Mutex<u32> = Mutex::new(0);
+impl First {
+    fn new() -> Self {
+        let mut n = super::lock(&FIRST);
+        *n += 1;
+        if *n == 1 {
+            let _ = unsafe { SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS) };
+        }
+        First
+    }
+}
+impl Drop for First {
+    fn drop(&mut self) {
+        let mut n = super::lock(&FIRST);
+        *n -= 1;
+        if *n == 0 {
+            let _ = unsafe { SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS) };
+        }
     }
 }
 
@@ -520,6 +550,17 @@ mod tests {
         assert!(!five_seconds(29), "every 5 seconds count alone");
         assert!(five_seconds(30));
         assert!(!five_seconds(300), "only once");
+    }
+
+    #[test]
+    fn it_runs_before_others_until_the_last_one_is_done() {
+        let now = || unsafe { GetPriorityClass(GetCurrentProcess()) };
+        let (replay, recording) = (First::new(), First::new());
+        assert_eq!(now(), ABOVE_NORMAL_PRIORITY_CLASS.0);
+        drop(recording);
+        assert_eq!(now(), ABOVE_NORMAL_PRIORITY_CLASS.0, "the replay goes on");
+        drop(replay);
+        assert_eq!(now(), NORMAL_PRIORITY_CLASS.0);
     }
 
     #[test]

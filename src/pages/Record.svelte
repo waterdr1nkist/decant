@@ -69,7 +69,7 @@
       if (document.hidden !== hidden) { hidden = document.hidden; if (hidden) stopWatching(run) }
       if (hidden) { await wait(250); continue }
       try {
-        const b = await api.record.preview({ run, source, cursor, w: Math.round((stage.w || 640) * devicePixelRatio), h: Math.round((stage.h || 360) * devicePixelRatio), fps: lite() ? 15 : 60 })
+        const b = await api.record.preview({ run, source, cursor, w: Math.round((stage.w || 640) * devicePixelRatio), h: Math.round((stage.h || 360) * devicePixelRatio), fps: lite() ? 15 : Math.min(o.fps, 30) })
         if (!going()) return
         if (b.byteLength) draw(b)
         trouble = ''

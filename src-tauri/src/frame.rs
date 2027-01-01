@@ -3,7 +3,7 @@
 use crate::proc::Res;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::window::Color;
 use tauri::{App, AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder, WindowEvent};
@@ -26,7 +26,7 @@ type Rgb = [u8; 3];
 /// With these it can open at once, in place and in the right colours, while Edge's engine takes half a second to start.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
-struct Kept { place: Option<Place>, big: bool, light: Option<Face>, dark: Option<Face>, /** Stays where it is, even over a game. */ stay: bool }
+struct Kept { place: Option<Place>, /** The same to the pixel. Decant 0.8.0 and older leave it out. */ spot: Option<Spot>, big: bool, light: Option<Face>, dark: Option<Face>, /** Stays where it is, even over a game. */ stay: bool }
 
 /// The colour behind the page, and the panel its tools sit on.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -39,6 +39,19 @@ pub struct Panel { x: f32, y: f32, w: f32, gap: f32, round: f32, colour: Rgb }
 /// While it's maximised, this is still where it goes back to.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 struct Place { x: f64, y: f64, w: f64, h: f64 }
+
+/// Real pixels, and the whole display they're on. Where displays have different scales, a `Place` can mean a spot on either of them.
+/// It only counts while there's a display just like that one in the same place.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+struct Spot { x: i32, y: i32, w: i32, h: i32, screen: [i32; 4], dpi: u32 }
+impl Spot {
+    fn new(r: RECT, on: &Display) -> Self { Spot { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top, screen: on.whole(), dpi: on.dpi } }
+    /// Where the window goes, if its display is there.
+    fn find(&self, all: &[Display]) -> Option<RECT> {
+        all.iter().find(|d| d.whole() == self.screen && d.dpi == self.dpi && self.w > 0 && self.h > 0)?;
+        Some(RECT { left: self.x, top: self.y, right: self.x.checked_add(self.w)?, bottom: self.y.checked_add(self.h)? })
+    }
+}
 
 /// The default look, for the first time it's opened. Afterwards the page says how it looks.
 const LIGHT: Face = Face { back: [31, 52, 99], panel: None };
@@ -73,7 +86,7 @@ pub fn open(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         Some(p) => window.inner_size(p.w, p.h).position(p.x, p.y),
         None => window.center(),
     };
-    launch::begin(face, kept.big);
+    launch::begin(face, kept.big, kept.spot.and_then(|s| s.find(&displays())));
     *KEPT.lock().unwrap() = (Some(kept), Some(file));
     let window = window.build()?;
     if let Ok(h) = window.hwnd() { MAIN.store(h.0 as isize, Ordering::Relaxed); crate::icon::at_start(app.handle(), HWND(h.0)); }
@@ -84,7 +97,7 @@ pub fn open(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         WindowEvent::Moved(_) => note(&w),
         WindowEvent::Resized(_) => { note(&w); rest(&w, minimised(&w)) }
         // Decant may have been pinned to the taskbar in the meantime.
-        WindowEvent::Focused(true) => { let a = w.app_handle().clone(); std::thread::spawn(move || crate::icon::settle(&a, HWND(MAIN.load(Ordering::Relaxed) as _))); }
+        WindowEvent::Focused(true) => crate::icon::settle(w.app_handle(), HWND(MAIN.load(Ordering::Relaxed) as _)),
         WindowEvent::Focused(false) | WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => write(),
         _ => {}
     });
@@ -98,11 +111,11 @@ fn beside_game(w: &WebviewWindow) {
     unsafe {
         let hwnd = HWND(hwnd.0);
         if MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) != game { return }
-        let Some(to) = displays().into_iter().find(|d| d.0 != game) else { return };
+        let all = displays();
+        let (Some(from), Some(to)) = (all.iter().find(|d| d.at == game), all.iter().find(|d| d.at != game)) else { return };
         let mut now = RECT::default();
         if GetWindowRect(hwnd, &mut now).is_err() { return }
-        let scale = |m| { let (mut x, mut y) = (96, 96); let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut x, &mut y); f64::from(x) };
-        let r = middle(to.1, now, scale(to.0) / scale(game));
+        let r = middle(to.room, now, f64::from(to.dpi) / f64::from(from.dpi));
         let big = IsZoomed(hwnd).as_bool();
         if big { let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE); }
         // Twice: crossing to a display with another scale makes Windows resize it in between.
@@ -110,14 +123,20 @@ fn beside_game(w: &WebviewWindow) {
         if big { let _ = ShowWindow(hwnd, SW_MAXIMIZE); }
     }
 }
-/// Every display with the part of it that isn't taskbar.
-fn displays() -> Vec<(HMONITOR, RECT)> {
+/// A display, and the part of it that isn't taskbar.
+struct Display { at: HMONITOR, all: RECT, room: RECT, dpi: u32 }
+impl Display { fn whole(&self) -> [i32; 4] { [self.all.left, self.all.top, self.all.right, self.all.bottom] } }
+fn displays() -> Vec<Display> {
     unsafe extern "system" fn add(m: HMONITOR, _: HDC, _: *mut RECT, all: LPARAM) -> windows::core::BOOL {
         let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        unsafe { if GetMonitorInfoW(m, &mut i).as_bool() { (*(all.0 as *mut Vec<(HMONITOR, RECT)>)).push((m, i.rcWork)); } }
+        let (mut x, mut y) = (96, 96);
+        unsafe {
+            let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut x, &mut y);
+            if GetMonitorInfoW(m, &mut i).as_bool() { (*(all.0 as *mut Vec<Display>)).push(Display { at: m, all: i.rcMonitor, room: i.rcWork, dpi: x }); }
+        }
         true.into()
     }
-    let mut all: Vec<(HMONITOR, RECT)> = vec![];
+    let mut all: Vec<Display> = vec![];
     let _ = unsafe { EnumDisplayMonitors(None, None, Some(add), LPARAM(&raw mut all as isize)) };
     all
 }
@@ -152,11 +171,32 @@ fn note(w: &WebviewWindow) {
     let Ok(hwnd) = w.hwnd() else { return };
     if minimised(w) || w.is_fullscreen().unwrap_or(false) { return }
     // Windows is asked directly: while it's being maximised, the library still says it isn't.
-    let big = unsafe { IsZoomed(HWND(hwnd.0)) }.as_bool();
-    if big { return change(|k| k.big = true) }
+    let hwnd = HWND(hwnd.0);
+    let big = unsafe { IsZoomed(hwnd) }.as_bool();
+    let spot = spot(hwnd, big);
+    if big { return change(|k| { k.big = true; k.spot = spot.or(k.spot) }) }
     let (Ok(scale), Ok(at), Ok(size)) = (w.scale_factor(), w.outer_position(), w.inner_size()) else { return };
     let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
-    change(|k| (k.place, k.big) = (Some(Place { x: at.x, y: at.y, w: size.width, h: size.height }), false));
+    change(|k| (k.place, k.spot, k.big) = (Some(Place { x: at.x, y: at.y, w: size.width, h: size.height }), spot, false));
+}
+/// Where the window is now, or while it's maximised, where it goes back to on the display it fills.
+fn spot(window: HWND, big: bool) -> Option<Spot> {
+    let at = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
+    let all = displays();
+    let on = all.iter().find(|d| d.at == at)?;
+    let mut r = RECT::default();
+    if !big { unsafe { GetWindowRect(window, &mut r) }.ok()?; return Some(Spot::new(r, on)) }
+    let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+    unsafe { GetWindowPlacement(window, &mut p) }.ok()?;
+    Some(Spot::new(within(p.rcNormalPosition, on), on))
+}
+/// What Windows keeps of a maximised window, as real pixels. It counts from the corner of the room beside the taskbar, and can be left over
+/// from another display, which would be the one the window opened on.
+fn within(r: RECT, on: &Display) -> RECT {
+    let (x, y) = (on.room.left - on.all.left, on.room.top - on.all.top);
+    let r = RECT { left: r.left + x, top: r.top + y, right: r.right + x, bottom: r.bottom + y };
+    let (mx, my) = (r.left + (r.right - r.left) / 2, r.top + (r.bottom - r.top) / 2);
+    if (on.all.left..on.all.right).contains(&mx) && (on.all.top..on.all.bottom).contains(&my) { r } else { middle(on.room, r, 1.0) }
 }
 
 /// The window before its page is there. It's a white sheet until its first coat of paint, which shows as a flash on a dark
@@ -177,20 +217,50 @@ mod launch {
     static COVERED: AtomicBool = AtomicBool::new(false);
     static BIG: AtomicBool = AtomicBool::new(false);
     static PANEL: Mutex<Option<Panel>> = Mutex::new(None);
+    static SPOT: Mutex<Option<RECT>> = Mutex::new(None);
+    static MOVER: AtomicIsize = AtomicIsize::new(0);
+    /// What draws the panel, which takes longer to start than to draw with. 0 until it's needed.
+    static PAINTER: AtomicUsize = AtomicUsize::new(0);
 
     /// `big`: it opens at one size and is then maximised, so it isn't ready until that has happened too.
-    pub fn begin(face: Face, big: bool) {
+    /// `spot`: where it goes, in real pixels, which the library can't be told.
+    pub fn begin(face: Face, big: bool, spot: Option<RECT>) {
         BIG.store(big, Ordering::Relaxed);
         *PANEL.lock().unwrap() = face.panel;
+        *SPOT.lock().unwrap() = spot;
+        if spot.is_some() {
+            if let Ok(h) = unsafe { SetWindowsHookExW(WH_CBT, Some(place), None, GetCurrentThreadId()) } { MOVER.store(h.0 as isize, Ordering::Relaxed) }
+        }
         if let Ok(h) = unsafe { SetWindowsHookExW(WH_CALLWNDPROCRET, Some(watch), None, GetCurrentThreadId()) } { HOOK.store(h.0 as isize, Ordering::Relaxed) }
     }
     pub fn uncover() {
         if COVERED.swap(false, Ordering::Relaxed) { cloak(HWND(WINDOW.load(Ordering::Relaxed) as _), false) }
     }
+    fn unhook(which: &AtomicIsize) {
+        let hook = which.swap(0, Ordering::Relaxed);
+        if hook != 0 { let _ = unsafe { UnhookWindowsHookEx(HHOOK(hook as _)) }; }
+    }
     /// The page is on screen and takes over.
     pub fn end() {
-        let hook = HOOK.swap(0, Ordering::Relaxed);
-        if hook != 0 { let _ = unsafe { UnhookWindowsHookEx(HHOOK(hook as _)) }; }
+        unhook(&HOOK);
+        unhook(&MOVER);
+        let painter = PAINTER.swap(0, Ordering::Relaxed);
+        if painter != 0 { unsafe { GdiplusShutdown(painter) } }
+    }
+    fn is_ours(window: HWND) -> bool {
+        let mut name = [0u16; 32];
+        let n = unsafe { GetClassNameW(window, &mut name) } as usize;
+        String::from_utf16_lossy(&name[..n]) == "Tauri Window"
+    }
+    /// Asked before a window is made, while where it goes can still be changed. So it starts out on the right display, at that one's scale.
+    unsafe extern "system" fn place(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        if code == HCBT_CREATEWND as i32 && is_ours(HWND(wp.0 as _)) {
+            if let Some(r) = SPOT.lock().unwrap().take() {
+                let about = unsafe { &mut *(*(lp.0 as *const CBT_CREATEWNDW)).lpcs };
+                (about.x, about.y, about.cx, about.cy) = (r.left, r.top, r.right - r.left, r.bottom - r.top);
+            }
+        }
+        unsafe { CallNextHookEx(None, code, wp, lp) }
     }
     pub fn cloak(window: HWND, hidden: bool) {
         let v = windows::core::BOOL::from(hidden);
@@ -202,9 +272,8 @@ mod launch {
             let m = unsafe { &*(lp.0 as *const CWPRETSTRUCT) };
             let ours = WINDOW.load(Ordering::Relaxed);
             if ours == 0 && m.message == WM_NCCREATE {
-                let mut name = [0u16; 32];
-                let n = unsafe { GetClassNameW(m.hwnd, &mut name) } as usize;
-                if String::from_utf16_lossy(&name[..n]) == "Tauri Window" {
+                if is_ours(m.hwnd) {
+                    unhook(&MOVER);
                     WINDOW.store(m.hwnd.0 as isize, Ordering::Relaxed);
                     COVERED.store(true, Ordering::Relaxed);
                     cloak(m.hwnd, true);
@@ -235,8 +304,11 @@ mod launch {
             let (x, y, w, h) = (p.x * k, p.y * k, p.w * k, area.bottom as f32 - (p.y + p.gap) * k);
             if h < 40.0 { return }
             let d = (p.round * 2.0 * k).clamp(0.1, w.min(h));
-            let mut token = 0;
-            if GdiplusStartup(&mut token, &GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() }, std::ptr::null_mut()).0 != 0 { return }
+            if PAINTER.load(Ordering::Relaxed) == 0 {
+                let mut token = 0;
+                if GdiplusStartup(&mut token, &GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() }, std::ptr::null_mut()).0 != 0 { return }
+                PAINTER.store(token, Ordering::Relaxed);
+            }
             let dc = GetDC(Some(window));
             let (mut g, mut path, mut brush) = (std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
             GdipCreateFromHDC(dc, &mut g);
@@ -251,7 +323,6 @@ mod launch {
             GdipDeletePath(path);
             GdipDeleteGraphics(g);
             ReleaseDC(Some(window), dc);
-            GdiplusShutdown(token);
             let _ = GdiFlush();
         }
     }
@@ -353,8 +424,17 @@ unsafe extern "system" fn answer(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
     unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
 }
 
+/// Windows 10 has no snap layouts to show, so there the page's own button does everything.
+fn has_layouts() -> bool {
+    static HAS: OnceLock<bool> = OnceLock::new();
+    *HAS.get_or_init(|| {
+        let build = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion").and_then(|k| k.get_value::<String, _>("CurrentBuildNumber"));
+        build.ok().and_then(|b| b.parse::<u32>().ok()).is_none_or(|b| b >= 22000)
+    })
+}
 /// Puts the cover over the button, in real pixels from the window's top left. None takes it away.
 pub fn cover(window: &WebviewWindow, area: Option<[i32; 4]>) -> Res {
+    if !has_layouts() { return Ok(()) }
     let _ = APP.set(window.app_handle().clone());
     let parent = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
     window.run_on_main_thread(move || unsafe {
@@ -387,11 +467,31 @@ mod tests {
         let read = |s: &str| serde_json::from_str::<Kept>(s).unwrap();
         assert_eq!(read("{}"), Kept::default());
         assert_eq!(read(r#"{"light":{"back":[1,2,3],"panel":null},"something_new":true}"#).light, Some(Face { back: [1, 2, 3], panel: None }));
-        let kept = Kept { place: Some(Place { x: -1200.5, y: 40.0, w: 1180.0, h: 780.0 }), big: true, light: Some(LIGHT), dark: Some(DARK), stay: true };
+        let kept = Kept { place: Some(Place { x: -1200.5, y: 40.0, w: 1180.0, h: 780.0 }), big: true, light: Some(LIGHT), dark: Some(DARK), stay: true,
+            spot: Some(Spot { x: -1800, y: 60, w: 1770, h: 1170, screen: [-2560, -84, 0, 1356], dpi: 144 }) };
         // A window moves to the middle of the other display, at that display's scale, and never grows past it.
         let rect = |l, t, r, b| RECT { left: l, top: t, right: r, bottom: b };
         assert_eq!(middle(rect(-2560, -84, 0, 1308), rect(100, 100, 1300, 900), 1.0), rect(-1880, 212, -680, 1012));
         assert_eq!(middle(rect(0, 0, 1000, 700), rect(0, 0, 900, 600), 1.5), rect(0, 0, 1000, 700));
         assert_eq!(read(&serde_json::to_string(&kept).unwrap()), kept);
+        // What 0.8.0 left behind.
+        let old = read(r#"{"place":{"x":454.0,"y":250.0,"w":1180.0,"h":780.0},"big":true,"light":null,"dark":null,"stay":false}"#);
+        assert_eq!((old.place, old.spot, old.big), (Some(Place { x: 454.0, y: 250.0, w: 1180.0, h: 780.0 }), None, true));
+    }
+    #[test]
+    fn it_opens_on_the_display_it_was_on() {
+        let rect = |l, t, r, b| RECT { left: l, top: t, right: r, bottom: b };
+        let display = |all: RECT, room, dpi| Display { at: HMONITOR::default(), all, room, dpi };
+        // A sharp one on the left with its taskbar at the top, and an ordinary one.
+        let two = [display(rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1032), 96), display(rect(-3840, 0, 0, 2160), rect(-3840, 72, 0, 2160), 144)];
+        let was = rect(-1900, 300, -130, 1470);
+        let spot = Spot::new(was, &two[1]);
+        assert_eq!(spot.find(&two), Some(was));
+        assert_eq!(spot.find(&two[..1]), None, "it's gone");
+        assert_eq!(spot.find(&[display(two[1].all, two[1].room, 192)]), None, "its scale changed");
+        // Maximised: counted from under the taskbar, and brought along when it was last its own size on the other display.
+        assert_eq!(within(rect(-1900, 228, -130, 1398), &two[1]), was);
+        assert_eq!(within(rect(100, 100, 1300, 900), &two[1]), rect(-2520, 716, -1320, 1516));
+        assert!(displays().iter().all(|d| d.dpi >= 96 && d.all.right > d.all.left));
     }
 }

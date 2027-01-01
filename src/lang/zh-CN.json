@@ -863,6 +863,7 @@
  "The update hasn't been downloaded yet.": "更新尚未下载。",
  "The video encoder did not finish in time.": "视频编码器未能及时完成。",
  "The window is minimised. Restore it to see it here.": "窗口已最小化。还原后即可在此处看到。",
+ "The window is minimised. Restore it, then start recording.": "窗口已最小化。请先还原，再开始录制。",
  "Their pages go into one PDF, in this order. You choose where to save it, and the originals are kept.": "它们的页面会按此顺序合并到一个 PDF 中。你可以选择保存位置，原文件会保留。",
  "Theme": "主题",
  "Theme default": "主题默认值",

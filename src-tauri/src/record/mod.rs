@@ -202,6 +202,7 @@ pub fn com() {
 }
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> { m.lock().unwrap_or_else(|p| p.into_inner()) }
 
+pub use drive::set_home;
 pub use toast::Kind;
 /// Shows a card on the screen, over any program. Never part of a recording.
 pub fn tell(kind: Kind, title: &str, detail: &str, click: Option<PathBuf>) { toast::show(kind, title.to_string(), detail.to_string(), COLOUR.load(Ordering::Relaxed), click); }
@@ -221,6 +222,7 @@ pub fn start(o: Options, folder: &Path, report: impl Fn(&str, &str) + Send + Syn
     let mut tape = lock(&TAPE);
     if tape.is_some() { return Err("A recording is already running.".into()); }
     if !o.source.is_there() { return Err("That window has been closed. Choose another one.".into()); }
+    if o.source.is_away() { return Err("The window is minimised. Restore it, then start recording.".into()); }
     std::fs::create_dir_all(folder).map_err(|e| format!("Can't save to {}: {e}", folder.display()))?;
     // Recording goes straight to the file. Only a moment is held in memory.
     let mut buffer = Buffer::new(1, o.mic && o.separate);
@@ -260,7 +262,9 @@ pub fn start_clips(o: Options, seconds: u32, folder: PathBuf, on_disk: bool, gam
     stop_clips();
     std::fs::create_dir_all(&folder).map_err(|e| format!("Can't save to {}: {e}", folder.display()))?;
     let seconds = seconds.clamp(5, 1200);
-    let drive = on_disk.then(|| folder.clone());
+    // Decant 0.8.0 and older kept the replay here, and a power cut could leave some of it behind.
+    drive::sweep(&folder);
+    let drive = on_disk.then(drive::home);
     let begin = move || Engine::start(Arc::new(Mutex::new(Buffer::new(seconds, o.mic && o.separate))), o.clone(), drive.clone(), report.clone());
     let (engine, stop) = (Arc::new(Mutex::new((!games_only).then(&begin))), Arc::new(AtomicBool::new(false)));
     if games_only {

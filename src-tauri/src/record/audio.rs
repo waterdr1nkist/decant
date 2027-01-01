@@ -26,23 +26,94 @@ pub const BLOCK: i64 = 4;
 struct Timeline {
     start: i64,
     frames: i64,
+    /// The end of what's there: left and right.
+    last: [i16; 2],
+    /// Something was left out since then, so what comes next doesn't follow on from it.
+    torn: bool,
 }
 
+/// More than this is a real gap, or sound that's there twice. It's put right at once.
 const DRIFT: i64 = SECOND / 25;
+/// Less than this is only how unevenly packets arrive. In between, two clocks don't run equally fast, and a frame is
+/// added to or left out of each packet until they agree: too little to hear, and faster than any clock is wrong.
+const SLIP: i64 = SECOND / 200;
+/// Frames over which one sound becomes another, which takes 4 ms. A straight cut would click.
+const FADE: usize = RATE as usize / 250;
 
 /// Some sound devices stamp packets up to 200 ms in the future, which would put sound behind the
 /// picture. A packet cannot end after it was read, so any excess is the device's offset.
+///
+/// Devices also get a single packet wrong now and then, and a replay can run for days. So it takes a few packets in a
+/// row to believe a new offset, and what isn't seen any more wears off.
 #[derive(Default)]
-struct Offset(i64);
+struct Offset {
+    ahead: i64,
+    /// When the last packet was read.
+    at: i64,
+    /// How many packets in a row were further ahead than that.
+    odd: u32,
+}
 
 impl Offset {
-    fn fix(&mut self, t: i64, frames: i64, now: i64) -> i64 {
-        self.0 = self.0.max(t + frames * SECOND / RATE - now);
-        t - self.0
+    /// No device is further ahead than this.
+    const MOST: i64 = SECOND / 4;
+    /// How long it takes for all of that to wear off.
+    const FADES: i64 = 10 * SECOND;
+    /// How far a packet may be past the offset and still be right.
+    const LOOSE: i64 = SECOND / 50;
+    /// Packets in a row that have to agree.
+    const SURE: u32 = 5;
+
+    /// When a packet really began. None if its own time can't be right.
+    fn fix(&mut self, t: i64, frames: i64, now: i64) -> Option<i64> {
+        // A silent PC sends nothing, and that says nothing about the offset.
+        let since = (now - self.at).clamp(0, SECOND / 5);
+        self.at = now;
+        self.ahead = (self.ahead - Self::MOST * since / Self::FADES).max(0);
+        let over = t + frames * SECOND / RATE - now;
+        self.odd = if over > self.ahead + Self::LOOSE { self.odd + 1 } else { 0 };
+        if over > self.ahead && (self.odd == 0 || self.odd >= Self::SURE) {
+            self.ahead = over.min(Self::MOST);
+        }
+        (over <= self.ahead + Self::LOOSE).then_some(t - self.ahead)
     }
 }
 
+/// The frames in some sound: left and right.
+fn frames(data: &[u8]) -> impl ExactSizeIterator<Item = [i16; 2]> + '_ {
+    data.chunks_exact(BLOCK as usize).map(|f| [i16::from_le_bytes([f[0], f[1]]), i16::from_le_bytes([f[2], f[3]])])
+}
+/// `n` of `of` on the way from one frame to another.
+fn between(a: [i16; 2], b: [i16; 2], n: usize, of: usize) -> [u8; 4] {
+    let at = |c: usize| (a[c] as i32 + (b[c] as i32 - a[c] as i32) * n as i32 / of as i32) as i16;
+    let ([a, b], [c, d]) = (at(0).to_le_bytes(), at(1).to_le_bytes());
+    [a, b, c, d]
+}
+/// Lets sound begin at `from`, where the sound before it ended.
+fn ease(data: &mut [u8], from: [i16; 2]) {
+    let n = FADE.min(data.len() / BLOCK as usize);
+    for (i, f) in data.chunks_exact_mut(BLOCK as usize).take(n).enumerate() {
+        let to = [i16::from_le_bytes([f[0], f[1]]), i16::from_le_bytes([f[2], f[3]])];
+        f.copy_from_slice(&between(from, to, i + 1, n + 1));
+    }
+}
+/// The same sound with one frame more, or one less. It moves over to its neighbour bit by bit, so there's no step.
+fn slip(data: &[u8], longer: bool) -> Vec<u8> {
+    let all: Vec<_> = frames(data).collect();
+    if all.len() < 2 {
+        return data.to_vec();
+    }
+    let n = FADE.min(all.len() - 1);
+    let count = if longer { all.len() + 1 } else { all.len() - 1 };
+    let other = |i: usize| if longer { all[i.max(1) - 1] } else { all[i + 1] };
+    (0..count).flat_map(|i| between(all[i.min(all.len() - 1)], other(i), (i + 1).min(n), n)).collect()
+}
+
 impl Timeline {
+    fn new(start: i64) -> Self {
+        Timeline { start, frames: 0, last: [0; 2], torn: false }
+    }
+
     fn next(&self) -> i64 {
         self.start + self.frames * SECOND / RATE
     }
@@ -51,6 +122,7 @@ impl Timeline {
         if !data.is_empty() {
             out(Packet { pts: self.next(), key: false, data: data.into() });
             self.frames += data.len() as i64 / BLOCK;
+            self.last = frames(&data[data.len() - BLOCK as usize..]).next().unwrap_or_default();
         }
     }
 
@@ -58,19 +130,36 @@ impl Timeline {
         let gap = t - self.next();
         if gap > 5 * SECOND {
             // The PC was asleep. Start over instead of inventing hours of silence.
-            *self = Timeline { start: t, frames: 0 };
+            *self = Timeline::new(t);
         } else if gap > 0 {
-            self.emit(&vec![0; (gap * RATE / SECOND * BLOCK) as usize], out);
+            let mut quiet = vec![0; (gap * RATE / SECOND * BLOCK) as usize];
+            ease(&mut quiet, self.last);
+            self.emit(&quiet, out);
         }
     }
 
     fn push(&mut self, t: i64, data: &[u8], out: &mut impl FnMut(Packet)) {
         let gap = t - self.next();
-        if gap > DRIFT {
-            self.silence_until(t, out);
+        if gap.abs() <= SLIP && !self.torn {
+            return self.emit(data, out);
         }
-        let overlap = if gap < -DRIFT { (-gap * RATE / SECOND * BLOCK) as usize } else { 0 };
-        self.emit(&data[overlap.min(data.len())..], out);
+        let mut rest = if gap.abs() <= SLIP {
+            data.to_vec()
+        } else if gap.abs() <= DRIFT {
+            slip(data, gap > 0)
+        } else {
+            self.torn = true;
+            self.silence_until(t, out);
+            let overlap = (-gap).max(0) * RATE / SECOND * BLOCK;
+            data[(overlap as usize).min(data.len())..].to_vec()
+        };
+        if rest.is_empty() {
+            return;
+        }
+        if std::mem::take(&mut self.torn) {
+            ease(&mut rest, self.last);
+        }
+        self.emit(&rest, out);
     }
 
     /// Real sound arrives within about 20 ms, so 200 ms without any means silence.
@@ -170,7 +259,7 @@ impl Track {
             wanted,
             game_only: false,
             game: None,
-            timeline: Timeline { start: now(), frames: 0 },
+            timeline: Timeline::new(now()),
             packets: VecDeque::new(),
             devices: None,
             device: None,
@@ -364,7 +453,7 @@ impl Device {
                 let t = if flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR.0 as u32 != 0 {
                     timeline.next()
                 } else {
-                    self.offset.fix(time as i64, frames as i64, now())
+                    self.offset.fix(time as i64, frames as i64, now()).unwrap_or_else(|| timeline.next())
                 };
                 if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 {
                     timeline.push(t, &vec![0; size], out);
@@ -392,5 +481,99 @@ impl IActivateAudioInterfaceCompletionHandler_Impl for Activated_Impl {
 impl Drop for Device {
     fn drop(&mut self) {
         let _ = unsafe { self.client.Stop() };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const MS: i64 = SECOND / 1000;
+    /// Packets are 10 ms long.
+    const LONG: i64 = RATE / 100;
+
+    /// Reads one packet that's `ahead` of its real time, and gives how far off it's then thought to be.
+    fn read(o: &mut Offset, n: i64, ahead: i64) -> Option<i64> {
+        let begins = SECOND + n * 10 * MS;
+        // It's read 3 ms after it ended.
+        o.fix(begins + ahead, LONG, begins + 13 * MS).map(|t| t - begins)
+    }
+
+    #[test]
+    fn one_wrong_time_changes_nothing() {
+        let mut o = Offset::default();
+        for n in 0..1000 {
+            match read(&mut o, n, if n == 300 { 200 * MS } else { 0 }) {
+                None => assert_eq!(n, 300, "only the wrong one isn't believed"),
+                Some(off) => assert_eq!(off, 0, "packet {n}"),
+            }
+        }
+    }
+    #[test]
+    fn an_offset_is_learned_and_forgotten() {
+        let mut o = Offset::default();
+        let learn: Vec<_> = (0..200).map(|n| read(&mut o, n, 200 * MS)).collect();
+        assert!(learn[..4].iter().all(Option::is_none));
+        // All but the 3 ms it's read late, and what wears off between two packets.
+        assert!(learn[4..].iter().all(|o| o.is_some_and(|o| (2 * MS..5 * MS).contains(&o))), "{:?}", &learn[4..9]);
+        // A minute of silence doesn't count as the device getting better.
+        assert!(read(&mut o, 6200, 200 * MS).is_some());
+        // Then it's right again: everything would be 197 ms early, for good, if that stayed.
+        let after: Vec<_> = (6201..7400).map(|n| read(&mut o, n, 0).unwrap()).collect();
+        assert!(after[0] < -180 * MS && after.windows(2).all(|w| w[1] >= w[0]), "slowly, and never further off");
+        assert_eq!(after[1000], 0, "within ten seconds");
+        // Nonsense isn't believed however often it's said.
+        for n in 7400..7500 { assert!(read(&mut o, n, 2 * SECOND).is_none()); }
+        assert_eq!(o.ahead, Offset::MOST);
+    }
+
+    /// A tone as a device with a clock of its own would send it: packets come every `every` instead of 10 ms.
+    fn tone(every: i64, packets: i64, mut at: impl FnMut(i64) -> i64) -> (Timeline, Vec<[i16; 2]>, i64) {
+        let (mut line, mut out, mut worst) = (Timeline::new(SECOND), vec![], 0);
+        for n in 0..packets {
+            let data: Vec<u8> = (0..LONG).flat_map(|i| {
+                let v = (((n * LONG + i) as f64 * std::f64::consts::TAU * 440.0 / RATE as f64).sin() * 12_000.0) as i16;
+                [v.to_le_bytes(), v.to_le_bytes()].concat()
+            }).collect();
+            let t = SECOND + n * every + at(n);
+            line.push(t, &data, &mut |p| out.extend(frames(&p.data)));
+            worst = worst.max((line.next() - t - 10 * MS).abs());
+        }
+        (line, out, worst)
+    }
+    /// The largest step from one frame to the next. This tone alone has steps of up to 691.
+    fn step(sound: &[[i16; 2]]) -> i32 { sound.windows(2).map(|w| (w[1][0] as i32 - w[0][0] as i32).abs()).max().unwrap() }
+
+    #[test]
+    fn a_clock_that_runs_differently_never_clicks() {
+        // A thousandth fast or slow is far more than any microphone is off. This is two minutes of it.
+        for every in [10 * MS - 10 * MS / 1000, 10 * MS + 10 * MS / 1000] {
+            let (line, sound, worst) = tone(every, 12_000, |_| 0);
+            assert!(worst <= SLIP + MS, "{} ms apart", worst / MS);
+            assert!(step(&sound) < 760, "{}", step(&sound));
+            assert_eq!(line.frames, sound.len() as i64);
+        }
+        // Packets that come a little early or late are left alone.
+        assert_eq!(tone(10 * MS, 500, |n| n % 3 * 2 * MS).1, tone(10 * MS, 500, |_| 0).1);
+    }
+    #[test]
+    fn a_gap_begins_and_ends_softly() {
+        // 300 ms are missing, and later 100 ms come twice.
+        let (_, sound, _) = tone(10 * MS, 300, |n| if n < 100 { 0 } else if n < 200 { 300 * MS } else { 200 * MS });
+        // Whatever is left of it under 40 ms is taken out bit by bit.
+        assert!((0..=DRIFT * RATE / SECOND).contains(&(sound.len() as i64 - 300 * LONG - RATE / 5)), "{}", sound.len());
+        assert!(step(&sound) < 800, "{}", step(&sound));
+        let quiet = &sound[(100 * LONG) as usize + FADE..(130 * LONG) as usize];
+        assert!(quiet.iter().all(|f| *f == [0, 0]));
+    }
+    #[test]
+    fn a_slip_is_one_frame() {
+        let data: Vec<u8> = (0..480i16).flat_map(|i| [(i * 10).to_le_bytes(), (i * 10).to_le_bytes()].concat()).collect();
+        for (longer, n) in [(true, 481), (false, 479)] {
+            let made: Vec<_> = frames(&slip(&data, longer)).collect();
+            assert_eq!((made.len(), made[n - 1]), (n, [4790; 2]));
+            assert!(made.windows(2).all(|w| (9..=11).contains(&(w[1][0] - w[0][0]))), "{made:?}");
+        }
+        assert_eq!(slip(&data[..4], false), data[..4]);
+        assert!(slip(&[], true).is_empty());
     }
 }

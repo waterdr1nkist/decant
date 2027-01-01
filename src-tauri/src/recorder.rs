@@ -139,24 +139,38 @@ fn tray(app: &AppHandle, n: &Now) -> tauri::Result<()> {
     Ok(())
 }
 
+/// How large an icon by the clock is, on the display with the clock.
+fn clock_size() -> u32 {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTOPRIMARY};
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI};
+    let (mut x, mut y) = (0, 0);
+    let size = unsafe {
+        match GetDpiForMonitor(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), MDT_EFFECTIVE_DPI, &mut x, &mut y) { Ok(()) => GetSystemMetricsForDpi(windows::Win32::UI::WindowsAndMessaging::SM_CXSMICON, x), Err(_) => 0 }
+    };
+    if size > 0 { crate::icon::at_least(size) } else { 32 }
+}
 /// Decant's own icon, the one on the taskbar. While it records, there's a red light in the corner.
 fn clock_icon(recording: bool) -> Option<Image<'static>> {
-    const N: u32 = 32;
-    let mut px = crate::icon::pixels(N)?;
-    if recording {
-        for (i, p) in px.chunks_exact_mut(4).enumerate() {
-            let (x, y) = ((i as u32 % N) as f32 + 0.5, (i as u32 / N) as f32 + 0.5);
-            let far = (x - 23.5).hypot(y - 23.5);
-            let (ring, light) = ((9.0 - far).clamp(0.0, 1.0), (7.0 - far).clamp(0.0, 1.0));
-            // A gap around the light keeps it apart from the icon, whatever colour that is.
-            let keep = 1.0 - ring;
-            let was = p[3] as f32 / 255.0 * keep;
-            let all = was + light * (1.0 - was);
-            for (c, red) in p[..3].iter_mut().zip([0xFF, 0x3B, 0x30]) { *c = if all > 0.0 { ((*c as f32 * was + red as f32 * light * (1.0 - was)) / all) as u8 } else { 0 }; }
-            p[3] = (all * 255.0) as u8;
-        }
+    let n = clock_size();
+    let mut px = crate::icon::pixels(n)?;
+    if recording { light(&mut px, n); }
+    Some(Image::new_owned(px, n, n))
+}
+fn light(px: &mut [u8], n: u32) {
+    // Drawn for 32 pixels.
+    let k = n as f32 / 32.0;
+    for (i, p) in px.chunks_exact_mut(4).enumerate() {
+        let (x, y) = ((i as u32 % n) as f32 + 0.5, (i as u32 / n) as f32 + 0.5);
+        let far = (x - 23.5 * k).hypot(y - 23.5 * k);
+        let (ring, light) = ((9.0 * k - far).clamp(0.0, 1.0), (7.0 * k - far).clamp(0.0, 1.0));
+        // A gap around the light keeps it apart from the icon, whatever colour that is.
+        let keep = 1.0 - ring;
+        let was = p[3] as f32 / 255.0 * keep;
+        let all = was + light * (1.0 - was);
+        for (c, red) in p[..3].iter_mut().zip([0xFF, 0x3B, 0x30]) { *c = if all > 0.0 { ((*c as f32 * was + red as f32 * light * (1.0 - was)) / all) as u8 } else { 0 }; }
+        p[3] = (all * 255.0) as u8;
     }
-    Some(Image::new_owned(px, N, N))
 }
 
 fn pressed(app: &AppHandle, key: i32) {
@@ -259,4 +273,22 @@ pub fn open_folder(app: AppHandle, dir: PathBuf) -> Res {
     let dir: &Path = &dir;
     if !dir.is_dir() { return Err("This folder was moved or deleted.".into()); }
     app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_red_light_fits_every_size() {
+        for n in [16, 20, 24, 32, 40, 48, 64] {
+            let mut px = [0, 0, 255, 255].repeat((n * n) as usize);
+            light(&mut px, n);
+            let at = |x: u32, y: u32| { let i = ((y * n + x) * 4) as usize; [px[i], px[i + 1], px[i + 2], px[i + 3]] };
+            let c = (23.5 * n as f32 / 32.0) as u32;
+            assert_eq!(at(c, c), [0xFF, 0x3B, 0x30, 255], "{n}");
+            assert_eq!(at(1, 1), [0, 0, 255, 255], "{n}");
+            assert!((0..n).any(|x| at(x, c)[3] < 128), "a gap around it at {n}");
+        }
+        assert!((16..=256).contains(&clock_size()));
+    }
 }

@@ -121,7 +121,9 @@ CARGO_MANIFEST_DIR
 Sound: {}
 Game sound only: {}
 Microphone (
-{}{}-{}.tmp
+{}{}-{}-{}.tmp
+Replay on the drive: {}
+Engine
 DECANT_USE_CPU
 CON
 PRN

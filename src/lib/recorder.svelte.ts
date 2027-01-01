@@ -3,7 +3,8 @@ import { listen } from '@tauri-apps/api/event'
 import { api, fileName, type Recorder } from './api'
 import { app, Job, queue, say, show } from './app.svelte'
 import { captured } from '../look/sound'
-import { library } from './clips.svelte'
+import { lookAgain } from '../clips/Badge.svelte'
+import { gameIn, library } from './clips.svelte'
 import { past } from './history.svelte'
 import { compressWith, pourColour, settings } from './settings.svelte'
 
@@ -34,6 +35,8 @@ function made(path: string, clip: boolean) {
   Object.assign(job, { state: 'done', outputs: [path], text: clip ? 'Clip' : 'Recording' })
   queue.add(job)
   past.add({ tool: 'record', name: job.name, outputs: [path], note: job.text })
+  // Its name is the game's, and then the date.
+  lookAgain(gameIn(fileName(path).replace(/ \d{4}-\d\d-\d\d \d\d-\d\d-\d\d.*$/, '')))
   library.refresh().catch(() => {})
   return job
 }

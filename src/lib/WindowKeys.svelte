@@ -42,6 +42,8 @@
       shut: { d: 'M3 3l3.500 3.500M9.500 9.500L13 13M13 3L9.500 6.500M6.500 9.500L3 13' },
     },
   }
+  /** `hidden`: something covers the whole page for now, these buttons too. */
+  let { hidden = false }: { hidden?: boolean } = $props()
   let box = $state<HTMLElement>()
   let middle = $state<HTMLElement>()
   // Windows sits over the middle button to offer its snap layouts, so it has to tell us what the mouse is doing there.
@@ -52,9 +54,9 @@
     const r = middle.getBoundingClientRect(), k = devicePixelRatio
     // The top few pixels stay free for resizing, except when there's nothing to resize.
     const top = frame.big ? 0 : 6
-    api.coverMaximise(frame.full ? null : [r.left * k, top * k, r.width * k, (r.bottom - top) * k].map(Math.round)).catch(() => {})
+    api.coverMaximise(frame.full || hidden ? null : [r.left * k, top * k, r.width * k, (r.bottom - top) * k].map(Math.round)).catch(() => {})
   }
-  $effect(() => { void frame.big; void frame.full; cover() })
+  $effect(() => { void frame.big; void frame.full; void hidden; cover() })
   onMount(() => {
     const o = new ResizeObserver(cover)
     o.observe(box!)
@@ -63,7 +65,10 @@
     })
     // Another display can have another scale, and the page's own sizes don't change then.
     addEventListener('resize', cover)
-    return () => { o.disconnect(); removeEventListener('resize', cover) }
+    // Windows says so a moment before the page has taken on the new scale.
+    let later: ReturnType<typeof setTimeout>
+    const scaled = getCurrentWindow().onScaleChanged(() => { cover(); clearTimeout(later); later = setTimeout(cover, 250) })
+    return () => { o.disconnect(); removeEventListener('resize', cover); clearTimeout(later); scaled.then((off) => off()) }
   })
 
   /** An open dialog blocks the page behind it, but a window can always be moved, minimised or closed. */

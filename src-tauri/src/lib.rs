@@ -538,7 +538,7 @@ pub fn run() {
             photos::set_home(app.path().app_local_data_dir()?.join("photos"));
             stems::set_home(app.path().app_local_data_dir()?.join("vocals"));
             recorder::listen(app.handle());
-            if let Ok(d) = app.path().app_local_data_dir() { record::badge::keep_in(d.join("game-icons")); }
+            if let Ok(d) = app.path().app_local_data_dir() { record::badge::keep_in(d.join("game-icons")); record::set_home(d.join("replay-buffer")); }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

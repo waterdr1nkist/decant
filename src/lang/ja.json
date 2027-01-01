@@ -863,6 +863,7 @@
  "The update hasn't been downloaded yet.": "更新はまだダウンロードされていません。",
  "The video encoder did not finish in time.": "動画エンコーダーが時間内に完了しませんでした。",
  "The window is minimised. Restore it to see it here.": "ウィンドウは最小化されています。元に戻すとここに表示されます。",
+ "The window is minimised. Restore it, then start recording.": "ウィンドウは最小化されています。元に戻してから録画を始めてください。",
  "Their pages go into one PDF, in this order. You choose where to save it, and the originals are kept.": "ページはこの順序で 1 つの PDF にまとめられます。保存先は自分で選べます。元のファイルは残ります。",
  "Theme": "テーマ",
  "Theme default": "テーマの既定",

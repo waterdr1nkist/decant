@@ -4,7 +4,10 @@
 // From Crust, https://github.com/kleo6647/Crust, changed to fit Decant.
 // MIT License, Copyright (c) 2026 kleo6647. The full licence is in THIRD_PARTY.md.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
 use windows::Win32::System::Threading::*;
@@ -185,9 +188,27 @@ fn steam_list(library: &Path) -> impl Iterator<Item = (String, String, String)> 
         Some((value("name")?, value("installdir")?, value("appid").unwrap_or_default()))
     })
 }
+/// Names and folders from a shop's own files. They're asked for at every press of a shortcut, so they're kept in memory.
+type List = Arc<Vec<(String, String)>>;
+struct Listed { looked: Instant, changed: Option<SystemTime>, list: List }
+/// For this long the drive isn't touched at all. After that, one look at the folder's date says whether there's anything new in it.
+const FRESH: Duration = Duration::from_secs(60);
+fn kept(folder: &Path, fresh: Duration, read: impl FnOnce() -> Vec<(String, String)>) -> List {
+    static LISTS: Mutex<Option<HashMap<PathBuf, Listed>>> = Mutex::new(None);
+    let mut all = super::lock(&LISTS);
+    let all = all.get_or_insert_default();
+    if let Some(l) = all.get(folder).filter(|l| l.looked.elapsed() < fresh) { return l.list.clone() }
+    let changed = std::fs::metadata(folder).and_then(|m| m.modified()).ok();
+    let list = match all.get(folder) { Some(l) if l.changed == changed => l.list.clone(), _ => Arc::new(read()) };
+    all.insert(folder.into(), Listed { looked: Instant::now(), changed, list: list.clone() });
+    list
+}
 /// The value in a line such as `"name"  "Terraria"`.
 fn quoted(line: &str, key: &str) -> Option<String> { let mut q = line.split('"'); (q.nth(1)? == key).then(|| q.nth(1).map(String::from))? }
-fn steam(library: &Path, game: &str) -> Option<String> { steam_list(library).find(|(_, folder, _)| folder.eq_ignore_ascii_case(game)).map(|g| g.0) }
+fn steam(library: &Path, game: &str) -> Option<String> {
+    let all = kept(library, FRESH, || steam_list(library).map(|(name, folder, _)| (name, folder)).collect());
+    all.iter().find(|(_, folder)| folder.eq_ignore_ascii_case(game)).map(|g| g.0.clone())
+}
 pub fn steam_home() -> Option<PathBuf> {
     winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey("Software\\Valve\\Steam").ok()?.get_value::<String, _>("SteamPath").ok().map(PathBuf::from)
 }
@@ -212,10 +233,8 @@ fn epic_list(folder: &Path) -> impl Iterator<Item = (String, PathBuf, String)> {
 }
 fn epic(folder: &Path, exe: &Path) -> Option<String> {
     let exe = exe.to_string_lossy().replace('/', "\\").to_lowercase();
-    epic_list(folder).find(|(_, place, _)| {
-        let place = place.to_string_lossy().to_lowercase();
-        place.len() > 3 && exe.starts_with(&format!("{}\\", place.trim_end_matches('\\')))
-    }).map(|g| g.0)
+    let all = kept(folder, FRESH, || epic_list(folder).map(|(name, place, _)| (name, place.to_string_lossy().to_lowercase())).collect());
+    all.iter().find(|(_, place)| place.len() > 3 && exe.starts_with(&format!("{}\\", place.trim_end_matches('\\')))).map(|g| g.0.clone())
 }
 
 pub fn clean(title: &str) -> Option<String> {
@@ -269,6 +288,21 @@ mod tests {
         std::fs::write(d.path().join("a.item"), r#"{"DisplayName":"Rocket Cars","InstallLocation":"C:/Epic/cars"}"#).unwrap();
         assert_eq!(epic(d.path(), Path::new("C:\\Epic\\cars\\bin\\r.exe")).as_deref(), Some("Rocket Cars"));
         assert_eq!(epic(d.path(), Path::new("C:\\Epic\\carsales\\r.exe")), None);
+    }
+
+    #[test]
+    fn a_shops_list_is_read_again_only_when_it_changed() {
+        let d = tempfile::tempdir().unwrap();
+        let reads = std::cell::Cell::new(0);
+        let ask = |fresh| kept(d.path(), fresh, || { reads.set(reads.get() + 1); vec![("Game".into(), reads.get().to_string())] })[0].1.clone();
+        let date = |s| std::fs::File::options().write(true).custom_flags(0x0200_0000).open(d.path()).unwrap().set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(s)).unwrap();
+        use std::os::windows::fs::OpenOptionsExt;
+        date(1_000_000);
+        for _ in 0..50 { assert_eq!(ask(FRESH), "1"); }
+        date(2_000_000);
+        assert_eq!(ask(FRESH), "1", "not looked at yet");
+        assert_eq!(ask(Duration::ZERO), "2");
+        assert_eq!(ask(Duration::ZERO), "2", "looked at, but nothing's new");
     }
 
     #[test]

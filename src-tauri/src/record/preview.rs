@@ -3,16 +3,18 @@
 //! The page asks for one frame at a time and gets the newest. It's made the right size on the graphics card, so little is copied,
 //! and the capture ends by itself soon after nobody asks any more.
 
-use super::feed::{Feed, Next};
+use super::feed::{nap, Feed, Next};
 use super::video::Converter;
 use super::{game, lock, Source};
 use crate::proc::Res;
-use std::sync::{mpsc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_NV12, DXGI_SAMPLE_DESC};
+use windows::Win32::Graphics::Dxgi::DXGI_ERROR_WAS_STILL_DRAWING;
 
 const NONE: &str = "No preview. The window may be minimised or closed.";
 const AWAY: &str = "The window is minimised. Restore it to see it here.";
@@ -35,12 +37,15 @@ pub struct Want {
     pub fps: u32,
 }
 type Ask = (Want, mpsc::Sender<Res<Vec<u8>>>);
-static LIVE: Mutex<Option<(u32, mpsc::Sender<Ask>)>> = Mutex::new(None);
+/// Who's watching. The capture ends as soon as this is let go of, whatever it's waiting for.
+struct Live { run: u32, to: mpsc::Sender<Ask>, stop: Arc<AtomicBool> }
+impl Drop for Live { fn drop(&mut self) { self.stop.store(true, Ordering::Relaxed); } }
+static LIVE: Mutex<Option<Live>> = Mutex::new(None);
 
 /// Ends the capture at once. 0 is whoever's watching.
 pub fn stop(run: u32) {
     let mut live = lock(&LIVE);
-    if live.as_ref().is_some_and(|(r, _)| run == 0 || *r == run) { *live = None; }
+    if live.as_ref().is_some_and(|l| run == 0 || l.run == run) { *live = None; }
 }
 
 /// The newest frame: the size of the source and of the picture as four numbers, then the picture as NV12. Nothing if it hasn't changed.
@@ -49,23 +54,24 @@ pub fn next(want: Want) -> Res<Vec<u8>> {
     let (reply, wait) = mpsc::channel();
     {
         let mut live = lock(&LIVE);
-        let going = live.as_ref().is_some_and(|(run, to)| *run == want.run && to.send((want.clone(), reply.clone())).is_ok());
+        let going = live.as_ref().is_some_and(|l| l.run == want.run && l.to.send((want.clone(), reply.clone())).is_ok());
         if !going {
             let (to, asked) = mpsc::channel();
             let _ = to.send((want.clone(), reply));
-            *live = Some((want.run, to));
-            std::thread::spawn(move || run(&want.source, want.cursor, &asked));
+            let stop = Arc::new(AtomicBool::new(false));
+            *live = Some(Live { run: want.run, to, stop: stop.clone() });
+            std::thread::spawn(move || run(&want.source, want.cursor, &asked, &stop));
         }
     }
     wait.recv_timeout(Duration::from_secs(4)).unwrap_or_else(|_| Err(NONE.into()))
 }
 
-fn run(source: &Source, cursor: bool, asked: &mpsc::Receiver<Ask>) {
+fn run(source: &Source, cursor: bool, asked: &mpsc::Receiver<Ask>, stop: &AtomicBool) {
     super::com();
     let mut open = None;
-    if session(source, cursor, asked, &mut open).is_err() {
-        if let Some(reply) = open.take() { let _: std::result::Result<(), _> = mpsc::Sender::send(&reply, Err(NONE.into())); }
-    }
+    let ended = session(source, cursor, asked, stop, &mut open);
+    // Being told to stop in the middle of a picture isn't trouble: there just isn't a new one.
+    if let Some(reply) = open.take() { let _ = reply.send(ended.map(|()| vec![]).map_err(|_| NONE.into())); }
 }
 
 /// The size it's shown at: the source's shape, never larger than it is, and even, as colour is stored in 2x2 blocks.
@@ -77,7 +83,10 @@ fn room(source: (u32, u32), want: &Want) -> (u32, u32) {
 }
 
 /// What turns a frame into one of a certain size that the processor can read.
-struct Shrink { size: (u32, u32), converter: Converter, small: ID3D11Texture2D, copy: ID3D11Texture2D }
+///
+/// There are two copies to read from, so one can be on its way while the other's read. Nothing here ever waits for the graphics card: on
+/// Windows 10 a replay may be using the same one, and waiting would hold that up too.
+struct Shrink { size: (u32, u32), from: (u32, u32), converter: Converter, small: ID3D11Texture2D, copies: [ID3D11Texture2D; 2], due: [bool; 2], turn: usize }
 impl Shrink {
     fn new(device: &ID3D11Device, context: &ID3D11DeviceContext, from: (u32, u32), size: (u32, u32)) -> Result<Self> {
         let converter = Converter::new(device, context, from.0, from.1, RECT { left: 0, top: 0, right: from.0 as i32, bottom: from.1 as i32 }, size.0, size.1)?;
@@ -90,27 +99,50 @@ impl Shrink {
             device.CreateTexture2D(&about, None, Some(&mut made)).map(|_| made.unwrap())
         };
         let small = make(D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0 as u32, 0)?;
-        Ok(Shrink { size, converter, small, copy: make(D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32)? })
+        let copy = || make(D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32);
+        Ok(Shrink { size, from, converter, small, copies: [copy()?, copy()?], due: [false; 2], turn: 0 })
     }
-    fn picture(&mut self, context: &ID3D11DeviceContext, from: (u32, u32), texture: &ID3D11Texture2D) -> Result<Vec<u8>> {
-        let (w, h) = (self.size.0 as usize, self.size.1 as usize);
+    /// Whether a picture is on its way.
+    fn is_due(&self) -> bool { self.due != [false; 2] }
+    /// Sends a picture on its way.
+    fn put(&mut self, context: &ID3D11DeviceContext, texture: &ID3D11Texture2D) -> Result<()> {
         self.converter.set_input(texture)?;
         self.converter.convert(&self.small, 0)?;
-        let mut out = Vec::with_capacity(16 + w * h * 3 / 2);
-        for n in [from.0, from.1, self.size.0, self.size.1] { out.extend_from_slice(&n.to_le_bytes()); }
         unsafe {
-            context.CopyResource(&self.copy, &self.small);
-            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
-            context.Map(&self.copy, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
-            // The colours follow the brightness, at half the height.
-            for y in 0..h * 3 / 2 { out.extend_from_slice(std::slice::from_raw_parts((m.pData as *const u8).add(y * m.RowPitch as usize), w)); }
-            context.Unmap(&self.copy, 0);
+            context.CopyResource(&self.copies[self.turn], &self.small);
+            // Otherwise it might only set off once there's more to do.
+            context.Flush();
         }
-        Ok(out)
+        self.due[self.turn] = true;
+        self.turn ^= 1;
+        Ok(())
+    }
+    /// The newest picture that has arrived, if there is one.
+    fn take(&mut self, context: &ID3D11DeviceContext) -> Result<Option<Vec<u8>>> {
+        let (w, h) = (self.size.0 as usize, self.size.1 as usize);
+        for (n, older) in [(self.turn ^ 1, self.turn), (self.turn, self.turn)] {
+            if !self.due[n] { continue }
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            match unsafe { context.Map(&self.copies[n], 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT.0 as u32, Some(&mut m)) } {
+                Ok(()) => {}
+                Err(e) if e.code() == DXGI_ERROR_WAS_STILL_DRAWING => continue,
+                Err(e) => return Err(e),
+            }
+            (self.due[n], self.due[older]) = (false, false);
+            let mut out = Vec::with_capacity(16 + w * h * 3 / 2);
+            for n in [self.from.0, self.from.1, self.size.0, self.size.1] { out.extend_from_slice(&n.to_le_bytes()); }
+            unsafe {
+                // The colours follow the brightness, at half the height.
+                for y in 0..h * 3 / 2 { out.extend_from_slice(std::slice::from_raw_parts((m.pData as *const u8).add(y * m.RowPitch as usize), w)); }
+                context.Unmap(&self.copies[n], 0);
+            }
+            return Ok(Some(out));
+        }
+        Ok(None)
     }
 }
 
-fn session(source: &Source, cursor: bool, asked: &mpsc::Receiver<Ask>, open: &mut Option<mpsc::Sender<Res<Vec<u8>>>>) -> Result<()> {
+fn session(source: &Source, cursor: bool, asked: &mpsc::Receiver<Ask>, stop: &AtomicBool, open: &mut Option<mpsc::Sender<Res<Vec<u8>>>>) -> Result<()> {
     let fail = || windows::core::Error::from(windows::Win32::Foundation::E_FAIL);
     let Ok((mut want, reply)) = asked.recv_timeout(PATIENCE) else { return Ok(()) };
     *open = Some(reply);
@@ -132,29 +164,30 @@ fn session(source: &Source, cursor: bool, asked: &mpsc::Receiver<Ask>, open: &mu
             // Twice as often as it's needed, so a frame is never missed. Windows 10 decides for itself.
             feed.pace(fps);
         }
-        if let Some(t) = sent { std::thread::sleep((t + Duration::from_secs(1) / fps).saturating_duration_since(Instant::now())); }
+        if let Some(t) = sent { nap((t + Duration::from_secs(1) / fps).saturating_duration_since(Instant::now()), stop); }
 
         let until = Instant::now() + Duration::from_millis(if sent.is_some() { 500 } else { 1200 });
-        let frame = loop {
-            match feed.next()? {
-                Next::Picture(t) => break Some(t),
-                // The window changed size, or the display did.
-                Next::Resized => shrink = None,
-                Next::Nothing => {}
+        // One new picture for each that's asked for.
+        let mut looking = true;
+        let picture = loop {
+            if stop.load(Ordering::Relaxed) { return Ok(()) }
+            if looking {
+                match feed.next()? {
+                    Next::Picture(texture) => {
+                        (sent, looking) = (Some(Instant::now()), false);
+                        let to = room(feed.size(), &want);
+                        if shrink.as_ref().is_none_or(|s| s.size != to) { shrink = Some(Shrink::new(&device, &context, feed.size(), to)?); }
+                        shrink.as_mut().unwrap().put(&context, &texture)?;
+                    }
+                    // The window changed size, or the display did.
+                    Next::Resized => shrink = None,
+                    Next::Nothing => {}
+                }
             }
+            if let Some(p) = shrink.as_mut().map(|s| s.take(&context)).transpose()?.flatten() { break p }
             let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() { break None }
-            feed.wait(left);
-        };
-        let picture = match frame {
-            None if sent.is_none() => return Err(fail()),
-            None => vec![],
-            Some(texture) => {
-                sent = Some(Instant::now());
-                let to = room(feed.size(), &want);
-                if shrink.as_ref().is_none_or(|s| s.size != to) { shrink = Some(Shrink::new(&device, &context, feed.size(), to)?); }
-                shrink.as_mut().unwrap().picture(&context, feed.size(), &texture)?
-            }
+            if left.is_zero() { if sent.is_none() { return Err(fail()) } break vec![] }
+            if shrink.as_ref().is_some_and(Shrink::is_due) { nap(Duration::from_millis(1), stop) } else { feed.wait(left, stop) }
         };
         if let Some(reply) = open.take() { let _ = reply.send(Ok(picture)); }
         let Ok((next, reply)) = asked.recv_timeout(PATIENCE) else { return Ok(()) };
@@ -176,6 +209,10 @@ mod tests {
         assert_eq!(room(size(0, 0), &want(0, 0)), (16, 16));
     }
 
+    #[test]
+    fn a_window_that_is_gone_has_no_preview() {
+        assert!(next(Want { run: 1, source: Source::Window(1), cursor: true, w: 640, h: 360, fps: 30 }).is_err());
+    }
     /// Watches this PC's own screen for a few seconds, so it only runs when asked. Nothing is kept.
     #[test]
     #[ignore]
@@ -214,7 +251,6 @@ mod tests {
         }
         over.store(true, done);
         pulse.join().unwrap();
-        assert!(next(Want { source: Source::Window(1), ..want(60) }).is_err());
     }
     /// Looks at this PC's own screen, so it only runs when asked.
     #[test]
@@ -225,10 +261,17 @@ mod tests {
         stop(2);
         assert!(lock(&LIVE).is_some(), "someone else's");
         // The thread that captures holds the other end for as long as it lives.
-        let to = lock(&LIVE).as_ref().unwrap().1.clone();
+        let to = lock(&LIVE).as_ref().unwrap().to.clone();
+        // It's in the middle of waiting for something to change on the screen.
+        let waiting = std::thread::spawn(move || next(want(1)));
+        std::thread::sleep(Duration::from_millis(60));
+        let told = Instant::now();
         stop(1);
-        drop(to);
         assert!(lock(&LIVE).is_none());
+        while to.send((want(1), mpsc::channel().0)).is_ok() { assert!(told.elapsed() < Duration::from_secs(1)); std::thread::sleep(Duration::from_millis(1)); }
+        println!("ended after {:?}", told.elapsed());
+        assert!(told.elapsed() < Duration::from_millis(100));
+        assert!(waiting.join().unwrap().is_ok(), "and that isn't trouble");
         for n in 3..25 {
             assert!(next(want(n)).is_ok(), "and it can start again");
             stop(if n % 2 == 0 { 0 } else { n });

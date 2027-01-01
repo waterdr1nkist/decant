@@ -4,7 +4,7 @@
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
   import { onMount, untrack } from 'svelte'
-  import { api } from './lib/api'
+  import { api, type Face } from './lib/api'
   import { t } from './lang/index.svelte'
   import { app, Job, NAMES, queue, loaded, say } from './lib/app.svelte'
   import { drafts } from './edit/drafts.svelte'
@@ -24,7 +24,7 @@
   import Tour from './lib/Tour.svelte'
   import { clipsTab, keepUp, rec, start as tape } from './lib/recorder.svelte'
   import { letter, nameOf, readLayout, shared } from './lib/keynames'
-  import { applyLook, CAPTURE, compressWith, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
+  import { applyLook, CAPTURE, compressWith, inOtherTone, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
   import { TOOL } from './lib/tools'
   import WindowKeys from './lib/WindowKeys.svelte'
@@ -80,14 +80,22 @@
     // Windows' own menus and file windows follow the app's light or dark choice.
     getCurrentWindow().setTheme(settings.mode === 'system' ? null : settings.mode === 'light' ? 'light' : 'dark').catch(() => {})
     const look = getComputedStyle(document.body)
-    const back = rgb(look.getPropertyValue('--bg'))
-    const box = nav?.getBoundingClientRect()
-    const face = { back, panel: box ? { x: box.x, y: box.y, w: box.width, gap: innerHeight - box.bottom, round: parseFloat(getComputedStyle(nav!).borderTopLeftRadius), colour: rgb(look.getPropertyValue('--glass')) } : null }
-    const line = contrast ? null : rgb(look.getPropertyValue('--line'))
-    // Not before the page is on screen: until then, the window shows how it looked last time.
+    const colour = (name: string) => rgb(look.getPropertyValue(name))
+    const back = colour('--bg')
+    const box = nav?.getBoundingClientRect(), round = nav ? parseFloat(getComputedStyle(nav).borderTopLeftRadius) : 0
+    const line = contrast ? null : colour('--line')
     // With the opening animation on, the window starts as one sheet of glass next time.
-    const first = settings.splash && settings.motion && !systemStill && !lite() ? { back: tone() === 'oled' ? [0, 0, 0] : rgb(look.getPropertyValue('--glass')), panel: null } : face
-    painted.then(() => api.dressWindow(line, back, [first, first])).catch(() => {})
+    const sheet = settings.splash && settings.motion && !systemStill && !lite()
+    const face = (): Face => {
+      const glass = colour('--glass')
+      if (sheet) return { back: tone() === 'oled' ? [0, 0, 0] : glass, panel: null }
+      return { back: colour('--bg'), panel: box ? { x: box.x, y: box.y, w: box.width, gap: innerHeight - box.bottom, round, colour: glass } : null }
+    }
+    // Matching Windows, it may be the other one by the time Decant next opens.
+    const now = face(), other = settings.mode === 'system' ? inOtherTone(face) : now
+    const faces: [Face, Face] = tone() === 'light' ? [now, other] : [other, now]
+    // Not before the page is on screen: until then, the window shows how it looked last time.
+    painted.then(() => api.dressWindow(line, back, faces)).catch(() => {})
     dress(settings.icon, paint()).catch(() => {})
   })
   $effect(save)
@@ -356,7 +364,7 @@
   </main>
 </div>
 
-<WindowKeys />
+<WindowKeys hidden={opening} />
 <Find {browse} {paste} />
 {#if opening}<Splash done={() => { opening = false; welcome() }} />{/if}
 {#if guide.now === 'setup'}<Setup icons={TOOL} done={(tour) => { settings.met = true; if (tour) go(files[0] ?? shown[0]); guide.now = tour ? 'tour' : null }} />

@@ -3,8 +3,8 @@
 // From Crust, https://github.com/kleo6647/Crust, changed to fit Decant.
 // MIT License, Copyright (c) 2026 kleo6647. The full licence is in THIRD_PARTY.md.
 
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
+use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
@@ -12,6 +12,7 @@ use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Graphics::GdiPlus::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{w, HSTRING, PCWSTR};
@@ -47,9 +48,7 @@ const OUT: f32 = 0.26;
 /// Shows it on its own thread. A click on it shows the file `click` in its folder.
 pub fn show(kind: Kind, title: String, detail: String, colour: u32, click: Option<PathBuf>) -> JoinHandle<()> {
     std::thread::spawn(move || {
-        // A look at the clip itself says more than its name.
-        let thumb = click.as_deref().and_then(|p| crate::video::frame(p, 0.5).ok()).and_then(|b| image::load_from_memory(&b).ok());
-        if let Err(e) = unsafe { run(kind, &title, &detail, colour, thumb, click) } {
+        if let Err(e) = unsafe { run(kind, &title, &detail, colour, click) } {
             super::log(&format!("Notification: {}", e.message()));
         }
     })
@@ -89,16 +88,33 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM,
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
 
-unsafe fn run(kind: Kind, title: &str, detail: &str, colour: u32, thumb: Option<image::DynamicImage>, click: Option<PathBuf>) -> Result<()> {
+/// A look at the clip itself says more than its name. But reading one takes a second while a game keeps the PC busy, so the card doesn't
+/// wait for it: this wakes the card up when it's there.
+fn look(clip: PathBuf, scale: f32) -> mpsc::Receiver<image::RgbaImage> {
+    let (tell, seen) = mpsc::channel();
+    let card = unsafe { GetCurrentThreadId() };
+    std::thread::spawn(move || {
+        let Some(i) = crate::video::frame(&clip, 0.5).ok().and_then(|b| image::load_from_memory(&b).ok()) else { return };
+        if tell.send(thumb(&i, scale)).is_ok() { let _ = unsafe { PostThreadMessageW(card, WM_NULL, WPARAM(0), LPARAM(0)) }; }
+    });
+    seen
+}
+fn thumb(i: &image::DynamicImage, scale: f32) -> image::RgbaImage {
+    let fit = |size: f32| (size * scale).round() as u32;
+    i.resize_to_fill(fit(THUMB.0), fit(THUMB.1), image::imageops::FilterType::Triangle).to_rgba8()
+}
+
+unsafe fn run(kind: Kind, title: &str, detail: &str, colour: u32, click: Option<PathBuf>) -> Result<()> {
     unsafe {
         let mut gdi_plus = 0;
         let input = GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() };
         GdiplusStartup(&mut gdi_plus, &input, std::ptr::null_mut());
         let dc = CreateCompatibleDC(None);
         let (area, scale) = place();
-        let result = Card::new(dc, scale, kind, title, detail, colour, thumb).and_then(|card| {
+        let result = Card::new(dc, scale, kind, title, detail, colour, click.is_some()).and_then(|mut card| {
             let old = SelectObject(dc, card.bitmap.into());
-            let result = animate(dc, &card, area, click);
+            let picture = click.clone().map(|p| look(p, scale));
+            let result = animate(dc, &mut card, area, click, picture);
             SelectObject(dc, old);
             result
         });
@@ -132,6 +148,8 @@ struct Card {
     texts: [(HSTRING, *mut GpFont, u32, f32); 2],
     format: *mut GpStringFormat,
     icon: Option<Art>,
+    /// It's about a clip, so there's room for a picture of it, which comes a little later.
+    wide: bool,
     thumb: Option<Art>,
     kind: Kind,
     colour: u32,
@@ -150,27 +168,38 @@ unsafe fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> Path {
     }
 }
 
+/// The first of these fonts that's on this PC. Some people take Windows' own away, and a card without words says nothing.
+unsafe fn family(names: &[PCWSTR]) -> *mut GpFontFamily {
+    unsafe {
+        let mut found = std::ptr::null_mut();
+        if !names.iter().any(|n| GdipCreateFontFamilyFromName(*n, std::ptr::null_mut(), &mut found).0 == 0 && !found.is_null()) {
+            found = std::ptr::null_mut();
+            GdipGetGenericFontFamilySansSerif(&mut found);
+        }
+        found
+    }
+}
+
 impl Card {
-    unsafe fn new(dc: HDC, scale: f32, kind: Kind, title: &str, detail: &str, colour: u32, thumb: Option<image::DynamicImage>) -> Result<Self> {
+    unsafe fn new(dc: HDC, scale: f32, kind: Kind, title: &str, detail: &str, colour: u32, wide: bool) -> Result<Self> {
         unsafe {
             let fit = |size: f32| (size * scale).round() as u32;
-            let thumb = thumb.map(|t| Art::new(t.resize_to_fill(fit(THUMB.0), fit(THUMB.1), image::imageops::FilterType::Triangle).to_rgba8()));
             // Beside a picture of the clip the icon only says who's talking.
-            let side = if thumb.is_some() { 17.0 } else { ICON };
+            let side = if wide { 17.0 } else { ICON };
             let icon = crate::icon::pixels(64).and_then(|p| image::RgbaImage::from_raw(64, 64, p))
                 .map(|i| Art::new(image::imageops::resize(&i, fit(side), fit(side), image::imageops::FilterType::Lanczos3)));
 
             let mut graphics = std::ptr::null_mut();
             GdipCreateFromHDC(dc, &mut graphics);
-            let mut wide = 0f32;
-            let texts = [(title, w!("Segoe UI Semibold"), 0xFFFFFF, 15.5), (detail, w!("Segoe UI"), 0xC4C6CC, 13.0)].map(|(text, name, color, size)| {
-                let (mut family, mut font, mut bounds) = (std::ptr::null_mut(), std::ptr::null_mut(), RectF::default());
-                GdipCreateFontFamilyFromName(name, std::ptr::null_mut(), &mut family);
+            let mut long = 0f32;
+            let plain = w!("Segoe UI");
+            let texts = [(title, &[w!("Segoe UI Semibold"), plain][..], 0xFFFFFF, 15.5), (detail, &[plain][..], 0xC4C6CC, 13.0)].map(|(text, names, color, size)| {
+                let (family, mut font, mut bounds) = (family(names), std::ptr::null_mut(), RectF::default());
                 GdipCreateFont(family, (size * scale).round(), FontStyleRegular.0, UnitPixel, &mut font);
                 GdipDeleteFontFamily(family);
                 let (text, room) = (HSTRING::from(text), RectF { X: 0.0, Y: 0.0, Width: 4000.0, Height: 200.0 });
                 GdipMeasureString(graphics, &text, -1, font, &room, std::ptr::null(), &mut bounds, &mut 0, &mut 0);
-                wide = wide.max(bounds.Width + if name == w!("Segoe UI Semibold") && thumb.is_some() { 22.0 * scale } else { 0.0 });
+                long = long.max(bounds.Width + if names.len() > 1 && wide { 22.0 * scale } else { 0.0 });
                 (text, font, color, bounds.Height)
             });
             GdipDeleteGraphics(graphics);
@@ -179,8 +208,8 @@ impl Card {
             GdipCreateStringFormat(StringFormatFlagsNoWrap.0, 0, &mut format);
             GdipSetStringFormatTrimming(format, StringTrimmingEllipsisCharacter);
 
-            let text = (wide + 4.0 * scale).clamp(TEXT.0 * scale, TEXT.1 * scale);
-            let art = if thumb.is_some() { THUMB.0 } else { ICON };
+            let text = (long + 4.0 * scale).clamp(TEXT.0 * scale, TEXT.1 * scale);
+            let art = if wide { THUMB.0 } else { ICON };
             let size = SIZE { cx: ((SHADOW + PAD + art + 14.0 + 16.0 + EDGE) * scale + text).ceil() as i32, cy: ((EDGE + HEIGHT + SHADOW) * scale).ceil() as i32 };
             let info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: size.cx, biHeight: -size.cy, biPlanes: 1, biBitCount: 32, ..Default::default() },
@@ -196,7 +225,7 @@ impl Card {
             GdipSetPixelOffsetMode(graphics, PixelOffsetModeHalf);
             GdipSetInterpolationMode(graphics, InterpolationModeHighQualityBicubic);
             GdipSetTextRenderingHint(graphics, TextRenderingHintAntiAlias);
-            Ok(Self { bitmap, size, image, graphics, texts, format, icon, thumb, kind, colour, text, scale })
+            Ok(Self { bitmap, size, image, graphics, texts, format, icon, wide, thumb: None, kind, colour, text, scale })
         }
     }
 
@@ -238,7 +267,7 @@ impl Card {
 
             // The picture, and a mark that says how it went.
             let pop = 0.86 + 0.14 * spring(t, 0.06, 0.5);
-            let (aw, ah) = self.thumb.as_ref().or(self.icon.as_ref()).map_or((ICON * k, ICON * k), |a| (a.w, a.h));
+            let (aw, ah) = if self.wide { ((THUMB.0 * k).round(), (THUMB.1 * k).round()) } else { self.icon.as_ref().map_or((ICON * k, ICON * k), |a| (a.w, a.h)) };
             let (ax, ay) = (x + PAD * k, y + (h - ah) / 2.0);
             let (pw, ph) = (aw * pop, ah * pop);
             let (px, py) = (ax + (aw - pw) / 2.0, ay + (ah - ph) / 2.0);
@@ -251,6 +280,9 @@ impl Card {
                 GdipFillPath(self.graphics, brush as _, path);
                 GdipDeleteBrush(brush as _);
                 GdipDeletePath(path);
+                self.stroke(rounded(px + 0.5, py + 0.5, pw - 1.0, ph - 1.0, 8.0 * k), 0x38FF_FFFF, k);
+            } else if self.wide {
+                self.fill(rounded(px, py, pw, ph, 8.0 * k), 0xFF2A_2C33);
                 self.stroke(rounded(px + 0.5, py + 0.5, pw - 1.0, ph - 1.0, 8.0 * k), 0x38FF_FFFF, k);
             } else if let Some(a) = &self.icon { GdipDrawImageRect(self.graphics, a.image as _, px, py, pw, ph); }
 
@@ -292,7 +324,7 @@ impl Card {
             for (n, (text, font, color, height)) in self.texts.iter().enumerate() {
                 let shown = part(t, 0.12 + n as f32 * 0.06, 0.34);
                 let mut from = left + (1.0 - shown) * 14.0 * k;
-                if let (0, Some(_), Some(a)) = (n, &self.thumb, &self.icon) {
+                if let (0, true, Some(a)) = (n, self.wide, &self.icon) {
                     GdipDrawImageRect(self.graphics, a.image as _, from + 2.0 * k, top + (height - a.h) / 2.0, a.w, a.h);
                     from += a.w + 4.0 * k;
                 }
@@ -321,9 +353,9 @@ impl Drop for Card {
     }
 }
 
-unsafe fn animate(dc: HDC, picture: &Card, area: RECT, click: Option<PathBuf>) -> Result<()> {
+unsafe fn animate(dc: HDC, card: &mut Card, area: RECT, click: Option<PathBuf>, picture: Option<mpsc::Receiver<image::RgbaImage>>) -> Result<()> {
     unsafe {
-        let (class, size) = (w!("DecantNotification"), picture.size);
+        let (class, size) = (w!("DecantNotification"), card.size);
         let instance: HINSTANCE = GetModuleHandleW(None)?.into();
         RegisterClassW(&WNDCLASSW {
             lpfnWndProc: Some(on_message),
@@ -357,7 +389,9 @@ unsafe fn animate(dc: HDC, picture: &Card, area: RECT, click: Option<PathBuf>) -
             while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
                 DispatchMessageW(&message);
                 if let (WM_LBUTTONUP, Some(clip)) = (message.message, &click) {
-                    let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", clip.display())).spawn();
+                    // Explorer may take a moment to answer, and the card goes at once.
+                    let clip = clip.clone();
+                    std::thread::spawn(move || if let Err(e) = tauri_plugin_opener::reveal_item_in_dir(&clip) { super::log(&format!("Notification: {e}")) });
                     let _ = DestroyWindow(window);
                 }
             }
@@ -366,10 +400,11 @@ unsafe fn animate(dc: HDC, picture: &Card, area: RECT, click: Option<PathBuf>) -
                 break;
             }
             let now = (visible(t, hold) * 255.0) as u8;
-            if last != Some(now) || !finished {
+            let arrived = picture.as_ref().and_then(|p| p.try_recv().ok()).map(|i| card.thumb = Some(Art::new(i))).is_some();
+            if last != Some(now) || !finished || arrived {
                 // Leaving only fades what is there.
-                if !finished {
-                    picture.draw(t);
+                if !finished || arrived {
+                    card.draw(t);
                     finished = t >= IN;
                 }
                 let blend = BLENDFUNCTION {
@@ -407,6 +442,42 @@ unsafe fn animate(dc: HDC, picture: &Card, area: RECT, click: Option<PathBuf>) -
 mod tests {
     use super::*;
 
+    #[test]
+    fn there_is_always_a_font() {
+        unsafe {
+            let (mut gdi_plus, input) = (0, GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() });
+            GdiplusStartup(&mut gdi_plus, &input, std::ptr::null_mut());
+            for names in [&[w!("Segoe UI Semibold")][..], &[w!("No Such Font 123")], &[]] {
+                let (found, mut font) = (family(names), std::ptr::null_mut());
+                assert!(!found.is_null());
+                assert_eq!(GdipCreateFont(found, 15.0, FontStyleRegular.0, UnitPixel, &mut font).0, 0);
+                GdipDeleteFont(font);
+                GdipDeleteFontFamily(found);
+            }
+            GdiplusShutdown(gdi_plus);
+        }
+    }
+    /// The card is measured and drawn before there's a picture, and doesn't change size when one comes.
+    #[test]
+    fn a_picture_can_come_later() {
+        unsafe {
+            let (mut gdi_plus, input) = (0, GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() });
+            GdiplusStartup(&mut gdi_plus, &input, std::ptr::null_mut());
+            let dc = CreateCompatibleDC(None);
+            {
+                let mut card = Card::new(dc, 1.5, Kind::Done, "Clip saved", "Clip", 0xf0a81e, true).unwrap();
+                card.draw(2.0);
+                let i = thumb(&image::DynamicImage::new_rgb8(1280, 720), card.scale);
+                assert_eq!(i.dimensions(), ((THUMB.0 * 1.5_f32).round() as u32, (THUMB.1 * 1.5_f32).round() as u32));
+                card.thumb = Some(Art::new(i));
+                card.draw(2.0);
+                let plain = Card::new(dc, 1.5, Kind::Done, "Clip saved", "Clip", 0xf0a81e, false).unwrap();
+                assert!(card.size.cx > plain.size.cx && card.size.cy == plain.size.cy);
+            }
+            let _ = DeleteDC(dc);
+            GdiplusShutdown(gdi_plus);
+        }
+    }
     /// Draws the card into files, since it's kept out of screenshots on purpose: DECANT_DRAW=a folder, DECANT_CLIP=a video
     #[test]
     #[ignore]
@@ -417,12 +488,14 @@ mod tests {
             let to = PathBuf::from(std::env::var("DECANT_DRAW").unwrap());
             crate::icon::wear_for_test(&image::open("icons/icon.png").unwrap());
             let dc = CreateCompatibleDC(None);
-            let thumb = crate::video::frame(std::path::Path::new(&std::env::var("DECANT_CLIP").unwrap()), 0.5).ok().and_then(|b| image::load_from_memory(&b).ok());
-            for (name, kind, title, detail, thumb, t) in [
-                ("done", Kind::Done, "Clip saved", "Clip 2027-01-01 16.40.12 with a long name that goes on", thumb.clone(), 2.0), ("arriving", Kind::Done, "Clip saved", "Clip 2027-01-01 16.40.12", thumb, 0.2),
-                ("bad", Kind::Bad, "Clip not saved", "There's nothing to save yet.", None, 2.0), ("live", Kind::Live, "Recording", "Press Ctrl+F9 to stop", None, 2.0),
+            let seen = crate::video::frame(std::path::Path::new(&std::env::var("DECANT_CLIP").unwrap()), 0.5).ok().and_then(|b| image::load_from_memory(&b).ok());
+            for (name, kind, title, detail, wide, seen, t) in [
+                ("done", Kind::Done, "Clip saved", "Clip 2027-01-01 16.40.12 with a long name that goes on", true, seen.clone(), 2.0), ("arriving", Kind::Done, "Clip saved", "Clip 2027-01-01 16.40.12", true, seen, 0.2),
+                ("waiting", Kind::Done, "Clip saved", "Clip 2027-01-01 16.40.12", true, None, 2.0),
+                ("bad", Kind::Bad, "Clip not saved", "There's nothing to save yet.", false, None, 2.0), ("live", Kind::Live, "Recording", "Press Ctrl+F9 to stop", false, None, 2.0),
             ] {
-                let card = Card::new(dc, 2.0, kind, title, detail, 0xf0a81e, thumb).unwrap();
+                let mut card = Card::new(dc, 2.0, kind, title, detail, 0xf0a81e, wide).unwrap();
+                card.thumb = seen.map(|i| Art::new(thumb(&i, 2.0)));
                 card.draw(t);
                 let (w, h) = (card.size.cx as u32, card.size.cy as u32);
                 let mut data = BitmapData::default();

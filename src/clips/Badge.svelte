@@ -10,10 +10,9 @@
     }
     return found[game]
   }
-  /** After something new was recorded: an icon that wasn't there may be now. */
-  export function lookAgain() {
-    for (const g of asked) if (!found[g]) asked.delete(g)
-    found = { ...found }
+  /** After something new was recorded of this game: an icon that wasn't there may be now. */
+  export function lookAgain(game: string) {
+    if (!found[game] && asked.delete(game)) found = { ...found }
   }
 </script>
 

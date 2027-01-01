@@ -7,7 +7,7 @@
   import { untrack } from 'svelte'
   import { t, lang } from '../lang/index.svelte'
   import { ArrowLeft, ArrowRight, Copy, FolderOpen, Star, Trash2, X } from '../look/icons'
-  import Badge, { lookAgain } from '../clips/Badge.svelte'
+  import Badge from '../clips/Badge.svelte'
   import Card from '../clips/Card.svelte'
   import Viewer from '../clips/Viewer.svelte'
   import { api, size } from '../lib/api'
@@ -59,7 +59,7 @@
 
   // Anything that finishes may have put a file in the folder, and so may coming back to Decant.
   const ended = $derived(queue.jobs.filter((j) => j.state === 'done').length)
-  $effect(() => { void ended; void settings.recordDir; untrack(lookAgain); library.refresh().catch(fail) })
+  $effect(() => { void ended; void settings.recordDir; library.refresh().catch(fail) })
   $effect(() => { if (game !== null && !library.games.some(([g]) => g === game)) game = null })
   for (const j of untrack(() => queue.of('clips'))) if (j.state === 'done') told.add(j.id)
   $effect(() => {

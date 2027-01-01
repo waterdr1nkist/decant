@@ -863,6 +863,7 @@
  "The update hasn't been downloaded yet.": "업데이트를 아직 다운로드하지 않았습니다.",
  "The video encoder did not finish in time.": "비디오 인코더가 제시간에 끝나지 않았습니다.",
  "The window is minimised. Restore it to see it here.": "창이 최소화되어 있습니다. 복원하면 여기에 표시됩니다.",
+ "The window is minimised. Restore it, then start recording.": "창이 최소화되어 있습니다. 복원한 다음 녹화를 시작하세요.",
  "Their pages go into one PDF, in this order. You choose where to save it, and the originals are kept.": "페이지가 이 순서대로 하나의 PDF에 들어갑니다. 저장할 위치를 직접 선택하며, 원본은 그대로 유지됩니다.",
  "Theme": "테마",
  "Theme default": "테마 기본값",

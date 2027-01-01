@@ -159,10 +159,11 @@ pub fn listen(pressed: impl Fn(i32) + Send + 'static) {
                         fine = if k.shared {
                             if window.is_none() { window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).ok(); }
                             // A key that another program has claimed never gets this far. Claiming it for a moment shows whether one has.
-                            let free = RegisterHotKey(None, id, k.held, k.code).is_ok();
-                            let _ = UnregisterHotKey(None, id);
+                            let free = waiting || RegisterHotKey(None, id, k.held, k.code).is_ok();
+                            if !waiting { let _ = UnregisterHotKey(None, id); }
                             free && !keys.iter().any(|(_, o)| *o == k) && window.is_some_and(|w| listen_in(w, true))
-                        } else { RegisterHotKey(None, id, k.held | MOD_NOREPEAT, k.code).is_ok() };
+                        // While someone's choosing a shortcut nothing is claimed, or the page would never hear it. HOLD claims this one when they're done.
+                        } else { waiting || RegisterHotKey(None, id, k.held | MOD_NOREPEAT, k.code).is_ok() };
                         // It may still be down from being chosen.
                         if fine && k.shared && is_down(VIRTUAL_KEY(k.code as u16)) && !down.contains(&k.place) { down.push(k.place) }
                         if fine { keys.push((id, k)) }
@@ -257,6 +258,24 @@ mod tests {
         assert_eq!(whose(&keys, 0x29, MOD_CONTROL), None);
         assert_eq!(whose(&keys, 0x28, NONE), None);
         assert_eq!(whose(&[(1, key(MOD_SHIFT, true))], 0x29, NONE), None);
+    }
+    /// Claims a key no keyboard has, with everything held, so nothing else on the PC minds.
+    #[test]
+    fn nothing_is_claimed_while_someone_chooses() {
+        listen(|_| {});
+        let held = MOD_CONTROL | MOD_ALT | MOD_SHIFT;
+        // Only one thread in the whole PC can have it.
+        let free = || unsafe { let free = RegisterHotKey(None, 5, held, VK_F24.0 as u32).is_ok(); if free { UnregisterHotKey(None, 5).unwrap(); } free };
+        if !free() { return }
+        hold(true);
+        set(40, "Ctrl+Alt+Shift+F24").unwrap();
+        assert!(free(), "left alone");
+        hold(false);
+        // `set` is answered in turn, so by then the one before it is done.
+        set(41, "").unwrap();
+        assert!(!free(), "claimed once they're done");
+        set(40, "").unwrap();
+        assert!(free());
     }
     /// Presses a key no keyboard has, so nothing else on the PC minds.
     #[test]

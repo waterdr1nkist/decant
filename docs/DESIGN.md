@@ -225,8 +225,8 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
 - Recording, clips and the microphone are off until they're switched on, and it's never a secret that they're on: a dot on the
   sidebar, a drop by the clock, and a red taskbar button while a recording runs.
 - The preview is live, because a still picture can't show that the right thing is picked. It's drawn at the size it's shown, only while
-  someone can see it, at 60 fps, or 15 in performance mode and 10 while a game is in front. While other windows hide
-  Decant it's 2, and it ends the moment a recording starts or the page is left.
+  someone can see it, at the recording's own speed up to 30 fps, or 15 in performance mode and 10 while a game is in front. While
+  other windows hide Decant it's 2, and it ends the moment a recording starts or the page is left.
 - Nothing is drawn around what's recorded. Windows 10 can't hide its yellow border, so displays are captured there with Desktop Duplication,
   which has none. It can't do single windows, and the page says so when one is picked.
 - One key works in every program, and only while there's something for it to do, so Decant doesn't take keys from other programs. While a

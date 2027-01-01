@@ -4,14 +4,14 @@
 use crate::proc::Res;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, TryLockError};
 use std::time::SystemTime;
 use tauri::{AppHandle, Manager};
 use windows::core::{Interface, GUID, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, PROPERTYKEY, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READWRITE};
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READWRITE};
 use windows::Win32::System::Variant::VT_LPWSTR;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
@@ -43,9 +43,18 @@ pub fn wear_for_test(i: &image::DynamicImage) {
     *WORN.lock().unwrap() = Some(Arc::new(SIZES.iter().flat_map(|s| i.resize_exact(*s, *s, image::imageops::FilterType::Lanczos3).to_rgba8().into_raw()).collect()));
 }
 
+/// The size to use where Windows asks for `want` pixels: that one, or the next larger.
+pub fn at_least(want: i32) -> u32 { SIZES.into_iter().rev().find(|s| *s as i32 >= want).unwrap_or(64) }
+
+/// The parts of Windows that read shortcuts, for as long as this is held. A thread that already uses them in another way carries on with
+/// that, and isn't ours to end.
+struct Com(bool);
+impl Com { fn start() -> Self { Com(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok()) } }
+impl Drop for Com { fn drop(&mut self) { if self.0 { unsafe { CoUninitialize() } } } }
+
 /// A Windows icon. Windows wants blue first.
 fn handle(all: &[u8], want: i32) -> Option<HICON> {
-    let size = SIZES.into_iter().rev().find(|s| *s as i32 >= want).unwrap_or(64);
+    let size = at_least(want);
     let mut px = of(all, size).to_vec();
     px.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
     let n = size as i32;
@@ -143,14 +152,16 @@ fn is_icon(p: &Path) -> bool { p.file_name().is_some_and(|n| n.to_string_lossy()
 /// Explorer shows the icon of the shortcut an app was installed with, and looks at it again only when the app is next opened. A window that
 /// goes by a name of its own has its own icon, and that changes at once. But what's pinned only joins windows that go by the same name,
 /// so if Decant is pinned, the window takes that one.
+/// For the thread the window belongs to. Unless something was pinned since the last time, it only looks at one date.
 pub fn settle(app: &AppHandle, window: HWND) {
     static LAST: Mutex<Option<Option<SystemTime>>> = Mutex::new(None);
     let changed = || std::fs::metadata(pins()).and_then(|m| m.modified()).ok();
-    let mut last = LAST.lock().unwrap_or_else(|p| p.into_inner());
+    // Windows may hand this thread another message while it's in here, and that one has nothing to add.
+    let mut last = match LAST.try_lock() { Ok(l) => l, Err(TryLockError::Poisoned(p)) => p.into_inner(), Err(TryLockError::WouldBlock) => return };
     if *last == Some(changed()) { return }
     let Ok(exe) = std::env::current_exe() else { return };
+    let _com = Com::start();
     let set = || unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         // What was just pinned has the icon Decant comes with.
         if let Some(icon) = kept(app) { for f in std::fs::read_dir(pins()).into_iter().flatten().flatten() { let _ = relabel(&f.path(), &exe, &icon); } }
         let name = std::fs::read_dir(pins()).into_iter().flatten().flatten().find_map(|f| ours(&f.path(), &exe))
@@ -184,6 +195,12 @@ unsafe fn put(window: HWND, which: u32, icon: HICON) {
         // The first one belongs to the program itself, and destroying that does nothing.
         if old.0 != 0 { let _ = DestroyIcon(HICON(old.0 as _)); }
     }
+}
+
+/// What's written down once every shortcut has this icon: which one it is, and which Decant gave it to them.
+fn synced(sum: u64, exe: &Path) -> String {
+    let made = std::fs::metadata(exe).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |t| t.as_nanos());
+    format!("{sum:016x} {made}")
 }
 
 /// The body is the pictures, one after another.
@@ -220,9 +237,13 @@ pub fn wear_icon(app: AppHandle, window: tauri::WebviewWindow, request: tauri::i
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         std::fs::write(&icon, &bytes).map_err(|e| e.to_string())?;
     }
-    // Nothing here is worth a message: at worst, a shortcut keeps its old picture.
-    unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
-    for l in shortcuts(&app) { let _ = relabel(&l, &exe, &icon); }
+    // Opening every shortcut there is takes a while, and most of the time they're all as they were left. Installing a newer Decant makes new ones.
+    let (note, now) = (dir.join("icon-synced"), synced(sum, &exe));
+    if std::fs::read_to_string(&note).is_ok_and(|was| was == now) { return Ok(()) }
+    // Nothing here is worth a message: at worst, a shortcut keeps its old picture, and it's tried again the next time.
+    let _com = Com::start();
+    let fine = shortcuts(&app).iter().fold(true, |fine, l| relabel(l, &exe, &icon).is_ok() && fine);
+    if fine { let _ = std::fs::write(&note, now); }
     for old in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()) {
         if is_icon(&old) && old != icon { let _ = std::fs::remove_file(old); }
     }
@@ -244,5 +265,37 @@ mod tests {
         // Decoders pick the largest.
         let got = image::load_from_memory_with_format(&made, image::ImageFormat::Ico).unwrap().to_rgba8();
         assert_eq!((got.dimensions(), got.get_pixel(9, 9).0), ((256, 256), [0, 10, 20, 255]));
+    }
+    #[test]
+    fn shortcuts_are_opened_again_only_for_a_new_icon_or_a_new_decant() {
+        let d = tempfile::tempdir().unwrap();
+        let exe = d.path().join("decant.exe");
+        let date = |s| std::fs::File::options().write(true).open(&exe).unwrap().set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(s)).unwrap();
+        std::fs::write(&exe, "one").unwrap();
+        date(1_000);
+        let first = synced(7, &exe);
+        assert_eq!(synced(7, &exe), first);
+        assert_ne!(synced(8, &exe), first, "another icon");
+        date(2_000);
+        assert_ne!(synced(7, &exe), first, "another Decant");
+        // The note mustn't be taken for an icon, or it would be tidied away with the old ones.
+        assert!(!is_icon(Path::new("icon-synced")) && is_icon(Path::new("icon-00ff.ico")));
+    }
+    #[test]
+    fn windows_gets_the_size_it_asks_for_or_the_next() {
+        assert_eq!([16, 20, 24, 28, 32, 40, 300].map(at_least), [16, 20, 24, 32, 32, 40, 64]);
+    }
+    /// How this thread uses those parts of Windows: an error if it doesn't.
+    fn using() -> bool { let (mut kind, mut how) = (Default::default(), Default::default()); unsafe { windows::Win32::System::Com::CoGetApartmentType(&mut kind, &mut how) }.is_ok() && how == windows::Win32::System::Com::APTTYPEQUALIFIER_NONE }
+    #[test]
+    fn a_thread_is_left_the_way_it_was() {
+        std::thread::spawn(|| {
+            { let _a = Com::start(); let b = Com::start(); assert!(b.0 && using()); drop(b); assert!(using(), "the first still needs it"); }
+            assert!(!using());
+            unsafe { let _ = CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
+            assert!(!Com::start().0, "someone else's");
+            assert!(using());
+            unsafe { CoUninitialize(); }
+        }).join().unwrap();
     }
 }
