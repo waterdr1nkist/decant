@@ -3,7 +3,7 @@
   import { ArrowRight, Images, Plus } from '../look/icons'
   import { lacks } from '../lib/addon'
   import { addons } from '../lib/addons.svelte'
-  import { api, type Kind, type Missing, type SpeechModel } from '../lib/api'
+  import { api, type How, type Kind, type Missing, type SpeechModel } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
   import Batch from '../lib/Batch.svelte'
   import Drop from '../lib/Drop.svelte'
@@ -13,6 +13,7 @@
   import Row from '../lib/Row.svelte'
   import Rows from '../lib/Rows.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
+  import Way from '../lib/Way.svelte'
   import { inShort, run as runRecipe, suits } from '../lib/recipes.svelte'
   import { settings, type Recipe } from '../lib/settings.svelte'
 
@@ -36,6 +37,18 @@
   const reads = (j: Job) => j.detail.kind === 'image' && j.target === 'txt'
   /** Pictures Windows has nothing to read with. */
   const unread = $derived(jobs.filter((j) => j.state === 'failed' && lacks(j.text)))
+  // ---- making videos larger on the way
+  const filmed = (j: Job) => j.detail.kind === 'video' && ['mp4', 'mkv', 'mov', 'webm', 'avi', 'wmv', 'm4v', 'mpg', 'flv'].includes(j.target)
+  const films = $derived(ready.filter(filmed))
+  let better = $state<Way>()
+  /** "ai2" is twice as large with the AI. Only for this time, so nobody finds their videos grown a week later. */
+  let larger = $state('')
+  async function setLarger(el: HTMLSelectElement) {
+    const n = el.value.replace(/\D/g, ''), how = el.value.startsWith('ai') ? await better!.way('upscaler') : n ? 'basic' : ''
+    if (how || !el.value) larger = how && `${how}${n}`
+    el.value = larger
+  }
+  const enlarge = (j: Job) => { const m = filmed(j) && /^(ai|basic)([24])$/.exec(larger); return m ? { times: +m[2] as 2 | 4, how: m[1] as How } : null }
   const wait = (m: SpeechModel) => (m.ready ? '' : ` (one-time ${m.mb} MB download)`)
   let drop = $state<Drop>()
   // The smaller installer leaves out the two largest converters. They're fetched the first time, which is worth knowing beforehand.
@@ -80,7 +93,7 @@
     job.target = t
     settings.targets[job.detail.kind!] = t
   }
-  const run = (job: Job) => job.detail.recipe ? queue.again(job) : queue.start(job, { kind: 'convert', src: job.detail.path!, target: job.target, quality: settings.imageQuality, model: settings.speech }, settings.convertDir)
+  const run = (job: Job) => job.detail.recipe ? queue.again(job) : queue.start(job, { kind: 'convert', src: job.detail.path!, target: job.target, quality: settings.imageQuality, model: settings.speech, enlarge: enlarge(job) }, settings.convertDir)
   function combine() {
     const srcs = photos.map((j) => j.detail.path!)
     const job = new Job('convert', t(`${srcs.length} photos in one PDF`))
@@ -100,7 +113,7 @@
   {/snippet}
   {#if needs}<p class="soft">{needs.id === 'speech' ? `The first time, Decant downloads its speech tool (${needs.mb} MB).` : `The first time, Decant downloads its document converter (${needs.mb} MB).`}</p>{/if}
   {#if unread.length}<div class="lack" role="status"><span>Offline OCR reads English and Chinese without any help from Windows.</span><InstallOcr then={() => unread.forEach((j) => (j.detail.path ? run(j) : queue.again(j)))} /></div>{/if}
-  {#if shared.length || kinds.length || graded || photos.length > 1 || ready.some(talk) || ready.some(reads) || recipes.length}<div class="all">
+  {#if shared.length || kinds.length || graded || photos.length > 1 || ready.some(talk) || ready.some(reads) || recipes.length || films.length}<div class="all">
     {#if recipes.length}<select aria-label="Run a recipe" value="" onchange={(e) => { const r = recipes.find((r) => r.id === e.currentTarget.value); e.currentTarget.value = ''; if (r) void cook(r) }}>
       <option value="" hidden>Run a recipe</option>{#each recipes as r (r.id)}<option value={r.id} title={inShort(r)}>{r.name}</option>{/each}</select>{/if}
     {#if ready.some(talk)}
@@ -123,8 +136,11 @@
         {#each k.to as to}<option value={to}>{t(name(to, k.these[0]))}</option>{/each}
       </select>
     {/each}
+    {#if films.length}<label title="Makes the new videos larger, up to 4K."><span class="soft">Upscale videos</span><select value={larger} onchange={(e) => void setLarger(e.currentTarget)}><option value="">Off</option>
+      {#each ['ai', 'basic'] as how}{#each [2, 4] as n}<option value="{how}{n}">{how === 'ai' ? `Upscale ${n}× (AI)` : `Upscale ${n}× (basic)`}</option>{/each}{/each}</select></label>{/if}
     {#if graded}<label class="grade" title="For JPG, WebP and AVIF"><span class="soft">Quality</span><input type="range" min="40" max="100" aria-label="Image quality" bind:value={settings.imageQuality} style="--at:{((settings.imageQuality - 40) / 60) * 100}%" /><b class="num">{settings.imageQuality}</b></label>{/if}
   </div>{/if}
+  {#if films.length && larger.startsWith('ai')}<p class="soft">AI draws every frame one by one, so this can take many times longer than the video lasts. It works on videos of up to 2 minutes.</p>{/if}
   {#if jobs.length}
     <Rows {jobs}>
       {#snippet row(job)}
@@ -149,6 +165,8 @@
     </button>
   {/snippet}
 </Page>
+
+<Way bind:this={better} />
 
 <style>
   .all { display: flex; align-items: center; justify-content: flex-end; gap: 0.6em 1.2em; flex-wrap: wrap; padding-bottom: 0.2em; } .all label { display: flex; align-items: center; gap: 0.6em; }

@@ -178,6 +178,12 @@
 /* ---- what the looks do to the page behind, and to the window's own buttons */
 :root[data-look='paper'][data-mode]:not([data-tone='oled']) body { background: radial-gradient(circle, color-mix(in oklch, var(--ink) 13%, transparent) 0.8px, transparent 1.1px) 0 0 / 18px 18px, var(--bg); }
 :root[data-look='glow'][data-mode='dark']:not([data-tone='oled']) body { background: radial-gradient(60% 50% at 70% 0, color-mix(in oklch, var(--focus) 9%, transparent), transparent), var(--bg); }
+/* A style pack picks one of these for its page. Only ever behind everything, and too faint to get in the way of a word. Never in Onyx, which stays black. */
+:root[data-page][data-page='plain'][data-mode][data-mode] body { background: var(--bg); }
+:root[data-page][data-page='grid'][data-mode][data-mode]:not([data-tone='oled']) body { --fine: color-mix(in oklch, var(--line) 42%, transparent); --bold: color-mix(in oklch, var(--line) 75%, transparent);
+  background: linear-gradient(var(--bold) 1px, transparent 1px) 0 0 / 100px 100px, linear-gradient(90deg, var(--bold) 1px, transparent 1px) 0 0 / 100px 100px, linear-gradient(var(--fine) 1px, transparent 1px) 0 0 / 20px 20px, linear-gradient(90deg, var(--fine) 1px, transparent 1px) 0 0 / 20px 20px, var(--bg); }
+:root[data-page][data-page='dots'][data-mode][data-mode]:not([data-tone='oled']) body { background: radial-gradient(circle, color-mix(in oklch, var(--ink) 13%, transparent) 0.8px, transparent 1.1px) 0 0 / 18px 18px, var(--bg); }
+:root[data-page][data-page='scan'][data-mode][data-mode]:not([data-tone='oled']) body { background: repeating-linear-gradient(transparent 0 2px, color-mix(in oklch, var(--ink) 4%, transparent) 2px 3px), radial-gradient(70% 60% at 50% 40%, color-mix(in oklch, var(--focus) 7%, transparent), transparent), var(--bg); }
 /* The window's buttons. Every look has its own marks (WindowKeys.svelte), and here its own way of answering the mouse. */
 :root:not([data-look='glass']) .keys.keys .fill { display: none; }
 :root:not([data-look='glass']) .keys.keys span { overflow: visible; transition: none; background: none; box-shadow: none; }

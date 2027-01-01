@@ -34,7 +34,15 @@ The speech finder isn't included. If you choose it, Decant downloads [Silero VAD
 
 The AI voice cleaner isn't included. If you choose it, Decant downloads the `deep-filter` tool of [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) 0.5.6 (MIT or Apache-2.0, Hendrik Schröter), with the DeepFilterNet3 model inside it, and runs it as a program of its own.
 
+The AI upscaler isn't included. If you choose it, Decant downloads the Windows tool of [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0) from its own release page, and runs it as a program of its own. The tool is [Real-ESRGAN-ncnn-vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan) (MIT, Xintao Wang), based on [realsr-ncnn-vulkan](https://github.com/nihui/realsr-ncnn-vulkan) (MIT, nihui). The models with it, realesrgan-x4plus and realesr-animevideov3, belong to Real-ESRGAN (BSD-3-Clause, Xintao Wang).
+
+Smooth slow motion isn't included. If you choose it, Decant downloads [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan/releases/tag/20221029) (MIT, nihui) from its own release page, and runs it as a program of its own. Only one of its models is kept: RIFE 4.6, from [Practical-RIFE](https://github.com/hzwer/Practical-RIFE) (MIT, hzwer), which goes on from [ECCV2022-RIFE](https://github.com/hzwer/ECCV2022-RIFE) (MIT, Megvii).
+
+Both tools have [ncnn](https://github.com/Tencent/ncnn) (BSD-3-Clause, Tencent), [glslang](https://github.com/KhronosGroup/glslang) (BSD-3-Clause and others, Khronos Group and others) and [libwebp](https://chromium.googlesource.com/webm/libwebp) (BSD-3-Clause, Google) inside them, and come with Microsoft's `vcomp140.dll`, which Visual C++ programs may pass on.
+
 Decant checks that each of these is the right file, and isn't made or endorsed by any of their makers.
+
+The film colours in Edit video and the styles Blueprint, CRT Terminal and E-Ink were made for Decant, and are yours to use under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 The Modern AI Runtime add-on isn't included. If you install it, or something that needs it, Decant downloads [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.24.4 (MIT, Microsoft) with DirectML support, from Microsoft's [NuGet package](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.DirectML/1.24.4), and checks that it's the right file. It uses the DirectML that comes with Windows.
 

@@ -1,0 +1,6 @@
+/* No colour at all, and nothing moves for longer than it has to. */
+:root { --spring: steps(1, start); --settle: steps(1, start); }
+:root[data-tone='light'] { --bg: #f0efea; --sunk: #e5e4de; --surface: #f9f8f4; --line: #cbc9c1; --edge: #7b7a74; --ink: #1b1b19; --soft: #4b4a46; --focus: #1b1b19; }
+:root[data-tone='slate'] { --bg: #3a3a38; --sunk: #31312f; --surface: #444442; --line: #5c5c59; --edge: #a5a49f; --ink: #fbfaf6; --soft: #dddcd6; --focus: #fbfaf6; }
+:root[data-tone='dark'] { --bg: #1c1c1b; --sunk: #151514; --surface: #262625; --line: #3c3c3a; --edge: #7e7d79; --ink: #f0efe9; --soft: #bfbeb8; --focus: #f0efe9; }
+:root[data-tone='oled'] { --bg: #000000; --sunk: #000000; --surface: #141413; --line: #353533; --edge: #75746f; --ink: #e6e5df; --soft: #b5b4ae; --focus: #e6e5df; }

@@ -239,6 +239,8 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
 - Removing one that others need says which, and asks first. When the last add-on that needs a shared part goes, Decant offers to remove that part too.
 - A tool that can do without its add-on always does: loudness instead of the speech finder, ffmpeg's noise filter instead of the voice cleaner, the brush instead of the face finder,
   the processor instead of the graphics card. The offer says what the download adds, and the other way is one click beside it.
+- Upscaling and smooth slow motion run as programs of their own, inside a job that ends with them, so the graphics card has all its memory back the moment they're done. Every frame is
+  drawn one by one, so there's a limit of two minutes of video, and wherever they're offered it says how long it can take.
 - **High detail** sits beside **Background**, the way **Accurate** does for speech. Each kind of cut-out is kept by itself, so going back and forth between them doesn't find the subject again.
 - Windows reads text until somebody chooses **Offline OCR**. Where Windows can't read at all, the message comes with a button that gets it and then does what was asked for.
 - What needs more than Windows' own machine learning runs on the Modern AI Runtime (`src-tauri/src/ort.rs`). It's loaded when a job starts and let go of when the job ends, so a game gets its video memory back.
@@ -259,6 +261,8 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
   anything that needs those isn't one job any more.
 - It's one job with one jar. Only the last file is saved, and cancelling or failing leaves nothing behind. Whether a file suits a recipe is asked of the engine,
   before anything starts.
+- A recipe can be passed on as a file (`.decant-recipe`, plain JSON), with the preset it compresses with. One that comes from somebody else is read strictly (`src/lib/share.ts`): a
+  step, format or field that isn't known turns the whole file down, and Decant says which. Names that are taken get a number, so nothing that's there changes.
 - Recipes are found in the search box, among what can be done with dropped files, on Convert, after a recording and for a watched folder.
 - Several folders can be watched, each with one thing to do. Beside each is the last file it dealt with, or that the folder is missing. Results go in a folder
   named Decant inside it, which isn't watched.
@@ -339,6 +343,13 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
 - **Clean voice** works the same way, with a strength beside it. It can go on top of removed vocals, and a clip that's added later is cleaned too. The track plays as it came until that's done.
 - **Cut dead air** listens for speech and cuts everything longer than 0.8 seconds in which nobody speaks, in one step to undo. It doesn't write anything down first. A clip with no speech in it at all is left alone, because it's there for something else.
 - Captions show one short line with each word lighting up. They're off until someone finds the voices and switches them on.
+- **Caption style** has five looks, a place, a size and a colour for the word that's said. The preview and the exported video are drawn from the same numbers (`src/edit/style.ts` and
+  `script()` in `src-tauri/src/edit.rs`). Classic is what captions always looked like, so older edits don't change.
+- **Speed** belongs to a clip, and its sound keeps its pitch. A slow clip is longer on the timeline, and captions, markers and cuts follow. **Smooth** draws new frames, which shows only in
+  the exported video, because it can't be done as it plays. Without the add-on the same frames are shown for longer.
+- **Colour**, **Frame rate** and **Upscale** go for the whole video. Colour is a table that every pixel is looked up in: four of Decant's own, worked out when they're needed, or a `.cube` file
+  of somebody's. The preview uses the same table on the graphics card, so what's seen is what's exported.
+- In Clips, **Slow-mo highlight** takes what was trimmed to, or three seconds on both sides of the nearest marker, and saves it as a new clip.
 - The words are part of the edit, so correcting one can be undone like anything else. Cutting a line or all the pauses cuts the video there, in one step.
 - In Edit photos, crop, turn, light and the privacy brush belong to one photo and can be undone. Background, watermark, size and format go for all of them.
   The brush works from the finished pixels, so what it covers isn't in the saved file. Hold Space to see the photo as it was.
@@ -472,6 +483,8 @@ learn the app again after switching. Any look goes with any theme and any mode, 
 | Glow | Lit outlines on near-black | The tube brightens | Fades | Lucide |
 
 - **Where they live:** `src/look/looks.ts` lists them, `looks.css` has one block for each, `voices/` has their sounds, and `icons.json` is made by `scripts/icons.mjs` from open families.
+- **Style packs** (`.decant-look`) change a look's colours, corners, letters, jar, sounds and movement, and come from anybody. [PACKS.md](PACKS.md) says what one can hold. Nothing in one is run
+  or put on the page as it was written, and one that couldn't be read in some theme or mode isn't put on. Taking off or deleting the one in use goes back to Glass.
 - **Adding an icon:** put it in `src/look/icons.ts` and in the table in `scripts/icons.mjs`, then run the script. It stops if any family lacks a match.
 - **Sounds** are recipes, not files. `node --test tests/sounds.test.ts` checks every one for loudness, length and clicks, so no look is louder than another. They're off until switched on.
 - **Contrast** is checked by `node --test tests/themes.test.ts`, which reads the real style sheets in every look, mode and theme, with and without more contrast. Text is at least 4.5:1, and edges and marks that say something are at least 3:1.

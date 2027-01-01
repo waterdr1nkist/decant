@@ -3,15 +3,18 @@
   import { onMount } from 'svelte'
   import { t } from '../lang/index.svelte'
   import { everyFont } from '../look/fonts'
-  import { Check, Crop, RefreshCw, Scissors } from '../look/icons'
+  import { Check, Crop, FolderOpen, Plus, RefreshCw, Scissors } from '../look/icons'
+  import { LETTERS } from '../look/pack'
   import { LOOKS, type LookId } from '../look/looks'
   import { audition } from '../look/sound'
   import { TILE_IDS, TILES } from '../look/tiles'
   import { BLENDS, COLOURED, QUIET, type ThemeId } from '../look/themes'
   import { spread } from './feel'
   import Jar from './Jar.svelte'
-  import { fits } from './sift.svelte'
-  import { autoTone, look, modeColours, MODES, OLEDS, paint, settings, theme, tone, type Glass, type Mode } from './settings.svelte'
+  import { addons } from './addons.svelte'
+  import { packs, shownAs } from './packs.svelte'
+  import { fits, sift } from './sift.svelte'
+  import { autoTone, look, modeColours, MODES, OLEDS, pack, paint, settings, theme, tone, type Glass, type Mode } from './settings.svelte'
   let { few = false }: { few?: boolean } = $props()
 
   const POURS = [['#f0a81e', 'Amber'], ['#ff8f66', 'Coral'], ['#e8638c', 'Rose'], ['#a98bf5', 'Violet'], ['#5b9dff', 'Blue'], ['#3fbfa3', 'Sea green'], ['#a3c94a', 'Lime']]
@@ -22,7 +25,8 @@
   type Theme = ReturnType<typeof look>
   // In Setup there's nothing to search with.
   const shown = (name: string, more = '') => few || fits(name, more)
-  onMount(() => { void everyFont() })
+  onMount(() => { void everyFont(); void packs.refresh() })
+  const more = () => { addons.filter = 'workflow'; sift.typed = ''; sift.tab = 'addons' }
   /** The theme's own pour first, then the rest. */
   const picked = $derived(settings.pour ?? theme().pour)
   const pours = $derived([[theme().pour, 'Theme default'], ...POURS.filter(([c]) => c !== theme().pour)])
@@ -30,18 +34,27 @@
 
 {#snippet tick(on: boolean)}{#if on}<span class="badge"><Check size={11} strokeWidth={4} /></span>{/if}{/snippet}
 
-{#if shown(t('Style'), Object.values(LOOKS).map((l) => t(l.name)).join(' '))}<fieldset data-find={t('Style')}>
+{#if shown(t('Style'), [...Object.values(LOOKS), ...packs.here].map((l) => t(l.name)).join(' '))}<fieldset data-find={t('Style')}>
   <legend>Style</legend>
   <div class="looks glide ring">
     {#each Object.entries(LOOKS) as [id, l]}
-      {const on = $derived(settings.look === id)}
-      <button class={['look', `as-${id}`, { here: on }]} aria-pressed={on} title={t(l.about)} onclick={() => { spread(() => { settings.look = id as LookId; settings.round = l.round }); if (settings.sounds) audition(id as LookId) }}>
+      {const on = $derived(settings.look === id && !pack())}
+      <button class={['look', `as-${id}`, { here: on }]} aria-pressed={on} title={t(l.about)} onclick={() => { packs.look(id as LookId); if (settings.sounds) audition(id as LookId) }}>
         <span class="taste"><Jar size={28} level={0.6} look={id as LookId} /><Scissors size={16} look={id} /><Crop size={16} look={id} /></span>
         <span class="called">{t(l.name)}</span>
       </button>
     {/each}
+    {#each packs.here as p (p.id)}
+      {const on = $derived(pack()?.id === p.id)}
+      <button class={['look', `as-${p.base}`, { here: on }]} aria-pressed={on} title={t(p.about)} onclick={() => packs.wear(p)}>
+        <span class="taste"><Jar size={28} level={0.6} look={p.base} vessel={p.vessel} /><Scissors size={16} look={shownAs(p)} /><Crop size={16} look={shownAs(p)} /></span>
+        <span class="called" style:font-family={p.letters && LETTERS[p.letters]}>{t(p.name)}</span>
+      </button>
+    {/each}
   </div>
-  <small class="soft">{t(LOOKS[settings.look].about)}. {settings.look === 'glow' && tone() === 'light' ? 'Looks best in Dark or Onyx.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
+  {#if !few}<div class="more"><button class="btn" onclick={more}><Plus size={16} />Get more styles</button><button class="btn" onclick={() => packs.take()}><FolderOpen size={16} />Import .decant-look file…</button></div>{/if}
+  {const own = $derived(pack())}
+  <small class="soft">{own ? (own.about ? `${t(own.about)}. ` : '') : `${t(LOOKS[settings.look].about)}. `}{settings.look === 'glow' && !own && tone() === 'light' ? 'Looks best in Dark or Onyx.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
 </fieldset>{/if}
 {#if shown(t('Mode'), MODES.map(([, name]) => t(name)).join(' '))}<fieldset data-find={t('Mode')}>
   <legend>Mode</legend>
@@ -70,6 +83,8 @@
     {/each}
     <div role="group" aria-label="OLED"><small class="soft" aria-hidden="true">OLED</small><div class="squares">{#each OLEDS as id (id)}{@render swatch(look(id), () => { settings.mode = 'oled'; settings.oled = id }, true)}{/each}</div></div>
   </div>
+  {const coloured = $derived(pack())}
+  {#if coloured && Object.keys(coloured.colours).length}<small class="soft">{t(coloured.name)} has its own page colours, so a theme changes little besides the app icon.</small>{/if}
   <small class="soft">The two black ones are made for Onyx, and choosing one turns it on.</small>
 </fieldset>{/if}
 {#if !few}
@@ -101,6 +116,7 @@
   .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(5.6em, 22%), 1fr)); gap: 0.6em 0.5em; margin-bottom: 0.5em; } .looks::before { border-radius: var(--round); }
   .look { display: grid; gap: 0.5em; padding: 0.7em 0.2em 0.55em; min-width: 0; border: 1px solid var(--line); border-radius: var(--round); background: var(--sunk); text-align: center; }
   .look:hover { background: color-mix(in oklch, var(--sunk), var(--ink) 5%); } .look:active { scale: 0.97; }
+  .more { display: flex; flex-wrap: wrap; gap: 0.5em; margin-block: 0.2em 0.7em; } .look .called { overflow-wrap: anywhere; }
   .taste { display: flex; align-items: center; justify-content: center; gap: 4px; }
   .called { font: 600 1.05em/1.2 var(--display); } .look.here .called { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--pour); }
   /* Each name in its own look's letters, with Windows' own behind them for the languages those don't have. See looks.css. */

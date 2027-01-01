@@ -3,7 +3,9 @@ import { test } from 'node:test'
 import { contrast } from '../src/look/colour.ts'
 import { palette, faults, WORN, type Frame, type Tone } from '../src/look/palette.ts'
 import { BLENDS, COLOURED, FOR_OLED, QUIET, RETIRED, THEMES, type ThemeId } from '../src/look/themes.ts'
+import type { Pack } from '../src/look/pack.ts'
 import { own, Sheet } from './css.ts'
+import { CURATED } from './tools/packs.ts'
 
 const TONES: Tone[] = ['light', 'slate', 'dark', 'oled'], FRAMES: Frame[] = ['quiet', 'tinted', 'deep']
 
@@ -32,8 +34,8 @@ const APP = own('App.svelte'), KEYS = own('lib/Keys.svelte')
 const worst = (front: string[], back: string[]) => Math.min(...front.flatMap((f) => back.map((b) => contrast(f, b))))
 
 /** Everything in one look, mode and theme that's harder to see than it should be. */
-function unseen(look: string, tone: Tone, id: ThemeId, more: boolean) {
-  const theme = THEMES[id], p = palette(theme, tone, { frame: 'deep', more }), [h, h2, c] = theme.frame
+function unseen(look: string, tone: Tone, id: ThemeId, more: boolean, pack?: Pack) {
+  const theme = THEMES[id], p = palette(theme, tone, { frame: 'deep', more, accent: pack?.pour, own: pack?.colours[tone] }), [h, h2, c] = theme.frame
   const css = new Sheet({ look, tone, mode: tone === 'light' ? 'light' : 'dark' }, { ...Object.fromEntries(WORN.map((k) => [`--${k}`, p[k]])), '--h': `${h}`, '--h2': `${h2}`, '--c': `${c / 0.066}`, '--gloss': 'none' })
   const wrong: string[] = []
   const want = (what: string, ratio: number, front: string[], back: string[]) => { const got = worst(front, back); if (got < ratio) wrong.push(`${what}: ${got.toFixed(2)}, needs ${ratio}`) }
@@ -79,4 +81,9 @@ for (const more of [false, true]) test(`every look can be read in every mode and
   const wrong: string[] = []
   for (const look of LOOKS) for (const tone of TONES) for (const id of Object.keys(THEMES) as ThemeId[]) wrong.push(...unseen(look, tone, id, more).map((w) => `${look} ${tone} ${id}: ${w}`))
   assert.deepEqual(wrong, [])
+})
+for (const pack of CURATED) test(`${pack.name} can be read in every mode and theme, in the look it changes`, () => {
+  const wrong: string[] = []
+  for (const more of [false, true]) for (const tone of TONES) for (const id of Object.keys(THEMES) as ThemeId[]) wrong.push(...unseen(pack.base, tone, id, more, pack).map((w) => `${tone} ${id}: ${w}`))
+  assert.deepEqual([...new Set(wrong)], [])
 })

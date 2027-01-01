@@ -18,7 +18,7 @@
     for (const [at, c] of (mirrored ? [[0, hot], [0.16, warm], [0.34, calm], [0.66, calm], [0.84, warm], [1, hot]] : [[0, hot], [0.3, warm], [0.62, calm], [1, calm]]) as [number, string][]) p.addColorStop(at, c)
     return p
   }
-  $effect(() => { void settings.glass; void settings.pour; void settings.oled; void settings.look; void tone(); void box.h; paint = null })
+  $effect(() => { void settings.glass; void settings.pour; void settings.oled; void settings.look; void settings.pack; void tone(); void box.h; paint = null })
   function step(run: boolean) {
     if (!el || !box.w || !box.h) return
     const k = devicePixelRatio, w = Math.round(box.w * k), h = Math.round(box.h * k)

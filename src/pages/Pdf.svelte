@@ -32,7 +32,7 @@
   let name = $state(Infinity), least = $state(0)
   const tight = $derived(span < Math.max(62 * settings.text, least))
   $effect(() => { if (doc && !tight && name < 7 * settings.text) least = span + 1 })
-  $effect(() => { void settings.language; void settings.text; void settings.look; least = 0 })
+  $effect(() => { void settings.language; void settings.text; void settings.look; void settings.pack; least = 0 })
   /** Null goes by the room there is, until someone says. */
   let pinned = $state<boolean | null>(null)
   const strips = $derived(pinned ?? span >= 46 * settings.text)

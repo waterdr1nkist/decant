@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "blueprint",
+  "name": "Blueprint",
+  "about": "White ink on drafting paper",
+  "author": "Decant",
+  "license": "CC0-1.0",
+  "base": "paper",
+  "round": 2,
+  "icons": "plain",
+  "letters": "narrow",
+  "page": "grid",
+  "surface": "flat",
+  "pour": "#f2b33d"
+}

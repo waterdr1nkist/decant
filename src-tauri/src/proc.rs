@@ -71,6 +71,13 @@ impl Ctx {
     pub fn quiet() -> Self {
         Self::new(Arc::default(), |_, _| {})
     }
+    /// A stretch of a longer job that says what it's doing by itself.
+    pub fn stretch(&self, from: f32, to: f32) -> Self {
+        let whole = self.clone();
+        Self { cancel: self.cancel.clone(), keep: self.keep, report: Arc::new(move |p, text| whole.progress(Some(from + (to - from) * p.unwrap_or(0.0)), text)) }
+    }
+    /// The same job, for a step too small to say anything about. It can still be cancelled.
+    pub fn hushed(&self) -> Self { Self { cancel: self.cancel.clone(), ..Self::quiet() } }
     #[cfg(test)]
     pub fn silent() -> Self {
         Self::new(Arc::default(), |_, _| {})
@@ -101,16 +108,20 @@ impl Ctx {
 pub fn run(cmd: &mut Command, ctx: &Ctx, on_line: impl FnMut(&str)) -> Res { run_with(cmd, None, ctx, on_line) }
 
 /// The same, for a tool that's told something through its input.
-pub fn run_with(cmd: &mut Command, say: Option<&str>, ctx: &Ctx, on_line: impl FnMut(&str)) -> Res { go(cmd, say, ctx, |out| each_line(out, on_line)) }
+pub fn run_with(cmd: &mut Command, say: Option<&str>, ctx: &Ctx, on_line: impl FnMut(&str)) -> Res { go(cmd, say, ctx, None, |out| each_line(out, on_line)) }
+
+/// The same, for a tool that says how far it is among its complaints. `hear` returns true for what was only that, and isn't worth repeating.
+pub fn run_hearing(cmd: &mut Command, ctx: &Ctx, hear: impl FnMut(&str) -> bool + Send + 'static) -> Res { go(cmd, None, ctx, Some(Box::new(hear)), |out| each_line(out, |_| {})) }
+type Hearing = Box<dyn FnMut(&str) -> bool + Send>;
 
 /// The same, for a tool that answers with a file instead of lines.
 pub fn bytes(cmd: &mut Command, ctx: &Ctx) -> Res<Vec<u8>> {
     let mut all = vec![];
-    go(cmd, None, ctx, |mut out| { let _ = out.read_to_end(&mut all); })?;
+    go(cmd, None, ctx, None, |mut out| { let _ = out.read_to_end(&mut all); })?;
     Ok(all)
 }
 
-fn go(cmd: &mut Command, say: Option<&str>, ctx: &Ctx, listen: impl FnOnce(std::process::ChildStdout)) -> Res {
+fn go(cmd: &mut Command, say: Option<&str>, ctx: &Ctx, hear: Option<Hearing>, listen: impl FnOnce(std::process::ChildStdout)) -> Res {
     ctx.check()?;
     cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY);
     if say.is_some() { cmd.stdin(Stdio::piped()); }
@@ -137,7 +148,8 @@ fn go(cmd: &mut Command, say: Option<&str>, ctx: &Ctx, listen: impl FnOnce(std::
 
     // If it stops listening, what it prints says why.
     if let (Some(text), Some(mut input)) = (say, child.stdin.take()) { let _ = std::io::Write::write_all(&mut input, text.as_bytes()); }
-    let errors = last_words(child.stderr.take().unwrap());
+    let mut hear = hear.unwrap_or_else(|| Box::new(|_| false));
+    let errors = last_of(child.stderr.take().unwrap(), move |l| hear(l));
 
     listen(child.stdout.take().unwrap());
     let status = child.wait();
@@ -160,11 +172,12 @@ pub fn leash(child: &Child) -> Option<win32job::Job> {
 }
 
 /// Listens to what a tool complains about, and keeps the last few lines. They're there once the tool has ended.
-pub fn last_words(errors: impl Read + Send + 'static) -> JoinHandle<String> {
+pub fn last_words(errors: impl Read + Send + 'static) -> JoinHandle<String> { last_of(errors, |_| false) }
+fn last_of(errors: impl Read + Send + 'static, mut heard: impl FnMut(&str) -> bool + Send + 'static) -> JoinHandle<String> {
     std::thread::spawn(move || {
         let mut tail: VecDeque<String> = VecDeque::new();
         each_line(errors, |l| {
-            if !l.trim().is_empty() {
+            if !l.trim().is_empty() && !heard(l.trim()) {
                 tail.push_back(l.trim().to_string());
                 if tail.len() > 6 { tail.pop_front(); }
             }

@@ -173,10 +173,10 @@
         <Line label="Performance mode" hint="Simpler effects, for slower PCs. Auto also turns it on while battery saver is on."><select bind:value={settings.lite}><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select></Line>
       </Part>
       <Part title="Sounds" tab="look">
-        <Line label="Sound effects" hint="Plays on button clicks and when a file is done."><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.sounds, (on) => { settings.sounds = on; if (on) audition(settings.look) }} /></Line>
+        <Line label="Sound effects" hint="Plays on button clicks and when a file is done."><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.sounds, (on) => { settings.sounds = on; if (on) audition() }} /></Line>
         {#if settings.sounds}<Line label="Typing sounds"><input class="switch" type="checkbox" role="switch" bind:checked={settings.typing} /></Line>{/if}
         <Line label="Clip sound" hint="Plays when instant replay saves a clip, even in a game."><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.clipSound, (on) => { settings.clipSound = on; if (on) captured() }} /></Line>
-        {#if settings.sounds || settings.clipSound}<Line label="Volume" value="{settings.volume}%"><input type="range" min="10" max="100" bind:value={settings.volume} onchange={() => audition(settings.look)} style="--at:{((settings.volume - 10) / 90) * 100}%" /></Line>{/if}
+        {#if settings.sounds || settings.clipSound}<Line label="Volume" value="{settings.volume}%"><input type="range" min="10" max="100" bind:value={settings.volume} onchange={() => audition()} style="--at:{((settings.volume - 10) / 90) * 100}%" /></Line>{/if}
       </Part>
       <Part title="Start over" tab="look">
         <Line label="Reset appearance" hint="Puts everything on this tab back to how Decant came, except the language." group><button class="btn" onclick={() => spread(resetLook)}>Reset appearance</button></Line>

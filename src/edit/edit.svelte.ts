@@ -5,7 +5,8 @@ import { api, fileName, type Area, type JobUpdate, type Word, type Work } from '
 import { say, type Job } from '../lib/app.svelte'
 import { settings } from '../lib/settings.svelte'
 import type { Draft } from './drafts.svelte'
-import { pauses, SHORT, slice, srt, type Range } from './cuts'
+import { pace, pauses, SHORT, slice, span, srt, type Range } from './cuts'
+import { PLAIN, type Style } from './style'
 import { around, nearest, next as following, placed } from '../clips/marks'
 import { type Shape } from '../lib/crop'
 import { addons } from '../lib/addons.svelte'
@@ -16,16 +17,22 @@ import { best, cleaned, cleanOf, deadAir } from './voice'
 const waiting = new Map<string, (note: string, progress: number | null) => void>()
 listen<JobUpdate>('job', ({ payload: u }) => { if (u.state === 'running') waiting.get(u.id)?.(u.text, u.progress) })
 
-/** `start` and `end` are seconds into the file. */
-export type Clip = { id: number; path: string; start: number; end: number; gain: number; shape: Shape; crop: Area | null }
+/** `start` and `end` are seconds into the file. `speed` is how fast it goes by, if that isn't as it was filmed, and `smooth` has the frames in between drawn. */
+export type Clip = { id: number; path: string; start: number; end: number; gain: number; shape: Shape; crop: Area | null; speed?: number; smooth?: boolean }
+/** Done by an add-on, or the basic way. */
+export type How = 'ai' | 'basic'
 /** A sound with a place of its own, `at` seconds into the edit. */
 export type Extra = { id: number; path: string; track: number; start: number; end: number; at: number; gain: number }
 export type Lane = { id: number; name: string; gain: number; mute: boolean; duck: boolean; keep: Keep; clean?: string; items: Extra[] }
 /** One of the audio tracks that belong to the clips. `clean` is how its voice is cleaned, as in voice.ts. */
 export type Row = { gain: number; mute: boolean; keep: Keep; clean?: string }
-export type Data = { clips: Clip[]; rows: Row[]; lanes: Lane[]; captions: boolean }
+export type Data = {
+  clips: Clip[]; rows: Row[]; lanes: Lane[]; captions: boolean
+  /** How the captions look, a look for the colours (see style.ts), twice as many pictures a second, and a larger picture. What isn't there is as it was. */
+  style?: Style; lut?: string; double?: How; enlarge?: { times: 2 | 4; how: How }
+}
 /** A piece of sound, worked out: what to play, from when to when, where and how loud. */
-export type Piece = { key: string; source: Source; track: number; keep: Heard; start: number; end: number; at: number; gain: number }
+export type Piece = { key: string; source: Source; track: number; keep: Heard; start: number; end: number; at: number; gain: number; speed: number }
 /** A row of them, as shown, heard and exported. */
 export type Track = { key: string; name: string; row: Row | Lane; lane: Lane | null; pieces: Piece[] }
 export type Line = { from: number; to: number; words: Word[]; source: Source; first: number }
@@ -70,15 +77,25 @@ export class Edit {
   get empty() { return !this.#data.clips.length }
   get captions() { return this.#data.captions }
   set captions(on: boolean) { this.#data.captions = on }
+  get style() { return this.#data.style ?? PLAIN }
+  /** Changes how the captions look. What's as usual isn't written down, so an edit that's as it was reads as it did. */
+  restyle(to: Partial<Style>) { const s = { ...this.style, ...to }; if (s.look === 'plain' && s.place === 'bottom' && s.size === 1 && !s.colour) delete this.#data.style; else this.#data.style = s }
+  /** The look for the colours, how the pictures are counted, and how large they are. */
+  get finish() { return { lut: this.#data.lut, double: this.#data.double, enlarge: this.#data.enlarge } }
+  set<K extends 'lut' | 'double' | 'enlarge'>(what: K, to: Data[K] | undefined) { this.do(() => { if (to === undefined) delete this.#data[what]; else this.#data[what] = to }) }
+  /** How fast a clip goes by. `smooth` only matters for slow ones. */
+  rate(c: Clip, speed: number, smooth = false) {
+    this.do(() => { if (speed === 1) delete c.speed; else c.speed = speed; if (smooth && speed < 1) c.smooth = true; else delete c.smooth })
+  }
   source(path: string) { return this.sources[path] }
   /** Brings everything to one loudness. Each page remembers its own choice. */
   get even() { return this.kind === 'video' ? settings.evenVideo : settings.sound.even }
   set even(on: boolean) { if (this.kind === 'video') settings.evenVideo = on; else settings.sound.even = on }
 
   /** Where each clip starts. */
-  starts = $derived.by(() => { let at = 0; return this.#data.clips.map((c) => { const s = at; at += c.end - c.start; return s }) })
+  starts = $derived.by(() => { let at = 0; return this.#data.clips.map((c) => { const s = at; at += span(c); return s }) })
   /** How long the clips are together. */
-  main = $derived(this.#data.clips.reduce((a, c) => a + c.end - c.start, 0))
+  main = $derived(this.#data.clips.reduce((a, c) => a + span(c), 0))
   /** A video is as long as its picture. Sound goes on for as long as anything can be heard. */
   length = $derived(this.kind === 'video' ? this.main : Math.max(this.main, ...this.#data.lanes.flatMap((l) => l.items.map((i) => i.at + i.end - i.start))))
   /** As far as the timeline has to reach. */
@@ -109,7 +126,7 @@ export class Edit {
     const [from, to] = around(m.inFile, c.start, c.end)
     this.do(() => { this.trim(c, 'end', to); this.trim(c, 'start', from) })
     this.chosen = c.id
-    this.now = this.starts[this.#data.clips.indexOf(c)] + m.inFile - c.start
+    this.now = this.starts[this.#data.clips.indexOf(c)] + (m.inFile - c.start) / pace(c)
   }
 
   tracks = $derived.by((): Track[] => {
@@ -123,13 +140,13 @@ export class Edit {
         name: names.size === 1 && wide > 1 ? [...names][0]! : wide > 1 ? `Audio ${r + 1}` : 'Audio',
         pieces: d.clips.flatMap((c, i) => {
           const source = this.sources[c.path], t = source?.tracks[r]
-          return t ? [{ key: `${c.id} ${r}`, source, track: t.index, keep: best(source.split, t.index, row.keep, row.clean), start: c.start, end: c.end, at: this.starts[i], gain: c.gain + row.gain + this.#lift(c.path, t.index, c) }] : []
+          return t ? [{ key: `${c.id} ${r}`, source, track: t.index, keep: best(source.split, t.index, row.keep, row.clean), start: c.start, end: c.end, at: this.starts[i], gain: c.gain + row.gain + this.#lift(c.path, t.index, c), speed: pace(c) }] : []
         }),
       }
     })
     return [...own, ...d.lanes.map((l): Track => ({
       key: `lane ${l.id}`, row: l, lane: l, name: l.name,
-      pieces: l.items.map((i) => ({ key: `${i.id}`, source: this.sources[i.path], track: i.track, keep: best(this.sources[i.path]?.split ?? {}, i.track, l.keep, l.clean), start: i.start, end: i.end, at: i.at, gain: i.gain + l.gain + this.#lift(i.path, i.track, i) })),
+      pieces: l.items.map((i) => ({ key: `${i.id}`, source: this.sources[i.path], track: i.track, keep: best(this.sources[i.path]?.split ?? {}, i.track, l.keep, l.clean), start: i.start, end: i.end, at: i.at, gain: i.gain + l.gain + this.#lift(i.path, i.track, i), speed: 1 })),
     }))]
   })
   #lift(path: string, track: number, p: { start: number; end: number }) { return this.even ? (this.levels[levelKey(path, track, p)] ?? 0) : 0 }
@@ -150,16 +167,16 @@ export class Edit {
   lines = $derived.by((): Line[] => {
     const out: Line[] = []
     this.#data.clips.forEach((c, i) => {
-      const source = this.sources[c.path], shift = this.starts[i] - c.start
+      const source = this.sources[c.path], when = (t: number) => this.starts[i] + (t - c.start) / pace(c)
       let said: { w: Word; n: number }[] = []
       const end = () => { if (said.length) out.push(...share(said).map((l) => ({ from: l[0].w.from, to: l.at(-1)!.w.to, words: l.map((x) => x.w), source, first: l[0].n }))); said = [] }
       this.#words[c.path]?.forEach((w, n) => {
         const mid = (w.from + w.to) / 2
         if (mid < c.start || mid >= c.end) return end()
-        const last = said.at(-1)?.w, from = Math.max(w.from, c.start) + shift
+        const last = said.at(-1)?.w, from = when(Math.max(w.from, c.start))
         // A pause or the end of a sentence always starts a new line.
         if (last && (from - last.to > 0.6 || /[.!?…。！？]$/.test(last.text))) end()
-        said.push({ w: { ...w, from, to: Math.min(w.to, c.end) + shift }, n })
+        said.push({ w: { ...w, from, to: when(Math.min(w.to, c.end)) }, n })
       })
       end()
     })
@@ -216,7 +233,7 @@ export class Edit {
     return gone.length
   }
   cutLine(line: Line) { return this.cutAll([[line.from, line.to]]) }
-  cutPauses() { return this.cutAll(pauses(this.#data.clips.map((c) => ({ start: c.start, end: c.end, words: this.#words[c.path] as Word[] | undefined })))) }
+  cutPauses() { return this.cutAll(pauses(this.#data.clips.map((c) => ({ start: c.start, end: c.end, speed: c.speed, words: this.#words[c.path] as Word[] | undefined })))) }
   /** What's said as subtitles, with every correction. */
   get srt() { return srt(this.lines.map((l) => ({ from: l.from, to: l.to, text: said(l) }))) }
   /**
@@ -234,7 +251,7 @@ export class Edit {
       if (!found) return null
       s.speech = { ...s.speech, [key]: found }
     }
-    const clips = this.#data.clips.map((c) => ({ start: c.start, end: c.end, speech: this.sources[c.path].speech[heard[c.path]] }))
+    const clips = this.#data.clips.map((c) => ({ start: c.start, end: c.end, speed: c.speed, speech: this.sources[c.path].speech[heard[c.path]] }))
     if (!clips.some((c) => c.speech?.some((s) => s.to > c.start && s.from < c.end))) return 'silent'
     return this.cutAll(deadAir(clips))
   }
@@ -382,9 +399,9 @@ export class Edit {
       this.do(() => { const b = { ...e, id: next++, start: cut, at: t }; lane.items.push(b); e.end = cut; this.chosen = b.id })
       return
     }
-    const i = this.#data.clips.findIndex((c, n) => t > this.starts[n] + SHORT && t < this.starts[n] + c.end - c.start - SHORT)
+    const i = this.#data.clips.findIndex((c, n) => t > this.starts[n] + SHORT && t < this.starts[n] + span(c) - SHORT)
     if (i < 0) return
-    const c = this.#data.clips[i], cut = c.start + t - this.starts[i]
+    const c = this.#data.clips[i], cut = c.start + (t - this.starts[i]) * pace(c)
     this.do(() => { const b: Clip = { ...$state.snapshot(c), id: next++, start: cut }; this.#data.clips.splice(i + 1, 0, b); c.end = cut; this.chosen = b.id })
   }
   /** Takes a stretch out. Clips close up behind it, and sounds stay where they are. */
@@ -468,10 +485,12 @@ export class Edit {
       split: Object.fromEntries(used.filter(([, s]) => Object.keys(s.split).length).map(([p, s]) => [p, s.split])),
     }
   }
+  /** The picture isn't just cut: it goes by at another speed, or is finished in some way. */
+  get #changed() { const d = this.#data; return d.clips.some((c) => c.speed) || !!d.lut || !!d.double || !!d.enlarge }
   /** Something has been done to it that would be a shame to lose. A file that was only opened isn't that. */
   get worth() {
     const d = this.#data, [c] = d.clips
-    return !!c && (d.clips.length > 1 || d.lanes.length > 0 || !!c.crop || !!c.gain || c.start > 0.01 || c.end < (this.sources[c.path]?.info.duration ?? 0) - 0.05
+    return !!c && (d.clips.length > 1 || d.lanes.length > 0 || !!c.crop || !!c.gain || this.#changed || c.start > 0.01 || c.end < (this.sources[c.path]?.info.duration ?? 0) - 0.05
       || d.rows.some((r) => r.gain || r.mute || r.clean || r.keep !== 'all') || d.clips.some((c) => this.#words[c.path]))
   }
   /** Carries on with an unfinished edit. Returns what couldn't be found, or nothing if it's all there. */
@@ -519,6 +538,14 @@ export class Edit {
       for (const x of without) this.#own(x).clean = x.row.clean!.replace('ai', 'basic')
       say('The AI voice cleaner isn’t installed, so the basic method is used.')
     }
+    const lacks = (id: string, used: boolean) => used && !addons.has(id), drawn = data.clips.some((c) => c.smooth) || data.double === 'ai'
+    if (drawn || data.enlarge?.how === 'ai') await addons.refresh()
+    if (lacks('slowmo-ai', drawn) || lacks('upscaler', data.enlarge?.how === 'ai')) {
+      const d = this.#data
+      if (!addons.has('slowmo-ai')) { for (const c of d.clips) delete c.smooth; if (d.double === 'ai') d.double = 'basic' }
+      if (d.enlarge && !addons.has('upscaler')) d.enlarge.how = 'basic'
+      say('An AI add-on this project uses isn’t installed, so the basic method is used.')
+    }
     return names.length ? { names, all: false } : null
   }
 
@@ -526,7 +553,7 @@ export class Edit {
 
   get plain() {
     const [c] = this.#data.clips
-    return this.#data.clips.length === 1 && !this.#data.lanes.length && !c.crop && !c.gain && this.#data.rows.every((r) => !r.gain && !r.mute && !r.clean && r.keep === 'all') && !(this.captions && this.lines.length) && !this.even
+    return this.#data.clips.length === 1 && !this.#data.lanes.length && !c.crop && !c.gain && !this.#changed && this.#data.rows.every((r) => !r.gain && !r.mute && !r.clean && r.keep === 'all') && !(this.captions && this.lines.length) && !this.even
       && !(this.kind === 'sound' && (settings.sound.fadeIn || settings.sound.fadeOut))
   }
   get untouched() { const [c] = this.#data.clips; return this.plain && c.end - c.start > this.sources[c.path].info.duration - 0.05 }
@@ -534,10 +561,11 @@ export class Edit {
     const s = settings.sound, name = this.sources[this.#data.clips[0].path].name.replace(/\.[^.]+$/, ''), video = this.kind === 'video'
     return { kind: 'edit', fit, edit: {
       from: this.#data.clips[0].path,
-      clips: video ? this.#data.clips.map((c) => ({ src: c.path, start: c.start, end: c.end, crop: c.crop })) : [],
-      rows: this.tracks.filter((t) => !t.row.mute).map((t) => ({ duck: t.lane?.duck ?? false, pieces: t.pieces.map((p) => { const [src, track] = p.source.from(p.track, p.keep); return { src, track, start: p.start, end: p.end, at: p.at, gain: p.gain } }) })),
+      clips: video ? this.#data.clips.map((c) => ({ src: c.path, start: c.start, end: c.end, crop: c.crop, speed: pace(c), smooth: !!c.smooth })) : [],
+      rows: this.tracks.filter((t) => !t.row.mute).map((t) => ({ duck: t.lane?.duck ?? false, pieces: t.pieces.map((p) => { const [src, track] = p.source.from(p.track, p.keep); return { src, track, start: p.start, end: p.end, at: p.at, gain: p.gain, speed: p.speed } }) })),
       length: this.length, fadeIn: video ? 0 : s.fadeIn, fadeOut: video ? 0 : s.fadeOut, even: this.even,
       captions: video && this.captions ? this.lines.map((l) => l.words.map((w, i) => ({ ...w, text: w.text + after(l, i) }))) : [],
+      style: { ...this.style, colour: this.style.colour || null }, lut: this.#data.lut ?? null, double: this.#data.double ?? null, enlarge: this.#data.enlarge ?? null,
       target: video ? 'mp4' : s.target, name: `${name} (${fit ? 'Discord' : this.plain ? 'trimmed' : 'edited'})`, gpu: settings.compress.gpu, fast: video && settings.fastTrim && this.plain && !fit,
     } }
   }

@@ -23,9 +23,9 @@
   let frame = 0
   /** The colours, for a picture this high. Kept until either changes. */
   let paint: { h: number; fill: CanvasGradient } | null = null
-  $effect(() => { void settings.glass; void settings.pour; void settings.oled; void settings.look; void tone(); paint = null })
+  $effect(() => { void settings.glass; void settings.pour; void settings.oled; void settings.look; void settings.pack; void tone(); paint = null })
   $effect(() => {
-    void settings.glass; void settings.pour; void settings.oled; void settings.look; void tone()
+    void settings.glass; void settings.pour; void settings.oled; void settings.look; void settings.pack; void tone()
     const now = { wave, duration, start, end, lift: up.current * PER_DB, scale, left, right, tall, fadeIn, fadeOut }
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => draw(now))

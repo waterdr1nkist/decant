@@ -85,7 +85,11 @@ export type Palette = Record<
 /** What the stylesheets use, each as --its-name. */
 export const WORN = ['bg', 'sunk', 'surface', 'line', 'edge', 'ink', 'soft', 'focus', 'pour', 'on-pour', 'pour-line', 'pour-ink', 'nav', 'nav-light', 'nav-hover', 'nav-held', 'nav-line', 'nav-ink', 'nav-soft', 'bad', 'bad-bg', 'good', 'warn', 'warn-bg'] as const satisfies (keyof Palette)[]
 
-export type Options = { frame?: Frame; /** More contrast than most people need. */ more?: boolean; /** Someone's own accent, instead of the theme's. */ accent?: string | null }
+/** What a style pack can bring of its own. The rest is worked out to go with it, so it can be read on that too. */
+export const OWN = ['bg', 'sunk', 'surface', 'line', 'edge', 'ink', 'soft', 'focus', 'nav', 'nav-light', 'nav-hover', 'nav-held', 'nav-line', 'nav-ink', 'nav-soft'] as const satisfies (keyof Palette)[]
+export type Owned = Partial<Record<(typeof OWN)[number], string>>
+
+export type Options = { /** A style pack's colours for this tone. */ own?: Owned | null; frame?: Frame; /** More contrast than most people need. */ more?: boolean; /** Someone's own accent, instead of the theme's. */ accent?: string | null }
 
 /** A colour someone picked, moved only as far as it takes for a label to be readable on it. */
 export function seed(accent: string, tone: Tone): Lch { return settle(lch(accent), tone) }
@@ -97,7 +101,7 @@ function settle([l, c, h]: Lch, tone: Tone): Lch {
   return shade([l, c, h], tone === 'light' ? Math.min(l, top) : top)
 }
 
-export function palette(theme: Theme, tone: Tone, { frame = 'tinted', more = false, accent = null }: Options = {}): Palette {
+export function palette(theme: Theme, tone: Tone, { frame = 'tinted', more = false, accent = null, own = null }: Options = {}): Palette {
   const [hue, strength] = tone === 'slate' ? lean(theme.grey, ASH, 0.65) : theme.grey
   const need = (n: number) => (more ? n * 1.3 : n), least = (n: number) => (more ? n * 1.4 : n)
   const grey = (r: Role): Lch => {
@@ -105,7 +109,8 @@ export function palette(theme: Theme, tone: Tone, { frame = 'tinted', more = fal
     return [l, Math.min(strength * warmth(hue) * k, 0.96 * most(l, hue)), hue]
   }
   const aim = AIM[tone]
-  const [bg, sunk, surface, raised, hover, held] = (['bg', 'sunk', 'surface', 'raised', 'hover', 'held'] as const).map((r) => hex(grey(r)))
+  const [bg, sunk, surface, raised, hover, held] = (['bg', 'sunk', 'surface', 'raised', 'hover', 'held'] as const).map((r) =>
+    (r === 'bg' || r === 'sunk' || r === 'surface' ? own?.[r] : own?.[r === 'held' ? 'sunk' : 'surface']) ?? hex(grey(r)))
   const main = [bg, surface], all = [bg, sunk, surface, raised, hover, held]
   /** Readable everywhere, and better than that on the page and on cards. */
   const solve = (c: Lch, good: number, ok: number, extra: string[] = []) => against(against(c, main, need(good)), [...all, ...extra], least(ok))
@@ -145,23 +150,25 @@ export function palette(theme: Theme, tone: Tone, { frame = 'tinted', more = fal
   const glow: Lch = navL === 0 ? [0, 0, 0] : frame === 'quiet' ? nav : fit(pale ? [Math.min(0.965, navL + 0.055), navC * 0.9, fl] : [navL + 0.085, navC * 1.35, fl])
   const step = (d: number): Lch => fit([Math.max(0, navL + (pale ? -d : d)), navC * 1.05, navHue])
   const navHover = step(navL === 0 ? 0.17 : 0.035), navHeld = step(navL === 0 ? 0.21 : 0.065)
-  const under = [nav, glow, navHover, navHeld].map(hex)
+  const under = ([['nav', nav], ['nav-light', glow], ['nav-hover', navHover], ['nav-held', navHeld]] as const).map(([k, c]) => own?.[k] ?? own?.nav ?? hex(c))
   const navInk = against([pale ? 0.25 : 0.95, pale ? Math.min(0.05, navC) : 0.012, navHue], under, least(7))
   const navSoft = against([pale ? 0.42 : 0.8, pale ? Math.min(0.055, navC) : Math.min(0.035, navC), navHue], under, need(5))
 
+  /** What a pack says, moved on only for somebody who needs more contrast than it was made for. */
+  const given = (k: 'edge' | 'soft' | 'ink' | 'nav-ink' | 'nav-soft' | 'focus', backs: string[], ratio: number) => own?.[k] && (more ? hex(against(lch(own[k]), backs, ratio)) : own[k])
   const out: Palette = {
     bg, sunk, surface, raised, hover, held,
-    line: hex(more ? against(grey('edge'), all, 3) : grey('line')), edge: hex(against(grey('edge'), all, least(3))),
-    soft: hex(solve(grey('soft'), aim.soft, 4.5)), ink: hex(solve(grey('ink'), aim.ink, 7)),
+    line: (!more && own?.line) || hex(more ? against(grey('edge'), all, 3) : grey('line')), edge: given('edge', all, least(3)) ?? hex(against(grey('edge'), all, least(3))),
+    soft: given('soft', all, least(4.5)) ?? hex(solve(grey('soft'), aim.soft, 4.5)), ink: given('ink', all, least(7)) ?? hex(solve(grey('ink'), aim.ink, 7)),
     pour, 'on-pour': hex(label), 'pour-hover': hex(shade(fill, fill[0] + move)), 'pour-held': hex(shade(fill, fill[0] + move * 1.8)),
     'pour-line': hex(solve(fill, aim.line, 3, [pourTint])), 'pour-ink': hex(solve(fill, aim.word, 4.5, [pourTint])),
     'pour-tint': pourTint, 'pour-deep': hex(shade(fill, fill[0] * 0.76, 0.98)), 'pour-pale': hex(shade(fill, fill[0] + (1 - fill[0]) * 0.55, 0.7)),
     nav: under[0], 'nav-light': under[1], 'nav-hover': under[2], 'nav-held': under[3],
-    'nav-line': hex(fit([pale ? navL - 0.09 : navL + (navL ? 0.12 : 0.34), navL ? navC : Math.min(0.07, fc), navHue])), 'nav-ink': hex(navInk), 'nav-soft': hex(navSoft),
+    'nav-line': own?.['nav-line'] ?? hex(fit([pale ? navL - 0.09 : navL + (navL ? 0.12 : 0.34), navL ? navC : Math.min(0.07, fc), navHue])), 'nav-ink': given('nav-ink', under, least(7)) ?? hex(navInk), 'nav-soft': given('nav-soft', under, need(5)) ?? hex(navSoft),
     bad: hex(solve(bad, aim.word, 4.5, [badBg])), 'bad-bg': badBg, 'bad-fill': badFill, 'on-bad': '#ffffff',
     good: hex(solve(good, aim.word, 4.5, [goodBg])), 'good-bg': goodBg,
     warn: hex(solve(warn, aim.word, 4.5, [warnBg])), 'warn-bg': warnBg, 'warn-fill': warnFill, 'on-warn': '#231a04',
-    live: '#ff4438', focus: hex(against(fit([RING[tone][0], fc * RING[tone][1] + 0.02, fh]), [...all, pourTint], least(3))),
+    live: '#ff4438', focus: given('focus', [...all, pourTint], least(3)) ?? hex(against(fit([RING[tone][0], fc * RING[tone][1] + 0.02, fh]), [...all, pourTint], least(3))),
     ...(tone === 'light'
       ? { 'shade-1': veil(hex([0.3, Math.min(0.03, strength * 1.5), hue]), 0.07), 'shade-2': veil(hex([0.3, Math.min(0.03, strength * 1.5), hue]), 0.12), 'shade-3': veil(hex([0.3, Math.min(0.03, strength * 1.5), hue]), 0.2) }
       : { 'shade-1': veil('#000000', tone === 'slate' ? 0.16 : 0.28), 'shade-2': veil('#000000', tone === 'slate' ? 0.24 : 0.4), 'shade-3': veil('#000000', tone === 'slate' ? 0.36 : 0.56) }),

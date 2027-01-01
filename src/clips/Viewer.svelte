@@ -2,8 +2,8 @@
   // One clip, large, with what people do to clips most: cut off the ends, mute a track, send it.
   import Badge from './Badge.svelte'
   import { onDestroy, untrack } from 'svelte'
-  import { ArrowRight, Copy, ExternalLink, FolderOpen, Minimize2, Pause, Play, RotateCcw, Save, Scissors, Smartphone, Star, Trash2, Volume2, VolumeX } from '../look/icons'
-  import { t, lang } from '../lang/index.svelte'
+  import { ArrowRight, Copy, ExternalLink, FolderOpen, History, Minimize2, Pause, Play, RotateCcw, Save, Scissors, Smartphone, Star, Trash2, Volume2, VolumeX } from '../look/icons'
+  import { t, lang, local } from '../lang/index.svelte'
   import { api, clock, precise, size } from '../lib/api'
   import { Job, queue, say, show } from '../lib/app.svelte'
   import { library, type Clip } from '../lib/clips.svelte'
@@ -11,7 +11,9 @@
   import { lens } from '../lib/glass'
   import { near } from '../lib/near.svelte'
   import { context, type Choice } from '../lib/ContextMenu.svelte'
-  import { around, nearest, next } from './marks'
+  import Seg from '../lib/Seg.svelte'
+  import Way from '../lib/Way.svelte'
+  import { around, highlight, nearest, next } from './marks'
   import { compressWith, discord, settings } from '../lib/settings.svelte'
   import Film from '../edit/Film.svelte'
   import { holds, open, type Source } from '../edit/source.svelte'
@@ -142,6 +144,24 @@
       fit: settings.fitDiscord ? compressWith(discord(), settings.compress.gpu) : null,
     }, null)
   }
+  // ---- the best moment again, slowly
+  let better = $state<Way>()
+  let slowing = $state(false)
+  let slower = $state<'0.5' | '0.25'>('0.5')
+  const best = $derived(highlight(cut ? [start, end] : null, nearest(marks, now)?.at ?? now, long))
+  async function slowMo() {
+    if (!src || !best) return
+    pause()
+    const how = await better!.way('slowmo-ai'), speed = +slower, [from, to] = best
+    if (!how) return
+    slowing = false
+    job = new Job('clips', clip.name, { path: clip.path, kind: 'video', duration: (to - from) / speed, badge: settings.fitDiscord ? 'Discord' : undefined })
+    queue.add(job)
+    queue.start(job, {
+      kind: 'clip', cut: { src: clip.path, start: from, end: to, tracks: off.length ? src.tracks.map((a) => a.index).filter((n) => !off.includes(n)) : null, gpu: settings.compress.gpu, fast: false, slow: { speed, how } },
+      fit: settings.fitDiscord ? compressWith(discord(), settings.compress.gpu) : null,
+    }, null)
+  }
   const fail = (e: unknown) => say(String(e), true)
   const date = $derived(new Intl.DateTimeFormat(lang.region, { dateStyle: 'full', timeStyle: 'short' }).format(clip.at))
   const facts = $derived(src ? [clock(long), size(clip.size), `${src.info.width} × ${src.info.height}`, src.info.fps ? `${Math.round(src.info.fps)} fps` : ''].filter(Boolean).join(' · ') : size(clip.size))
@@ -179,7 +199,14 @@
         <button class="btn" title="Show in folder" onclick={() => api.reveal(clip.path).catch(fail)}><FolderOpen size={16} />Show</button>
         <button class="btn" onclick={() => { pause(); api.openFile(clip.path).catch(fail) }}><ExternalLink size={16} />Open</button>
         <button class="btn" onclick={remove}><Trash2 size={16} />Delete</button>
+        <button class="btn wide" title="Saves the best moment as a new clip in slow motion" aria-expanded={slowing} disabled={!src} onclick={() => (slowing = !slowing)}><History size={16} />Slow-mo highlight</button>
       </div>
+      {#if slowing}<div class="slow">
+        <Seg label="Speed" bind:value={slower} options={[['0.5', `${local('0.5')}×`], ['0.25', `${local('0.25')}×`]]} />
+        {#if best}<p class="soft">{cut ? `From ${precise(best[0])} to ${precise(best[1])}, as trimmed.` : marks.length ? `From ${precise(best[0])} to ${precise(best[1])}, around the nearest marker.` : `From ${precise(best[0])} to ${precise(best[1])}, around the current position.`}</p>
+        {:else}<p class="soft">A highlight can be up to 30 seconds. Trim the clip first.</p>{/if}
+        <button class="btn pour" disabled={!best || job?.busy} onclick={slowMo}>Save in slow motion</button>
+      </div>{/if}
     </aside>
   </div>
 
@@ -214,6 +241,8 @@
   </div>
 </div>
 
+<Way bind:this={better} />
+
 <footer class="lg" {@attach lens}>
   <label class="loud" title="Volume"><Volume2 size={17} /><input type="range" min="0" max="1" step="0.02" aria-label="Volume" bind:value={settings.clipVolume} style:--at="{settings.clipVolume * 100}%" /></label>
   <span class="num len">{#if changed}<b>{precise(end - start)}</b> of {precise(long)}{/if}</span>
@@ -231,7 +260,8 @@
   .start:hover { scale: 1.06; } .start:active { scale: 0.93; transition-duration: 0.04s; }
   aside { display: flex; flex-direction: column; gap: 0.75em; min-width: 0; overflow: auto; padding: 1px 1px 4px; }
   aside label { display: grid; gap: 0.25em; font-weight: 600; } aside .input { font-weight: 400; } .game { display: flex; align-items: center; gap: 0.55em; } .game .input { flex: 1; min-width: 0; } aside p { line-height: 1.6; }
-  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em 0.5em; } .acts .btn { justify-content: flex-start; padding: 0 0.7em; white-space: normal; text-align: start; line-height: 1.15; }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em 0.5em; } .wide { grid-column: 1 / -1; } .acts .btn { justify-content: flex-start; padding: 0 0.7em; white-space: normal; text-align: start; line-height: 1.15; }
+  .slow { display: grid; gap: 0.6em; padding: 0.8em; border-radius: var(--round); background: var(--sunk); animation: come 0.18s ease-out; } .slow p { line-height: 1.4; } @keyframes come { from { opacity: 0; translate: 0 -4px; } }
   .line { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 0.55em 0.9em; align-items: center; flex: none; padding-inline-end: 8px; }
   .head { display: flex; align-items: center; gap: 0.7em; }
   .bar { position: relative; height: 4.1em; touch-action: none; }

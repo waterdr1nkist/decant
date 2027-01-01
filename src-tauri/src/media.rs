@@ -33,6 +33,9 @@ pub struct Info {
     /// Which of the two HDR curves it uses: PQ, or HLG.
     #[serde(skip)]
     pub pq: bool,
+    /// What the picture's colours are measured by, if the file says: true for HD's way, false for the older one.
+    #[serde(skip)]
+    pub hd: Option<bool>,
     /// More than two channels of sound.
     pub surround: bool,
     /// Album art.
@@ -41,7 +44,9 @@ pub struct Info {
 
 impl Info {
     /// The audio tracks ffmpeg can read. Some phones add one of their own kind that nothing else understands.
-    fn heard(&self) -> Vec<usize> { (0..self.audio_codecs.len()).filter(|i| !["none", "unknown", ""].contains(&self.audio_codecs[*i].as_str())).collect() }
+    pub fn heard(&self) -> Vec<usize> { (0..self.audio_codecs.len()).filter(|i| !["none", "unknown", ""].contains(&self.audio_codecs[*i].as_str())).collect() }
+    /// Whether its colours are HD's. A file that doesn't say is taken for that if it's as large as HD is, as players do. HDR becomes HD on the way in.
+    pub fn modern(&self) -> bool { self.hdr || self.hd.unwrap_or(self.width.min(self.height) >= 720) }
     /// The ones that go into a smaller copy. Decant's own recordings start with a mix of all the others, so that's enough.
     /// Anywhere else, each may hold something the first one doesn't: a microphone, or another language.
     pub fn needed(&self) -> Vec<usize> {
@@ -82,6 +87,7 @@ pub fn probe(path: &Path) -> Res<Info> {
         } else if line.contains("Video:") && info.video.is_empty() {
             info.pq = line.contains("smpte2084");
             info.hdr = info.pq || line.contains("arib-std-b67");
+            info.hd = if line.contains("bt709") { Some(true) } else { ["smpte170m", "bt470bg", "bt601"].iter().any(|c| line.contains(c)).then_some(false) };
             info.video = capture(r"Video: (\w+)", line).unwrap_or_default();
             if let Some(c) = Regex::new(r"\b(\d{2,5})x(\d{2,5})\b").unwrap().captures(line) {
                 info.width = c[1].parse().unwrap_or(0);

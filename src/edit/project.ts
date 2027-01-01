@@ -1,6 +1,8 @@
 // An edit as a file of its own. It holds what was done and where the files are, never the files themselves.
 import type { Word } from '../lib/api'
 import type { Data } from './edit.svelte'
+import { SPEEDS } from './cuts.ts'
+import { isLut, styleOf } from './style.ts'
 import { CLEAN } from './voice.ts'
 
 export type Project = {
@@ -30,12 +32,18 @@ export function read(text: string): Project | 'newer' | null {
   if (p.decant > VERSION) return 'newer'
   const d = p.data
   if ((p.kind !== 'video' && p.kind !== 'sound') || !record(d) || !Array.isArray(d.clips) || !d.clips.length || !Array.isArray(d.rows) || !Array.isArray(d.lanes)) return null
-  if (!d.clips.every((c) => piece(c) && typeof c.shape === 'string' && area(c.crop)) || !d.rows.every(row)) return null
+  if (!d.clips.every((c) => piece(c) && typeof c.shape === 'string' && area(c.crop) && (c.speed === undefined || SPEEDS.includes(c.speed as 1))) || !d.rows.every(row)) return null
   if (!d.lanes.every((l) => row(l) && number(l.id) && typeof l.name === 'string' && typeof l.duck === 'boolean' && Array.isArray(l.items) && l.items.every((i: unknown) => piece(i) && number(i.at) && i.at >= 0 && number(i.track)))) return null
   const texts = (v: unknown) => Object.fromEntries(Object.entries(record(v) ? v : {}).filter((e): e is [string, string] => typeof e[1] === 'string'))
   const words = Object.fromEntries(Object.entries(record(p.words) ? p.words : {}).filter(([, w]) => Array.isArray(w) && w.every((x) => record(x) && number(x.from) && number(x.to) && typeof x.text === 'string'))) as Record<string, Word[]>
+  // How it's finished. What makes no sense is left out, and the edit still opens.
+  const how = (v: unknown) => v === 'ai' || v === 'basic', style = styleOf(d.style)
+  const finish = {
+    ...(style && { style }), ...(isLut(d.lut) && { lut: d.lut }), ...(how(d.double) && { double: d.double }),
+    ...(record(d.enlarge) && (d.enlarge.times === 2 || d.enlarge.times === 4) && how(d.enlarge.how) && { enlarge: { times: d.enlarge.times, how: d.enlarge.how } }),
+  }
   return {
-    kind: p.kind, name: typeof p.name === 'string' ? p.name : '', data: { clips: d.clips, rows: d.rows, lanes: d.lanes, captions: d.captions === true } as Data,
+    kind: p.kind, name: typeof p.name === 'string' ? p.name : '', data: { clips: d.clips, rows: d.rows, lanes: d.lanes, captions: d.captions === true, ...finish } as Data,
     names: texts(p.names), words, split: Object.fromEntries(Object.entries(record(p.split) ? p.split : {}).map(([k, v]) => [k, texts(v)])),
     ...(typeof p.even === 'boolean' && { even: p.even }), ...(number(p.fadeIn) && { fadeIn: Math.max(0, p.fadeIn) }), ...(number(p.fadeOut) && { fadeOut: Math.max(0, p.fadeOut) }),
   }

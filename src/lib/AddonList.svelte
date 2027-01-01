@@ -5,15 +5,23 @@
   import { Download, FolderOpen, RefreshCw, ShieldCheck, Trash2 } from '../look/icons'
   import { among, FILTERS, mb, toGet, total } from './addon'
   import { addons } from './addons.svelte'
-  import { ADDON } from './also'
+  import { ADDON, ALSO } from './also'
   import { api, type Addon } from './api'
   import { say } from './app.svelte'
   import Ask from './Ask.svelte'
   import Jar from './Jar.svelte'
   import { fits, sift } from './sift.svelte'
 
+  import { packs } from './packs.svelte'
+  import { pack } from './settings.svelte'
+  import { LETTERS } from '../look/pack'
+  import { Check, Plus } from '../look/icons'
+
   void addons.refresh()
+  void packs.refresh()
   const typed = $derived(!!sift.typed.trim())
+  /** Styles are among the looks. */
+  const styles = $derived(typed ? packs.all.filter((p) => fits(t(p.name), `${p.name} ${ALSO.look} ${t('Style')} ${t('Add-ons')}`)) : addons.filter === 'all' || addons.filter === 'workflow' ? packs.all : addons.filter === 'installed' ? packs.here : [])
   const shown = $derived(typed ? addons.all.filter((a) => fits(t(a.name), `${a.name} ${ADDON[a.id] ?? ''} ${t('Add-ons')}`)) : among(addons.all, addons.filter))
   const sum = $derived(total(addons.all)), place = $derived(addons.place)
   const busy = $derived(Object.keys(addons.going).length > 0)
@@ -90,7 +98,31 @@
     </article>
   {/each}
 </div>
-{#if !typed && addons.known && !shown.length}<p class="soft empty">{addons.filter === 'installed' ? 'No add-ons installed yet' : 'Nothing here yet.'}</p>{/if}
+{#if styles.length || (!typed && addons.filter === 'workflow')}
+  <div class="styles"><h3>Styles</h3><button class="btn" onclick={() => packs.take()}><Plus size={16} />Import .decant-look file…</button></div>
+  <div class="cards">
+    {#each styles as p (p.id)}
+      {const on = $derived(pack()?.id === p.id)}
+      <article data-find={t(p.name)} aria-label={t(p.name)}>
+        <Jar level={p.installed ? 0.75 : 0} state="ready" size={44} look={p.base} vessel={p.vessel} />
+        <div class="what">
+          <h3 style:font-family={p.letters && LETTERS[p.letters]}>{t(p.name)}</h3>
+          <p>{t(p.about)}</p>
+          {#if !p.own && p.author}<small class="soft">By {p.author}</small>{/if}
+          <ul><li>{p.own ? 'Comes with Decant' : 'From a file'}</li>{#if p.license}<li>{p.license}</li>{/if}<li>100% offline</li></ul>
+        </div>
+        <div class="do">
+          {#if p.installed}
+            <small class="soft">{on ? 'In use' : 'Installed'}</small>
+            {#if !on}<button class="btn pour" onclick={() => packs.wear(p)}><Check size={16} />Use</button>{/if}
+            <button class="btn" onclick={() => packs.remove(p)}><Trash2 size={16} />Remove</button>
+          {:else}<button class="btn pour" disabled={packs.busy[p.id]} onclick={() => packs.install(p)}><Download size={16} />Install</button>{/if}
+        </div>
+      </article>
+    {/each}
+  </div>
+{/if}
+{#if !typed && addons.known && !shown.length && !styles.length}<p class="soft empty">{addons.filter === 'installed' ? 'No add-ons installed yet' : 'Nothing here yet.'}</p>{/if}
 
 <Ask bind:this={asks} title={asked ? `Remove ${asked.name}?` : ''} ok="Remove" danger>
   {#if asked}<p>These add-ons need it, and won’t work without it: {names(asked.dependents)}</p>{/if}
@@ -111,5 +143,6 @@
   .what { display: grid; gap: 0.35em; align-content: start; } h3 { font: 600 1.05em/1.3 var(--ui); } .what p { text-wrap: pretty; }
   ul { display: flex; flex-wrap: wrap; gap: 0.4em; list-style: none; margin: 0.3em 0 0; padding: 0; } li { padding: 0.1em 0.6em; border-radius: calc(var(--round) * 0.5); background: var(--sunk); font-size: 0.88em; font-weight: 500; }
   .do { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5em; } .do small { flex: 1 1 9em; } .bad { color: var(--bad); }
+  .styles { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; flex-wrap: wrap; margin-top: 0.4em; }
   .empty { padding: 1.4em 0; text-align: center; }
 </style>

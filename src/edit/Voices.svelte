@@ -5,9 +5,10 @@
   import { addons } from '../lib/addons.svelte'
   import { api, folderOf, precise } from '../lib/api'
   import { app, askGpu, say } from '../lib/app.svelte'
-  import { Captions, FileText, LoaderCircle, MicVocal, RefreshCw, Scissors, X } from '../look/icons'
+  import { Captions, ChevronDown, FileText, LoaderCircle, MicVocal, RefreshCw, Scissors, X } from '../look/icons'
   import { settings } from '../lib/settings.svelte'
   import { said, type Edit } from './edit.svelte'
+  import { LARGEST, LOOKS, PLACES, SMALLEST, type Look, type Place } from './style'
   let { edit, close }: { edit: Edit; close: () => void } = $props()
   const model = $derived(addons.speech.find((m) => m.id === settings.speech))
   /** Clips whose words haven't been looked for yet. */
@@ -20,6 +21,8 @@
   const now = $derived(edit.lines.findLastIndex((l) => l.from <= edit.now + 0.01))
   let list = $state<HTMLElement>()
   $effect(() => { const el = list?.children[now] as HTMLElement | undefined; if (edit.playing && el) list!.scrollTo({ top: el.offsetTop - list!.clientHeight / 2, behavior: 'smooth' }) })
+  /** The choices for how captions look are open. */
+  let styling = $state(false)
   /** The choices for listening again are open. */
   let again = $state(false)
   /** The audio track to listen to. Empty picks the microphone if it has one of its own. */
@@ -52,7 +55,8 @@
 <aside>
   <header><h2>{edit.kind === 'video' ? 'Captions' : 'Voices'}</h2><button class="btn bare icon" aria-label="Close" onclick={close}><X size={17} /></button></header>
   {#if busy || (edit.heard && !left)}
-    {#if edit.kind === 'video' && !busy}<label class="show"><span><b>Show in the video</b><small class="soft">Each word lights up as it’s spoken.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={edit.captions} /></label>{/if}
+    {#if edit.kind === 'video' && !busy}<label class="show"><span><b>Show in the video</b><small class="soft">{t(LOOKS[edit.style.look].about)}</small></span><input class="switch" type="checkbox" role="switch" bind:checked={edit.captions} /></label>{/if}
+    {#if edit.kind === 'video' && !busy && edit.captions}{@render style()}{/if}
   {/if}
   {#if busy}
     <div class="wait"><LoaderCircle size={22} class="spin" /><p>{model && !model.ready ? 'Getting the speech model' : 'Listening for voices'}</p>
@@ -93,6 +97,25 @@
   {/if}
 </aside>
 
+{#snippet style()}
+  {const s = $derived(edit.style)}
+  {const colour = $derived(s.colour || LOOKS[s.look].colour)}
+  <div class="style">
+    <button class="btn pick" aria-expanded={styling} onclick={() => (styling = !styling)}><span>Caption style</span><b>{t(LOOKS[s.look].name)}</b><ChevronDown size={15} /></button>
+    {#if styling}<div class="looks" role="radiogroup" aria-label="Caption style">
+      {#each Object.entries(LOOKS) as [k, look] (k)}
+        <label class={{ here: s.look === k }} title={look.about}><input type="radio" name="caption-look" value={k} checked={s.look === k} onchange={() => edit.do(() => edit.restyle({ look: k as Look }))} />
+          <i class={k} aria-hidden="true" style="--lit:{s.colour || look.colour}"><span>Aa <em>Bb</em></span></i><span>{t(look.name)}</span></label>
+      {/each}
+    </div>
+    <div class="how">
+      <label>Position<select value={s.place} onchange={(e) => { const place = e.currentTarget.value as Place; edit.do(() => edit.restyle({ place })) }}>{#each Object.entries(PLACES) as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>
+      <label>Size<span class="size"><input type="range" min={SMALLEST * 100} max={LARGEST * 100} step="5" value={s.size * 100} onpointerdown={() => edit.hold()} oninput={(e) => edit.restyle({ size: +e.currentTarget.value / 100 })} onchange={() => edit.release()} style="--at:{((s.size - SMALLEST) / (LARGEST - SMALLEST)) * 100}%" /><b class="num soft">{Math.round(s.size * 100)}%</b></span></label>
+      <label>Highlight colour<span class="size">{#if s.colour}<button class="link" onclick={(e) => { e.preventDefault(); edit.do(() => edit.restyle({ colour: '' })) }}>Reset</button>{/if}
+        <input type="color" value={colour} onclick={() => edit.hold()} oninput={(e) => edit.restyle({ colour: e.currentTarget.value })} onchange={() => edit.release()} onblur={() => edit.release()} /></span></label>
+    </div>{/if}
+  </div>
+{/snippet}
 {#snippet how()}
   <div class="how">
     <label>Accuracy<select bind:value={settings.speech}><option value="fast">Fast</option><option value="accurate">Accurate</option></select></label>
@@ -113,6 +136,15 @@
   .show { display: flex; align-items: center; gap: 1em; padding: 0.2em 1em 0.8em; } .show span { flex: 1; display: grid; } b { font-weight: 600; }
   .wait { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8em; padding: 1em 1.4em 1.4em; text-align: center; text-wrap: balance; }
   .how { display: grid; gap: 0.5em; justify-self: stretch; } .how label { display: flex; align-items: center; justify-content: space-between; gap: 0.8em; font-weight: 500; } .how select { max-width: 12em; }
+  .style { display: grid; gap: 0.8em; padding: 0 1em 0.9em; } .size { display: flex; align-items: center; gap: 0.6em; } .size input[type='range'] { width: 7.5em; } .size b { min-width: 2.9em; font-weight: 400; text-align: end; }
+  .looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.45em; } .looks label { position: relative; display: grid; gap: 0.3em; justify-items: center; align-content: start; padding: 0.3em 0.3em 0.4em; border-radius: calc(var(--round) * 0.8); background: var(--sunk); font-size: 0.82em; text-align: center; line-height: 1.2; transition: scale 0.2s var(--spring), box-shadow 0.15s; }
+  .looks label:hover { box-shadow: inset 0 0 0 1px var(--line); } .looks label:active { scale: 0.96; } .looks .here { box-shadow: inset 0 0 0 2px var(--pour); font-weight: 600; } .looks label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; } .looks input { position: absolute; inset: 0; opacity: 0; margin: 0; }
+  /* A small piece of video behind a small piece of each. */
+  .pick { width: 100%; justify-content: flex-start; } .pick span { flex: 1; text-align: start; } .pick b { font-weight: 600; } .pick :global(svg) { transition: rotate 0.2s var(--spring); } .pick[aria-expanded='true'] :global(svg) { rotate: 180deg; }
+  .looks i { justify-self: stretch; display: grid; place-content: center; height: 2.2em; font: 600 1.25em/1 'Segoe UI', sans-serif; color: #fff; border-radius: calc(var(--round) * 0.6); background: linear-gradient(135deg, #51707a, #2c3b44); } .looks em { display: inline-block; font-style: normal; color: var(--lit); }
+  .looks .plain em { opacity: 0.5; } .looks .minimal { font-weight: 400; font-size: 1.05em; height: 2.62em; } .looks .minimal em { opacity: 0.35; }
+  .looks .pop { font-family: 'Segoe UI Black', 'Segoe UI', sans-serif; font-weight: 900; paint-order: stroke fill; -webkit-text-stroke: 0.2em #000; } .looks .pop em { scale: 1.12; }
+  .looks .cinema { paint-order: stroke fill; -webkit-text-stroke: 0.14em #000; letter-spacing: 0.06em; } .looks .box { font-weight: 700; } .looks .box span { padding: 0.25em 0.4em; background: #000000e1; }
   .fast { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 0.8em; padding: 0.7em 0.8em; border-radius: var(--round); background: var(--sunk); text-align: start; align-self: stretch; } .fast span { flex: 1 1 9em; display: grid; } .again .fast { background: var(--surface); }
   .do { display: flex; flex-wrap: wrap; gap: 0.45em; padding: 0.1em 1em 0.8em; }
   .again { display: grid; gap: 0.7em; margin: 0 1em 0.8em; padding: 0.8em; border-radius: var(--round); background: var(--sunk); } .again .btn { justify-self: start; }

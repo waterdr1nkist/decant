@@ -1,6 +1,8 @@
 //! Puts an edit together: pictures back to back, sounds on rows of their own, captions on top.
 //! The page works out where everything goes (src/edit/edit.svelte.ts). Here it's only carried out.
 
+use crate::frames::{self, Take, What};
+use crate::grade;
 use crate::media::{self, Args, Info};
 use crate::pdf::Area;
 use crate::proc::{stem, Ctx, Res, Staging, CANCELLED};
@@ -24,7 +26,13 @@ pub struct Piece {
     pub at: f64,
     /// In decibels.
     pub gain: f64,
+    /// How fast it's heard. The voice stays as high as it was.
+    #[serde(default = "once")]
+    pub speed: f64,
 }
+fn once() -> f64 { 1.0 }
+/// Anything from ten times slower to eight times faster. What makes no sense is as it was.
+fn pace(v: f64) -> f64 { if v.is_finite() && v > 0.0 { v.clamp(0.1, 8.0) } else { 1.0 } }
 /// Pieces that never overlap each other.
 #[derive(Deserialize, Clone, Debug)]
 pub struct Row {
@@ -57,9 +65,54 @@ pub struct Edit {
     pub gpu: bool,
     /// Nothing but the start and the end changed, so the picture and sound can be copied as they are.
     pub fast: bool,
+    /// What the captions look like.
+    #[serde(default)]
+    pub style: Style,
+    /// A look for the colours: one of Decant's own by its name, or a .cube file. See grade.rs.
+    #[serde(default)]
+    pub lut: Option<String>,
+    /// Twice as many pictures a second.
+    #[serde(default)]
+    pub double: Option<How>,
+    /// A larger picture.
+    #[serde(default)]
+    pub enlarge: Option<Enlarge>,
 }
+/// Drawn by an add-on, or the way ffmpeg does it: pictures shown twice, or stretched.
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum How { Ai, Basic }
+#[derive(Deserialize, Clone, Copy, Debug)]
+pub struct Enlarge { pub times: u32, pub how: How }
 #[derive(Deserialize, Clone, Debug)]
-pub struct Part { pub src: PathBuf, pub start: f64, pub end: f64, pub crop: Option<Area> }
+pub struct Part {
+    pub src: PathBuf, pub start: f64, pub end: f64, pub crop: Option<Area>,
+    #[serde(default = "once")]
+    pub speed: f64,
+    /// Slowed down with the frames in between drawn by the add-on, instead of showing each for longer.
+    #[serde(default)]
+    pub smooth: bool,
+}
+impl Part { fn span(&self) -> f64 { (self.end - self.start) / pace(self.speed) } }
+
+/// What captions look like, where they are and how large.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Style {
+    pub look: Look,
+    pub place: Place,
+    /// Times the usual size.
+    pub size: f64,
+    /// For the word that's being said, or the ones that were. "#rrggbb", or nothing for the look's own.
+    pub colour: Option<String>,
+}
+impl Default for Style { fn default() -> Self { Style { look: Look::Plain, place: Place::Bottom, size: 1.0, colour: None } } }
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Look { Plain, Minimal, Pop, Cinema, Box }
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Place { Bottom, Middle, Top }
 
 // ---------------------------------------------------------------- files made along the way
 
@@ -157,7 +210,7 @@ fn sound(e: &Edit, mut args: Args, mut input: usize) -> Res<(Args, String, bool)
     let mut known: HashMap<&Path, Info> = HashMap::new();
     for (r, row) in e.rows.iter().enumerate() {
         let (mut pads, mut parts, mut now) = (String::new(), 0, 0.0);
-        let mut pieces: Vec<&Piece> = row.pieces.iter().filter(|p| p.end - p.start > 0.005 && p.at < e.length).collect();
+        let mut pieces: Vec<&Piece> = row.pieces.iter().filter(|p| (p.end - p.start) / pace(p.speed) > 0.005 && p.at < e.length).collect();
         pieces.sort_by(|a, b| a.at.total_cmp(&b.at));
         for (n, p) in pieces.iter().enumerate() {
             if !known.contains_key(p.src.as_path()) { known.insert(&p.src, media::probe(&p.src)?); }
@@ -168,12 +221,13 @@ fn sound(e: &Edit, mut args: Args, mut input: usize) -> Res<(Args, String, bool)
                 let _ = write!(pads, "[g{r}x{n}]");
                 parts += 1;
             }
-            let long = (p.end - p.start).min(e.length - p.at);
-            args = args.s(&format!("-ss {:.4} -t {long:.4}", p.start)).input(&p.src);
+            let speed = pace(p.speed);
+            let long = ((p.end - p.start) / speed).min(e.length - p.at);
+            args = args.s(&format!("-ss {:.4} -t {:.4}", p.start, long * speed)).input(&p.src);
             // A few thousandths of a second of fade, or every cut would click.
             let soft = (long / 4.0).min(0.004);
-            let _ = write!(graph, "[{input}:a:{}]{},volume={:.2}dB,apad,atrim=duration={long:.4},asetpts=PTS-STARTPTS,afade=t=in:d={soft:.4},afade=t=out:st={:.4}:d={soft:.4}[p{r}x{n}];",
-                p.track, if *mono { MONO } else { CLEAN }, p.gain.clamp(-60.0, 24.0), long - soft);
+            let _ = write!(graph, "[{input}:a:{}]{}{},volume={:.2}dB,apad,atrim=duration={long:.4},asetpts=PTS-STARTPTS,afade=t=in:d={soft:.4},afade=t=out:st={:.4}:d={soft:.4}[p{r}x{n}];",
+                p.track, if *mono { MONO } else { CLEAN }, tempo(speed), p.gain.clamp(-60.0, 24.0), long - soft);
             let _ = write!(pads, "[p{r}x{n}]");
             input += 1;
             parts += 1;
@@ -205,25 +259,71 @@ fn sound(e: &Edit, mut args: Args, mut input: usize) -> Res<(Args, String, bool)
     Ok((args, graph, true))
 }
 
-/// Captions as a small script for libass. Each word is faint until it's spoken, and the line rises into place.
-fn script(lines: &[Vec<Word>], w: u32, h: u32) -> String {
+/// Makes sound slower or faster without changing how high it is. One step of it can only go down to half.
+fn tempo(speed: f64) -> String {
+    let (mut s, mut out) = (speed, String::new());
+    while s < 0.5 { out += ",atempo=0.5"; s /= 0.5; }
+    if (s - 1.0).abs() > 1e-6 { let _ = write!(out, ",atempo={s:.6}"); }
+    out
+}
+
+/// "#rrggbb" the way libass writes it, back to front. Nothing if it isn't one.
+fn ink(c: &str) -> Option<String> {
+    let c = c.strip_prefix('#').filter(|c| c.len() == 6 && c.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    Some(format!("&H{}{}{}&", &c[4..], &c[2..4], &c[..2]).to_uppercase())
+}
+const WHITE: &str = "&HFFFFFF&";
+
+/// Captions as a small script for libass. Every look moves in its own way: see LOOKS in src/edit/style.ts, which shows the same while somebody edits.
+fn script(lines: &[Vec<Word>], w: u32, h: u32, style: &Style) -> String {
     let stamp = |t: f64| { let c = (t.max(0.0) * 100.0).round() as u64; format!("{}:{:02}:{:02}.{:02}", c / 360_000, c / 6000 % 60, c / 100 % 60, c % 100) };
+    let look = style.look;
+    // How much larger or smaller than usual, the letters, whether they're bold, the edge around them, its colour, what's behind, and the space between.
+    let (times, font, bold, border, outline, shadow, edge, behind, apart) = match look {
+        Look::Plain => (1.0, "Segoe UI Semibold", 0, 1, 0.045, 0.03, "&H30000000", "&H70000000", 0.0),
+        Look::Minimal => (0.82, "Segoe UI", 0, 1, 0.06, 0.03, "&H78000000", "&H60000000", 0.0),
+        Look::Pop => (1.12, "Segoe UI Black", 0, 1, 0.11, 0.0, "&H00000000", "&H00000000", 0.0),
+        Look::Cinema => (0.95, "Segoe UI Semibold", 0, 1, 0.07, 0.0, "&H00000000", "&H00000000", 0.02),
+        // One box behind the whole line. Its shadow is how far the box goes beyond the letters.
+        Look::Box => (0.92, "Segoe UI", -1, 4, 0.0, 0.26, "&H00000000", "&H1E000000", 0.0),
+    };
     // Upright video has little width, so its letters are sized by that.
-    let size = (h as f64 * 0.058).min(w as f64 * 0.07);
-    let (x, y) = (w / 2, (h as f64 * if h > w { 0.78 } else { 0.9 }) as u32);
-    let mut out = format!("[Script Info]\nScriptType: v4.00+\nPlayResX: {w}\nPlayResY: {h}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\nStyle: D,Segoe UI Semibold,{size:.0},&H00FFFFFF,&H00FFFFFF,&H30000000,&H70000000,0,0,0,0,100,100,0,0,1,{:.1},{:.1},2,{m},{m},0,1\n\n[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n", size * 0.045, size * 0.03, m = w / 12);
+    let size = (h as f64 * 0.058).min(w as f64 * 0.07) * times * if style.size.is_finite() { style.size.clamp(0.5, 2.0) } else { 1.0 };
+    let (align, high) = match style.place { Place::Bottom => (2, if h > w { 0.78 } else { 0.9 }), Place::Middle => (5, 0.5), Place::Top => (8, if h > w { 0.14 } else { 0.08 }) };
+    let (x, y) = (w / 2, (h as f64 * high) as u32);
+    let lit = style.colour.as_deref().and_then(ink).or_else(|| matches!(look, Look::Pop | Look::Box).then(|| "&H4DE1FF&".into()));
+    let spacing = if apart == 0.0 { "0".to_string() } else { format!("{:.1}", size * apart) };
+    let mut out = format!("[Script Info]\nScriptType: v4.00+\nPlayResX: {w}\nPlayResY: {h}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\nStyle: D,{font},{size:.0},&H00FFFFFF,&H00FFFFFF,{edge},{behind},{bold},0,0,0,100,100,{spacing},0,{border},{:.1},{:.1},{align},{m},{m},0,1\n\n[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n", size * outline, size * shadow, m = w / 12);
+    let rise = |ms: u32| format!("\\move({x},{},{x},{y},0,{ms})", y + (size * 0.3) as u32);
+    let comes = match look {
+        Look::Plain => format!("\\blur1.2\\fad(110,90){}", rise(150)),
+        Look::Minimal => format!("\\blur{:.1}\\fad(160,180)\\pos({x},{y})", size * 0.06),
+        Look::Pop => format!("\\blur0.6\\fad(50,60){}", rise(110)),
+        Look::Cinema => format!("\\blur0.5\\fad(260,260)\\pos({x},{y})\\t(\\fsp{:.1})", size * (apart + 0.03)),
+        Look::Box => format!("\\fad(80,60){}", rise(120)),
+    };
     for (i, line) in lines.iter().enumerate() {
         let (Some(first), Some(last)) = (line.first(), line.last()) else { continue };
         // Stays a moment after the last word, but never into the next line.
         let next = lines.get(i + 1).and_then(|l| l.first()).map_or(f64::MAX, |n| n.from);
         let (from, to) = (first.from, (last.to + 0.35).min(next));
         if to - from < 0.05 { continue }
-        let _ = write!(out, "Dialogue: 0,{},{},D,,0,0,0,,{{\\blur1.2\\fad(110,90)\\move({x},{},{x},{y},0,150)}}", stamp(from), stamp(to), y + (size * 0.3) as u32);
+        let _ = write!(out, "Dialogue: 0,{},{},D,,0,0,0,,{{{comes}}}", stamp(from), stamp(to));
         for word in line {
-            let at = ((word.from - from) * 1000.0).max(0.0) as u64;
+            let ms = |t: f64| ((t - from) * 1000.0).max(0.0) as u64;
+            let (at, end) = (ms(word.from), ms(word.to).max(ms(word.from) + 120));
+            let tint = lit.as_ref().map_or(String::new(), |c| format!("\\1c{c}"));
+            // What the word does when it's said, and once it has been.
+            let tags = match look {
+                Look::Plain => format!("\\alpha&H88&\\t({at},{},\\alpha&H00&{tint})", at + 110),
+                Look::Minimal => format!("\\alpha&HFF&\\t({at},{0},\\1a&H00&\\3a&H78&\\4a&H60&{tint})", at + 180),
+                Look::Pop => format!("\\1c{WHITE}\\fscx100\\fscy100\\t({at},{},{tint}\\fscx110\\fscy110)\\t({end},{},\\1c{WHITE}\\fscx100\\fscy100)", at + 70, end + 90),
+                Look::Cinema => if tint.is_empty() { tint } else { format!("\\t({at},{},{tint})", at + 200) },
+                Look::Box => format!("\\1c{WHITE}\\t({at},{},{tint})\\t({end},{},\\1c{WHITE})", at + 60, end + 60),
+            };
             // Braces and backslashes mean something in this language.
             let text: String = word.text.chars().filter(|c| !matches!(c, '{' | '}' | '\\' | '\n' | '\r')).collect();
-            let _ = write!(out, "{{\\alpha&H88&\\t({at},{},\\alpha&H00&)}}{text}", at + 110);
+            if tags.is_empty() { out += &text } else { let _ = write!(out, "{{{tags}}}{text}"); }
         }
         out.push('\n');
     }
@@ -252,10 +352,45 @@ pub fn make(e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
         return Ok(named);
     }
     if e.clips.is_empty() { return only_sound(e, st, ctx) }
+    let r = drawn(e, st, ctx)?;
     if let Some(c) = e.gpu.then(|| media::card(false)).flatten() {
-        match with_picture(Some(c), e, st, ctx) { Err(e) if e != CANCELLED => {} done => return done }
+        match with_picture(Some(c), e, &r, st, ctx) { Err(e) if e != CANCELLED => {} done => return done }
     }
-    with_picture(None, e, st, ctx)
+    with_picture(None, e, &r, st, ctx)
+}
+
+/// The clips once the add-ons are done with them, how many pictures a second there will be, and how full the jar is by then.
+struct Drawn { clips: Vec<Part>, fps: f64, from: f32 }
+/// Draws the frames in between and the larger pictures, clip by clip. Without any of that it only works out how fast the pictures go by.
+fn drawn(e: &Edit, st: &Staging, ctx: &Ctx) -> Res<Drawn> {
+    let rate = |p: &Path| media::probe(p).map(|i| if i.fps > 0.0 { i.fps.min(120.0) } else { 30.0 });
+    let first = rate(&e.clips[0].src)?;
+    let fps = if e.double.is_some() { (first * 2.0).min(120.0) } else { first };
+    let mut steps = vec![];
+    for (n, c) in e.clips.iter().enumerate() {
+        let speed = pace(c.speed);
+        if (c.smooth && speed < 1.0) || e.double == Some(How::Ai) {
+            let missing = fps / (rate(&c.src)? * speed);
+            if missing > 1.05 { steps.push((n, What::Between((missing - 0.05).ceil().clamp(2.0, 8.0) as u32))); }
+        }
+        if let Some(Enlarge { times, how: How::Ai }) = e.enlarge { steps.push((n, What::Larger(if times >= 4 { 4 } else { 2 }))); }
+    }
+    let (mut clips, all) = (e.clips.clone(), steps.len());
+    let share = if all == 0 { 0.0 } else { 0.85 };
+    for (i, (n, what)) in steps.into_iter().enumerate() {
+        let c = clips[n].clone();
+        let info = media::probe(&c.src)?;
+        let work = st.path(format!("drawing{i}"));
+        std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+        let out = st.path(format!("drawn{i}.mp4"));
+        let part = ctx.stretch(share * i as f32 / all as f32, share * (i + 1) as f32 / all as f32);
+        frames::video(&Take { src: &c.src, start: c.start, end: c.end, crop: Some(video::cut(&info, c.crop)) }, what, 12, e.gpu, &work, &out, &part)?;
+        let _ = std::fs::remove_dir_all(&work);
+        // What the step before this one made has served its purpose.
+        if c.src.starts_with(st.dir()) { let _ = std::fs::remove_file(&c.src); }
+        clips[n] = Part { src: out, start: 0.0, end: c.end - c.start, crop: None, ..c };
+    }
+    Ok(Drawn { clips, fps, from: share })
 }
 
 fn only_sound(e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
@@ -268,36 +403,39 @@ fn only_sound(e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     Ok(out)
 }
 
-fn with_picture(gpu: Option<media::Card>, e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
-    let infos = e.clips.iter().map(|c| {
+fn with_picture(gpu: Option<media::Card>, e: &Edit, Drawn { clips, fps, from }: &Drawn, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
+    let infos = clips.iter().map(|c| {
         let i = media::probe(&c.src)?;
         if i.video.is_empty() { Err(format!("{} has no video track.", stem(&c.src))) } else { Ok(i) }
     }).collect::<Res<Vec<Info>>>()?;
     // Everything is fitted to the first clip's shape and speed, with black bars where needed.
-    let (w, h, ..) = video::cut(&infos[0], e.clips[0].crop);
-    let fps = if infos[0].fps > 0.0 { infos[0].fps.min(120.0) } else { 30.0 };
+    let (mut w, mut h, ..) = video::cut(&infos[0], clips[0].crop);
+    if let Some(Enlarge { times, how: How::Basic }) = e.enlarge { (w, h, _) = frames::grown(w, h, times.clamp(1, 4)); }
     let (mut args, mut graph, mut pads) = (Args::default(), String::new(), String::new());
-    for (n, (c, i)) in e.clips.iter().zip(&infos).enumerate() {
-        let long = c.end - c.start;
-        args = args.s(&format!("-ss {:.4} -t {long:.4}", c.start)).input(&c.src);
+    for (n, (c, i)) in clips.iter().zip(&infos).enumerate() {
+        let (long, speed) = (c.span(), pace(c.speed));
+        args = args.s(&format!("-ss {:.4} -t {:.4}", c.start, c.end - c.start)).input(&c.src);
         let (cw, ch, x, y) = video::cut(i, c.crop);
+        // Before the pictures are counted, so a slow clip has as many a second as the others.
+        let paced = if speed == 1.0 { String::new() } else { format!("setpts=(PTS-STARTPTS)/{speed},") };
         // A clip whose picture ends before its sound holds its last frame, so the next one starts on time.
-        let _ = write!(graph, "[{n}:v:0]crop={cw}:{ch}:{x}:{y},scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}{},format=yuv420p,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=1,trim=duration={long:.4}[v{n}];", media::to_sdr(i));
+        let _ = write!(graph, "[{n}:v:0]crop={cw}:{ch}:{x}:{y},scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,{paced}fps={fps}{},format=yuv420p,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=1,trim=duration={long:.4}[v{n}];", media::to_sdr(i));
         let _ = write!(pads, "[v{n}]");
     }
-    let _ = write!(graph, "{pads}concat=n={}:v=1:a=0", e.clips.len());
+    let _ = write!(graph, "{pads}concat=n={}:v=1:a=0", clips.len());
+    if let Some(lut) = &e.lut { let _ = write!(graph, ",{}", grade::filter(&grade::file(lut, st.dir())?, infos[0].modern())); }
     if !e.captions.is_empty() {
         let file = st.path("captions.ass");
-        std::fs::write(&file, script(&e.captions, w, h)).map_err(|e| e.to_string())?;
+        std::fs::write(&file, script(&e.captions, w, h, &e.style)).map_err(|e| e.to_string())?;
         let _ = write!(graph, ",ass={}", quoted(&file));
     }
     graph += "[v];";
-    let (args, more, any) = sound(e, args, e.clips.len())?;
+    let (args, more, any) = sound(e, args, clips.len())?;
     graph += &more;
     let out = st.path(format!("{}.mp4", e.name));
     let codec = gpu.map_or("-c:v libx264 -preset medium -crf 18".into(), |c| format!("-pix_fmt {} -c:v {} {}", c.pixels(), c.encoder(false), c.by_quality(17)));
     let args = args.s("-/filter_complex").one(graph_file(graph.trim_end_matches(';'), st)?).s("-map [v]").s(if any { "-map [a] -c:a aac -b:a 192k" } else { "" }).s(&codec).s("-movflags +faststart").one(&out);
-    media::ffmpeg(args, e.length, ctx, "Exporting video", 0.0, 1.0)?;
+    media::ffmpeg(args, e.length, ctx, "Exporting video", *from, 1.0)?;
     Ok(out)
 }
 
@@ -307,9 +445,39 @@ mod tests {
     #[test]
     fn captions_keep_their_times_and_stay_harmless() {
         let w = |from, to, text: &str| Word { from, to, text: text.into() };
-        let s = script(&[vec![w(1.0, 1.4, "Hello"), w(1.5, 2.0, "{\\b1}you")], vec![w(2.1, 3.0, "Next")]], 1920, 1080);
+        let said = [vec![w(1.0, 1.4, "Hello"), w(1.5, 2.0, "{\\b1}you")], vec![w(2.1, 3.0, "Next")]];
+        let s = script(&said, 1920, 1080, &Style::default());
         assert!(s.contains("Dialogue: 0,0:00:01.00,0:00:02.10,D"), "{s}"); // ends where the next begins
         assert!(s.contains("\\t(500,610,\\alpha&H00&)}b1you"), "{s}");
+        // Exactly what it was before there were looks to choose from.
+        assert!(s.contains("Style: D,Segoe UI Semibold,63,&H00FFFFFF,&H00FFFFFF,&H30000000,&H70000000,0,0,0,0,100,100,0,0,1,2.8,1.9,2,160,160,0,1\n"), "{s}");
+        assert!(s.contains("{\\blur1.2\\fad(110,90)\\move(960,990,960,972,0,150)}{\\alpha&H88&\\t(0,110,\\alpha&H00&)}Hello"), "{s}");
+    }
+    #[test]
+    fn every_look_of_the_captions_moves_in_its_own_way() {
+        let w = |from, to, text: &str| Word { from, to, text: text.into() };
+        let said = [vec![w(1.0, 1.4, "Hello "), w(1.5, 2.0, "you{\\p1}")]];
+        let make = |json: &str| script(&said, 1920, 1080, &serde_json::from_str::<Style>(json).unwrap());
+        let pop = make(r#"{"look":"pop"}"#);
+        assert!(pop.contains("Segoe UI Black,70") && pop.contains("\\t(500,570,\\1c&H4DE1FF&\\fscx110\\fscy110)\\t(1000,1090,\\1c&HFFFFFF&\\fscx100\\fscy100)}youp1"), "{pop}");
+        let boxed = make(r##"{"look":"box","place":"top","size":1.5,"colour":"#12abEF"}"##);
+        assert!(boxed.contains(",-1,0,0,0,100,100,0,0,4,0.0,") && boxed.contains(",8,160,160,0,1") && boxed.contains("\\1c&HEFAB12&"), "{boxed}");
+        let cinema = make(r#"{"look":"cinema","place":"middle"}"#);
+        assert!(cinema.contains(",5,160,160,0,1") && cinema.contains("\\pos(960,540)") && cinema.contains("}Hello youp1\n"), "{cinema}");
+        assert!(make(r#"{"look":"minimal"}"#).contains("\\alpha&HFF&\\t(500,680,\\1a&H00&\\3a&H78&\\4a&H60&)}youp1"));
+        // Nothing but a colour counts as a colour, and a size stays within reason.
+        let odd = make(r#"{"look":"pop","colour":"}{\\p1\\clip(","size":900}"#);
+        assert!(odd.contains("&H4DE1FF&") && !odd.contains("clip") && odd.contains("Segoe UI Black,140"), "{odd}");
+        for l in ["plain", "minimal", "pop", "cinema", "box"] { let s = make(&format!(r#"{{"look":"{l}"}}"#)); assert_eq!(s.matches("Dialogue:").count(), 1); assert!(!s.contains("{\\p1") && s.matches('{').count() == s.matches('}').count(), "{s}"); }
+    }
+    /// An edit the way an older Decant described it.
+    #[test]
+    fn an_edit_from_before_speeds_and_looks_means_the_same() {
+        let e: Edit = serde_json::from_str(r#"{"clips":[{"src":"a.mp4","start":1,"end":3,"crop":null}],"rows":[{"pieces":[{"src":"a.mp4","start":1,"end":3,"at":0,"gain":0}]}],"length":2,"fadeIn":0,"fadeOut":0,"even":false,"captions":[],"target":"mp4","name":"a","gpu":false,"fast":false}"#).unwrap();
+        assert!(e.lut.is_none() && e.double.is_none() && e.enlarge.is_none() && e.style.look == Look::Plain && e.style.size == 1.0);
+        assert!(e.clips[0].span() == 2.0 && !e.clips[0].smooth && e.rows[0].pieces[0].speed == 1.0);
+        assert_eq!([0.25, 0.5, 1.0, 2.0].map(tempo), [",atempo=0.5,atempo=0.500000", ",atempo=0.500000", "", ",atempo=2.000000"]);
+        assert_eq!([0.0, -1.0, f64::NAN, f64::INFINITY, 0.001, 99.0].map(pace), [1.0, 1.0, 1.0, 1.0, 0.1, 8.0]);
     }
     #[test]
     fn what_was_used_longest_ago_goes_first() {

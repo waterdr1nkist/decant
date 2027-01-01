@@ -1,0 +1,6 @@
+/* In the light modes it's the printout instead: green ink on continuous paper. */
+:root { --spring: steps(3, start); --settle: steps(4, start); }
+:root[data-tone='light'] { --bg: #f1f7f0; --sunk: #e3eee2; --surface: #fcfffb; --line: #c0d5c1; --edge: #5f8567; --ink: #0c3118; --soft: #37593f; --focus: #14672f; }
+:root[data-tone='slate'] { --bg: #1e3a2a; --sunk: #173022; --surface: #254532; --line: #3d6650; --edge: #86b598; --ink: #f0fff5; --soft: #c3e8d0; --focus: #8ff5b4; }
+:root[data-tone='dark'] { --bg: #07130b; --sunk: #040d07; --surface: #0d2014; --line: #1f4a2e; --edge: #4d9166; --ink: #d3ffe0; --soft: #8ad6a3; --focus: #66f096; }
+:root[data-tone='oled'] { --bg: #000000; --sunk: #000000; --surface: #08170d; --line: #1b4128; --edge: #478a60; --ink: #c6f8d5; --soft: #82cc9b; --focus: #5fe68e; }

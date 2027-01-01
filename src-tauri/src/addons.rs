@@ -197,6 +197,45 @@ pub const ADDONS: &[AddonSpec] = &[
         license: "Apache-2.0", license_url: "https://github.com/RapidAI/RapidOCR/blob/main/LICENSE", notice: include_str!("../notices/rapidocr.txt"),
         prefers_gpu: false, version: 1, label: "Downloading offline OCR (one time)", shared: false,
     },
+    // Programs of their own that only run on a graphics card with Vulkan, each with its model beside it. They tell which kind of model they have from
+    // the name of its folder, so these two names can't be changed. The debug build of Microsoft's file that's in the archive isn't taken out.
+    AddonSpec {
+        id: "upscaler", name: "AI upscaler", summary: "Makes small photos and short videos 2 or 4 times as large, with edges and detail drawn anew. Needs a graphics card.", category: Category::Photo,
+        used_by: &["Edit photos", "Edit video", "Convert"], folder: "upscaler-models", early: false, requires: &[],
+        artifacts: &[Artifact {
+            url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip", file: "realesrgan-ncnn-vulkan-20220424-windows.zip",
+            size: 45_474_481, sha256: "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d",
+            extract: &[
+                Extract { from: "realesrgan-ncnn-vulkan.exe", to: "realesrgan-ncnn-vulkan.exe", size: 6_161_408, sha256: "07e49f7cbb4ede01ae4dd4c399d3a7e5846e3d2085c3128eff881e55cb7b1a0c" },
+                Extract { from: "vcomp140.dll", to: "vcomp140.dll", size: 182_704, sha256: "8f72ef2e483465444b2059fc6744d6cb22cd8d8a27f6fa56befd2a42dcd0f78b" },
+                Extract { from: "models/realesrgan-x4plus.bin", to: "realesrgan-x4plus.bin", size: 33_424_520, sha256: "713ee713b0353afaa27976f0563a64a5043bd70b9bd8936c2e26e25ebcdbcddf" },
+                Extract { from: "models/realesrgan-x4plus.param", to: "realesrgan-x4plus.param", size: 116_029, sha256: "35330ececcea33b6c397a72548e788d5d53becee4734c50b7fada36e89f10a86" },
+                Extract { from: "models/realesr-animevideov3-x2.bin", to: "realesr-animevideov3-x2.bin", size: 1_247_368, sha256: "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d" },
+                Extract { from: "models/realesr-animevideov3-x2.param", to: "realesr-animevideov3-x2.param", size: 3_173, sha256: "b88ff4f00ebf019a7fdac17fdd45a7fd3665d37509efc5baf2e4da2e24420a04" },
+                Extract { from: "models/realesr-animevideov3-x4.bin", to: "realesr-animevideov3-x4.bin", size: 1_247_368, sha256: "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d" },
+                Extract { from: "models/realesr-animevideov3-x4.param", to: "realesr-animevideov3-x4.param", size: 3_077, sha256: "850a248e7c14c27e5bd8cf7265113a9441036a7db63963bb8aa5169d788a435e" },
+            ],
+        }],
+        license: "MIT / BSD-3-Clause", license_url: "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE", notice: concat!(include_str!("../notices/realesrgan.txt"), include_str!("../notices/ncnn.txt")),
+        prefers_gpu: true, version: 1, label: "Downloading the AI upscaler (one time)", shared: false,
+    },
+    // The archive holds every model RIFE ever had, which is why it's so large. Only the newest is kept.
+    AddonSpec {
+        id: "slowmo-ai", name: "Smooth slow motion", summary: "Draws the frames in between, so slowed-down video glides instead of stuttering. Quickest on a graphics card.", category: Category::Video,
+        used_by: &["Edit video", "Clips"], folder: "rife-v4.6", early: false, requires: &[],
+        artifacts: &[Artifact {
+            url: "https://github.com/nihui/rife-ncnn-vulkan/releases/download/20221029/rife-ncnn-vulkan-20221029-windows.zip", file: "rife-ncnn-vulkan-20221029-windows.zip",
+            size: 431_540_241, sha256: "d8e4d772d26cd8006ef0ad0bc82eb191b53c68677d1ae2f42506d74cbbbea606",
+            extract: &[
+                Extract { from: "rife-ncnn-vulkan-20221029-windows/rife-ncnn-vulkan.exe", to: "rife-ncnn-vulkan.exe", size: 6_974_464, sha256: "4b970319db2814c82b15fceed8193151560a676a9eb63f20d4877be77b98f44f" },
+                Extract { from: "rife-ncnn-vulkan-20221029-windows/vcomp140.dll", to: "vcomp140.dll", size: 181_680, sha256: "54fe6b087528b33c2969143d811eb62f1bd49071d37de9db0745fc079764d698" },
+                Extract { from: "rife-ncnn-vulkan-20221029-windows/rife-v4.6/flownet.bin", to: "flownet.bin", size: 10_614_320, sha256: "f334ed2260149ce0188a6dcf049844e8b0cdd912e01cbcfb63553157d2508958" },
+                Extract { from: "rife-ncnn-vulkan-20221029-windows/rife-v4.6/flownet.param", to: "flownet.param", size: 16_749, sha256: "28df14d57a225725ee5386f52eba422488450d37c9f40800ed4f62e8ba846692" },
+            ],
+        }],
+        license: "MIT", license_url: "https://github.com/nihui/rife-ncnn-vulkan/blob/master/LICENSE", notice: concat!(include_str!("../notices/rife.txt"), include_str!("../notices/ncnn.txt")),
+        prefers_gpu: true, version: 1, label: "Downloading smooth slow motion (one time)", shared: false,
+    },
     // ONNX Runtime 1.24.4, the newest one Microsoft has made with DirectML (there are newer ones without it). The package comes from NuGet, which
     // signs it. Its sum was worked out from the file, whose SHA-512 is the one in NuGet's catalogue, and the program inside is signed by Microsoft.
     // DirectML.dll isn't in it: that's part of Windows. Microsoft's newer copy is a 202 MB package under terms of its own, so it isn't fetched.
@@ -483,7 +522,7 @@ fn copy(a: &Path, b: &Path, far: impl Fn(u64), ctx: &Ctx) -> Res {
 }
 
 /// Whether a name from an archive stays inside the folder it's unpacked in.
-fn inside(name: &str) -> bool {
+pub fn inside(name: &str) -> bool {
     let name = name.strip_suffix('/').unwrap_or(name);
     !name.contains(['\\', ':', '\0']) && name.split('/').all(|p| !p.is_empty() && !p.ends_with(['.', ' ']))
 }
@@ -960,7 +999,7 @@ mod tests {
     fn what_is_listed_is_what_arrives() {
         let d = tempfile::tempdir().unwrap();
         let s = Shelf { all: ADDONS, local: d.path().to_path_buf(), own: None };
-        for id in ["whisper-vulkan", "privacy-blur", "silero-vad", "voice-denoise", "bg-remover-hd", "ocr-offline"] {
+        for id in ["whisper-vulkan", "privacy-blur", "silero-vad", "voice-denoise", "bg-remover-hd", "ocr-offline", "upscaler", "slowmo-ai"] {
             s.install(id, &Ctx::silent()).unwrap();
             assert!(s.verify(id).unwrap(), "{id}");
             println!("{id}: {} bytes", s.list().into_iter().find(|a| a.id == id).unwrap().bytes);

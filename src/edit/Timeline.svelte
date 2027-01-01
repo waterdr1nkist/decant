@@ -1,6 +1,7 @@
 <script lang="ts">
   // Everything in the edit, laid out in time. Clips on top, then their sound, then sounds that were added.
   import { tick } from 'svelte'
+  import { local } from '../lang/index.svelte'
   import { api, precise } from '../lib/api'
   import { ArrowLeft, ArrowRight, FolderOpen, Plus, Scissors, SquareSplitHorizontal, Trash2, Volume2, VolumeX } from '../look/icons'
   import { context, type Choice } from '../lib/ContextMenu.svelte'
@@ -8,6 +9,7 @@
   import { sound } from '../look/sound'
   import type { Clip, Edit, Extra, Track } from './edit.svelte'
   import Film from './Film.svelte'
+  import { pace, span as lasts } from './cuts'
   import { snapTo } from './pace'
   import type { Player } from './player.svelte'
   import Wave from './Wave.svelte'
@@ -97,15 +99,15 @@
     if (held.what === 'cut') { line = Math.min(snap(t), edit.reach); return }
     if (!piece) return
     if (held.what === 'start' || held.what === 'end') {
-      const was = held.origin, i = edit.clips.findIndex((c) => c.id === piece.id), place = i < 0 ? (piece as Extra).at : edit.starts[i]
-      let to = was + dx / scale
-      if (held.what === 'end') to = piece.start + snap(place + to - piece.start) - place
+      const was = held.origin, i = edit.clips.findIndex((c) => c.id === piece.id), place = i < 0 ? (piece as Extra).at : edit.starts[i], k = pace(piece)
+      let to = was + (dx / scale) * k
+      if (held.what === 'end') to = piece.start + (snap(place + (to - piece.start) / k) - place) * k
       // Where the front is on screen. A clip only closes up once it's let go, and a sound has been moving along with its front.
-      else { const was = i < 0 ? place - piece.start + held.origin : place; to = held.origin + snap(was + to - held.origin) - was }
+      else { const was = i < 0 ? place - piece.start + held.origin : place; to = held.origin + (snap(was + (to - held.origin) / k) - was) * k }
       edit.trim(piece, held.what, to)
       held.moved = true
       // Shows the frame the cut lands on.
-      if (i >= 0) edit.now = held.what === 'start' ? edit.starts[i] : Math.max(0, edit.starts[i] + piece.end - piece.start - 0.04)
+      if (i >= 0) edit.now = held.what === 'start' ? edit.starts[i] : Math.max(0, edit.starts[i] + lasts(piece) - 0.04)
       return
     }
     if (!held.moved) { if (Math.abs(dx) < 5) return; held.moved = true; edit.hold() }
@@ -117,10 +119,10 @@
       return
     }
     const i = edit.clips.findIndex((c) => c.id === piece.id)
-    const mid = held.origin + dx / scale + (piece.end - piece.start) / 2
+    const mid = held.origin + dx / scale + lasts(piece) / 2
     let to = i
-    while (to > 0 && mid < edit.starts[to - 1] + (edit.clips[to - 1].end - edit.clips[to - 1].start) / 2) to--
-    while (to < edit.clips.length - 1 && mid > edit.starts[to + 1] + (edit.clips[to + 1].end - edit.clips[to + 1].start) / 2) to++
+    while (to > 0 && mid < edit.starts[to - 1] + lasts(edit.clips[to - 1]) / 2) to--
+    while (to < edit.clips.length - 1 && mid > edit.starts[to + 1] + lasts(edit.clips[to + 1]) / 2) to++
     if (to !== i) { edit.move(piece.id, to); sound('select') }
   }
   function up(e: PointerEvent) {
@@ -167,7 +169,7 @@
     const id = Number(on.closest<HTMLElement>('[data-id]')?.dataset.id ?? -1), p = all.find((x) => x.id === id)
     if (!p || held) return []
     edit.chosen = id
-    const i = edit.clips.findIndex((c) => c.id === id), here = from(p), long = p.end - p.start, mark = edit.marks.find((m) => m.clip === id)
+    const i = edit.clips.findIndex((c) => c.id === id), here = from(p), long = lasts(p), mark = edit.marks.find((m) => m.clip === id)
     return [
       { label: 'Split at playhead', icon: SquareSplitHorizontal, hint: 'S', off: edit.now <= here + 0.05 || edit.now >= here + long - 0.05, go: () => edit.split(edit.now, i < 0 ? id : null) },
       ...(mark ? [{ label: 'Trim around marker (±10 s)', icon: Scissors, go: () => edit.trimAround(edit.marks.filter((m) => m.clip === id).reduce((a, b) => (Math.abs(b.at - edit.now) < Math.abs(a.at - edit.now) ? b : a))) }] : []),
@@ -193,7 +195,8 @@
     edit.do(() => edit.trim(p, side, p[side] + by))
   }
   /** While the front of a clip is dragged, its far end stays where it is. It closes up when let go. */
-  const shift = (i: number) => (held?.what === 'start' && i >= 0 && edit.clips[i]?.id !== undefined && i >= edit.clips.findIndex((c) => c.id === held!.id) && edit.clips.some((c) => c.id === held!.id) ? edit.clips.find((c) => c.id === held!.id)!.start - held.origin : 0)
+  const shift = (i: number) => (held?.what === 'start' && i >= 0 && edit.clips[i]?.id !== undefined && i >= edit.clips.findIndex((c) => c.id === held!.id) && edit.clips.some((c) => c.id === held!.id) ? slipped(edit.clips.find((c) => c.id === held!.id)!, held.origin) : 0)
+  const slipped = (c: Clip, from: number) => (c.start - from) / pace(c)
   const drag = (id: number, i: number) => (held?.what === 'clip' && held.moved && held.id === id ? held.origin + held.dx / scale - edit.starts[i] : 0)
   const place = (i: number, id: number) => px(edit.starts[i] + shift(i) + drag(id, i))
   const seen = (left: number): [number, number] => [view[0] - left, view[1] - left]
@@ -226,9 +229,9 @@
           {#each edit.clips as c, i (c.id)}
             {const s = $derived(edit.source(c.path))}
             <div role="option" aria-selected={edit.chosen === c.id} aria-label="{name(c.path)}, {i + 1} / {edit.clips.length}" tabindex={stop === c.id ? 0 : -1} onkeydown={(e) => steer(e, c)} onfocus={() => (edit.chosen = c.id)}
-              class={['piece', { chosen: edit.chosen === c.id, lifted: held?.what === 'clip' && held.moved && held.id === c.id, aimed: edit.cutting && line !== null && !edit.lanes.some((l) => l.items.some((x) => x.id === over)) }]} data-id={c.id} style="left:{PAD + place(i, c.id)}px;width:{px(c.end - c.start)}px" title={name(c.path)}>
-              {#if s}<Film strip={s.strip} duration={s.info.duration} start={c.start} end={c.end} {scale} view={seen(place(i, c.id))} />{/if}
-              {#if px(c.end - c.start) > 70}<b class="clip">{name(c.path)}</b>{/if}
+              class={['piece', { chosen: edit.chosen === c.id, lifted: held?.what === 'clip' && held.moved && held.id === c.id, aimed: edit.cutting && line !== null && !edit.lanes.some((l) => l.items.some((x) => x.id === over)) }]} data-id={c.id} style="left:{PAD + place(i, c.id)}px;width:{px(lasts(c))}px" title={name(c.path)}>
+              {#if s}<Film strip={s.strip} duration={s.info.duration} start={c.start} end={c.end} scale={scale / pace(c)} view={seen(place(i, c.id))} />{/if}
+              {#if px(lasts(c)) > 70}<b class="clip">{c.speed ? `${local(String(c.speed))}× · ` : ''}{name(c.path)}</b>{/if}
             </div>
           {/each}
         </div>
@@ -249,8 +252,8 @@
             {const piece = $derived(stops ? all.find((x) => x.id === id) : undefined)}
             <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
             <div role={piece ? 'option' : undefined} aria-selected={piece ? edit.chosen === id : undefined} aria-label={piece ? `${p.source.name}, ${k + 1} / ${track.pieces.length}` : undefined} tabindex={piece ? (stop === id ? 0 : -1) : undefined} onkeydown={piece && ((e) => steer(e, piece))} onfocus={piece && (() => (edit.chosen = id))}
-              class={['piece', { chosen: edit.chosen === id, lifted: held?.what === 'clip' && held.moved && held.id === id, aimed: edit.cutting && line !== null && (track.lane ? over === id : !edit.lanes.some((l) => l.items.some((x) => x.id === over))) }]} data-id={id} style="left:{PAD + left}px;width:{px(p.end - p.start)}px" title={p.source.name}>
-              <Wave wave={p.source.waves[`${p.track} ${p.keep}`]} duration={p.source.info.duration} start={p.start} end={p.end} gain={p.gain} {scale} view={seen(left)}
+              class={['piece', { chosen: edit.chosen === id, lifted: held?.what === 'clip' && held.moved && held.id === id, aimed: edit.cutting && line !== null && (track.lane ? over === id : !edit.lanes.some((l) => l.items.some((x) => x.id === over))) }]} data-id={id} style="left:{PAD + left}px;width:{px(lasts(p))}px" title={p.source.name}>
+              <Wave wave={p.source.waves[`${p.track} ${p.keep}`]} duration={p.source.info.duration} start={p.start} end={p.end} gain={p.gain} scale={scale / p.speed} view={seen(left)}
                 fadeIn={edit.kind === 'sound' && p.at < 0.01 ? settings.sound.fadeIn : 0} fadeOut={edit.kind === 'sound' && p.at + p.end - p.start > edit.length - 0.01 ? settings.sound.fadeOut : 0} />
             </div>
           {/each}
@@ -262,7 +265,7 @@
         {const i = $derived(edit.pick.clip ? edit.clips.indexOf(edit.pick.clip) : -1)}
         {const left = $derived(edit.pick.extra ? px(edit.pick.extra.at) : place(i, p.id))}
         {const lane = $derived(edit.pick.lane ? edit.tracks.findIndex((t) => t.lane?.id === edit.pick!.lane!.id) : -1)}
-        <div class={['frame', { extra: lane >= 0, strip: edit.kind === 'video' }]} data-id={p.id} style="left:{PAD + left}px;width:{px(p.end - p.start)}px;--n:{lane >= 0 ? lane : own}">
+        <div class={['frame', { extra: lane >= 0, strip: edit.kind === 'video' }]} data-id={p.id} style="left:{PAD + left}px;width:{px(lasts(p))}px;--n:{lane >= 0 ? lane : own}">
           {#each ['start', 'end'] as const as side}
             <div class="grip {side}" data-side={side} role="slider" tabindex="0" aria-label={side === 'start' ? 'Start' : 'End'} aria-valuemin={0} aria-valuemax={edit.pick.source.info.duration} aria-valuenow={p[side]} aria-valuetext={precise(p[side])} onkeydown={(e) => nudge(e, p, side)}></div>
           {/each}

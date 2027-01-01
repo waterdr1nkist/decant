@@ -22,6 +22,7 @@
   import { ratioOf, SHAPES, type Shape } from '../lib/crop'
   import { letter } from '../lib/keynames'
   import Seg from '../lib/Seg.svelte'
+  import Way from '../lib/Way.svelte'
 
   const PLACES = [['br', 'Bottom right'], ['bl', 'Bottom left'], ['b', 'Bottom'], ['c', 'Centre'], ['tl', 'Top left'], ['tr', 'Top right'], ['t', 'Top'], ['tile', 'Tile']]
   const o = $derived(settings.photo)
@@ -151,9 +152,18 @@
   /** How many pixels the crop keeps, and how many are saved. */
   const pixels = $derived.by(() => {
     if (!p?.pic) return ''
-    const { w, h } = p.size, c = p.crop ?? { x: 0, y: 0, w: 1, h: 1 }, a = Math.round(c.w * w), b = Math.round(c.h * h), k = o.longest ? Math.min(1, o.longest / Math.max(a, b)) : 1
-    return [1, k].slice(k < 1 ? 0 : 1).map((k) => `${Math.round(a * k)} × ${Math.round(b * k)} px`).join(' → ')
+    const { w, h } = p.size, c = p.crop ?? { x: 0, y: 0, w: 1, h: 1 }, a = Math.round(c.w * w), b = Math.round(c.h * h), k = o.larger || (o.longest ? Math.min(1, o.longest / Math.max(a, b)) : 1)
+    return [1, k].slice(k === 1 ? 1 : 0).map((k) => `${Math.round(a * k)} × ${Math.round(b * k)} px`).join(' → ')
   })
+  let better = $state<Way>()
+  /** What the list of sizes says: "ai2" is twice as large with the AI, and a number is the longest side. */
+  const sized = $derived(o.larger ? `${o.how}${o.larger}` : String(o.longest))
+  async function resize(el: HTMLSelectElement) {
+    const [, how, n] = /^(ai|basic)?(\d+)$/.exec(el.value)!
+    if (!how) Object.assign(o, { larger: 0, longest: +n })
+    else { const got = how === 'ai' ? await better!.way('upscaler') : 'basic'; if (got) Object.assign(o, { larger: +n, how: got }) }
+    el.value = sized
+  }
   /** A JPG can't be see-through, so it's saved as something that can. */
   const asPng = $derived(!!p && o.back === 'clear' && (o.target === 'jpg' || (o.target === 'same' && !/\.(png|webp|avif|tiff?|gif|svg|ico)$/i.test(p.path))))
 
@@ -198,16 +208,18 @@
     }
     say(`Crop applied to all ${bench.all.length} photos.`)
   }
-  const shared = $derived((o.marked && o.mark.text.trim() !== '') || o.longest > 0 || o.back !== 'keep' || o.target !== 'same')
+  const shared = $derived((o.marked && o.mark.text.trim() !== '') || o.longest > 0 || o.larger > 0 || o.back !== 'keep' || o.target !== 'same')
   function edit(x: Photo): PhotoEdit {
     const back = o.back === 'colour' ? o.colour : o.back === 'keep' ? null : o.back
     const { shape: _, hide, ...look } = x.look
-    return { ...look, hide: plain(hide), longest: o.longest || null, mark: o.marked && o.mark.text.trim() ? { ...o.mark } : null, back, detail: o.detail, target: o.target, quality: settings.imageQuality }
+    return { ...look, hide: plain(hide), longest: (!o.larger && o.longest) || null, enlarge: o.larger ? { times: o.larger as 2 | 4, how: o.how } : null, mark: o.marked && o.mark.text.trim() ? { ...o.mark } : null, back, detail: o.detail, target: o.target, quality: settings.imageQuality }
   }
-  function make(which: Photo[]) {
+  async function make(which: Photo[]) {
     const changed = shared ? which : which.filter((x) => x.touched)
     if (!changed.length) return say('Nothing to save yet. Rotate, crop or change a setting first.')
     if (o.back !== 'keep' && !cutting) return say('Download the background remover first, or set Background to Original.')
+    // The add-on may have been removed since it was chosen. Nothing's downloaded without asking.
+    if (o.larger && o.how === 'ai') { const how = await better!.way('upscaler'); if (!how) return; o.how = how }
     for (const x of changed) {
       const job = new Job('photo', x.name, { path: x.path, kind: 'image' })
       queue.add(job)
@@ -315,8 +327,10 @@
           <label><span>Opacity</span><input type="range" min="10" max="100" step="5" bind:value={o.mark.strength} style="--at:{((o.mark.strength - 10) / 90) * 100}%" /></label>
         {/if}
         <label><span>Resize (longest side)</span>
-          <select bind:value={o.longest}><option value={0}>Original size</option>{#each [3840, 2560, 1920, 1280, 1080, 800, 512] as n}<option value={n}>{n} px</option>{/each}</select>
+          <select value={sized} onchange={(e) => void resize(e.currentTarget)}><option value="0">Original size</option>{#each [3840, 2560, 1920, 1280, 1080, 800, 512] as n}<option value={String(n)}>{n} px</option>{/each}
+            {#each ['ai', 'basic'] as how}{#each [2, 4] as n}<option value="{how}{n}">{how === 'ai' ? `Upscale ${n}× (AI)` : `Upscale ${n}× (basic)`}</option>{/each}{/each}</select>
         </label>
+        {#if o.larger && o.how === 'ai'}<p class="soft">AI draws fine detail that wasn’t in the photo, so faces and text may look a little different. It works on photos of up to 13 megapixels.</p>{/if}
         <label><span>Format</span>
           <select bind:value={o.target}><option value="same">Same as original</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="avif">AVIF</option><option value="tiff">TIFF</option></select>
           {#if asPng}<small class="png">PNG (required for transparency)</small>{/if}
@@ -337,6 +351,8 @@
     <button class="btn pour big" disabled={!p} onclick={() => make(bench.all)}>{bench.all.length > 1 ? `Save ${bench.all.length} photos` : 'Save photo'}</button>
   {/snippet}
 </Page>
+
+<Way bind:this={better} />
 
 {#snippet made()}<div class="made"><h2>Saved photos</h2><button class="btn bare" onclick={() => queue.clear('photo')}>Clear list</button></div>{/snippet}
 

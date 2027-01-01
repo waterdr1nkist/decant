@@ -6,6 +6,13 @@ export type Range = [from: number, to: number]
 /** What's left of a piece has to be at least this long. */
 export const SHORT = 0.05
 
+/** How fast clips can go by. */
+export const SPEEDS = [0.25, 0.5, 1, 2] as const
+type Span = { start: number; end: number; speed?: number }
+export const pace = (c: { start: number; speed?: number }) => c.speed ?? 1
+/** How long it's on for. Its start and end are times in the file, so a slow one takes longer than what's between them. */
+export const span = (c: Span) => (c.end - c.start) / pace(c)
+
 /** In order, and as one where they touch. */
 export function merge(ranges: Range[]): Range[] {
   const out: Range[] = []
@@ -17,13 +24,13 @@ export function merge(ranges: Range[]): Range[] {
 }
 
 /** Takes stretches out of clips that play back to back. The first part left of each keeps its number, and the others get a `fresh` one. */
-export function slice<T extends { id: number; start: number; end: number }>(clips: T[], gone: Range[], fresh: () => number): T[] {
+export function slice<T extends { id: number; start: number; end: number; speed?: number }>(clips: T[], gone: Range[], fresh: () => number): T[] {
   const cuts = merge(gone)
   let at = 0
   return clips.flatMap((c) => {
-    const from = at, to = (at += c.end - c.start), out: T[] = []
+    const from = at, to = (at += span(c)), k = pace(c), out: T[] = []
     let start = from
-    const keep = (a: number, b: number) => { if (b - a > SHORT) out.push({ ...c, id: out.length ? fresh() : c.id, start: c.start + a - from, end: c.start + b - from }) }
+    const keep = (a: number, b: number) => { if (b - a > SHORT) out.push({ ...c, id: out.length ? fresh() : c.id, start: c.start + (a - from) * k, end: c.start + (b - from) * k }) }
     const here = cuts.filter(([a, b]) => a < to && b > from)
     if (!here.length) return [c]
     for (const [a, b] of here) { keep(start, Math.max(start, a)); start = Math.min(to, b) }
@@ -38,22 +45,22 @@ const BREATH = 0.2
  * The quiet between words that lasts longer than `longer`. Only where a file runs on: what's between two clips may be music, or the view.
  * One that was only split still runs on.
  */
-export function pauses(clips: { start: number; end: number; words: Word[] | null | undefined }[], longer = 1.2): Range[] {
+export function pauses(clips: { start: number; end: number; speed?: number; words: Word[] | null | undefined }[], longer = 1.2): Range[] {
   const out: Range[] = []
   let at = 0
   const runs = clips.reduce<typeof clips>((all, c) => {
     const last = all.at(-1)
-    if (last && c.words && last.words === c.words && Math.abs(last.end - c.start) < 1e-3) all[all.length - 1] = { ...last, end: c.end }; else all.push(c)
+    if (last && c.words && last.words === c.words && pace(last) === pace(c) && Math.abs(last.end - c.start) < 1e-3) all[all.length - 1] = { ...last, end: c.end }; else all.push(c)
     return all
   }, [])
   for (const c of runs) {
-    const said = (c.words ?? []).filter((w) => { const mid = (w.from + w.to) / 2; return mid >= c.start && mid < c.end }).sort((a, b) => a.from - b.from)
+    const k = pace(c), said = (c.words ?? []).filter((w) => { const mid = (w.from + w.to) / 2; return mid >= c.start && mid < c.end }).sort((a, b) => a.from - b.from)
     let end = said[0]?.to ?? 0
     for (const w of said.slice(1)) {
-      if (w.from - end > longer + 1e-6) out.push([at + end - c.start + BREATH, at + w.from - c.start - BREATH])
+      if ((w.from - end) / k > longer + 1e-6) out.push([at + (end - c.start) / k + BREATH, at + (w.from - c.start) / k - BREATH])
       end = Math.max(end, w.to)
     }
-    at += c.end - c.start
+    at += span(c)
   }
   return out
 }

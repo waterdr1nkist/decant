@@ -1,5 +1,7 @@
 //! Editing photos: turning, cropping, resizing, light, hiding parts, a mark on top, and taking the background away.
 
+use crate::edit::{Enlarge, How};
+use crate::frames;
 use crate::images::{self, Picture};
 use crate::pdf::Area;
 use crate::mind::{About, Mind};
@@ -33,6 +35,8 @@ pub struct Edit {
     pub crop: Option<Area>,
     /// The longest side, in pixels. Never makes a photo bigger.
     pub longest: Option<u32>,
+    /// Two or four times as wide and as high, instead of that.
+    pub enlarge: Option<Enlarge>,
     pub mark: Option<Mark>,
     /// None keeps the background. Otherwise "clear", "blur" or a colour.
     pub back: Option<String>,
@@ -93,7 +97,11 @@ pub fn make(src: &Path, e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     // The background is found in the whole photo as it came, where there's the most to go on.
     let mask = e.back.is_some().then(|| outline(src, &image, e.detail, ctx)).transpose()?;
     ctx.check()?;
-    let image = apply(image, e, mask.as_deref())?;
+    let image = apply(image, e, mask.as_deref(), |i, g| {
+        let times = if g.times >= 4 { 4 } else { 2 };
+        ctx.check()?;
+        match g.how { How::Ai => frames::photo(&i, times, st.dir(), ctx), How::Basic => { ctx.progress(None, "Resizing"); frames::stretched(&i, times) } }
+    })?;
     ctx.check()?;
     ctx.progress(None, "Saving");
     let t = target(src, e);
@@ -102,7 +110,8 @@ pub fn make(src: &Path, e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     Ok(out)
 }
 
-fn apply(mut image: DynamicImage, e: &Edit, mask: Option<&GrayImage>) -> Res<DynamicImage> {
+/// `grow` makes it larger, which may take an add-on.
+fn apply(mut image: DynamicImage, e: &Edit, mask: Option<&GrayImage>, grow: impl FnOnce(DynamicImage, Enlarge) -> Res<DynamicImage>) -> Res<DynamicImage> {
     // First, so that a blurred background can't show what was hidden.
     if !e.hide.is_empty() {
         let mut on = image.to_rgba8();
@@ -119,7 +128,8 @@ fn apply(mut image: DynamicImage, e: &Edit, mask: Option<&GrayImage>) -> Res<Dyn
         let (x, y) = (at(a.x, w).min(image.width() - 1), at(a.y, h).min(image.height() - 1));
         image = image.crop_imm(x, y, at(a.w, w).clamp(1, image.width() - x), at(a.h, h).clamp(1, image.height() - y));
     }
-    if let Some(side) = e.longest.filter(|s| *s > 0 && *s < image.width().max(image.height())) {
+    if let Some(g) = e.enlarge { image = grow(image, g)?; }
+    else if let Some(side) = e.longest.filter(|s| *s > 0 && *s < image.width().max(image.height())) {
         image = image.resize(side, side, FilterType::Lanczos3);
     }
     if let Some(m) = e.mark.as_ref().filter(|m| !m.text.trim().is_empty()) {
@@ -496,10 +506,10 @@ mod tests {
     fn light_changes_as_the_preview_says() {
         let at = |exposure, brightness, contrast, v: u32| { let e = Edit { exposure, brightness, contrast, ..Default::default() }; (lit(v as f32 / 255.0, &e) * 255.0).round() as u8 };
         assert_eq!([at(0.0, 0.0, 0.0, 77), at(1.0, 0.0, 0.0, 100), at(-1.0, 0.0, 0.0, 100), at(0.0, 50.0, 0.0, 100), at(0.0, 0.0, 50.0, 100), at(0.0, 0.0, -50.0, 100), at(0.5, -20.0, 30.0, 180)], [77, 138, 71, 151, 79, 111, 218]);
-        let bright = apply(photo(), &Edit { brightness: 25.0, ..Default::default() }, None).unwrap().to_rgb8();
+        let bright = apply(photo(), &Edit { brightness: 25.0, ..Default::default() }, None, |i, _| Ok(i)).unwrap().to_rgb8();
         assert_eq!((bright.get_pixel(0, 0)[0], bright.get_pixel(2, 0)[0]), (46, 246));
         // 16-bit photos stay 16-bit, and see-through stays see-through.
-        let deep = apply(photo().to_rgba16().into(), &Edit { exposure: 1.0, ..Default::default() }, None).unwrap();
+        let deep = apply(photo().to_rgba16().into(), &Edit { exposure: 1.0, ..Default::default() }, None, |i, _| Ok(i)).unwrap();
         assert!(matches!(&deep, DynamicImage::ImageRgba16(i) if i.get_pixel(0, 0)[3] == u16::MAX && i.get_pixel(0, 0)[0] > 20 * 257));
     }
 
@@ -508,14 +518,14 @@ mod tests {
         let was = photo().to_rgb8();
         for pixels in [false, true] {
             let edit = Edit { hide: vec![Stroke { points: vec![[0.25, 0.5], [0.5, 0.5]], size: 0.3, pixels }], ..Default::default() };
-            let now = apply(photo(), &edit, None).unwrap().to_rgb8();
+            let now = apply(photo(), &edit, None, |i, _| Ok(i)).unwrap().to_rgb8();
             // The brush is 60 pixels wide, from 80 to 160 along the middle.
             for (x, y) in [(80, 100), (120, 80), (120, 125), (160, 100), (55, 100)] { let v = now.get_pixel(x, y)[0]; assert!((90..=150).contains(&v), "{pixels} {x},{y}: {v}"); }
             for (x, y) in [(0, 0), (120, 65), (120, 135), (45, 100), (195, 100), (319, 199)] { assert_eq!(now.get_pixel(x, y), was.get_pixel(x, y), "{pixels} {x},{y}"); }
         }
         // A single tap, and one that runs off the photo.
-        for points in [vec![[0.5, 0.5]], vec![[0.9, 0.9], [1.4, 1.5]]] { assert_ne!(apply(photo(), &Edit { hide: vec![Stroke { points, size: 0.1, pixels: true }], ..Default::default() }, None).unwrap().to_rgb8(), was); }
-        for points in [vec![], vec![[f32::NAN, 0.5]], vec![[1.9, 1.9]]] { assert_eq!(apply(photo(), &Edit { hide: vec![Stroke { points, size: 0.1, pixels: false }], ..Default::default() }, None).unwrap().to_rgb8(), was); }
+        for points in [vec![[0.5, 0.5]], vec![[0.9, 0.9], [1.4, 1.5]]] { assert_ne!(apply(photo(), &Edit { hide: vec![Stroke { points, size: 0.1, pixels: true }], ..Default::default() }, None, |i, _| Ok(i)).unwrap().to_rgb8(), was); }
+        for points in [vec![], vec![[f32::NAN, 0.5]], vec![[1.9, 1.9]]] { assert_eq!(apply(photo(), &Edit { hide: vec![Stroke { points, size: 0.1, pixels: false }], ..Default::default() }, None, |i, _| Ok(i)).unwrap().to_rgb8(), was); }
     }
 
     /// Repeated marks are as far apart as their letters need, and an & is one letter. In XML it's five.

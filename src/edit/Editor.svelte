@@ -2,7 +2,7 @@
   // Edit video and Edit audio are this same page. One has a picture where the other has a big set of bars.
   import { open as choose } from '@tauri-apps/plugin-dialog'
   import { onDestroy, onMount, untrack } from 'svelte'
-  import { t } from '../lang/index.svelte'
+  import { local, t } from '../lang/index.svelte'
   import { mb, toGet } from '../lib/addon'
   import { addons } from '../lib/addons.svelte'
   import { api, precise } from '../lib/api'
@@ -24,6 +24,10 @@
   import { Player } from './player.svelte'
   import { projects } from './projects.svelte'
   import type { Keep } from './source.svelte'
+  import Grade from './Grade.svelte'
+  import { pace, SPEEDS } from './cuts'
+  import { FILMS, high, LOOKS } from './style'
+  import Way from '../lib/Way.svelte'
   import Timeline from './Timeline.svelte'
   import Unfinished from './Unfinished.svelte'
   import { cleanOf } from './voice'
@@ -73,7 +77,7 @@
   $effect(() => {
     const h = here
     if (!video || !h?.source || h.source.plays) return
-    const at = Math.min(h.clip.start + edit.now - h.at, h.source.info.duration - 0.1), path = h.clip.path
+    const at = Math.min(h.clip.start + (edit.now - h.at) * pace(h.clip), h.source.info.duration - 0.1), path = h.clip.path
     const wait = setTimeout(() => api.videoFrame(path, Math.max(0, at)).then((b) => { URL.revokeObjectURL(still); still = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })) }, () => {}), edit.playing ? 0 : 90)
     return () => clearTimeout(wait)
   })
@@ -159,13 +163,14 @@
       arrowleft: () => (edit.now = Math.max(0, edit.now - (e.shiftKey ? 1 : 1 / 30))), arrowright: () => (edit.now = Math.min(edit.length, edit.now + (e.shiftKey ? 1 : 1 / 30))),
       ']': () => edit.toMark(), home: () => (edit.now = 0), end: () => (edit.now = edit.length), '+': () => line?.closer(1.4), '=': () => line?.closer(1.4), '-': () => line?.closer(0.7),
       // The marker becomes the start or the end of whatever is chosen.
-      i: () => { if (p) { const at = pick.extra ? pick.extra.at : edit.starts[edit.clips.indexOf(pick.clip!)]; edit.do(() => edit.trim(p, 'start', p.start + edit.now - at)); if (pick.clip) edit.now = at } },
-      o: () => { if (p) { const at = pick.extra ? pick.extra.at : edit.starts[edit.clips.indexOf(pick.clip!)]; edit.do(() => edit.trim(p, 'end', p.start + edit.now - at)) } },
+      i: () => { if (p) { const at = pick.extra ? pick.extra.at : edit.starts[edit.clips.indexOf(pick.clip!)]; edit.do(() => edit.trim(p, 'start', p.start + (edit.now - at) * pace(p))); if (pick.clip) edit.now = at } },
+      o: () => { if (p) { const at = pick.extra ? pick.extra.at : edit.starts[edit.clips.indexOf(pick.clip!)]; edit.do(() => edit.trim(p, 'end', p.start + (edit.now - at) * pace(p))) } },
     }[key]
     if (did) { e.preventDefault(); did() }
   }
   const said = $derived(edit.captions && edit.heard ? edit.lines.find((l, i) => edit.now >= l.from && edit.now < Math.min(l.to + 0.35, edit.lines[i + 1]?.from ?? Infinity)) : undefined)
-  const letters = $derived(here?.source ? Math.min(fit.h * 0.058, fit.w * 0.07) : 0)
+  const style = $derived(edit.style)
+  const letters = $derived(here?.source ? Math.min(fit.h * 0.058, fit.w * 0.07) * style.size * LOOKS[style.look].times : 0)
   const KEEPS: [string, string][] = [['all', 'Everything'], ['music', 'Remove vocals'], ['voice', 'Only vocals']]
   let offer = $state<Ask>()
   const learned = $derived(addons.has('vocals-ai'))
@@ -206,6 +211,29 @@
     need = { id, stuck }
     return ({ ok: 'ai', basic: 'basic' } as const)[await needs!.ask()] ?? ''
   }
+  // ---------------------------------------------------------------- its colours, its speed and its size
+
+  let better = $state<Way>()
+  /** Runs what a select chose, then shows what it came to. */
+  const settle = async (el: HTMLSelectElement, run: () => unknown, now: () => unknown) => { await run(); el.value = String(now() ?? '') }
+  async function smoothen(c: NonNullable<typeof clip>, smooth: boolean) {
+    if (!smooth) return edit.rate(c, pace(c))
+    const how = await better!.way('slowmo-ai')
+    if (how) edit.rate(c, pace(c), how === 'ai')
+  }
+  async function setLut(v: string) {
+    if (v !== 'file') return edit.set('lut', v || undefined)
+    const file = await choose({ filters: [{ name: 'LUT', extensions: ['cube'] }] })
+    if (typeof file !== 'string') return
+    // What can't be read says why, and nothing changes.
+    await api.colourTable(file).then(() => edit.set('lut', file), (e) => say(String(e), true))
+  }
+  async function setDouble(on: boolean) { const how = on && (await better!.way('slowmo-ai')); if (how !== '') edit.set('double', how || undefined) }
+  async function setLarger(times: number) { const how = times && (edit.finish.enlarge?.how ?? (await better!.way('upscaler'))); if (how !== '') edit.set('enlarge', how ? { times: times as 2 | 4, how } : undefined) }
+  const last = (path: string) => path.split(/[\\/]/).pop() ?? path
+  /** Frames are drawn by the AI, which takes its time. */
+  const slow = $derived(video && (edit.finish.double === 'ai' || edit.finish.enlarge?.how === 'ai' || edit.clips.some((c) => c.smooth)))
+
   /** Where the strength is being dragged to. */
   let strength = $state<number | null>(null)
   const clean = $derived(cleanOf(track?.row.clean))
@@ -261,10 +289,11 @@
           <div class="picture" style="width:{fit.w}px;height:{fit.h}px" onclick={() => player.toggle()}>
             <div class={['screen', { off: here?.source && !here.source.plays }]} bind:this={screen}></div>
             {#if here?.source && !here.source.plays && still}<img src={still} alt="" draggable="false" />{/if}
+            {#if edit.finish.lut}<Grade {player} lut={edit.finish.lut} still={here?.source && !here.source.plays ? still : ''} now={edit.playing || edit.now} />{/if}
             {#if here?.clip.crop && !edit.playing}<CropBox bind:area={here.clip.crop} w={fit.w} h={fit.h} ratio={ratioOf(here.clip.shape)} begin={() => edit.hold()} end={() => edit.release()} />
             {:else if here?.clip.crop}{const a = $derived(here.clip.crop)}<i class="cropped" style="left:{a.x * 100}%;top:{a.y * 100}%;width:{a.w * 100}%;height:{a.h * 100}%"></i>{/if}
             {#if said}
-              {#key said.from}<p class="said" style="font-size:{letters}px;top:{fit.h > fit.w ? 78 : 90}%">{#each said.words as w, i}<span class={{ lit: edit.now >= w.from }}>{w.text}</span>{said.words[i + 1] ? gap(w.text, said.words[i + 1].text) : ''}{/each}</p>{/key}
+              {#key `${said.from} ${style.look}`}<p class="said {style.look} {style.place}" style="font-size:{letters}px;top:{high(style.place, fit.h > fit.w)}%;--lit:{style.colour || LOOKS[style.look].colour};--long:{Math.max(0.1, said.to + 0.35 - said.from)}s">{#each said.words as w, i}<span class={{ lit: edit.now >= w.from, on: edit.now >= w.from && edit.now < Math.max(w.to, w.from + 0.12) }}>{w.text}</span>{said.words[i + 1] ? gap(w.text, said.words[i + 1].text) : ''}{/each}</p>{/key}
             {/if}
           </div>
         {:else}
@@ -308,7 +337,9 @@
           {#if pick.source.info.tracks.length}<label>Volume<input type="range" min="-24" max="18" step="1" value={p.gain} onpointerdown={() => edit.hold()} oninput={(e) => (p.gain = +e.currentTarget.value)} onchange={() => edit.release()} style="--at:{((p.gain + 24) / 42) * 100}%" /><span class="num soft db">{p.gain > 0 ? '+' : ''}{p.gain} dB</span></label>{/if}
         </div>
       {/if}
-      {#if video && clip}<label class="crop">Crop<select value={clip.shape} onchange={(e) => setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>{/if}
+      {#if video && clip}<label class="crop">Crop<select value={clip.shape} onchange={(e) => setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>
+        <label title="How fast this clip goes by. Its sound keeps its pitch.">Speed<select value={pace(clip)} onchange={(e) => edit.rate(clip, +e.currentTarget.value, !!clip.smooth)}>{#each SPEEDS as s}<option value={s}>{s === 1 ? t('Normal') : `${local(String(s))}×`}</option>{/each}</select></label>
+        {#if pace(clip) < 1}<label title="Draws new frames between the ones there are, so slow motion doesn’t stutter. Shows in the exported video.">Smooth<input class="switch" type="checkbox" role="switch" checked={!!clip.smooth} onchange={async (e) => { const el = e.currentTarget; await smoothen(clip, el.checked); el.checked = !!clip.smooth }} /></label>{/if}{/if}
       {#if edit.tracks.length > 1}<i class="turn"></i>{/if}
       {#if track}
         {const r = $derived(track.row)}
@@ -337,6 +368,13 @@
       <button class="btn" aria-pressed={voices} onclick={() => (voices = !voices)}><Captions size={17} />{video ? 'Voices & captions' : 'Find voices'}</button>
       <button class="btn" title="Cuts out every part longer than 0.8 seconds in which nobody speaks" disabled={!!edit.busy || !edit.clips.some((c) => edit.source(c.path)?.info.tracks.length)} onclick={cutDeadAir}><Scissors size={16} />Cut dead air</button>
       {#if video}
+        {const f = $derived(edit.finish)}
+        <label title="Gives the whole video other colours.">Colour<select value={f.lut ?? ''} onchange={(e) => settle(e.currentTarget, () => setLut(e.currentTarget.value), () => edit.finish.lut)}>
+          <option value="">Original</option>{#each Object.entries(FILMS) as [k, name]}<option value={k}>{t(name)}</option>{/each}
+          {#if f.lut && !FILMS[f.lut]}<option value={f.lut}>{last(f.lut)}</option>{/if}<option value="file">Import .cube file…</option></select></label>
+        <label title="Twice as many frames a second make movement look smoother.">Frame rate<select value={f.double ? '2' : ''} onchange={(e) => settle(e.currentTarget, () => setDouble(e.currentTarget.value === '2'), () => (edit.finish.double ? '2' : ''))}><option value="">Original</option><option value="2">2× fps</option></select></label>
+        <label title="Makes the exported video larger, up to 4K.">Upscale<select value={f.enlarge?.times ?? ''} onchange={(e) => settle(e.currentTarget, () => setLarger(+e.currentTarget.value), () => edit.finish.enlarge?.times)}><option value="">Off</option><option value={2}>2×</option><option value={4}>4×</option></select></label>
+        {#if f.enlarge}<label title="The AI model draws fine detail. The basic method only stretches the picture, and needs no download.">Method<select value={f.enlarge.how} onchange={(e) => settle(e.currentTarget, async () => { const how = e.currentTarget.value === 'ai' ? await better!.way('upscaler') : 'basic'; if (how) edit.set('enlarge', { times: f.enlarge!.times, how }) }, () => edit.finish.enlarge?.how)}><option value="ai">AI model</option><option value="basic">Basic</option></select></label>{/if}
         {#if edit.plain && !settings.fitDiscord && !edit.untouched}<label title="Saves in seconds with no quality loss. The video may start up to a few seconds earlier than the point you chose.">Trim without re-encoding<input class="switch" type="checkbox" role="switch" bind:checked={settings.fastTrim} /></label>{/if}
       {:else}
         <label>Fade in<select bind:value={o.fadeIn}>{#each [0, 0.5, 1, 2, 3, 5, 10] as n}<option value={n}>{n ? `${n} s` : 'None'}</option>{/each}</select></label>
@@ -345,6 +383,7 @@
       {/if}
       {#if edit.busy && edit.busy.text !== 'Transcribing'}<span class="busy"><LoaderCircle size={17} class="spin" />{t(edit.busy.note || edit.busy.text)}{#if edit.busy.progress !== null}<b class="num">{Math.round(edit.busy.progress * 100)}%</b>{/if}<button class="link" onclick={() => edit.stop()}>Cancel</button></span>{/if}
       <button class="link clear" onclick={() => { player.pause(); edit.clear() }}>Clear all</button>
+      {#if slow}<p class="tip soft wide">AI draws every frame one by one, so exporting can take many times longer than the video lasts. It works on up to 2 minutes of each clip, and shows once it’s exported.</p>{/if}
     </div>
   </div>
 
@@ -381,6 +420,8 @@
   {#snippet extra(close)}{#if q?.about === 'lost'}<button type="button" class="btn" onclick={() => close('without')}>Open without it</button>{/if}{/snippet}
 </Ask>
 
+<Way bind:this={better} />
+
 <Ask bind:this={needs} title={need.id === 'voice-denoise' ? 'Use AI to clean voices?' : 'Use AI to find speech?'} ok="Download">
   {#if need.id === 'voice-denoise'}<p>The AI model takes out nearly everything behind a voice: fans, traffic, keyboards. The basic method only turns down steady noise.</p>
   {:else if need.stuck}<p>The basic method found nothing quiet enough to cut. The AI model can tell speech from music, games and noise.</p>
@@ -410,7 +451,15 @@
   .said { position: absolute; left: 50%; translate: -50% -100%; width: max-content; max-width: 90%; margin: 0; text-align: center; white-space: pre-wrap; text-wrap: balance; pointer-events: none; color: #fff; line-height: 1.22; font-family: 'Segoe UI Variable Display', 'Segoe UI', var(--cjk), sans-serif; font-weight: 600;
     text-shadow: 0 0 0.16em #000c, 0 0.05em 0.14em #000b; animation: say 0.15s ease-out; }
   @keyframes say { from { opacity: 0; transform: translateY(30%); } }
-  .said span { opacity: 0.47; transition: opacity 0.11s; } .said span.lit { opacity: 1; }
+  .said.middle { translate: -50% -50%; } .said.top { translate: -50% 0; }
+  .plain span { opacity: 0.47; transition: opacity 0.11s, color 0.11s; } .plain .lit { opacity: 1; color: var(--lit); }
+  .minimal { font-weight: 400; text-shadow: 0 0 0.12em #0009, 0 0.03em 0.1em #0009; animation: dim 0.16s ease-out; } .minimal span { opacity: 0; transition: opacity 0.18s; } .minimal .lit { opacity: 1; color: var(--lit); }
+  /* The edge goes round the letters, half of it under them. */
+  .pop, .cinema { text-shadow: none; paint-order: stroke fill; -webkit-text-stroke: 0.22em #000; }
+  .pop { font-family: 'Segoe UI Black', 'Segoe UI', var(--cjk), sans-serif; font-weight: 900; } .pop span { display: inline-block; transition: color 0.07s, scale 0.09s; } .pop .on { color: var(--lit); scale: 1.1; }
+  .cinema { -webkit-text-stroke-width: 0.14em; animation: dim 0.26s ease-out, drift var(--long) linear both; } .cinema span { transition: color 0.2s; } .cinema .lit { color: var(--lit); }
+  .box { font-weight: 700; text-shadow: none; padding: 0.14em 0.36em 0.2em; background: #000000e1; } .box span { transition: color 0.06s; } .box .on { color: var(--lit); }
+  @keyframes dim { from { opacity: 0; } } @keyframes drift { from { letter-spacing: 0.02em; } to { letter-spacing: 0.05em; } }
   .spectrum { position: absolute; inset: 1.4em 1.6em; }
   .lyric { position: absolute; inset: auto 1em 0.9em; text-align: center; font: 600 1.15em/1.3 var(--display); text-shadow: 0 0 8px var(--surface), 0 0 3px var(--surface); pointer-events: none; }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 1em; }
@@ -418,7 +467,7 @@
   .at { min-width: 9.4em; font: 600 1.15em/1 var(--display); } .at small { font: 500 0.8em/1 var(--ui); }
   .mini { width: 9.5em; height: 2em; flex: 0 1 auto; min-width: 4em; }
   .group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 0.9em; min-width: 0; } .tools .group { gap: 0.4em; } .end { margin-inline-start: auto; }
-  .tip { font-size: 0.92em; }
+  .tip { font-size: 0.92em; } .wide { flex-basis: 100%; }
   .panel { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7em 1.4em; padding: 0.75em 1em 0.9em; border-radius: calc(var(--round) * 1.3); background: var(--surface); border: 1px solid var(--line); }
   .panel label { display: flex; align-items: center; gap: 0.55em; font-weight: 500; } .panel input[type='range'] { width: 7.5em; } .db { min-width: 3.7em; font-weight: 400; }
   .what { display: flex; align-items: center; gap: 0.4em; max-width: 13em; font-weight: 650; }

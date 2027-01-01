@@ -2,9 +2,10 @@
 // loaded and waiting when a cut comes. A clock leads, and the players are nudged to stay with it.
 import { settings } from '../lib/settings.svelte'
 import type { Edit, Piece } from './edit.svelte'
+import { pace } from './cuts'
 import { LOST, nudge } from './pace'
 
-type Part = { key: string; url: string; at: number; start: number; end: number; gain: number; /** The file it's from, for when it can't be played. */ lost?: () => void }
+type Part = { key: string; url: string; at: number; start: number; end: number; gain: number; /** How fast it goes by. */ speed: number; /** The file it's from, for when it can't be played. */ lost?: () => void }
 type Slot = {
   el: HTMLMediaElement; key: string; url: string; gain: GainNode | null; from: MediaElementAudioSourceNode | null; lost?: () => void
   /** Until when it may still fade out, in milliseconds of the page's clock. */
@@ -39,11 +40,11 @@ class Deck {
   #still(s: Slot) { s.rest = 0; if (!s.el.paused) s.el.pause() }
   /** Gets this row ready for a moment. False while it's still loading what should be heard or seen now. Nothing starts until `go`. */
   aim(parts: Part[], t: number, playing: boolean): boolean {
-    const i = parts.findIndex((p) => t >= p.at - 1e-4 && t < p.at + p.end - p.start - 1e-4)
+    const i = parts.findIndex((p) => t >= p.at - 1e-4 && t < p.at + (p.end - p.start) / p.speed - 1e-4)
     const now = parts[i], soon = parts.find((p) => p.at > t + 1e-4 && p !== now)
     this.#on = !!now
     if (now) {
-      const want = now.start + t - now.at
+      const k = now.speed, want = now.start + (t - now.at) * k
       let s = this.live
       if (s.key !== now.key || s.url !== now.url) {
         // After a plain split the sound runs straight on, so the same player can too.
@@ -55,10 +56,13 @@ class Deck {
           if (s.key !== now.key || s.url !== now.url || Math.abs(s.el.currentTime - want) > 0.02) this.#load(s, now, want)
         }
       }
-      const off = s.el.currentTime - want
-      if (!playing) { if (Math.abs(off) > 0.01 && !s.el.seeking) s.el.currentTime = want }
+      // In the time of the edit, whichever speed the file goes by at.
+      const off = (s.el.currentTime - want) / k
+      // Slow motion keeps its pitch. At its own speed it's only nudged, and then that would be heard.
+      if (this.sound && s.el.preservesPitch !== (k !== 1)) s.el.preservesPitch = k !== 1
+      if (!playing) { if (Math.abs(off) > 0.01 / k && !s.el.seeking) s.el.currentTime = want }
       else if (Math.abs(off) > LOST) { if (!s.el.seeking) s.el.currentTime = want }
-      else { const rate = nudge(off, s.el.playbackRate, this.sound); if (s.el.playbackRate !== rate) s.el.playbackRate = rate }
+      else { const rate = k * nudge(off, s.el.playbackRate / k, this.sound); if (s.el.playbackRate !== rate) s.el.playbackRate = rate }
       s.gain?.gain.setTargetAtTime(10 ** (now.gain / 20), s.gain.context.currentTime, 0.008)
     }
     const other = this.slots[1 - this.#live]
@@ -109,6 +113,8 @@ export class Player {
       const v = document.createElement('video')
       v.muted = true
       v.playsInline = true
+      // A canvas may only draw on what it was allowed to read: see Grade.svelte.
+      v.crossOrigin = 'anonymous'
       v.addEventListener('loadedmetadata', () => { if (!v.videoWidth) this.#dark(v) })
       box()?.append(v)
       return v
@@ -149,7 +155,7 @@ export class Player {
     if (e.kind === 'video') {
       const parts = e.clips.flatMap((c, i): Part[] => {
         const s = e.source(c.path)
-        return s?.plays && s.url ? [{ key: String(c.id), url: s.url, at: e.starts[i], start: c.start, end: c.end, gain: 0, lost: () => (s.plays = false) }] : []
+        return s?.plays && s.url ? [{ key: String(c.id), url: s.url, at: e.starts[i], start: c.start, end: c.end, gain: 0, speed: pace(c), lost: () => (s.plays = false) }] : []
       })
       ready = this.picture.aim(parts, t, playing)
       for (const s of this.picture.slots) s.el.style.opacity = s === this.picture.live && s.key ? '1' : '0'
@@ -165,7 +171,7 @@ export class Player {
       }
       const parts = track.row.mute ? [] : track.pieces.flatMap((p): Part[] => {
         const url = p.source?.urls[`${p.track} ${p.keep}`]
-        return url ? [{ key: p.key, url, at: p.at, start: p.start, end: p.end, gain: p.gain, lost: () => p.source.retry(p.track) }] : []
+        return url ? [{ key: p.key, url, at: p.at, start: p.start, end: p.end, gain: p.gain, speed: p.speed, lost: () => p.source.retry(p.track) }] : []
       })
       ready = s.deck.aim(parts, t, playing) && ready
     }

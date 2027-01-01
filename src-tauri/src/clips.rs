@@ -1,5 +1,6 @@
 //! The Clips page: what's in the recordings folder, and quick cuts that keep every audio track apart.
 
+use crate::edit::{self, How};
 use crate::media::{self, Args};
 use crate::proc::{ext, stem, Ctx, Res, Staging};
 use crate::record::markers::{self, Marker};
@@ -140,6 +141,26 @@ pub struct Cut {
     pub gpu: bool,
     /// Copies the picture even if that makes it start a little early.
     pub fast: bool,
+    /// Slows it down as well. That's another kind of clip: one picture and one sound, for showing to people.
+    #[serde(default)]
+    pub slow: Option<Slow>,
+}
+#[derive(Deserialize, Clone, Copy, Debug)]
+pub struct Slow { pub speed: f64, pub how: How }
+
+/// A highlight in slow motion, the way the editor would make it.
+fn slowly(c: &Cut, slow: Slow, info: &media::Info, start: f64, end: f64, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
+    let speed = if slow.speed.is_finite() { slow.speed.clamp(0.1, 1.0) } else { 0.5 };
+    // A recording's first track is all the others together, so that's all there is to hear. Unless some of it was muted.
+    let mixed = info.tracks.len() > 1 && info.tracks[0] == "Mix";
+    let heard = match &c.tracks { Some(t) => t.clone(), None if mixed => vec![0], None => info.heard() };
+    let piece = |track| edit::Row { duck: false, pieces: vec![edit::Piece { src: c.src.clone(), track, start, end, at: 0.0, gain: 0.0, speed }] };
+    let name = stem(&c.src);
+    edit::make(&edit::Edit {
+        from: Some(c.src.clone()), clips: vec![edit::Part { src: c.src.clone(), start, end, crop: None, speed, smooth: slow.how == How::Ai }], rows: heard.into_iter().map(piece).collect(), length: (end - start) / speed,
+        fade_in: 0.0, fade_out: 0.0, even: false, captions: vec![], target: "mp4".into(), name: format!("{} (slow-mo)", name.strip_suffix(" (edited)").unwrap_or(&name)), gpu: c.gpu, fast: false,
+        style: Default::default(), lut: None, double: None, enlarge: None,
+    }, st, ctx)
 }
 
 /// Trims a clip and leaves out muted tracks. It's only made again when it has to start somewhere new, so cutting
@@ -148,6 +169,7 @@ pub fn cut(c: &Cut, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     let info = media::probe(&c.src)?;
     let (start, end) = (c.start.max(0.0), c.end.min(info.duration));
     if end - start < 0.1 { return Err("Nothing is left after trimming. Move the start or the end.".into()); }
+    if let Some(slow) = c.slow { return slowly(c, slow, &info, start, end, st, ctx) }
     if let (false, Some(card)) = (start < 0.02 || c.fast, c.gpu.then(|| media::card(false)).flatten()) {
         match write(c, &info, start, end, Some(&format!("-pix_fmt {} -c:v {} {}", card.pixels(), card.encoder(false), card.by_quality(17))), st, ctx) {
             Err(e) if e != crate::proc::CANCELLED => {} // the processor can always do it

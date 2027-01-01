@@ -19,6 +19,7 @@
   import { guide } from './guide.svelte'
   import { past } from './history.svelte'
   import { score } from './match'
+  import { packs } from './packs.svelte'
   import { inShort, run, suits } from './recipes.svelte'
   import { clipsTab, rec, start, stop } from './recorder.svelte'
   import { autoTone, CAPTURE, GLASSES, look, modeColours, MODES, OLEDS, settings, type Recipe } from './settings.svelte'
@@ -54,7 +55,8 @@
       ...settings.presets.map((p): Hit => ({ name: t(p.name), also: both(p.name, ALSO.preset), kind: 'Preset', icon: Minimize2, lead: 9, hint: p.mode === 'size' ? `${p.mb} MB` : undefined, go: () => { const { mode, mb, quality, maxHeight, hevc } = p; Object.assign(settings.compress, { mode, mb, quality, maxHeight, hevc }); show('compress') } })),
       ...settings.recipes.map((r): Hit => ({ name: r.name, also: both(ALSO.recipe, inShort(r)), kind: 'Recipe', icon: Repeat, lead: 12, go: () => pickFor(r) })),
       ...MODES.map(([m, name]): Hit => ({ name: t(name), also: both(name, ALSO.mode), kind: 'Mode', dots: modeColours(m === 'system' ? autoTone() : m).slice(0, 2), lead: 8, go: () => spread(() => (settings.mode = m)) })),
-      ...Object.entries(LOOKS).map(([l, x]): Hit => ({ name: t(x.name), also: both(x.name, ALSO.look), kind: 'Style', icon: Square, lead: 7, go: () => spread(() => { settings.look = l as LookId; settings.round = x.round }) })),
+      ...Object.entries(LOOKS).map(([l, x]): Hit => ({ name: t(x.name), also: both(x.name, ALSO.look), kind: 'Style', icon: Square, lead: 7, go: () => packs.look(l as LookId) })),
+      ...packs.here.map((p): Hit => ({ name: t(p.name), also: both(p.name, ALSO.look), kind: 'Style', icon: Square, lead: 7, go: () => packs.wear(p) })),
       ...GLASSES.map((g): Hit => { const x = look(g); return { name: x.name, also: ALSO.theme, kind: 'Theme', dots: [`oklch(0.42 ${0.085 * x.c} ${x.h})`, x.pour], lead: 5, go: () => spread(() => { settings.glass = g; settings.oled = null; settings.pour = null }) } }),
       ...OLEDS.map((g): Hit => { const x = look(g); return { name: x.name, also: ALSO.black, kind: 'Theme', dots: ['#000', x.pour], lead: 5, go: () => spread(() => { settings.mode = 'oled'; settings.oled = g; settings.pour = null }) } }),
       { name: t('Settings'), also: ALSO.settings, kind: 'Tool', icon: Settings2, lead: 20, hint: 'Ctrl+,', go: () => spot('') },
@@ -122,6 +124,7 @@
       at = 0
       box!.showModal()
       library.refresh().catch(() => {}) // the folder may not be there yet
+      void packs.refresh()
     })
     else if (!find.open && box!.open) box!.close()
   })

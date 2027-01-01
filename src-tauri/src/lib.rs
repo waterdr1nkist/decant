@@ -11,10 +11,13 @@ mod extras;
 mod faces;
 mod formats;
 mod frame;
+mod frames;
+mod grade;
 mod icon;
 mod images;
 mod keep;
 mod lan;
+mod looks;
 mod media;
 mod menu;
 mod mind;
@@ -57,7 +60,8 @@ use tauri_plugin_opener::OpenerExt;
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "kind")]
 enum Work {
-    Convert { src: PathBuf, target: String, quality: u8, #[serde(default)] model: String },
+    /// `enlarge` is for videos that become other videos.
+    Convert { src: PathBuf, target: String, quality: u8, #[serde(default)] model: String, #[serde(default)] enlarge: Option<edit::Enlarge> },
     Compress { src: PathBuf, options: media::Compress },
     Download { options: download::Download },
     /// Several photos into one PDF.
@@ -105,7 +109,7 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
         out_dir.map(Into::into).or_else(|| src.parent().map(Into::into)).ok_or_else(|| "Choose a folder to save in.".into())
     };
     match w {
-        Work::Convert { src, target, quality, model } => {
+        Work::Convert { src, target, quality, model, enlarge } => {
             if !src.exists() { return Err("This file was moved or deleted.".into()); }
             let kind = formats::kind_of(src).ok_or_else(|| formats::why_not(src))?;
             if !formats::targets(src).contains(&target.as_str()) {
@@ -115,6 +119,13 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             let made = match kind {
                 Kind::Image => vec![images::convert(src, target, *quality, &st, ctx)?],
                 Kind::Audio | Kind::Video if target == "srt" || target == "txt" => vec![speech::write_down(src, target, model, &st, ctx)?],
+                // Nothing larger than 640 pixels goes into a GIF.
+                Kind::Video if enlarge.is_some() && target != "gif" && media::audio_args(target).is_none() => {
+                    let room = st.path("larger");
+                    std::fs::create_dir_all(&room).map_err(|e| e.to_string())?;
+                    let large = frames::whole(src, enlarge.unwrap(), &room, &ctx.stretch(0.0, 0.9))?;
+                    vec![media::convert(&large, target, &st, &ctx.stretch(0.9, 1.0))?]
+                }
                 Kind::Audio | Kind::Video => vec![media::convert(src, target, &st, ctx)?],
                 Kind::Subtitle => vec![media::convert_subtitle(src, target, &st, ctx)?],
                 Kind::Sheet => sheets::convert(src, target, &st, ctx)?,
@@ -160,7 +171,8 @@ fn make(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             let made = clips::cut(cut, &st, ctx)?;
             let done = fitted(made, fit.as_ref(), &st, ctx)?;
             // What was marked in this part is still marked in the copy.
-            let marks = record::markers::part(&record::markers::of(&cut.src), cut.start.max(0.0), cut.end);
+            let mut marks = record::markers::part(&record::markers::of(&cut.src), cut.start.max(0.0), cut.end);
+            if let Some(s) = cut.slow { for m in &mut marks { m.at /= s.speed.clamp(0.1, 1.0); } }
             if let Some(out) = done.outputs.first() { let _ = record::markers::write(out, &marks); }
             Ok(done)
         }
@@ -326,6 +338,12 @@ fn about(app: AppHandle) -> About {
 /// Whether this PC's graphics card can compress video. Trying it takes a moment the first time.
 #[tauri::command(async)]
 fn gpu_ready() -> bool { media::card(false).is_some() }
+/// Whether it can draw pictures larger, and the ones in between.
+#[tauri::command(async)]
+fn graphics_ready() -> bool { frames::graphics() }
+/// What a look does to colours, for showing it: 33 steps of blue, green and red, in bytes.
+#[tauri::command(async)]
+fn colour_table(lut: String) -> Res<tauri::ipc::Response> { grade::bytes(&lut).map(tauri::ipc::Response::new) }
 #[tauri::command(async)]
 fn downloader_version() -> Res<String> { download::version() }
 #[tauri::command(async)]
@@ -469,7 +487,7 @@ const PROJECT: u64 = 64 << 20;
 /// Subtitles and projects, where somebody chose to save them. Written beside it first, so a project that was there is never half gone.
 #[tauri::command(async)]
 fn write_text(path: PathBuf, text: String) -> Res {
-    if !matches!(proc::ext(&path).as_str(), "srt" | "decant") || !path.is_absolute() { return Err("Decant can't save this file type.".into()); }
+    if !matches!(proc::ext(&path).as_str(), "srt" | "decant" | "decant-recipe") || !path.is_absolute() { return Err("Decant can't save this file type.".into()); }
     let dir = path.parent().filter(|d| d.is_dir()).ok_or("This folder was moved or deleted.")?;
     let blocked = |e: std::io::Error| format!("Can't save to {}: {e}", dir.display());
     let mut new = tempfile::Builder::new().prefix(".decant-").tempfile_in(dir).map_err(blocked)?;
@@ -478,12 +496,27 @@ fn write_text(path: PathBuf, text: String) -> Res {
     rename::patient(|| std::fs::rename(&new, &path)).map_err(blocked)
 }
 #[tauri::command(async)]
-fn read_project(path: PathBuf) -> Res<String> {
-    const NOT: &str = "This isn't a Decant project.";
-    if proc::ext(&path) != "decant" { return Err(NOT.into()); }
-    if std::fs::metadata(&path).map_err(|_| "This file was moved or deleted.")?.len() > PROJECT { return Err(NOT.into()); }
-    String::from_utf8(std::fs::read(&path).map_err(|e| e.to_string())?).map_err(|_| NOT.into())
+fn read_project(path: PathBuf) -> Res<String> { text_of(&path, "decant", PROJECT, "This isn't a Decant project.") }
+/// Recipes somebody shared. They're a few hundred letters each.
+#[tauri::command(async)]
+fn read_recipes(path: PathBuf) -> Res<String> { text_of(&path, "decant-recipe", 256 << 10, "This isn't a Decant recipe.") }
+/// A file of Decant's own, as long as it's the right kind and no larger than it could be.
+fn text_of(path: &Path, kind: &str, most: u64, not: &str) -> Res<String> {
+    if proc::ext(path) != kind { return Err(not.into()); }
+    if std::fs::metadata(path).map_err(|_| "This file was moved or deleted.")?.len() > most { return Err(not.into()); }
+    String::from_utf8(std::fs::read(path).map_err(|e| e.to_string())?).map_err(|_| not.into())
 }
+fn packs_in(app: &AppHandle) -> Res<PathBuf> { Ok(app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("looks")) }
+#[tauri::command(async)]
+fn packs_list(app: AppHandle) -> Res<Vec<looks::Pack>> { Ok(looks::all(&packs_in(&app)?)) }
+#[tauri::command(async)]
+fn pack_peek(path: PathBuf) -> Res<looks::Pack> { looks::peek(&path) }
+#[tauri::command(async)]
+fn pack_install(app: AppHandle, id: Option<String>, path: Option<PathBuf>) -> Res<String> { looks::install(&packs_in(&app)?, id.as_deref(), path.as_deref()) }
+#[tauri::command(async)]
+fn pack_remove(app: AppHandle, id: String) -> Res { looks::remove(&packs_in(&app)?, &id) }
+#[tauri::command(async)]
+fn pack_font(app: AppHandle, id: String) -> Res<tauri::ipc::Response> { looks::font(&packs_in(&app)?, &id).map(tauri::ipc::Response::new) }
 /// How many displays there are, and whether Decant moves away from a game.
 #[tauri::command(async)]
 fn beside_games(change: Option<bool>) -> (usize, bool) { frame::beside(change) }
@@ -731,7 +764,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, picture_size, inspect, keep_from_originals, read_text_with, lan_status, lan_receive, lan_answer, lan_refuse, lan_look, lan_meet, lan_send, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folders, watch_clipboard, send_to_shown, show_send_to, recent_files, missing_tools, recipe_trouble, clip_markers,
-            check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, remote_thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
+            check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, graphics_ready, colour_table, read_recipes, packs_list, pack_peek, pack_install, pack_remove, pack_font, downloader_version, thumbnail, remote_thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
             photo_preview, remover_ready, forget_remover, addons_list, addons_place, addon_install, addon_remove, addon_verify, addons_move_dir, downloader_state, sound_wave, sound_level, sound_track, split_vocals, clean_voice, find_speech, photo_find, vocals_ready, forget_vocals, hear_words, let_go, edits_size, clear_edits, file_stamp, write_text, read_project, beside_games, hidden_details, plan_names, rename_files, sort_files, read_history, write_history, files_in, still_there, clip_library, clip_look, game_icon, recycle,
             recorder::record_sources, recorder::record_preview, recorder::stop_preview, recorder::watch_levels, recorder::recorder_status, recorder::game_rules, recorder::recording_soon, recorder::hold_keys, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::mark_moment, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_find, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split

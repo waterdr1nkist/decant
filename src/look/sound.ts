@@ -1,6 +1,6 @@
 // Plays the sounds of whichever look is worn. Off until someone switches them on.
 // Nothing on screen ever waits for a sound, and no sound is ever the only sign that something happened.
-import { settings } from '../lib/settings.svelte'
+import { pack, settings } from '../lib/settings.svelte'
 import { LOOKS, type LookId } from './looks'
 import { render, type Cue, type Rendered, type Voice } from './voice'
 
@@ -13,14 +13,23 @@ const last: Partial<Record<Cue, number>> = {}, used: Partial<Record<Cue, number>
 const made = new Map<Voice, Promise<Rendered>>()
 const rendered = (v: Voice) => { let r = made.get(v); if (!r) { made.set(v, (r = render(v))); r.catch(() => made.delete(v)) } return r }
 
+/** A style pack's own sounds, with its look's for the ones it leaves out. The same one each time, so it's only rendered once. */
+const mixed = new WeakMap<object, Voice>()
+function worn(): Voice {
+  const p = pack(), base = LOOKS[settings.look].voice
+  if (!p || !Object.keys(p.voice).length) return base
+  let v = mixed.get(p.voice)
+  if (!v) mixed.set(p.voice, (v = { ...base, ...p.voice }))
+  return v
+}
 let ready: { voice: Voice; r: Rendered } | null = null
 /** Makes the sounds of the look that's worn, if they're going to be needed. Called whenever either changes. */
 export async function tune() {
-  const voice = LOOKS[settings.look].voice
+  const voice = worn()
   if (!settings.sounds) { ready = null; return }
   if (ready?.voice === voice) return
   const r = await rendered(voice).catch(() => null)
-  if (r && settings.sounds && LOOKS[settings.look].voice === voice) ready = { voice, r }
+  if (r && settings.sounds && worn() === voice) ready = { voice, r }
 }
 /** Opens the sound card a little before it's needed, and lets it go again after a while. */
 function wake() {
@@ -58,11 +67,11 @@ export function sound(cue: Cue, pitch = 1) {
 /** A clip was saved. It has a switch of its own, since in a game it may be the only thing that gets through. */
 export async function captured() {
   if (!settings.clipSound || !settings.volume) return
-  emit(await rendered(LOOKS[settings.look].voice), 'clip')
+  emit(await rendered(worn()), 'clip')
 }
-/** For Settings: a taste of a look's sounds. */
-export async function audition(id: LookId) {
-  const r = await rendered(LOOKS[id].voice)
+/** For Settings: a taste of a look's sounds, or of what's in use. */
+export async function audition(id?: LookId) {
+  const r = await rendered(id ? LOOKS[id].voice : worn())
   ;([['press', 0], ['release', 110], ['type', 260], ['type', 345], ['type', 455], ['done', 640]] as const).forEach(([c, t]) => setTimeout(() => emit(r, c), t))
 }
 /** No sounds while this is held, for recordings that would catch them. Gives back the way to let go. */

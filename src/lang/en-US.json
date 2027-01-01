@@ -36,5 +36,11 @@
  "Organise": "Organize",
  "Headings such as Edit and Organise only show in the sidebar while each group is kept together.": "Headings such as Edit and Organize only show in the sidebar while each group is kept together.",
  "After each new recording, the oldest ones past this go to the Recycle Bin. Favourites stay and don't count.": "After each new recording, the oldest ones past this go to the Recycle Bin. Favorites stay and don't count.",
- "Finds the subject of a photo, so you can blur, recolour or clear what's behind it.": "Finds the subject of a photo, so you can blur, recolor or clear what's behind it."
+ "Finds the subject of a photo, so you can blur, recolour or clear what's behind it.": "Finds the subject of a photo, so you can blur, recolor or clear what's behind it.",
+ "Gives the whole video other colours.": "Gives the whole video other colors.",
+ "{} has its own page colours, so a theme changes little besides the app icon.": "{} has its own page colors, so a theme changes little besides the app icon.",
+ "Big letters. The word that's spoken grows and changes colour.": "Big letters. The word that's spoken grows and changes color.",
+ "Bold letters on a dark box. The word that's spoken changes colour.": "Bold letters on a dark box. The word that's spoken changes color.",
+ "The LUT this video uses was moved or deleted. Choose it again under Colour.": "The LUT this video uses was moved or deleted. Choose it again under Color.",
+ "The font in this style needs its licence beside it, and only the SIL Open Font License will do.": "The font in this style needs its license beside it, and only the SIL Open Font License will do."
 }

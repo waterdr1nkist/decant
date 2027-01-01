@@ -3,10 +3,12 @@ import { fonts } from '../look/fonts'
 import { LOOKS, type LookId } from '../look/looks'
 import { fit, hex } from '../look/colour'
 import type { Paint } from '../look/logo'
+import { LETTERS } from '../look/pack'
 import { palette, WORN, type Palette, type Tone } from '../look/palette'
 import { BLENDS, COLOURED, FOR_OLED, QUIET, RETIRED, THEMES, type ThemeId } from '../look/themes'
 import { TILE_IDS, type TileId } from '../look/tiles'
-import type { Capture, Cut, Rule } from './api'
+import { worn as dressed } from '../look/worn.svelte'
+import type { Capture, Cut, How, Rule } from './api'
 import { CAPTURE, ordered, TOOLS, type Tool } from './order'
 import { fromOne, rulesFrom, type WatchRule } from './rules'
 import { recipesFrom, type Recipe } from './steps'
@@ -59,6 +61,8 @@ const defaults = {
   met: false,
   /** What the app is made of: materials, icons, jars, sounds and movement. See src/look/looks.ts. */
   look: 'glass' as LookId,
+  /** A style pack on top of it, by its id: see src/look/pack.ts. `look` is then the one it's based on, so an older Decant still has something to wear. */
+  pack: null as string | null,
   sounds: false,
   /** With sound effects on, keys make a sound too. */
   typing: true,
@@ -102,7 +106,7 @@ const defaults = {
     preset('Discord clip', { mb: 20 }), preset('WhatsApp', { mb: 64 }), preset('Email', { mb: 18 }),
     preset('Website photo', { mode: 'quality', quality: 60, maxHeight: 1080 }),
   ],
-  photo: { longest: 0, marked: false, mark: { text: '', place: 'br', size: 5, strength: 70 }, back: 'keep' as 'keep' | 'clear' | 'colour' | 'blur', detail: 'standard' as Cut, colour: '#ffffff', target: 'same' },
+  photo: { longest: 0, /** How many times larger than it was, instead of `longest`. */ larger: 0, how: 'ai' as How, marked: false, mark: { text: '', place: 'br', size: 5, strength: 70 }, back: 'keep' as 'keep' | 'clear' | 'colour' | 'blur', detail: 'standard' as Cut, colour: '#ffffff', target: 'same' },
   sound: { fadeIn: 0, fadeOut: 0, even: false, target: 'mp3' },
   rename: { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0, lowerExt: false } as Rule,
   record: {
@@ -188,6 +192,8 @@ function load(): Settings {
     if (!['', 'ai', 'basic'].includes(s.cleaner)) s.cleaner = ''
     if (!(s.cleanStrength >= 10 && s.cleanStrength <= 100)) s.cleanStrength = 80
     if (!['standard', 'high'].includes(s.photo.detail)) s.photo.detail = 'standard'
+    if (![0, 2, 4].includes(s.photo.larger)) s.photo.larger = 0
+    if (!['ai', 'basic'].includes(s.photo.how)) s.photo.how = 'ai'
     if (!['windows', 'offline'].includes(s.reader)) s.reader = 'windows'
     s.clipVolume = Math.max(0, Math.min(1, s.clipVolume))
     if (typeof s.pour !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.pour)) s.pour = null
@@ -213,6 +219,7 @@ function load(): Settings {
     s.projects = s.projects.filter((p) => p && typeof p.path === 'string' && Number.isFinite(p.at))
     s.rev = Math.max(s.rev, 4)
     if (!Object.hasOwn(LOOKS, s.look)) s.look = 'glass'
+    if (typeof s.pack !== 'string' || !/^[a-z0-9][a-z0-9-]{1,31}$/.test(s.pack)) s.pack = null
     if (Object.hasOwn(RETIRED, s.glass)) { const gone = RETIRED[s.glass]; s.glass = gone.theme as Glass; s.pour ??= gone.accent ?? null }
     if (!GLASSES.includes(s.glass)) s.glass = 'clear'
     if (!TILE_IDS.includes(s.icon)) s.icon = 'theme'
@@ -227,8 +234,8 @@ export const settings = $state<Settings>(load())
 export const save = () => localStorage.setItem(KEY, JSON.stringify(settings))
 
 export function resetLook() {
-  const { look, mode, contrast, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews } = structuredClone(defaults)
-  Object.assign(settings, { look, mode, contrast, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews })
+  const { look, pack, mode, contrast, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews } = structuredClone(defaults)
+  Object.assign(settings, { look, pack, mode, contrast, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews })
 }
 
 /** What "Fit for Discord" means: the person's own Discord preset, if they've kept one. */
@@ -253,15 +260,19 @@ export function look(id: ThemeId) {
   const [h, h2, c] = THEMES[id].frame
   return { id, name: THEME_NAMES[id], h, h2, c: c / 0.066, pour: palette(THEMES[id], tone()).pour }
 }
+/** The style pack in use, if there is one and it could be read. */
+export const pack = () => (dressed.pack && dressed.pack.id === settings.pack && dressed.pack.base === settings.look ? dressed.pack : null)
+/** The colour somebody picked, or the one their style pack comes with. Otherwise it's the theme's. */
+const accent = () => settings.pour ?? pack()?.pour ?? null
 const worn = (): ThemeId => (settings.mode === 'oled' && settings.oled) || settings.glass
-export const theme = () => look(worn())
+export const theme = () => { const t = look(worn()), own = pack()?.pour; return own ? { ...t, pour: palette(THEMES[worn()], tone(), { accent: own }).pour } : t }
 /** Every colour in use. Text and edges in it can always be seen, whatever the theme or accent. */
-const dyed = (t: Tone) => palette(THEMES[worn()], t, { frame: 'deep', accent: settings.pour, more })
+const dyed = (t: Tone) => palette(THEMES[worn()], t, { frame: 'deep', accent: accent(), own: pack()?.colours[t], more })
 const colours = $derived(dyed(tone()))
 export const pourColour = () => colours.pour
 /** The app icon in the theme's colours. It's drawn as for a dark room even in Light: the taskbar isn't the page. */
 export function paint(): Paint {
-  const t = THEMES[worn()], [h, h2, c] = t.frame, p = palette(t, 'dark', { accent: settings.pour })
+  const t = THEMES[worn()], [h, h2, c] = t.frame, p = palette(t, 'dark', { accent: accent() })
   return { tile: hex(fit([0.27, c * 0.95, h])), tile2: hex(fit([0.43, c * 1.3, h2])), glass: hex(fit([0.94, Math.min(0.03, c * 0.3), h])), pale: p['pour-pale'], pour: p.pour, deep: p['pour-deep'] }
 }
 /** What a mode looks like: its page, a card on it, and an edge. */
@@ -291,6 +302,17 @@ export function applyLook(systemSolid: boolean, systemStill: boolean, slow: bool
   wear(tone(), colours)
   root.dataset.look = settings.look
   void fonts(settings.look)
+  // What a pack brings goes on the page itself, and comes off again with it. Every value here was put together by pack.ts.
+  const p = pack(), own = p?.font ? `'Decant ${p.id}', ` : '', letters = p?.letters ?? (own ? 'sans' : null)
+  if (letters === 'serif') void fonts('paper')
+  const extras = {
+    '--display': letters && own + LETTERS[letters], '--ui': letters && (p?.font === 'titles' ? (p.letters ? LETTERS[p.letters] : null) : own + LETTERS[letters]),
+    '--spring': p?.motion.spring, '--settle': p?.motion.settle,
+    // Its bars and boxes are the colour of its panels, which its words were checked on.
+    ...Object.fromEntries(['--lg', '--lg-thick'].map((k) => [k, p?.colours[tone()]?.surface && 'var(--surface)'])),
+  }
+  for (const [k, v] of Object.entries(extras)) if (v) root.style.setProperty(k, v); else root.style.removeProperty(k)
+  if (p?.page) root.dataset.page = p.page; else delete root.dataset.page
   root.toggleAttribute('data-still', systemStill || !settings.motion)
   const lite = settings.lite === 'on' || (settings.lite === 'auto' && slow)
   root.toggleAttribute('data-lite', lite)

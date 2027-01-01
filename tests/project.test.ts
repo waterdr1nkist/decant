@@ -39,3 +39,16 @@ test('files that moved are found in their new place everywhere', () => {
   assert.equal(p.names[to], 'talk é.mp4')
   assert.deepEqual(files(project()), [A, B])
 })
+test('speed, captions, colours, frames and size are kept, and a project from before there were any is the same as ever', () => {
+  const p = project()
+  Object.assign(p.data.clips[0], { speed: 0.25, smooth: true })
+  Object.assign(p.data, { style: { look: 'pop', place: 'top', size: 1.2, colour: '#00ff00' }, lut: 'C:\\LUTs\\a, b.cube', double: 'ai', enlarge: { times: 2, how: 'basic' } })
+  assert.deepEqual(read(write(p)), p)
+  for (const k of ['style', 'lut', 'double', 'enlarge']) assert.equal(k in (read(write(project())) as Project).data, false, k)
+})
+test('a finish that makes no sense is left out and the edit still opens, but a speed has to be one there is', () => {
+  const q = JSON.parse(write(project()))
+  Object.assign(q.data, { style: { look: 'x' }, lut: 'http://x/a.cube', double: 'yes', enlarge: { times: 9, how: 'ai' } })
+  assert.deepEqual(read(JSON.stringify(q)), project())
+  for (const speed of [0, -1, 3, 'fast', null]) { const b = JSON.parse(write(project())); b.data.clips[0].speed = speed; assert.equal(read(JSON.stringify(b)), null, String(speed)) }
+})

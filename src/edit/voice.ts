@@ -1,5 +1,5 @@
 // Where somebody speaks, and what's between. Apart from the page so it can be tested.
-import type { Range } from './cuts'
+import { pace, span, type Range } from './cuts.ts'
 
 /** A stretch somebody speaks in, in seconds into the file. */
 export type Span = { from: number; to: number }
@@ -10,22 +10,22 @@ const BREATH = 0.2
  * Everything longer than `longer` in which nobody speaks, in the time of the edit: before, between and after. A stretch of a file in which nobody
  * speaks at all stays as it is, because it's there for something else, and so does one that wasn't listened to. A file that was only split runs on.
  */
-export function deadAir(clips: { start: number; end: number; speech: readonly Span[] | null | undefined }[], longer = 0.8): Range[] {
+export function deadAir(clips: { start: number; end: number; speed?: number; speech: readonly Span[] | null | undefined }[], longer = 0.8): Range[] {
   const out: Range[] = []
   let at = 0
   const runs = clips.reduce<typeof clips>((all, c) => {
     const last = all.at(-1)
-    if (last && c.speech && last.speech === c.speech && Math.abs(last.end - c.start) < 1e-3) all[all.length - 1] = { ...last, end: c.end }; else all.push(c)
+    if (last && c.speech && last.speech === c.speech && pace(last) === pace(c) && Math.abs(last.end - c.start) < 1e-3) all[all.length - 1] = { ...last, end: c.end }; else all.push(c)
     return all
   }, [])
   for (const c of runs) {
-    const said = (c.speech ?? []).filter((s) => s.to > c.start && s.from < c.end).sort((a, b) => a.from - b.from)
+    const k = pace(c), said = (c.speech ?? []).filter((s) => s.to > c.start && s.from < c.end).sort((a, b) => a.from - b.from)
     // `from` and `to` are where the quiet begins and ends. Nobody breathes in before the clip starts, or after it's over.
-    const gap = (from: number, to: number, first: boolean, last: boolean) => { if (to - from > longer + 1e-6) out.push([at + from - c.start + (first ? 0 : BREATH), at + to - c.start - (last ? 0 : BREATH)]) }
+    const gap = (from: number, to: number, first: boolean, last: boolean) => { if ((to - from) / k > longer + 1e-6) out.push([at + (from - c.start) / k + (first ? 0 : BREATH), at + (to - c.start) / k - (last ? 0 : BREATH)]) }
     let end = c.start
     said.forEach((s, i) => { gap(end, s.from, !i, false); end = Math.max(end, s.to) })
     if (said.length) gap(end, c.end, false, true)
-    at += c.end - c.start
+    at += span(c)
   }
   return out
 }

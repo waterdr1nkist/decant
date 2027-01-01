@@ -1,11 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { LOOKS, type LookId } from '../look/looks'
-  import { settings } from './settings.svelte'
+  import type { Pack } from '../look/pack'
+  import { pack, settings } from './settings.svelte'
   // A file as a small glass jar. The liquid level is the job's real progress.
   // It's drawn in layers: glass, a far wave, the near wave with its shading, bubbles, then light on the glass.
   // When the job finishes, the last of it pours in, splashes, and a lid drops on.
-  let { label = '', level = 0, state: mood = 'ready', size = 46, look }: { label?: string; level?: number; state?: string; size?: number; /** Only for previews. */ look?: LookId } = $props()
+  let { label = '', level = 0, state: mood = 'ready', size = 46, look, vessel: own }: { label?: string; level?: number; state?: string; size?: number; /** Only for previews. */ look?: LookId; vessel?: Pack['vessel'] } = $props()
   const uid = $props.id()
   // Only a job that finishes while you're looking gets the pour. One that was already done just has its lid on.
   let before = untrack(() => mood)
@@ -17,7 +18,7 @@
   })
   /** Where each drop of the splash is thrown, and how high. */
   const DROPS = [[-9, -11], [-4, -17], [5, -15], [10, -9]]
-  const vessel = $derived(LOOKS[look ?? settings.look].vessel)
+  const vessel = $derived(own ?? (look ? null : pack()?.vessel) ?? LOOKS[look ?? settings.look].vessel)
   const GLASS = $derived(vessel.d)
   const TOP = $derived({ wave: 'M-40 2q5-3 10 0t10 0 10 0 10 0 10 0 10 0 10 0 10 0 10 0 10 0 10 0', flat: 'M-40 0h120', step: 'M-40 1h5v-2h10v2h10v-2h10v2h10v-2h10v2h10v-2h10v2h10v-2h10v2h5' }[vessel.surface])
   const WAVE = $derived(`${TOP}v60H-40z`)

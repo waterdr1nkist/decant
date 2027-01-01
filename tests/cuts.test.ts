@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { merge, pauses, slice, srt, type Range } from '../src/edit/cuts.ts'
+import { merge, pauses, slice, span, srt, type Range } from '../src/edit/cuts.ts'
 
 const clip = (id: number, start: number, end: number) => ({ id, path: `${id}.mp4`, start, end })
 const word = (from: number, to: number, text = 'word') => ({ from, to, text })
@@ -46,4 +46,14 @@ test('a pause across a split is still a pause, but not one between two files', (
   assert.deepEqual(pauses([{ start: 0, end: 3, words }, { start: 3, end: 6, words }]), pauses([{ start: 0, end: 6, words }]))
   assert.equal(pauses([{ start: 0, end: 3, words }, { start: 3, end: 6, words: [...words] }]).length, 0)
   assert.equal(pauses([{ start: 0, end: 3, words }, { start: 4, end: 6, words }]).length, 0)
+})
+test('a slow clip is on for longer, and a cut takes out the right part of its file', () => {
+  const slow = { ...clip(1, 10, 20), speed: 0.5 }, fast = { ...clip(2, 0, 10), speed: 2 }
+  assert.deepEqual([span(slow), span(fast), span(clip(3, 1, 3))], [20, 5, 2])
+  assert.deepEqual(cut([slow, fast], [[4, 8], [21, 22]]), [{ ...slow, end: 12 }, { ...slow, id: 100, start: 14 }, { ...fast, end: 2 }, { ...fast, id: 101, start: 4 }])
+})
+test('quiet is as long as it lasts on screen', () => {
+  const words = [word(0, 1), word(2, 3)]
+  assert.deepEqual(pauses([{ start: 0, end: 4, words }]), [], 'one second isn’t enough')
+  assert.deepEqual(pauses([{ start: 0, end: 4, speed: 0.5, words }]), [[2.2, 3.8]], 'but at half speed it’s two')
 })

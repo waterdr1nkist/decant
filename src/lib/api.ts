@@ -1,22 +1,27 @@
 import { local } from '../lang/index.svelte'
 import { invoke } from '@tauri-apps/api/core'
+import type { Raw } from '../look/pack'
 
 export type Kind = 'image' | 'audio' | 'video' | 'sheet' | 'subtitle' | 'document' | 'slides' | 'pdf'
 export type FileInfo = { path: string; name: string; size: number; kind: Kind | null; targets: string[]; problem: string | null }
 export type Work =
-  | { kind: 'convert'; src: string; target: string; quality: number; model: string }
+  | { kind: 'convert'; src: string; target: string; quality: number; model: string; /** Videos can be made larger on the way. */ enlarge?: Enlarge | null }
   | { kind: 'compress'; src: string; options: { targetMb: number | null; quality: number; hevc: boolean; maxHeight: number | null; gpu: boolean } }
   | { kind: 'download'; options: { url: string; audio: string | null; maxHeight: number | null; subtitles: boolean; /** From and to. null is the end of the video. */ part: [number, number | null] | null } }
   | { kind: 'album'; srcs: string[] }
-  | { kind: 'clip'; cut: { src: string; start: number; end: number; /** The audio tracks that stay. null keeps them all. */ tracks: number[] | null; gpu: boolean; fast: boolean }; fit: Extract<Work, { kind: 'compress' }>['options'] | null }
+  | { kind: 'clip'; cut: { src: string; start: number; end: number; /** The audio tracks that stay. null keeps them all. */ tracks: number[] | null; gpu: boolean; fast: boolean; /** In slow motion. */ slow?: { speed: number; how: How } | null }; fit: Extract<Work, { kind: 'compress' }>['options'] | null }
   | { kind: 'edit'; fit: Extract<Work, { kind: 'compress' }>['options'] | null; edit: { from: string;
-      clips: { src: string; start: number; end: number; crop: Area | null }[]
-      rows: { duck: boolean; pieces: { src: string; track: number; start: number; end: number; at: number; gain: number }[] }[]
+      clips: { src: string; start: number; end: number; crop: Area | null; speed: number; smooth: boolean }[]
+      rows: { duck: boolean; pieces: { src: string; track: number; start: number; end: number; at: number; gain: number; speed: number }[] }[]
+      style: { look: string; place: string; size: number; colour: string | null }; lut: string | null; double: How | null; enlarge: Enlarge | null
       length: number; fadeIn: number; fadeOut: number; even: boolean; captions: Word[][]; target: string; name: string; gpu: boolean; fast: boolean } }
   | { kind: 'photo'; src: string; edit: PhotoEdit }
   | { kind: 'clean'; src: string }
   | { kind: 'recipe'; src: string; name: string; steps: Step[] }
   | { kind: 'update' }
+/** Done by an add-on, or the basic way. */
+export type How = 'ai' | 'basic'
+export type Enlarge = { times: 2 | 4; how: How }
 /** One step of a recipe, with everything it needs. */
 export type Step = { do: 'convert'; target: string; quality: number; model: string } | { do: 'compress'; options: Extract<Work, { kind: 'compress' }>['options'] } | { do: 'clean' }
 /** What new files take over from the old ones. Jobs made before this was kept with them go by the settings. */
@@ -24,7 +29,7 @@ export type Keep = { photoInfo?: 'all' | 'noPlace' | 'none'; keepDates?: boolean
 export type Mark = { text: string; place: string; size: number; strength: number }
 /** How closely a photo's subject is cut out. The closer one is an add-on of its own. */
 export type Cut = 'standard' | 'high'
-export type PhotoEdit = { flip: boolean; turn: number; crop: Area | null; longest: number | null; mark: Mark | null; back: string | null; detail: Cut; target: string; quality: number
+export type PhotoEdit = { flip: boolean; turn: number; crop: Area | null; longest: number | null; /** Larger than it is, instead of `longest`. */ enlarge: Enlarge | null; mark: Mark | null; back: string | null; detail: Cut; target: string; quality: number
   /** In steps of a camera, and two from -100 to 100. */
   exposure: number; brightness: number; contrast: number; hide: Stroke[] }
 /** One go with the privacy brush. Places are fractions of the photo as it came, and `size` of its shorter side. */
@@ -138,6 +143,16 @@ export const api = {
     /** null goes back to Decant's own folder. Progress comes as "addons-move". `left` is how many old files are still in use. */
     move: (newDir: string | null) => invoke<{ dir: string; left: number }>('addons_move_dir', { newDir }),
   },
+  /** Style packs: see src/look/pack.ts, which reads what these give. */
+  packs: {
+    list: () => invoke<Raw[]>('packs_list'),
+    /** What's in a file somebody chose. Nothing is kept yet. */
+    peek: (path: string) => invoke<Raw>('pack_peek', { path }),
+    /** One of Decant's own by its id, or a file. Gives its id. */
+    install: (what: { id: string } | { path: string }) => invoke<string>('pack_install', what),
+    remove: (id: string) => invoke('pack_remove', { id }),
+    font: (id: string) => invoke<ArrayBuffer>('pack_font', { id }),
+  },
   /** Tells of new files in any of these, as 'watched-file' events with the folder's id. */
   watchFolders: (places: { id: string; dir: string }[]) => invoke('watch_folders', { places }),
   /** What's wrong with doing these steps to a file, or null. */
@@ -202,7 +217,12 @@ export const api = {
   clearEdits: () => invoke<number>('clear_edits'),
   /** When a file last changed, and how large it is. null if it's gone. */
   fileStamp: (path: string) => invoke<[number, number] | null>('file_stamp', { path }),
-  /** Saves subtitles or a project. */
+  /** Whether there's a graphics card the AI add-ons can draw with. */
+  graphicsReady: () => invoke<boolean>('graphics_ready'),
+  /** A look for the colours, as 33 × 33 × 33 colours of three bytes. Red goes by quickest. */
+  colourTable: (lut: string) => invoke<ArrayBuffer>('colour_table', { lut }),
+  readRecipes: (path: string) => invoke<string>('read_recipes', { path }),
+  /** Saves subtitles, recipes or a project. */
   writeText: (path: string, text: string) => invoke('write_text', { path, text }),
   readProject: (path: string) => invoke<string>('read_project', { path }),
   besideGames: (change: boolean | null = null) => invoke<[number, boolean]>('beside_games', { change }),

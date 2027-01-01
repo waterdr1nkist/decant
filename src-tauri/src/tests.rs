@@ -23,7 +23,7 @@ fn clip(d: &Path, name: &str, size: &str, seconds: u32) -> PathBuf {
 }
 fn convert(src: &Path, target: &str) -> Result<Done, String> {
     let out = src.parent().unwrap().join("out");
-    work(&Work::Convert { src: src.into(), target: target.into(), quality: 85, model: "fast".into() }, Some(&out), &Ctx::silent())
+    work(&Work::Convert { src: src.into(), target: target.into(), quality: 85, model: "fast".into(), enlarge: None }, Some(&out), &Ctx::silent())
 }
 fn one(src: &Path, target: &str) -> PathBuf {
     let d = convert(src, target).unwrap_or_else(|e| panic!("{} -> {target}: {e}", src.display()));
@@ -199,7 +199,7 @@ fn cancelling_stops_quickly_and_cleans_up() {
     let cancel = Arc::new(AtomicBool::new(false));
     let ctx = Ctx::new(cancel.clone(), |_, _| {});
     let out = d.path().join("out");
-    let job = std::thread::spawn({ let (src, out) = (src.clone(), out.clone()); move || work(&Work::Convert { src, target: "webm".into(), quality: 80, model: String::new() }, Some(&out), &ctx) });
+    let job = std::thread::spawn({ let (src, out) = (src.clone(), out.clone()); move || work(&Work::Convert { src, target: "webm".into(), quality: 80, model: String::new(), enlarge: None }, Some(&out), &ctx) });
     std::thread::sleep(Duration::from_millis(1200));
     cancel.store(true, Ordering::Relaxed);
     let t = Instant::now();
@@ -628,16 +628,16 @@ fn photos_combine_into_one_pdf_in_order() {
 
 // ---- video editing
 
-fn cutting(src: &Path, start: f64, end: f64, crop: Option<Area>) -> edit::Part { edit::Part { src: src.into(), start, end, crop } }
+fn cutting(src: &Path, start: f64, end: f64, crop: Option<Area>) -> edit::Part { edit::Part { src: src.into(), start, end, crop, speed: 1.0, smooth: false } }
 /// An edit the way the page sends one: the clips back to back, each with its own sound underneath.
 fn editing(clips: Vec<edit::Part>, gpu: bool, fast: bool) -> edit::Edit {
     let mut at = 0.0;
     let mut pieces = vec![];
     for c in &clips {
-        if !media::probe(&c.src).unwrap().audio.is_empty() { pieces.push(edit::Piece { src: c.src.clone(), track: 0, start: c.start, end: c.end, at, gain: 0.0 }); }
+        if !media::probe(&c.src).unwrap().audio.is_empty() { pieces.push(edit::Piece { src: c.src.clone(), track: 0, start: c.start, end: c.end, at, gain: 0.0, speed: 1.0 }); }
         at += c.end - c.start;
     }
-    edit::Edit { from: None, clips, rows: vec![edit::Row { duck: false, pieces }], length: at, fade_in: 0.0, fade_out: 0.0, even: false, captions: vec![], target: "mp4".into(), name: "made".into(), gpu, fast }
+    edit::Edit { from: None, clips, rows: vec![edit::Row { duck: false, pieces }], length: at, fade_in: 0.0, fade_out: 0.0, even: false, captions: vec![], target: "mp4".into(), name: "made".into(), gpu, fast, style: Default::default(), lut: None, double: None, enlarge: None }
 }
 fn edited(edit: edit::Edit) -> Res<Done> { work(&Work::Edit { edit: Box::new(edit), fit: None }, None, &Ctx::silent()) }
 
@@ -1234,9 +1234,9 @@ fn loud(p: &Path, track: usize, from: f64, to: f64) -> i32 {
     let i = |t: f64| ((t / long * w.len() as f64) as usize).min(w.len() - 1);
     w[i(from)..=i(to)].iter().copied().max().unwrap().into()
 }
-fn piece(src: &Path, track: usize, start: f64, end: f64, at: f64, gain: f64) -> edit::Piece { edit::Piece { src: src.into(), track, start, end, at, gain } }
+fn piece(src: &Path, track: usize, start: f64, end: f64, at: f64, gain: f64) -> edit::Piece { edit::Piece { src: src.into(), track, start, end, at, gain, speed: 1.0 } }
 fn sounding(rows: Vec<edit::Row>, length: f64, target: &str) -> edit::Edit {
-    edit::Edit { from: None, clips: vec![], rows, length, fade_in: 0.0, fade_out: 0.0, even: false, captions: vec![], target: target.into(), name: "made".into(), gpu: false, fast: false }
+    edit::Edit { from: None, clips: vec![], rows, length, fade_in: 0.0, fade_out: 0.0, even: false, captions: vec![], target: target.into(), name: "made".into(), gpu: false, fast: false, style: Default::default(), lut: None, double: None, enlarge: None }
 }
 
 #[test]
@@ -1343,7 +1343,7 @@ fn a_song_loses_its_vocals_and_mono_says_why_not() {
     assert!(loud(&right, 0, 1.0, 3.0) < 90 && loud(&out, 0, 1.0, 3.0) > 110, "{} {}", loud(&right, 0, 1.0, 3.0), loud(&out, 0, 1.0, 3.0));
     assert!(edit::vocals(&mono, 0, false, false, &Ctx::silent()).unwrap_err().contains("mono"));
     // It's saved beside the song, not beside Decant's own copy of it without vocals.
-    let row = edit::Row { duck: false, pieces: vec![edit::Piece { src: out, track: 0, start: 0.0, end: 4.0, at: 0.0, gain: 0.0 }] };
+    let row = edit::Row { duck: false, pieces: vec![edit::Piece { src: out, track: 0, start: 0.0, end: 4.0, at: 0.0, gain: 0.0, speed: 1.0 }] };
     edited(edit::Edit { from: Some(song), ..sounding(vec![row], 4.0, "mp3") }).unwrap();
     assert!(d.path().join("made.mp3").exists());
 }
@@ -1449,7 +1449,7 @@ fn photos_keep_their_notes_but_not_the_private_parts() {
     let src = d.path().join("shot.jpg");
     images::write(&img, &images::About { icc: None, exif: Some(old) }, "jpg", 90, &src, &st, &Ctx::silent()).unwrap();
     for target in ["png", "webp", "jpg"] {
-        let made = work(&Work::Convert { src: src.clone(), target: target.into(), quality: 80, model: String::new() }, Some(&d.path().join(target)), &Ctx::silent());
+        let made = work(&Work::Convert { src: src.clone(), target: target.into(), quality: 80, model: String::new(), enlarge: None }, Some(&d.path().join(target)), &Ctx::silent());
         // JPG to JPG isn't offered, so that one is compressed instead.
         let made = made.or_else(|_| work(&Work::Photo { src: src.clone(), edit: photos::Edit { target: "same".into(), quality: 80, ..Default::default() } }, Some(&d.path().join(target)), &Ctx::silent())).unwrap();
         let found = clean::find(&made.outputs[0]).unwrap();
@@ -1593,11 +1593,11 @@ fn albums_keep_their_cover() {
     ffmpeg("-f lavfi -i sine=440:d=1 -f lavfi -i color=red:s=64x64:d=0.1 -map 0 -map 1 -frames:v 1 -c:v mjpeg -disposition:v attached_pic -metadata title=Song", &src);
     assert!(media::probe(&src).unwrap().cover);
     for target in ["mp3", "m4a"] {
-        let r = work(&Work::Convert { src: src.clone(), target: target.into(), quality: 80, model: String::new() }, None, &Ctx::silent()).unwrap();
+        let r = work(&Work::Convert { src: src.clone(), target: target.into(), quality: 80, model: String::new(), enlarge: None }, None, &Ctx::silent()).unwrap();
         let i = media::probe(&r.outputs[0]).unwrap();
         assert!(i.cover && i.video.is_empty(), "{target}: {i:?}");
     }
-    let r = work(&Work::Convert { src, target: "wav".into(), quality: 80, model: String::new() }, None, &Ctx::silent()).unwrap();
+    let r = work(&Work::Convert { src, target: "wav".into(), quality: 80, model: String::new(), enlarge: None }, None, &Ctx::silent()).unwrap();
     assert!(!media::probe(&r.outputs[0]).unwrap().cover);
 }
 
@@ -1708,7 +1708,7 @@ fn clips_are_cut_quickly_and_keep_their_tracks() {
     assert_eq!(all.len(), 1);
     assert_eq!((&*all[0].title, all[0].taken.as_deref(), &*all[0].rest), ("My Game", Some("2027-01-01T18:22:11"), ""));
     let cut = |start, end, tracks: Option<Vec<usize>>| {
-        let out = work(&Work::Clip { cut: clips::Cut { src: src.clone(), start, end, tracks, gpu: false, fast: false }, fit: None }, None, &Ctx::silent()).unwrap().outputs[0].clone();
+        let out = work(&Work::Clip { cut: clips::Cut { src: src.clone(), start, end, tracks, gpu: false, fast: false, slow: None }, fit: None }, None, &Ctx::silent()).unwrap().outputs[0].clone();
         let i = media::probe(&out).unwrap();
         (out, i)
     };
@@ -1737,4 +1737,146 @@ fn clips_are_cut_quickly_and_keep_their_tracks() {
     let (about, picture) = clips::look(&src).unwrap();
     assert!(picture.len() > 1000 && (about.duration - 6.0).abs() < 0.2 && about.tracks.len() == 3, "{about:?}");
     no_leftovers(d.path());
+}
+
+// ---- looks for captions and colours, slow motion and larger pictures, without any add-on
+
+/// How high the loudest note is, by how often the sound crosses zero.
+fn pitch(p: &Path) -> f64 {
+    let o = quiet(tool("ffmpeg.exe")).args(["-v", "error", "-ss", "0.5", "-t", "1", "-i"]).arg(p).args("-ac 1 -ar 48000 -f s16le -".split(' ')).output().unwrap().stdout;
+    let s: Vec<i16> = o.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    s.windows(2).filter(|w| (w[0] < 0) != (w[1] < 0)).count() as f64 / 2.0 / (s.len() as f64 / 48_000.0)
+}
+
+#[test]
+fn a_slow_clip_lasts_longer_and_sounds_as_high() {
+    let d = dir();
+    let a = clip(d.path(), "a.mp4", "320x180", 4);
+    let mut e = editing(vec![cutting(&a, 1.0, 2.0, None), cutting(&a, 3.0, 4.0, None)], false, false);
+    // The first at half the speed, then the second at twice.
+    (e.clips[0].speed, e.clips[1].speed) = (0.5, 2.0);
+    (e.rows[0].pieces[0].speed, e.rows[0].pieces[1].speed, e.rows[0].pieces[1].at) = (0.5, 2.0, 2.0);
+    e.length = 2.5;
+    e.double = Some(edit::How::Basic);
+    let out = edited(e).unwrap().outputs[0].clone();
+    let i = media::probe(&out).unwrap();
+    assert!((i.duration - 2.5).abs() < 0.1 && (i.fps - 60.0).abs() < 0.1, "{i:?}");
+    assert!((pitch(&out) - 440.0).abs() < 12.0, "{}", pitch(&out));
+    // Half a second into the slow part is a quarter of a second into the file, and the second part starts where the first ends.
+    let near = |t: f64, from: f64| {
+        let pic = |p: &Path, t| image::load_from_memory(&video::frame(p, t).unwrap()).unwrap().to_rgb8();
+        let (x, y) = (pic(&out, t), pic(&a, from));
+        x.as_raw().iter().zip(y.as_raw()).map(|(a, b)| u64::from(a.abs_diff(*b))).sum::<u64>() as f64 / x.as_raw().len() as f64
+    };
+    assert!(near(0.51, 1.25) < near(0.51, 1.5) && near(2.26, 3.5) < near(2.26, 3.25), "{} {} {} {}", near(0.51, 1.25), near(0.51, 1.5), near(2.26, 3.5), near(2.26, 3.25));
+}
+
+#[test]
+fn colours_and_size_change_without_an_add_on() {
+    let d = dir();
+    let src = d.path().join("grey.mp4");
+    ffmpeg("-f lavfi -i color=0x999999:s=320x180:r=25:d=1 -pix_fmt yuv420p", &src);
+    let own = d.path().join("it's [mine], 100%.cube");
+    // Turns everything green.
+    std::fs::write(&own, format!("LUT_3D_SIZE 2\n{}", "0 1 0\n".repeat(8))).unwrap();
+    let go = |lut: Option<&str>, enlarge| {
+        let out = edited(edit::Edit { lut: lut.map(Into::into), enlarge, ..editing(vec![cutting(&src, 0.0, 1.0, None)], false, false) }).unwrap().outputs[0].clone();
+        (media::probe(&out).unwrap(), image::load_from_memory(&video::frame(&out, 0.5).unwrap()).unwrap().to_rgb8().get_pixel(100, 90).0)
+    };
+    let (i, was) = go(None, None);
+    assert_eq!((i.width, i.height), (320, 180));
+    let (_, warm) = go(Some("warm"), None);
+    assert!(was[0].abs_diff(was[2]) < 4 && warm[0] > warm[2] + 6, "{was:?} {warm:?}");
+    let (i, green) = go(own.to_str(), Some(edit::Enlarge { times: 4, how: edit::How::Basic }));
+    assert!((i.width, i.height) == (1280, 720) && green[1] > 200 && green[0] < 60, "{i:?} {green:?}");
+    assert!(edited(edit::Edit { lut: Some(r"C:\nowhere\x.cube".into()), ..editing(vec![cutting(&src, 0.0, 1.0, None)], false, false) }).unwrap_err().contains("moved or deleted"));
+    no_leftovers(d.path());
+
+    // The same in Convert, where the sound comes along.
+    let talk = clip(d.path(), "talk.mp4", "160x120", 1);
+    let larger = |target: &str| work(&Work::Convert { src: talk.clone(), target: target.into(), quality: 80, model: String::new(), enlarge: Some(edit::Enlarge { times: 2, how: edit::How::Basic }) }, None, &Ctx::silent()).unwrap().outputs[0].clone();
+    for (target, size) in [("mkv", (320, 240)), ("webm", (320, 240)), ("gif", (160, 120))] {
+        let out = larger(target);
+        let i = media::probe(&out).unwrap();
+        assert!(out.file_name().unwrap() == format!("talk.{target}").as_str() && (i.width, i.height) == size && i.audio.is_empty() == (target == "gif"), "{i:?}");
+    }
+    assert!(media::probe(&larger("mp3")).unwrap().video.is_empty());
+}
+
+#[test]
+fn a_photo_is_made_larger_after_its_crop_and_before_its_watermark() {
+    let d = dir();
+    let src = d.path().join("a.png");
+    image::RgbImage::from_fn(200, 100, |x, _| image::Rgb([x as u8, 80, 120])).save(&src).unwrap();
+    let go = |times, longest| {
+        let edit = photos::Edit { crop: Some(Area { x: 0.5, y: 0.0, w: 0.5, h: 1.0 }), enlarge: Some(edit::Enlarge { times, how: edit::How::Basic }), longest, target: "same".into(), ..Default::default() };
+        image::open(&work(&Work::Photo { src: src.clone(), edit }, None, &Ctx::silent()).unwrap().outputs[0]).unwrap().to_rgb8()
+    };
+    let big = go(4, None);
+    assert_eq!(big.dimensions(), (400, 400));
+    assert!(big.get_pixel(200, 200)[0].abs_diff(150) < 3);
+    assert_eq!(go(2, Some(50)).dimensions(), (200, 200), "one or the other, never both");
+}
+
+#[test]
+fn a_highlight_is_saved_in_slow_motion_with_its_markers() {
+    let d = dir();
+    let src = d.path().join("Game 2027-01-01 18-22-11.mp4");
+    ffmpeg("-f lavfi -i testsrc2=s=160x120:r=30:d=6 -f lavfi -i sine=300:d=6 -f lavfi -i sine=2000:d=6 -filter_complex [1:a][2:a]amix=inputs=2:normalize=0[m] -map 0:v -map [m] -map 1:a -map 2:a -pix_fmt yuv420p -metadata:s:a:0 handler_name=Mix -metadata:s:a:1 handler_name=PC -metadata:s:a:2 handler_name=Microphone", &src);
+    crate::record::markers::write(&src, &[crate::record::markers::Marker { at: 3.0, auto: false }]).unwrap();
+    let go = |tracks: Option<Vec<usize>>| work(&Work::Clip { cut: clips::Cut { src: src.clone(), start: 2.0, end: 3.5, tracks, gpu: false, fast: false, slow: Some(clips::Slow { speed: 0.5, how: edit::How::Basic }) }, fit: None }, None, &Ctx::silent()).unwrap().outputs[0].clone();
+    let out = go(None);
+    assert_eq!(out.file_name().unwrap(), "Game 2027-01-01 18-22-11 (slow-mo).mp4");
+    let i = media::probe(&out).unwrap();
+    assert!((i.duration - 3.0).abs() < 0.1 && i.tracks.len() == 1, "{i:?}");
+    assert!((crate::record::markers::of(&out)[0].at - 2.0).abs() < 0.01);
+    // Without the microphone there's only the low note left.
+    assert!((pitch(&go(Some(vec![1]))) - 300.0).abs() < 10.0);
+    assert!(media::probe(&go(Some(vec![]))).unwrap().audio.is_empty());
+}
+
+/// DECANT_UPSCALER and DECANT_SLOWMO are the folders of the two add-ons. DECANT_SHOW is a folder for pictures of every caption look.
+#[test]
+#[ignore = "needs the add-ons and a graphics card"]
+fn add_ons_take_part_in_an_edit() {
+    let var = |v: &str| PathBuf::from(std::env::var_os(v).unwrap());
+    crate::addons::stand_in("upscaler", var("DECANT_UPSCALER"));
+    crate::addons::stand_in("slowmo-ai", var("DECANT_SLOWMO"));
+    let d = dir();
+    let a = clip(d.path(), "a.mp4", "320x180", 2);
+    let mut e = editing(vec![cutting(&a, 0.5, 1.5, None), cutting(&a, 0.0, 0.5, None)], true, false);
+    (e.clips[0].speed, e.clips[0].smooth, e.rows[0].pieces[0].speed, e.rows[0].pieces[1].at, e.length) = (0.25, true, 0.25, 4.0, 4.5);
+    e.enlarge = Some(edit::Enlarge { times: 2, how: edit::How::Ai });
+    let out = edited(e).unwrap().outputs[0].clone();
+    let i = media::probe(&out).unwrap();
+    assert!((i.duration - 4.5).abs() < 0.1 && (i.width, i.height) == (640, 360) && (i.fps - 30.0).abs() < 0.1, "{i:?}");
+    // Smooth: hardly any two pictures in a row are the same.
+    let o = quiet(tool("ffmpeg.exe")).args(["-v", "info", "-t", "3.8", "-i"]).arg(&out).args("-vf mpdecimate=max=0:hi=200:lo=100:frac=0.1 -an -f null -".split(' ')).output().unwrap();
+    let text = String::from_utf8_lossy(&o.stderr).into_owned();
+    let kept: u32 = text.rsplit("frame=").next().unwrap().trim().split(' ').next().unwrap().parse().unwrap();
+    assert!(kept > 100, "{kept} of 114 are different");
+    no_leftovers(d.path());
+
+    let photo = d.path().join("p.jpg");
+    image::RgbImage::from_fn(120, 80, |x, y| image::Rgb([(x * 2) as u8, (y * 3) as u8, 90])).save(&photo).unwrap();
+    let edit = photos::Edit { enlarge: Some(edit::Enlarge { times: 2, how: edit::How::Ai }), target: "same".into(), quality: 90, ..Default::default() };
+    let p = image::open(&work(&Work::Photo { src: photo, edit }, None, &Ctx::silent()).unwrap().outputs[0]).unwrap();
+    assert_eq!((p.width(), p.height()), (240, 160));
+    let big = work(&Work::Convert { src: a, target: "mkv".into(), quality: 80, model: String::new(), enlarge: Some(edit::Enlarge { times: 2, how: edit::How::Ai }) }, None, &Ctx::silent()).unwrap().outputs[0].clone();
+    let i = media::probe(&big).unwrap();
+    assert!((i.width, i.height) == (640, 360) && i.audio == "aac" && (i.duration - 2.0).abs() < 0.1, "{i:?}");
+}
+#[test]
+#[ignore = "makes pictures for somebody to look at, in DECANT_SHOW"]
+fn caption_looks_are_drawn() {
+    let (d, show) = (dir(), PathBuf::from(std::env::var_os("DECANT_SHOW").unwrap()));
+    let src = d.path().join("a.mp4");
+    ffmpeg("-f lavfi -i gradients=s=1280x720:c0=0x3a6ea5:c1=0xd8c9a0:x0=0:y0=0:x1=1280:y1=720:d=3:r=30:speed=0.00001 -pix_fmt yuv420p", &src);
+    let word = |from: f64, text: &str| edit::Word { from, to: from + 0.45, text: text.into() };
+    for look in ["plain", "minimal", "pop", "cinema", "box"] {
+        let style = serde_json::from_str(&format!(r#"{{"look":"{look}"}}"#)).unwrap();
+        let e = edit::Edit { style, captions: vec![vec![word(0.2, "This "), word(0.7, "is "), word(1.2, "what "), word(1.7, "every "), word(2.2, "look "), word(2.6, "does")]], ..editing(vec![cutting(&src, 0.0, 3.0, None)], false, false) };
+        let out = edited(e).unwrap().outputs[0].clone();
+        std::fs::write(show.join(format!("{look}.jpg")), video::frame(&out, 1.45).unwrap()).unwrap();
+    }
 }

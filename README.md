@@ -25,7 +25,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **Compress.** Videos, photos and PDFs. Say how big the file may be, such as 20 MB for Discord, and Decant works out the rest. Or choose by quality, and save the settings you like as presets.
 
-**Edit video.** Put clips on a timeline, split them, cut parts out, crop, and drag the pieces into the order you want. Drop in music or sounds and each goes on a track of its own. Decant can find voices and write captions that light up word by word, even out the volume, turn music down while someone talks, and take the vocals out of a song, or keep only those. An optional AI model (59 MB, downloaded once) does that on your PC. Others take the noise out from behind a voice, and cut out the parts where nobody speaks even when a game is playing. **Fit for Discord** exports one file that's small enough to upload.
+**Edit video.** Put clips on a timeline, split them, cut parts out, crop, and drag the pieces into the order you want. Drop in music or sounds and each goes on a track of its own. Decant can find voices and write captions that light up word by word, even out the volume, turn music down while someone talks, and take the vocals out of a song, or keep only those. An optional AI model (59 MB, downloaded once) does that on your PC. Others take the noise out from behind a voice, and cut out the parts where nobody speaks even when a game is playing. Slow a clip down, give the video the colours of film or of your own `.cube` LUT, and make it larger. With two more add-ons, slow motion stays smooth and upscaling draws detail anew. **Fit for Discord** exports one file that's small enough to upload.
 
 ![Editing a video with three audio tracks and captions](docs/screenshots/video.png)
 
@@ -33,7 +33,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **Edit audio.** The same timeline for sound: split, cut, fade, join and mix several files, with the loud parts shown in colour.
 
-**Edit photos.** Crop, turn, mirror and resize, add a watermark, or take the background away. Find faces or text and blur them with one click, or brush over whatever else shouldn't be seen. One photo or a whole batch.
+**Edit photos.** Crop, turn, mirror, resize and upscale, add a watermark, or take the background away. Find faces or text and blur them with one click, or brush over whatever else shouldn't be seen. One photo or a whole batch.
 
 ![Cropping a photo and adding a watermark](docs/screenshots/photo.png)
 
@@ -63,7 +63,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **By itself.** Right-click a file in Windows to convert, compress or edit it (on Windows 11, under **Show more options**). Put up to three steps together as a **recipe**, such as convert, compress and remove metadata, and run them as one. Watch folders, and anything put in them is handled for you. Copy a YouTube link, and Decant offers to download it. Watching and links are off until you switch them on.
 
-**Make it yours.** Seven looks that change the materials, icons, fonts, jars, sounds and movement: Glass, Plain, Paper, Deck, Clay, Pixel and Glow. Nineteen themes, any accent colour, 23 app icons, and Light, Ash, Dark or Onyx (true black), see-through or solid bars, corner roundness, text size and spacing, and click, typing and clip sounds if you like them. Reorder the tools, or hide the ones you don't use.
+**Make it yours.** Seven looks that change the materials, icons, fonts, jars, sounds and movement: Glass, Plain, Paper, Deck, Clay, Pixel and Glow. Three more come as [style packs](docs/PACKS.md), and you can import or make others. Nineteen themes, any accent colour, 23 app icons, and Light, Ash, Dark or Onyx (true black), see-through or solid bars, corner roundness, text size and spacing, and click, typing and clip sounds if you like them. Reorder the tools, or hide the ones you don't use.
 
 ![Appearance settings](docs/screenshots/settings.png)
 

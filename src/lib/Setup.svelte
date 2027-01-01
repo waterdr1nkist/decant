@@ -61,7 +61,7 @@
         <div class="extras">
           <label><Jar size={38} level={settings.clips.on ? 0.85 : 0.2} state={settings.clips.on ? 'running' : 'ready'} /><span>Instant replay<small class="soft">{`Keeps the last ${settings.clips.seconds} seconds of your screen ready. Press ${settings.keys.save} in any game or app to save them.`}</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.clips.on} /></label>
           <label><span>Right-click menu<small class="soft">Adds Convert, Compress and Edit to File Explorer.</small></span><input class="switch" type="checkbox" role="switch" checked={menu} onchange={(e) => setMenu(e.currentTarget.checked)} /></label>
-          <label><span>Sound effects<small class="soft">Soft clicks and typing sounds that match your style.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.sounds, (on) => { settings.sounds = on; if (on) audition(settings.look) }} /></label>
+          <label><span>Sound effects<small class="soft">Soft clicks and typing sounds that match your style.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.sounds, (on) => { settings.sounds = on; if (on) audition() }} /></label>
         </div>
       {/if}
     </div>
