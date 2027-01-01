@@ -990,6 +990,7 @@
  "What to record": "Ne kaydedilsin",
  "When a game fills one display, Decant opens on another.": "Bir oyun bir ekranı kapladığında Decant diğerinde açılır.",
  "Window": "Pencere",
+ "Windows 10 shows a yellow border around a window while it's recorded. To avoid it, record a display or select an area of one.": "Windows 10, kaydedilen pencerenin çevresinde sarı bir kenarlık gösterir. Bunu önlemek için bir ekranı kaydedin veya ekranın bir alanını seçin.",
  "Windows couldn't read text in this image: {}": "Windows bu resimdeki metni okuyamadı: {}",
  "Windows couldn't run the background remover: {}": "Windows arka plan kaldırıcıyı çalıştıramadı: {}",
  "Windows couldn't start dragging. Use Copy instead.": "Windows sürüklemeyi başlatamadı. Bunun yerine Kopyala'yı kullanın.",

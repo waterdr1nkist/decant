@@ -939,6 +939,7 @@
  "What to record": "录制内容",
  "When a game fills one display, Decant opens on another.": "当游戏占满一台显示器时，Decant 会在另一台上打开。",
  "Window": "窗口",
+ "Windows 10 shows a yellow border around a window while it's recorded. To avoid it, record a display or select an area of one.": "在 Windows 10 中，录制窗口时其周围会显示黄色边框。要避免这种情况，请录制显示器或选择其中的一个区域。",
  "Windows couldn't read text in this image: {}": "Windows 无法读取此图片中的文字：{}",
  "Windows couldn't run the background remover: {}": "Windows 无法运行背景移除工具：{}",
  "Windows couldn't start dragging. Use Copy instead.": "Windows 无法开始拖动。请改用“复制”。",

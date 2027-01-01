@@ -4,23 +4,20 @@
 use super::buffer::{SECOND, Shared, VideoFormat};
 use super::Options;
 use super::encoder::{Encoder, Settings};
+use super::feed::{Feed, Next};
 use super::now;
 use std::cell::RefCell;
 use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use windows::Foundation::TimeSpan;
-use windows::Graphics::Capture::*;
-use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
-use windows::Graphics::DirectX::DirectXPixelFormat;
+use windows::Graphics::Capture::GraphicsCaptureItem;
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN};
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::Graphics::Dxgi::IDXGIAdapter;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Threading::*;
-use windows::Win32::System::WinRT::Direct3D11::*;
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 use windows::core::{Interface, Result, factory};
 
@@ -110,42 +107,21 @@ fn primary_monitor() -> HMONITOR {
 
 fn session(shared: &Shared, config: &Options, stop: &AtomicBool) -> Result<()> {
     unsafe {
-        let (device, context) = create_device()?;
         let monitor = config.source.monitor();
-        let item = config.source.item()?;
-        let mut size = item.Size()?;
-        let (area, width, height) = plan(config, size.Width.max(1) as u32, size.Height.max(1) as u32);
+        let mut feed = Feed::open(&config.source, config.cursor, false)?;
+        let (device, context) = (feed.device.clone(), feed.context.clone());
+        let (wide, high) = feed.size();
+        let (area, width, height) = plan(config, wide, high);
         let (fps, bitrate) = (config.fps, bitrate(config, width, height));
-
-        let winrt: IDirect3DDevice =
-            CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<IDXGIDevice>()?)?.cast()?;
-        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
-            &winrt,
-            DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            2,
-            size,
-        )?;
-        let capture = pool.CreateCaptureSession(&item)?;
-        // Hides the yellow border. Older Windows versions do not have this switch.
-        let _ = capture.SetIsBorderRequired(false);
-        let _ = capture.SetIsCursorCaptureEnabled(config.cursor);
-        // Windows waits 16.7 ms between pictures unless asked, rounded up to a whole refresh of the screen: at
-        // 144 Hz that is 48 a second. Half a frame never skips one, and costs nothing, because only one buffer
-        // is free per video frame. Older versions can't be asked.
-        let _ = capture.SetMinUpdateInterval(TimeSpan { Duration: SECOND / fps as i64 / 2 });
-        let _guard = CaptureGuard(&pool, &capture);
-
-        let mut converter = Converter::new(&device, &context, size.Width as u32, size.Height as u32, area, width, height)?;
+        feed.pace(fps);
+        let mut converter = Converter::new(&device, &context, wide, high, area, width, height)?;
         let mut encoder = Encoder::new(&device, Settings { width, height, fps, bitrate, hevc: config.hevc })?;
         let (encoder_hevc, bitrate) = (encoder.hevc, encoder.bitrate);
-        capture.StartCapture()?;
+        feed.begin()?;
 
         let timer = Timer::new()?;
         let start = now();
         let mut frame = 0i64;
-        // Kept until the next one arrives. It fills one of the two buffers, so Windows copies the screen
-        // once per video frame instead of twice, which leaves more of the GPU to the game.
-        let mut picture: Option<Direct3D11CaptureFrame> = None;
         let mut have_format = false;
         let _ = SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
         let mut help = Help::default();
@@ -159,27 +135,14 @@ fn session(shared: &Shared, config: &Options, stop: &AtomicBool) -> Result<()> {
             let pts = start + frame * SECOND / fps as i64;
             timer.wait_until(pts)?;
 
-            for _ in 0..3 {
-                let Ok(f) = pool.TryGetNextFrame() else { break };
-                let now = f.ContentSize()?;
-                if now != size {
-                    if matches!(config.source, Source::Screen(_)) {
-                        return Ok(());
-                    }
-                    // A window that changes size stays in the same video, with black around it if it has to.
-                    size = now;
-                    let (wide, high) = (size.Width.max(1), size.Height.max(1));
-                    if let Some(old) = picture.take() {
-                        old.Close()?;
-                    }
-                    pool.Recreate(&winrt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, windows::Graphics::SizeInt32 { Width: wide, Height: high })?;
-                    converter = Converter::new(&device, &context, wide as u32, high as u32, plan(config, wide as u32, high as u32).0, width, height)?;
-                    break;
-                }
-                let access: IDirect3DDxgiInterfaceAccess = f.Surface()?.cast()?;
-                converter.set_input(&access.GetInterface::<ID3D11Texture2D>()?)?;
-                if let Some(old) = picture.replace(f) {
-                    old.Close()?;
+            match feed.next()? {
+                Next::Nothing => {}
+                Next::Picture(texture) => converter.set_input(&texture)?,
+                Next::Resized if matches!(config.source, Source::Screen(_)) => return Ok(()),
+                // A window that changes size stays in the same video, with black around it if it has to.
+                Next::Resized => {
+                    let (wide, high) = feed.size();
+                    converter = Converter::new(&device, &context, wide, high, plan(config, wide, high).0, width, height)?;
                 }
             }
 
@@ -197,7 +160,7 @@ fn session(shared: &Shared, config: &Options, stop: &AtomicBool) -> Result<()> {
             })?;
 
             // A still screen is encoded again, so the video keeps a constant frame rate for editors.
-            if picture.is_some() {
+            if feed.has_picture() {
                 // Windows hands over a picture taken right after the previous one was collected.
                 let dropped = !encoder.encode(&converter, pts - SECOND / fps as i64)? as i64;
                 help.lost += dropped;
@@ -238,21 +201,15 @@ impl Help {
     }
 }
 
-struct CaptureGuard<'a>(&'a Direct3D11CaptureFramePool, &'a GraphicsCaptureSession);
-
-impl Drop for CaptureGuard<'_> {
-    fn drop(&mut self) {
-        let _ = self.1.Close();
-        let _ = self.0.Close();
-    }
-}
-
-pub fn create_device() -> Result<(ID3D11Device, ID3D11DeviceContext)> {
+#[cfg(test)]
+pub fn create_device() -> Result<(ID3D11Device, ID3D11DeviceContext)> { device_on(None) }
+/// On the given graphics card, or else the main one.
+pub fn device_on(card: Option<&IDXGIAdapter>) -> Result<(ID3D11Device, ID3D11DeviceContext)> {
     unsafe {
         let (mut device, mut context) = (None, None);
         D3D11CreateDevice(
-            None,
-            D3D_DRIVER_TYPE_HARDWARE,
+            card,
+            if card.is_some() { D3D_DRIVER_TYPE_UNKNOWN } else { D3D_DRIVER_TYPE_HARDWARE },
             HMODULE::default(),
             // The driver's helper thread costs more CPU than this little work is worth.
             D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS

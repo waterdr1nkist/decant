@@ -248,3 +248,6 @@ AppxManifest.xml
 Software\\Valve\\Steam
 SteamPath
 LaunchExecutable
+DECANT_CAPTURE
+Windows.Graphics.Capture.GraphicsCaptureSession
+IsBorderRequired

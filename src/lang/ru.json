@@ -1024,6 +1024,7 @@
  "What to record": "Что записывать",
  "When a game fills one display, Decant opens on another.": "Когда игра занимает один экран, Decant открывается на другом.",
  "Window": "Окно",
+ "Windows 10 shows a yellow border around a window while it's recorded. To avoid it, record a display or select an area of one.": "Windows 10 показывает жёлтую рамку вокруг окна во время его записи. Чтобы её не было, записывайте дисплей или выберите его область.",
  "Windows couldn't read text in this image: {}": "Windows не удалось прочитать текст на этом изображении: {}",
  "Windows couldn't run the background remover: {}": "Windows не удалось запустить средство удаления фона: {}",
  "Windows couldn't start dragging. Use Copy instead.": "Windows не удалось начать перетаскивание. Используйте «Копировать».",

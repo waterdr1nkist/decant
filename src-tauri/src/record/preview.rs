@@ -3,22 +3,17 @@
 //! The page asks for one frame at a time and gets the newest. It's made the right size on the graphics card, so little is copied,
 //! and the capture ends by itself soon after nobody asks any more.
 
-use super::video::{create_device, Converter};
+use super::feed::{Feed, Next};
+use super::video::Converter;
 use super::{game, lock, Source};
 use crate::proc::Res;
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
-use windows::core::{Interface, Result};
-use windows::Foundation::{TimeSpan, TypedEventHandler};
-use windows::Graphics::Capture::*;
-use windows::Graphics::DirectX::{Direct3D11::IDirect3DDevice, DirectXPixelFormat};
-use windows::Graphics::SizeInt32;
+use windows::core::Result;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_NV12, DXGI_SAMPLE_DESC};
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
-use windows::Win32::System::WinRT::Direct3D11::*;
 
 const NONE: &str = "No preview. The window may be minimised or closed.";
 const AWAY: &str = "The window is minimised. Restore it to see it here.";
@@ -65,22 +60,18 @@ fn run(source: &Source, cursor: bool, asked: &mpsc::Receiver<Ask>) {
 }
 
 /// The size it's shown at: the source's shape, never larger than it is, and even, as colour is stored in 2x2 blocks.
-fn room(source: SizeInt32, want: &Want) -> (u32, u32) {
-    let (w, h) = (source.Width.max(1) as f32, source.Height.max(1) as f32);
+fn room(source: (u32, u32), want: &Want) -> (u32, u32) {
+    let (w, h) = (source.0.max(1) as f32, source.1.max(1) as f32);
     let k = (want.w as f32 / w).min(want.h as f32 / h).min(1.0);
     let even = |v: f32| ((v * k).round() as u32 & !1).max(16);
     (even(w), even(h))
 }
 
-struct Close<'a>(&'a Direct3D11CaptureFramePool, &'a GraphicsCaptureSession);
-impl Drop for Close<'_> { fn drop(&mut self) { let _ = self.1.Close(); let _ = self.0.Close(); } }
-
 /// What turns a frame into one of a certain size that the processor can read.
 struct Shrink { size: (u32, u32), converter: Converter, small: ID3D11Texture2D, copy: ID3D11Texture2D }
 impl Shrink {
-    fn new(device: &ID3D11Device, context: &ID3D11DeviceContext, from: SizeInt32, size: (u32, u32)) -> Result<Self> {
-        let (w, h) = (from.Width.max(1), from.Height.max(1));
-        let converter = Converter::new(device, context, w as u32, h as u32, RECT { left: 0, top: 0, right: w, bottom: h }, size.0, size.1)?;
+    fn new(device: &ID3D11Device, context: &ID3D11DeviceContext, from: (u32, u32), size: (u32, u32)) -> Result<Self> {
+        let converter = Converter::new(device, context, from.0, from.1, RECT { left: 0, top: 0, right: from.0 as i32, bottom: from.1 as i32 }, size.0, size.1)?;
         let make = |usage, bind: u32, access: u32| unsafe {
             let about = D3D11_TEXTURE2D_DESC {
                 Width: size.0, Height: size.1, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_NV12, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
@@ -92,12 +83,12 @@ impl Shrink {
         let small = make(D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0 as u32, 0)?;
         Ok(Shrink { size, converter, small, copy: make(D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32)? })
     }
-    fn picture(&mut self, context: &ID3D11DeviceContext, from: SizeInt32, texture: &ID3D11Texture2D) -> Result<Vec<u8>> {
+    fn picture(&mut self, context: &ID3D11DeviceContext, from: (u32, u32), texture: &ID3D11Texture2D) -> Result<Vec<u8>> {
         let (w, h) = (self.size.0 as usize, self.size.1 as usize);
         self.converter.set_input(texture)?;
         self.converter.convert(&self.small, 0)?;
         let mut out = Vec::with_capacity(16 + w * h * 3 / 2);
-        for n in [from.Width as u32, from.Height as u32, self.size.0, self.size.1] { out.extend_from_slice(&n.to_le_bytes()); }
+        for n in [from.0, from.1, self.size.0, self.size.1] { out.extend_from_slice(&n.to_le_bytes()); }
         unsafe {
             context.CopyResource(&self.copy, &self.small);
             let mut m = D3D11_MAPPED_SUBRESOURCE::default();
@@ -114,18 +105,9 @@ fn session(source: &Source, cursor: bool, asked: &mpsc::Receiver<Ask>, open: &mu
     let fail = || windows::core::Error::from(windows::Win32::Foundation::E_FAIL);
     let Ok((mut want, reply)) = asked.recv_timeout(PATIENCE) else { return Ok(()) };
     *open = Some(reply);
-    let (device, context) = create_device()?;
-    let item = source.item()?;
-    let mut size = item.Size()?;
-    let winrt: IDirect3DDevice = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<IDXGIDevice>()?) }?.cast()?;
-    let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&winrt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size)?;
-    let (tell, arrived) = mpsc::channel();
-    pool.FrameArrived(&TypedEventHandler::new(move |_, _| { let _ = tell.send(()); Ok(()) }))?;
-    let capture = pool.CreateCaptureSession(&item)?;
-    let _ = capture.SetIsBorderRequired(false);
-    let _ = capture.SetIsCursorCaptureEnabled(cursor);
-    capture.StartCapture()?;
-    let _close = Close(&pool, &capture);
+    let mut feed = Feed::open(source, cursor, true)?;
+    let (device, context) = (feed.device.clone(), feed.context.clone());
+    feed.begin()?;
 
     let mut shrink: Option<Shrink> = None;
     let (mut sent, mut looked, mut behind, mut pace) = (None::<Instant>, None::<Instant>, false, 0);
@@ -138,37 +120,30 @@ fn session(source: &Source, cursor: bool, asked: &mpsc::Receiver<Ask>, open: &mu
         if pace != fps {
             pace = fps;
             // Twice as often as it's needed, so a frame is never missed. Windows 10 decides for itself.
-            let _ = capture.SetMinUpdateInterval(TimeSpan { Duration: super::buffer::SECOND / fps as i64 / 2 });
+            feed.pace(fps);
         }
         if let Some(t) = sent { std::thread::sleep((t + Duration::from_secs(1) / fps).saturating_duration_since(Instant::now())); }
 
         let until = Instant::now() + Duration::from_millis(if sent.is_some() { 500 } else { 1200 });
         let frame = loop {
-            let mut newest: Option<Direct3D11CaptureFrame> = None;
-            while let Ok(f) = pool.TryGetNextFrame() { if let Some(old) = newest.replace(f) { let _ = old.Close(); } }
-            if let Some(f) = newest {
-                let now = f.ContentSize()?;
-                if now == size { break Some(f) }
+            match feed.next()? {
+                Next::Picture(t) => break Some(t),
                 // The window changed size, or the display did.
-                let _ = f.Close();
-                (size, shrink) = (SizeInt32 { Width: now.Width.max(1), Height: now.Height.max(1) }, None);
-                pool.Recreate(&winrt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size)?;
+                Next::Resized => shrink = None,
+                Next::Nothing => {}
             }
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() { break None }
-            let _ = arrived.recv_timeout(left);
+            feed.wait(left);
         };
         let picture = match frame {
             None if sent.is_none() => return Err(fail()),
             None => vec![],
-            Some(f) => {
+            Some(texture) => {
                 sent = Some(Instant::now());
-                let to = room(size, &want);
-                if shrink.as_ref().is_none_or(|s| s.size != to) { shrink = Some(Shrink::new(&device, &context, size, to)?); }
-                let texture = unsafe { f.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface::<ID3D11Texture2D>()? };
-                let made = shrink.as_mut().unwrap().picture(&context, size, &texture)?;
-                let _ = f.Close();
-                made
+                let to = room(feed.size(), &want);
+                if shrink.as_ref().is_none_or(|s| s.size != to) { shrink = Some(Shrink::new(&device, &context, feed.size(), to)?); }
+                shrink.as_mut().unwrap().picture(&context, feed.size(), &texture)?
             }
         };
         if let Some(reply) = open.take() { let _ = reply.send(Ok(picture)); }
@@ -184,7 +159,7 @@ mod tests {
     #[test]
     fn it_fits_the_room_and_keeps_its_shape() {
         let want = |w, h| Want { source: Source::Screen(String::new()), cursor: true, w, h, fps: 60 };
-        let size = |w, h| SizeInt32 { Width: w, Height: h };
+        let size = |w, h| (w, h);
         assert_eq!(room(size(2560, 1440), &want(800, 800)), (800, 450));
         assert_eq!(room(size(1080, 1920), &want(800, 450)), (252, 450));
         assert_eq!(room(size(301, 201), &want(800, 800)), (300, 200), "never larger");

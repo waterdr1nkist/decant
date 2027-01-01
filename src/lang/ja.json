@@ -939,6 +939,7 @@
  "What to record": "録画対象",
  "When a game fills one display, Decant opens on another.": "ゲームが 1 つのディスプレイ全体を使っているときは、Decant を別のディスプレイで開きます。",
  "Window": "ウィンドウ",
+ "Windows 10 shows a yellow border around a window while it's recorded. To avoid it, record a display or select an area of one.": "Windows 10 では、録画中のウィンドウの周りに黄色い枠が表示されます。表示させたくない場合は、ディスプレイを録画するか、その一部の範囲を選択してください。",
  "Windows couldn't read text in this image: {}": "Windows はこの画像の文字を読み取れませんでした: {}",
  "Windows couldn't run the background remover: {}": "Windows が背景削除機能を実行できませんでした: {}",
  "Windows couldn't start dragging. Use Copy instead.": "Windows でドラッグを開始できませんでした。代わりに「コピー」を使ってください。",

@@ -27,7 +27,7 @@
   const c = $derived(settings.clips)
   const jobs = $derived(queue.of('record').toReversed())
   const copy = $derived(settings.presets.find((p) => p.name === c.then))
-  let all = $state.raw<Sources>({ screens: [], windows: [], mics: [] })
+  let all = $state.raw<Sources>({ screens: [], windows: [], mics: [], border: false })
   /** The size of what's in the preview. */
   let shot = $state.raw<{ w: number; h: number } | null>(null)
   let canvas = $state<HTMLCanvasElement>()
@@ -123,6 +123,7 @@
             </select>
             <button class="btn" aria-pressed={!!o.area} disabled={!shot} onclick={() => (o.area = o.area ? null : { x: 0.2, y: 0.2, w: 0.6, h: 0.6 })}><Crop size={16} />Select area</button>
           </div>
+          {#if all.border && o.source.kind === 'window'}<p class="soft">Windows 10 shows a yellow border around a window while it's recorded. To avoid it, record a display or select an area of one.</p>{/if}
           <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
             <div class="picture" hidden={!shot} style="width:{fit.w}px;height:{fit.h}px"><canvas bind:this={canvas} aria-label="Preview of the recording"></canvas>{#if shot && o.area}<CropBox bind:area={o.area} w={fit.w} h={fit.h} label="Recording area" />{/if}</div>
             {#if !shot && trouble}<p class="soft">{t(trouble)}</p>{/if}

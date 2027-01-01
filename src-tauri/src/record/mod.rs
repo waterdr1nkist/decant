@@ -6,8 +6,10 @@
 mod audio;
 pub mod badge;
 mod buffer;
+mod desk;
 mod drive;
 mod encoder;
+mod feed;
 pub mod game;
 pub mod keys;
 pub(crate) mod mp4;
@@ -93,7 +95,7 @@ impl Screen { fn handle(&self) -> HMONITOR { HMONITOR(self.monitor as _) } }
 #[derive(Serialize, Clone, Debug)]
 pub struct Window { pub id: isize, pub title: String, pub app: String, /** Minimised. */ away: bool }
 #[derive(Serialize)]
-pub struct Sources { screens: Vec<Screen>, windows: Vec<Window>, mics: Vec<(String, String)> }
+pub struct Sources { screens: Vec<Screen>, windows: Vec<Window>, mics: Vec<(String, String)>, /** Windows draws a border around a window that's recorded. */ border: bool }
 
 pub fn screens() -> Vec<Screen> {
     unsafe extern "system" fn each(m: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {
@@ -144,7 +146,7 @@ fn windows() -> Vec<Window> {
 
 pub fn sources() -> Sources {
     unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
-    Sources { screens: screens(), windows: windows(), mics: audio::microphones().unwrap_or_default() }
+    Sources { screens: screens(), windows: windows(), mics: audio::microphones().unwrap_or_default(), border: feed::has_border() }
 }
 
 // ---------------------------------------------------------------- the two machines

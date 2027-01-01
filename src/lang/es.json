@@ -990,6 +990,7 @@
  "What to record": "Qué grabar",
  "When a game fills one display, Decant opens on another.": "Si un juego ocupa una pantalla, Decant se abre en otra.",
  "Window": "Ventana",
+ "Windows 10 shows a yellow border around a window while it's recorded. To avoid it, record a display or select an area of one.": "Windows 10 muestra un borde amarillo alrededor de una ventana mientras se graba. Para evitarlo, graba una pantalla o selecciona un área de ella.",
  "Windows couldn't read text in this image: {}": "Windows no ha podido leer el texto de esta imagen: {}",
  "Windows couldn't run the background remover: {}": "Windows no ha podido ejecutar el eliminador de fondos: {}",
  "Windows couldn't start dragging. Use Copy instead.": "Windows no ha podido empezar a arrastrar. Usa Copiar.",
