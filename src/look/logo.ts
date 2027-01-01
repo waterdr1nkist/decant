@@ -1,8 +1,16 @@
-// Decant's mark and its name. The mark is a D that's also a vessel, a little over half full. In the name, it's the first letter.
+// Decant's mark and its name. The mark is a D that's also a vessel, half full. In the name, it's the first letter, so its glass is a line
+// as thick and as bright as the letters after it: however little liquid there is, it has to read as a D before anything else.
 // Everything that shows the mark draws it from here: the sidebar, the taskbar, the icon by the clock, the splash and the installer.
 
 /** The vessel, 308 wide and 344 tall. */
 export const VESSEL = 'M0 58a58 58 0 0 1 58-58h78a172 172 0 0 1 0 344h-78a58 58 0 0 1-58-58z'
+/** The room inside, `t` in from the outside all the way round. */
+const inside = (t: number) => `M${t} 58a${58 - t} ${58 - t} 0 0 1 ${58 - t}-${58 - t}h78a${172 - t} ${172 - t} 0 0 1 0 ${344 - 2 * t}h-78a${58 - t} ${58 - t} 0 0 1-${58 - t}-${58 - t}z`
+export const INSIDE = inside(44)
+/** Where the liquid is cut off: a hair under the glass, so no gap shows between them. */
+export const FILLED = inside(42)
+/** The glass itself. */
+export const RIM = VESSEL + INSIDE
 /** A wave as it would be drawn for ever, so it can slide one whole wavelength (400) sideways without an end showing. */
 const swell = (x: number, y: number, high: number) => `M${x} ${y}c72-${high} 128-${high} 200 0${`s128 ${high} 200 0s128-${high} 200 0`.repeat(3)}V760H${x}z`
 export const FAR = swell(-630, 150, 34)
@@ -33,12 +41,12 @@ export const LETTERS = drawn.out
 /** How wide the whole name is. */
 export const WIDE = drawn.wide
 
-export type Paint = { /** The tile. */ tile: string; tile2: string; /** The empty part of the vessel. */ glass: string; pale: string; pour: string; deep: string }
+export type Paint = { /** The tile. */ tile: string; tile2: string; /** The glass: the outline of the D. */ glass: string; pale: string; pour: string; deep: string }
 
 /** The mark on its own, in a 308 x 344 space. `id` keeps two drawings on one page apart. */
 export function mark(id: string, p: Pick<Paint, 'glass' | 'pale' | 'pour' | 'deep'>, level = 0) {
-  return `<clipPath id="${id}v"><path d="${VESSEL}"/></clipPath><linearGradient id="${id}l" x1="0" y1="140" x2="0" y2="344" gradientUnits="userSpaceOnUse"><stop stop-color="${p.pale}"/><stop offset=".42" stop-color="${p.pour}"/><stop offset="1" stop-color="${p.deep}"/></linearGradient>` +
-    `<g clip-path="url(#${id}v)"><path d="M-9-9h400v400H-9z" fill="${p.glass}"/><path d="${FAR}" transform="translate(0 ${level})" fill="${p.deep}" opacity=".78"/><path d="${NEAR}" transform="translate(0 ${level})" fill="url(#${id}l)"/></g>`
+  return `<clipPath id="${id}v"><path d="${FILLED}"/></clipPath><linearGradient id="${id}l" x1="0" y1="140" x2="0" y2="344" gradientUnits="userSpaceOnUse"><stop stop-color="${p.pale}"/><stop offset=".42" stop-color="${p.pour}"/><stop offset="1" stop-color="${p.deep}"/></linearGradient>` +
+    `<path d="${INSIDE}" fill="${p.glass}" opacity=".16"/><path d="${RIM}" fill="${p.glass}" fill-rule="evenodd"/><g clip-path="url(#${id}v)"><path d="${FAR}" transform="translate(0 ${level})" fill="${p.deep}" opacity=".78"/><path d="${NEAR}" transform="translate(0 ${level})" fill="url(#${id}l)"/></g>`
 }
 
 /** The name as one drawing. */

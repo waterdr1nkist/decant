@@ -34,7 +34,7 @@ const defaults = {
   /** null follows Windows. */
   language: null as Language | null,
   mode: 'system' as Mode,
-  glass: 'original' as Glass,
+  glass: 'clear' as Glass,
   /** Replaces the glass while the mode is Onyx. The glass is kept for when it isn't. */
   oled: null as Oled | null,
   /** null follows the theme. */
@@ -173,7 +173,7 @@ function load(): Settings {
     }
     if (!Object.hasOwn(LOOKS, s.look)) s.look = 'glass'
     if (Object.hasOwn(RETIRED, s.glass)) { const gone = RETIRED[s.glass]; s.glass = gone.theme as Glass; s.pour ??= gone.accent ?? null }
-    if (!GLASSES.includes(s.glass)) s.glass = 'original'
+    if (!GLASSES.includes(s.glass)) s.glass = 'clear'
     if (!TILE_IDS.includes(s.icon)) s.icon = 'theme'
     if (s.oled && !OLEDS.includes(s.oled)) s.oled = null
     return s
@@ -218,7 +218,7 @@ export function paint(): Paint {
   return { tile: hex(fit([0.27, c * 0.95, h])), tile2: hex(fit([0.43, c * 1.3, h2])), glass: hex(fit([0.94, Math.min(0.03, c * 0.3), h])), pale: p['pour-pale'], pour: p.pour, deep: p['pour-deep'] }
 }
 /** What a mode looks like: its page, a card on it, and an edge. */
-export const modeColours = (t: Tone) => { const p = palette(THEMES.original, t); return [p.bg, p.surface, p.line] }
+export const modeColours = (t: Tone) => { const p = palette(THEMES.clear, t); return [p.bg, p.surface, p.line] }
 
 export function applyLook(systemSolid: boolean, systemStill: boolean, slow: boolean) {
   const root = document.documentElement
