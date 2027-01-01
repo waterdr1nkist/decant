@@ -352,6 +352,7 @@
     <!-- Stays alive so an open document isn't lost when switching tools. -->
     <div class="keep" hidden={app.view !== 'pdf'}><Pdf /></div>
     {#if app.dragging && !(app.view === 'video' && !cut.empty) && !(app.view === 'sound' && !mix.empty)}<Flood text={t(doing)!} />{/if}
+    <Toasts />
   </main>
 </div>
 
@@ -369,8 +370,6 @@
   <p>{rec.on ? 'Closing stops the recording and saves it. Or keep Decant running in the system tray.' : 'Closing turns off instant replay. Or keep Decant running in the system tray.'}</p>
   {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('keep')}>Keep running</button>{/snippet}
 </Ask>
-
-<Toasts />
 
 <style>
   .frame { height: 100%; display: grid; grid-template-columns: calc(16em + 20px) 1fr; }
@@ -434,7 +433,7 @@
   nav b.live { background: #ff5247; box-shadow: 0 0 0 2px #fff8; animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: 0.4; } }
   .slim nav b { position: absolute; top: 6px; right: 6px; }
   /* A dozen tools have to fit in the smallest window. */
-  @media (max-height: 760px) { .studio { margin-bottom: 0.5em; } .studio .tray button { flex-direction: row; gap: 0.5em; min-height: 2.7em; padding: 0 0.4em; } .studio .tray button :global(svg) { width: 19px; height: 19px; } nav { padding-block: 0.6em; } .brand { padding-block: 0.3em 0.9em; } }
+  @media (max-height: 760px) { .studio { margin-bottom: 0.5em; } .studio .tray button { flex-direction: row; gap: 0.35em; min-height: 2.7em; padding: 0 0.2em; font-size: 0.93em; } .studio .tray button :global(svg) { width: 16px; height: 16px; } nav { padding-block: 0.6em; } .brand { padding-block: 0.3em 0.9em; } }
   /* A short window can't fit every tool, so these scroll rather than slide under Settings. */
   .files { overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; }
   .tray.end { flex: none; } .tray.end button { flex-basis: auto; min-height: 2.3em; }

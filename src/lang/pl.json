@@ -1267,5 +1267,7 @@
  "Find anything": "Znajdź wszystko",
  "Press Ctrl+K and type a few letters to reach any tool, setting, clip or finished file.": "Naciśnij Ctrl+K i wpisz kilka liter, aby przejść do dowolnego narzędzia, ustawienia, klipu lub gotowego pliku.",
  "Page": "Strona",
- "Page number": "Numer strony"
+ "Page number": "Numer strony",
+ "Edit discarded.": "Odrzucono montaż.",
+ "{} edits discarded.": {"one": "Odrzucono {} montaż.", "few": "Odrzucono {} montaże.", "many": "Odrzucono {} montaży.", "other": "Odrzucono {} montażu."}
 }

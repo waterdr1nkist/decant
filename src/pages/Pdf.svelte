@@ -591,6 +591,8 @@
   /* Next to the window's own buttons there's less room, so the words go first. */
   @container bar (max-width: 50em) { .top .btn > span { display: none; } .top .btn:has(> span) { padding: 0 0.7em; } }
   .top b { font: inherit; } @container bar (max-width: 36em) { .top b { display: none; } .top .btn.pour { padding: 0 0.7em; } }
+  /* In the narrowest windows the name keeps the row beside the window's buttons, and everything else goes under it. */
+  @container page (width < 36em) { .top { height: auto; flex-wrap: wrap; padding: 0 0.9em 0.6em; } .top h2 { flex: 1 0 100%; padding-right: calc(var(--keys) / 1.3); line-height: calc(var(--top) / 1.3); } }
   .dot { display: inline-block; width: 0.45em; height: 0.45em; margin-left: 0.4em; border-radius: 50%; background: var(--pour); vertical-align: middle; }
   .styles { display: flex; align-items: center; gap: 0.4em; margin-left: 0.4em; padding: 0 0.5em 0 0.8em; border-left: 1px solid color-mix(in oklch, var(--ink) 22%, transparent); min-width: 0; min-height: 2.4em; } .styles:empty { display: none; }
   @container (max-width: 46em) { .styles { margin-left: 0; padding-left: 0.4em; border: 0; } }

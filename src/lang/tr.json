@@ -1213,5 +1213,7 @@
  "Find anything": "Her şeyi bulun",
  "Press Ctrl+K and type a few letters to reach any tool, setting, clip or finished file.": "Ctrl+K'ye basıp birkaç harf yazarak istediğiniz araca, ayara, klibe veya biten dosyaya ulaşın.",
  "Page": "Sayfa",
- "Page number": "Sayfa numarası"
+ "Page number": "Sayfa numarası",
+ "Edit discarded.": "Düzenleme silindi.",
+ "{} edits discarded.": "{} düzenleme silindi."
 }

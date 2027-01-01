@@ -1213,5 +1213,7 @@
  "Find anything": "Alles finden",
  "Press Ctrl+K and type a few letters to reach any tool, setting, clip or finished file.": "Drücken Sie Strg+K und tippen Sie ein paar Buchstaben, um jedes Werkzeug, jede Einstellung, jeden Clip und jede fertige Datei zu erreichen.",
  "Page": "Seite",
- "Page number": "Seitenzahl"
+ "Page number": "Seitenzahl",
+ "Edit discarded.": "Bearbeitung verworfen.",
+ "{} edits discarded.": {"one": "{} Bearbeitung verworfen.", "other": "{} Bearbeitungen verworfen."}
 }

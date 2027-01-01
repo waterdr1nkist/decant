@@ -25,7 +25,16 @@ class Drafts {
   }
   of(edit: Edit) { return this.all.filter((d) => d.kind === edit.kind && d.id !== edit.draft) }
   remove(id: number) { if (this.all.some((d) => d.id === id)) this.#keep(this.all.filter((d) => d.id !== id)) }
-  clear() { this.#keep([]) }
+  /** Takes edits out of the list because someone asked for it, with a moment to change their mind. */
+  discard(gone: Draft[], undone = () => {}) {
+    if (!gone.length) return
+    const was = this.all
+    this.#keep(was.filter((d) => !gone.includes(d)))
+    say(gone.length === 1 ? 'Edit discarded.' : `${gone.length} edits discarded.`, false, { label: 'Undo', go: () => {
+      undone()
+      this.#keep([...this.all.filter((d) => !was.some((w) => w.id === d.id)), ...was])
+    } }, 8000)
+  }
 
   /** Call it inside an effect: it runs again whenever the edit changes. */
   follow(edit: Edit) {

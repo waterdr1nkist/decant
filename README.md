@@ -35,7 +35,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 ![Cropping a photo and adding a watermark](docs/screenshots/photo.png)
 
-**Edit PDF.** Change the text that's already there. Add text, pictures, drawings, highlights and your signature. Fill in forms. Reorder, turn, add, remove and split pages. Add page numbers or a watermark. Black out private details so they're really gone, not just covered. Add or remove a password, and make scanned pages searchable.
+**Edit PDF.** Change the text that's already there. Add text, pictures, drawings, highlights and your signature. Fill in forms. Reorder, turn, add, remove and split pages, or drop several PDFs in to join them. Add page numbers or a watermark. Black out private details so they're really gone, not just covered. Add or remove a password, and make scanned pages searchable.
 
 ![Editing a PDF](docs/screenshots/pdf.png)
 
@@ -52,6 +52,10 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 **Rename files.** Number, date or fix a whole folder of names. You see every new name first, and it can be undone.
 
 **History.** Everything Decant has made, to open, find or do again. The list stays on your PC.
+
+**Find anything.** Press Ctrl+K and type a few letters to reach any tool, setting, theme, clip or finished file. Drop a file where it doesn't belong, and the same box shows what Decant can do with it.
+
+**Keep going.** Finished files have a **Continue with** button, so a clip can go from trimming to captions to a size that fits Discord without looking for it in a folder. Video and audio edits save themselves as you work, and wait for you if you close Decant.
 
 **By itself.** Right-click a file in Windows to convert, compress or edit it (on Windows 11, under **Show more options**). Watch a folder, and anything put in it is handled for you. Copy a YouTube link, and Decant offers to download it. The last two are off until you switch them on.
 

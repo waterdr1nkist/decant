@@ -1213,5 +1213,7 @@
  "Find anything": "Tout trouver",
  "Press Ctrl+K and type a few letters to reach any tool, setting, clip or finished file.": "Appuyez sur Ctrl+K et tapez quelques lettres pour atteindre un outil, un réglage, un clip ou un fichier terminé.",
  "Page": "Page",
- "Page number": "Numéro de page"
+ "Page number": "Numéro de page",
+ "Edit discarded.": "Montage supprimé.",
+ "{} edits discarded.": {"one": "{} montage supprimé.", "other": "{} montages supprimés."}
 }

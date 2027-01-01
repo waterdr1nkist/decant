@@ -1213,5 +1213,7 @@
  "Find anything": "Encuentra lo que sea",
  "Press Ctrl+K and type a few letters to reach any tool, setting, clip or finished file.": "Pulsa Ctrl+K y escribe unas letras para llegar a cualquier herramienta, ajuste, clip o archivo terminado.",
  "Page": "Página",
- "Page number": "Número de página"
+ "Page number": "Número de página",
+ "Edit discarded.": "Edición descartada.",
+ "{} edits discarded.": {"one": "{} edición descartada.", "other": "{} ediciones descartadas."}
 }

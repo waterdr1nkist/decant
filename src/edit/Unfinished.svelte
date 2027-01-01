@@ -22,7 +22,7 @@
           <div class="what"><div class="name clip" title={d.data.clips[0].path}>{d.name}</div>
             <div class="soft num clip">{#if d.clips === 1}1 clip{:else}{d.clips} clips{/if}{` · ${clock(d.length)} · ${when.format(d.at)}`}</div></div>
           <button class="btn" aria-label="Continue {d.name}" onclick={() => drafts.resume(d)}>Continue</button>
-          <button class="btn bare icon" aria-label="Discard {d.name}" title="Discard this edit. Your files aren’t deleted." onclick={() => drafts.remove(d.id)}><X size={16} /></button>
+          <button class="btn bare icon" aria-label="Discard {d.name}" title="Discard this edit. Your files aren’t deleted." onclick={() => drafts.discard([d])}><X size={16} /></button>
         </li>
       {/each}
     </ul>
@@ -31,7 +31,7 @@
 
 <style>
   section { flex: none; } h2 { padding: 0.2em 0 0.6em; font-size: 1.1em; }
-  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(25em, 100%), 1fr)); gap: 0.5em; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(30em, 100%), 1fr)); gap: 0.5em; }
   li { display: flex; align-items: center; gap: 0.8em; padding: 0.55em 0.55em 0.55em 0.8em; border-radius: var(--round); background: var(--surface); border: 1px solid var(--line); }
   .what { flex: 1; min-width: 4em; } .name { font-weight: 600; } .what .soft { font-size: 0.93em; }
 </style>

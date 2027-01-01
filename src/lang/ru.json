@@ -1267,5 +1267,7 @@
  "Find anything": "Найдите что угодно",
  "Press Ctrl+K and type a few letters to reach any tool, setting, clip or finished file.": "Нажмите Ctrl+K и введите несколько букв, чтобы перейти к любому инструменту, параметру, клипу или готовому файлу.",
  "Page": "Страница",
- "Page number": "Номер страницы"
+ "Page number": "Номер страницы",
+ "Edit discarded.": "Монтаж удалён.",
+ "{} edits discarded.": {"one": "Удалён {} монтаж.", "few": "Удалено {} монтажа.", "many": "Удалено {} монтажей.", "other": "Удалено {} монтажа."}
 }

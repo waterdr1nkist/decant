@@ -204,6 +204,21 @@ stay still until files are held over them.
   rows on screen, so they don't slow the real work down.
 - A compressed file shows a tube that drains from its old size to its new one. The bottom bar adds them all up as two jars.
 - Taking files off a list can be undone. When files finish while you're on another page, a message takes you back.
+- A finished file isn't a dead end. **Continue with** on its row, and in History, lists the tools that can take it, and the presets that can
+  start at once. `src/lib/tools.ts` decides which those are, the likeliest first, and the search box uses the same list.
+- Buttons for the whole list (**Try again**, **Cancel all**, **Clear list**) are only there when they'd do something.
+- Up to three messages can be up at once. A plain remark makes way for the next one, but an Undo or a problem stays. They wait while the mouse is over them.
+
+## Finding things
+
+One box finds everything: tools, settings, themes, presets, clips and finished files. It opens with Ctrl+K or the button beside the logo.
+
+- It's there for what people can't see: hidden tools, a setting whose section they don't know, a clip from last week.
+- Choosing a setting opens Settings at it, lights it up and puts the keyboard on its control. Choosing a mode, style or theme applies it.
+- Matching is in `src/lib/match.ts`: every word has to fit, the start of a name beats the middle, and accents don't matter. Tools come before
+  files that fit as well. Other words for the same thing ("gps" for Photo metadata) are in `src/lib/also.ts`. They're English, but names are matched in every language.
+- Files dropped on a page that doesn't take files, or opened from Windows without saying what for, open the same box with what can be done with
+  them. The likeliest is chosen already, so Enter is enough. A PDF on its own skips the question and opens.
 
 ## Recording
 
@@ -242,6 +257,9 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
 
 - The cutting tool is a dotted line that runs through every lane. Click to split, drag to cut a part out. Keys: S, C, Space, Delete, I and O, Ctrl+Z.
 - Sound is drawn as rounded bars, green to amber to red by loudness, so peaks show without reading a scale.
+- Edits save themselves a moment after every change, in `src/edit/drafts.svelte.ts`. The last five of each kind are offered on the empty page until they're
+  exported or discarded, so nothing has to be asked when Decant closes. A file that was only opened isn't an edit. If files are missing, what's left opens as a
+  new edit and the whole one stays in the list, because the files may be on a drive that isn't plugged in.
 - Files can be dropped in two places: "Join at the end" and "Add on its own track".
 - Removing vocals asks once: download an AI model (59 MB), or use the basic method that needs nothing. The choice is remembered, and **Method** beside it is always there to switch. When the basic method can't do it, as with mono audio, Decant uses the model if it's there and offers it if it isn't. One pass makes both the music and the voice, so changing between them is instant. It runs on the graphics card when that's quicker, otherwise on the processor, and lets go of the memory afterwards.
 - Captions show one short line with each word lighting up. They're off until someone finds the voices and switches them on.
@@ -252,7 +270,7 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
 - The window opens as one sheet of the sidebar's glass. The D fills, the name arrives, and the sheet draws in to become the sidebar: about 1.4 seconds.
   Any click or key ends it. It's skipped for files opened from Windows, for reduced motion, in Performance mode, and when it's switched off.
 - The first setup has four steps and can be skipped from every one. Choices take effect at once, so the window itself is the preview.
-- The tour points at four things. Both can be started again from Settings.
+- The tour points at five things. Both can be started again from Settings.
 - The shortcuts people use most are always in the sidebar. The two that work in other apps are under Clips and Record, and the rest follow the tool that's open.
 - A shortcut can be almost any key. Keys that do something elsewhere, such as ` or Insert, are listened for and never taken from other apps, and the
   settings say that typing one saves a clip too. Keys that are pressed all the time need Ctrl or Alt. A key that can't be used says so.
@@ -261,6 +279,7 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
 
 Down to 520 by 440. Pages are measured by their own width, not the window's, so text size and the sidebar count too. Under 66 em the sidebar
 shows icons only, under 50 em options move from beside the work to underneath it, and under 36 em a page's buttons go below its title.
+Lists, settings and history stop at 104 em and sit in the middle, because a row that crosses a whole big display is hard to follow. Editors, Clips and Record use all the room.
 With a game filling one display, Decant opens on another.
 
 ## Type
