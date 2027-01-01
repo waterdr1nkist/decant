@@ -373,7 +373,7 @@
     const typing = (e.target as Element).closest('input, textarea, select')
     const k = letter(e).toLowerCase()
     if (e.ctrlKey) {
-      if (k === 's') { e.preventDefault(); if (e.shiftKey) saveCopy(); else if (doc.dirty || ed.busy) save() }
+      if (k === 's') { e.preventDefault(); if (e.shiftKey) saveCopy(); else saveNow() }
       if (k === 'f') { e.preventDefault(); find() }
       if (k === 'p') { e.preventDefault(); print() }
       if (typing) return

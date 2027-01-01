@@ -1,6 +1,6 @@
 [package]
 name = "decant"
-version = "0.7.2"
+version = "0.7.3"
 description = "Convert, download, compress and edit files on your own PC"
 license = "MIT"
 edition = "2021"
