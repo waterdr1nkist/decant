@@ -65,7 +65,9 @@
   nav .tray button:hover { --push: 0px; background: linear-gradient(#ffffff24, #ffffff10), color-mix(in oklch, var(--glass), #fff 6%); box-shadow: inset 0 1px 0 #fff4, 0 3px 0 #000a; }
   nav .tray button:active, nav .tray button.aim { --push: 3px; background: color-mix(in oklch, var(--glass), #000 20%); box-shadow: inset 0 3px 6px #000a; }
   nav .tray button.here { --push: 2px; background: none; box-shadow: none; color: #fff; }
-  nav::before { transition: none; background: radial-gradient(circle at calc(100% - 1.1em) 50%, #fff 0 1.5px, var(--pour) 2.5px 4.5px, color-mix(in oklch, var(--pour) 45%, transparent) 5px, transparent 1.3em), color-mix(in oklch, var(--glass), #000 38%); box-shadow: inset 0 3px 6px #000b, inset 0 0 0 1px #0009; }
+  nav::before { transition: none; background: radial-gradient(circle at var(--lamp, calc(100% - 1.1em) 50%), #fff 0 1.5px, var(--pour) 2.5px 4.5px, color-mix(in oklch, var(--pour) 45%, transparent) 5px, transparent 1.3em), color-mix(in oklch, var(--glass), #000 38%); box-shadow: inset 0 3px 6px #000b, inset 0 0 0 1px #0009; }
+  /* In the slim sidebar there's no room beside the icon. */
+  .slim nav::before { --lamp: calc(100% - 8px) 8px; }
   nav .tray button.here i, nav .tray button.here b { margin-right: 1.3em; }
   .btn, select { box-shadow: inset 0 1px 0 #ffffff2e, 0 4px 0 -0.5px var(--side); } .btn.pour { box-shadow: var(--shine), 0 4px 0 -0.5px var(--pour-side); }
   .btn.bare { box-shadow: none; }
@@ -198,7 +200,7 @@
 /* Glow: bare tubes, dim until you come near. */
 :root[data-look='glow'] .keys.keys .mark { width: 1.3em; height: 1.3em; stroke-width: 1.5; color: color-mix(in oklch, var(--focus) 72%, var(--ink)); overflow: visible; transition: color 0.12s, filter 0.16s; }
 :root[data-look='glow'] .keys.keys :is(button:hover, .over, .down) .mark { color: oklch(from var(--pour) max(l, 0.72) c h); filter: drop-shadow(0 0 3px var(--pour)) drop-shadow(0 0 7px var(--pour)); }
-:root[data-look='glow'] .keys.keys :is(button:active, .down) span { scale: 0.92; } :root[data-look='glow'][data-mode='light'] .keys.keys :is(button:hover, .over, .down) .mark { color: var(--pour); filter: none; }
+:root[data-look='glow'] .keys.keys :is(button:active, .down) span { scale: 0.92; } :root[data-look='glow'][data-mode='light'] .keys.keys :is(button:hover, .over, .down) .mark { color: oklch(from var(--pour) min(l, 0.5) c h); filter: none; }
 
 /* Languages the looks' own fonts can't write. Each is drawn in one font from Windows, never two in one word. */
 :root:lang(ja) { --cjk: 'Yu Gothic UI', 'Meiryo UI'; }

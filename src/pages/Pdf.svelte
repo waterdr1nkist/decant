@@ -198,7 +198,7 @@
     reading = [0, doc!.pages.length]
     const ok = await ed.readScans()
     reading = null
-    if (ok) say('Text recognised. You can search it here now. To copy it, save the PDF and open it in another app.')
+    if (ok) say('Text recognised. You can now search it. Save to keep it.')
   }
 
   onMount(() => {
