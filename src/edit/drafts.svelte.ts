@@ -3,6 +3,7 @@ import { api, type Word } from '../lib/api'
 import { say, show, unsay } from '../lib/app.svelte'
 import { settings } from '../lib/settings.svelte'
 import { cut, mix, type Data, type Edit } from './edit.svelte'
+import { squeeze } from './room'
 
 export type Draft = {
   id: number; kind: 'video' | 'sound'; at: number; name: string; clips: number; length: number; data: Data
@@ -20,7 +21,7 @@ class Drafts {
   #keep(list: Draft[]) {
     // The newest of each kind.
     const n = { video: 0, sound: 0 }
-    this.all = list.filter((d) => ++n[d.kind] <= MOST)
+    this.all = squeeze(list.filter((d) => ++n[d.kind] <= MOST))
     try { localStorage.setItem(KEY, JSON.stringify(this.all)) } catch { /* full: the edit is still on screen */ }
   }
   of(edit: Edit) { return this.all.filter((d) => d.kind === edit.kind && d.id !== edit.draft) }

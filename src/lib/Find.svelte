@@ -39,7 +39,7 @@
       ...[...CAPTURE, ...settings.order.filter((x) => !CAPTURE.includes(x))].map((x): Hit => ({ name: t(NAMES[x]), also: NAMES[x], kind: 'Tool', icon: TOOL[x], lead: 22, go: () => show(x) })),
       ...drafts.all.map((d): Hit => ({ name: d.name, also: ALSO.draft, kind: 'Unfinished edit', icon: Scissors, lead: 8, hint: day.format(d.at), go: () => drafts.resume(d) })),
       rec.on ? { name: t('Stop recording'), also: ALSO.record, kind: 'Action', icon: Square, lead: 14, hint: settings.keys.record, go: stop } : { name: t('Start recording'), also: ALSO.record, kind: 'Action', icon: Circle, lead: 14, hint: settings.keys.record, go: start },
-      on ? { name: t('Save clip'), also: ALSO.clip, kind: 'Action', icon: Save, lead: 14, hint: settings.keys.save, go: () => api.record.saveClip() } : { name: t('Turn on instant replay'), also: ALSO.clip, kind: 'Action', icon: Save, lead: 14, go: () => { clipsTab(); show('record') } },
+      on ? { name: t('Save clip'), also: ALSO.clip, kind: 'Action', icon: Save, lead: 14, hint: settings.keys.save, go: () => api.record.saveClip() } : { name: t('Turn on instant replay'), also: ALSO.clip, kind: 'Action', icon: Save, lead: 14, go: () => { settings.clips.on = true; clipsTab(); show('record') } },
       ...(on ? [{ name: t('Turn off instant replay'), also: ALSO.clip, kind: 'Action', icon: Save, lead: 6, go: () => { settings.clips.on = false } } satisfies Hit] : []),
       { name: t('Choose files'), also: ALSO.choose, kind: 'Action', icon: FilePlus2, lead: 10, hint: 'Ctrl+O', go: browse },
       { name: t('Paste files or a link'), also: ALSO.paste, kind: 'Action', icon: ClipboardPaste, lead: 10, hint: 'Ctrl+V', go: paste },
