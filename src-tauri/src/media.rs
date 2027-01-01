@@ -20,6 +20,9 @@ pub struct Info {
     pub audio_kbps: u32,
     /// Brighter and more colourful than ordinary video, as most new phones record it.
     pub hdr: bool,
+    /// Which of the two HDR curves it uses: PQ, or HLG.
+    #[serde(skip)]
+    pub pq: bool,
     /// More than two channels of sound.
     pub surround: bool,
     /// Album art.
@@ -43,7 +46,8 @@ pub fn probe(path: &Path) -> Res<Info> {
         if line.contains("Video:") && line.contains("attached pic") {
             info.cover |= line.contains("mjpeg") || line.contains("png");
         } else if line.contains("Video:") && info.video.is_empty() {
-            info.hdr = line.contains("smpte2084") || line.contains("arib-std-b67");
+            info.pq = line.contains("smpte2084");
+            info.hdr = info.pq || line.contains("arib-std-b67");
             info.video = capture(r"Video: (\w+)", line).unwrap_or_default();
             if let Some(c) = Regex::new(r"\b(\d{2,5})x(\d{2,5})\b").unwrap().captures(line) {
                 info.width = c[1].parse().unwrap_or(0);
@@ -118,8 +122,46 @@ pub fn audio_args(target: &str) -> Option<&'static str> {
 
 /// Goes at the end of a filter chain. Ordinary video can't hold HDR, and without this it comes out grey and washed out.
 /// Everything up to about half of white stays as it was, and only what's brighter is squeezed in.
-pub fn to_sdr(info: &Info) -> &'static str {
-    if info.hdr { ",zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:param=0.5:peak=4.93:desat=0,zscale=t=bt709:m=bt709:r=tv,sidedata=mode=delete,format=yuv420p" } else { "" }
+pub fn to_sdr(info: &Info) -> String {
+    if !info.hdr { return String::new(); }
+    let turn = match table(info.pq) {
+        // zscale rather than scale at both ends: scale is a little quicker, but shifts the colours.
+        // ffmpeg reads the path as part of a filter, where these mean something.
+        Some(t) => format!("zscale=m=gbr:r=pc,format=gbrp10le,lut3d=file='{}',setparams=range=pc:color_primaries=bt709:color_trc=bt709:colorspace=gbr,zscale=m=bt709:r=tv",
+            t.display().to_string().replace('\\', "/").replace(':', "\\:").replace('\'', "'\\\\\\''")),
+        None => format!("{HDR},zscale=t=bt709:m=bt709:r=tv"),
+    };
+    format!(",{turn},sidedata=mode=delete,format=yuv420p")
+}
+const HDR: &str = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:param=0.5:peak=4.93:desat=0";
+
+/// The HDR sum worked out once for 33 steps of each colour, which ffmpeg can look up faster than it can do the sum for every pixel.
+fn table(pq: bool) -> Option<PathBuf> {
+    static MADE: [std::sync::OnceLock<Option<PathBuf>>; 2] = [const { std::sync::OnceLock::new() }; 2];
+    const N: usize = 33;
+    MADE[usize::from(pq)].get_or_init(|| {
+        let dir = std::env::temp_dir().join("Decant");
+        std::fs::create_dir_all(&dir).ok()?;
+        let work = tempfile::tempdir_in(&dir).ok()?;
+        let (from, to) = (work.path().join("in"), work.path().join("out.cube"));
+        let step = |i: usize| ((i * 65535 + (N - 1) / 2) / (N - 1)) as u16;
+        let every: Vec<u8> = (0..N * N * N).flat_map(|i| [step(i % N), step(i / N % N), step(i / N / N)]).flat_map(u16::to_le_bytes).collect();
+        std::fs::write(&from, &every).ok()?;
+        let curve = if pq { "smpte2084" } else { "arib-std-b67" };
+        let out = quiet(tool("ffmpeg.exe")).args(["-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", &format!("{}x{N}", N * N), "-i"]).arg(&from)
+            .args(["-vf", &format!("setparams=range=pc:color_primaries=bt2020:color_trc={curve}:colorspace=gbr,{HDR},zscale=t=bt709:r=pc,format=rgb48le"), "-f", "rawvideo", "-pix_fmt", "rgb48le", "-"]).output().ok()?.stdout;
+        if out.len() != every.len() { return None; }
+        let mut text = format!("LUT_3D_SIZE {N}\n");
+        for c in out.chunks_exact(6) {
+            let v = |i: usize| f32::from(u16::from_le_bytes([c[i], c[i + 1]])) / 65535.0;
+            text += &format!("{:.6} {:.6} {:.6}\n", v(0), v(2), v(4));
+        }
+        std::fs::write(&to, text).ok()?;
+        let keep = dir.join(format!("hdr-{curve}-1.cube"));
+        // Another Decant may be using it already, and then it's the same.
+        if std::fs::rename(&to, &keep).is_err() && !keep.exists() { return None; }
+        Some(keep)
+    }).clone()
 }
 
 /// Most codecs need even dimensions.
@@ -300,7 +342,7 @@ fn compress_on(gpu: Option<Card>, src: &Path, opt: &Compress, st: &Staging, ctx:
         Some(h) if short > h => format!("scale={h}:-2:flags=lanczos"),
         _ => EVEN.into(),
     };
-    let base = Args::default().input(src).s("-map 0:v:0 -map 0:a:0? -vf").one(scale + to_sdr(&info))
+    let base = Args::default().input(src).s("-map 0:v:0 -map 0:a:0? -vf").one(scale + &to_sdr(&info))
         .s("-pix_fmt").s(gpu.map_or("yuv420p", Card::pixels)).s("-c:v").s(&encoder);
     let finish = |a: Args| a.s(if opt.hevc { "-tag:v hvc1" } else { "" }).s("-movflags +faststart").one(&out);
     let size = || std::fs::metadata(&out).map(|m| m.len()).map_err(|e| e.to_string());

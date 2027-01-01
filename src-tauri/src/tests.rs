@@ -1039,6 +1039,27 @@ fn hdr_video_keeps_its_brightness() {
 }
 
 #[test]
+fn the_quick_hdr_table_matches_the_slow_sum() {
+    let d = dir();
+    for (curve, pq) in [("smpte2084", true), ("arib-std-b67", false)] {
+        // From black to white, in colours as strong as film and phones record.
+        let src = d.path().join(format!("{curve}.mkv"));
+        ffmpeg(&format!("-f lavfi -i nullsrc=s=640x360:r=25:d=0.04,format=yuv420p10le,geq=lum=64+876*X/W:cb=512+70*sin(Y/20)*sin(PI*X/W):cr=512+70*cos(Y/33)*sin(PI*X/W) -c:v ffv1"), &src);
+        let info = media::Info { hdr: true, pq, ..Default::default() };
+        let shown = |f: &str| quiet(tool("ffmpeg.exe")).args(["-v", "error", "-i"]).arg(&src).args(["-vf", &format!("setparams=range=tv:color_primaries=bt2020:color_trc={curve}:colorspace=bt2020nc,{f}"), "-frames:v", "1", "-f", "rawvideo", "-"]).output().unwrap().stdout;
+        let quick = shown(media::to_sdr(&info).trim_start_matches(','));
+        assert!(media::to_sdr(&info).contains("lut3d"));
+        let slow = shown("zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:param=0.5:peak=4.93:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p");
+        assert_eq!((quick.len(), slow.len()), (640 * 360 * 3 / 2, 640 * 360 * 3 / 2));
+        let mut off: Vec<u8> = quick.iter().zip(&slow).map(|(a, b)| a.abs_diff(*b)).collect();
+        let mean = off.iter().map(|o| f64::from(*o)).sum::<f64>() / off.len() as f64;
+        off.sort_unstable();
+        println!("{curve}: {mean:.2} on average, {} at worst for 99%, {} at worst", off[off.len() * 99 / 100], off[off.len() - 1]);
+        assert!(mean < 1.0 && off[off.len() * 99 / 100] <= 6, "{curve}");
+    }
+}
+
+#[test]
 fn an_instant_cut_copies_the_video() {
     let d = dir();
     let src = d.path().join("long.mp4");
