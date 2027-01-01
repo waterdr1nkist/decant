@@ -207,6 +207,8 @@ stay still until files are held over them.
   sidebar, a drop by the clock, and a red taskbar button while a recording runs.
 - The preview is live, because a still picture can't show that the right thing is picked. It's drawn at the size it's shown, only while
   someone can see it, at 60 fps, or 15 in performance mode and 10 while a game is in front.
+- Nothing is drawn around what's recorded. Windows 10 can't hide its yellow border, so displays are captured there with Desktop Duplication,
+  which has none. It can't do single windows, and the page says so when one is picked.
 - One key works in every program, and only while there's something for it to do, so Decant doesn't take keys from other programs.
 - The card that says a clip is saved sits in the top right corner of the display being played on, at that display's own scale. It shows a
   frame of the clip, a tick that draws itself, and the app's icon. It never takes the keyboard, lets clicks through to a game, and isn't in the recording.

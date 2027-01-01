@@ -44,6 +44,9 @@ impl View {
     }
     pub fn device(&self) -> (ID3D11Device, ID3D11DeviceContext) { let d = lock(&self.desk); (d.device.clone(), d.context.clone()) }
     pub fn size(&self) -> (u32, u32) { self.size }
+    /// As if Windows took the display away. With a size, as if that's how large it was until then.
+    #[cfg(test)]
+    pub fn lose(&mut self, size: Option<(u32, u32)>) { let mut d = lock(&self.desk); (d.copy, d.lost) = (None, Some(Instant::now())); if let Some(s) = size { (d.size, self.size) = (s, s); } }
     #[cfg(test)]
     pub fn pointer(&self) -> String { let d = lock(&self.desk); let p = &d.pointer; format!("pointer shown {} at {:?}, {:?}, drawn {}, inverting {}", p.shown, p.at, p.size, p.over.is_some(), p.invert.is_some()) }
     pub fn has_picture(&self) -> bool { self.seen.0 > 0 }
@@ -129,10 +132,11 @@ impl Desk {
             match copy.AcquireNextFrame(0, &mut about, &mut frame) {
                 Ok(()) => {}
                 Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => return Ok(()),
-                // The display changed, or something took it over. The last picture stands until it's back.
+                // The display changed, or something took it over. The last picture stands until it's back. This copy has to be
+                // let go of before there can be another, so that waits for the next time.
                 Err(e) if [DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_INVALID_CALL].contains(&e.code()) => {
                     (self.copy, self.lost) = (None, Some(Instant::now()));
-                    return self.again();
+                    return Ok(());
                 }
                 Err(e) => return Err(e),
             }

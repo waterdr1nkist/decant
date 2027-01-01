@@ -177,8 +177,32 @@ mod tests {
                         i.save(std::path::Path::new(&d).join(format!("{n}-{cursor}-{name}.png"))).unwrap();
                     }
                 }
-                assert!(off < 0.1);
+                assert!(off < 0.03);
             }
         }
+    }
+    #[test]
+    #[ignore]
+    fn a_lost_display_comes_back() {
+        unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
+        let source = Source::Screen(super::super::screens()[0].id.clone());
+        let mut two = [false, true].map(|cursor| View::open(source.monitor(), cursor).expect("one display can have two users"));
+        let size = two[0].size();
+        let until = |two: &mut [View; 2], what: fn(&Glance) -> bool| {
+            let (t, mut seen) = (Instant::now(), [false; 2]);
+            while !seen.iter().all(|s| *s) {
+                assert!(t.elapsed() < Duration::from_secs(3), "nothing came");
+                for (v, s) in two.iter_mut().zip(&mut seen) { *s |= what(&v.next().unwrap()); }
+                std::thread::sleep(Duration::from_millis(8));
+            }
+            t.elapsed()
+        };
+        println!("first {:?}", until(&mut two, |g| matches!(g, Glance::New(_))));
+        two[0].lose(None);
+        println!("back after {:?}", until(&mut two, |g| matches!(g, Glance::New(_))));
+        for v in &mut two { v.lose(Some((640, 480))); }
+        println!("new size after {:?}", until(&mut two, |g| matches!(g, Glance::Resized)));
+        println!("and its picture {:?}", until(&mut two, |g| matches!(g, Glance::New(_))));
+        assert_eq!((two[0].size(), two[1].size()), (size, size));
     }
 }
