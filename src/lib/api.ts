@@ -23,7 +23,7 @@ export type Detail = { name: string; value: string }
 export type Rule = { pattern: string; find: string; replace: string; case: '' | 'lower' | 'upper' | 'title'; start: number; digits: number }
 export type NewName = { from: string; to: string; problem: string | null }
 export type Source = { kind: 'screen'; id: string } | { kind: 'window'; id: number }
-export type Sources = { screens: { id: string; name: string; w: number; h: number; main: boolean }[]; windows: { id: number; title: string; app: string }[]; mics: [string, string][] }
+export type Sources = { screens: { id: string; name: string; w: number; h: number; main: boolean }[]; windows: { id: number; title: string; app: string; away: boolean }[]; mics: [string, string][] }
 export type Capture = { source: Source; area: Area | null; fps: number; maxHeight: number; quality: number; hevc: boolean; cursor: boolean; sound: boolean; gameOnly: boolean; mic: boolean; micDevice: string; micVolume: number; separate: boolean }
 /** Seconds recorded so far, and how many seconds a clip holds. null is off. */
 export type Recorder = { recording: number | null; paused: boolean; clips: number | null }

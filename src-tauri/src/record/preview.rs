@@ -21,6 +21,7 @@ use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 use windows::Win32::System::WinRT::Direct3D11::*;
 
 const NONE: &str = "No preview. The window may be minimised or closed.";
+const AWAY: &str = "The window is minimised. Restore it to see it here.";
 /// How long it goes on without being asked.
 const PATIENCE: Duration = Duration::from_secs(2);
 /// While a game is in front it gets the graphics card, and the preview only what it takes to follow along.
@@ -40,6 +41,7 @@ static LIVE: Mutex<Option<(Source, bool, mpsc::Sender<Ask>)>> = Mutex::new(None)
 
 /// The newest frame: the size of the source and of the picture as four numbers, then the picture as NV12. Nothing if it hasn't changed.
 pub fn next(want: Want) -> Res<Vec<u8>> {
+    if want.source.is_away() { return Err(AWAY.into()) }
     let (reply, wait) = mpsc::channel();
     {
         let mut live = lock(&LIVE);

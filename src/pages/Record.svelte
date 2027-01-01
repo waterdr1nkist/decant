@@ -119,7 +119,7 @@
           <div class="pick">
             <select aria-label="What to record" value={picked} onpointerenter={list} onfocus={list} onchange={(e) => choose(e.currentTarget.value)}>
               {#each all.screens as s}<option value="screen:{s.id}"><Monitor size={15} />{t(s.name)}</option>{/each}
-              {#each all.windows as w}<option value="window:{w.id}"><AppWindow size={15} /><span class="clip">{w.title}</span></option>{/each}
+              {#each all.windows.filter((w) => !w.away || picked === `window:${w.id}`) as w}<option value="window:{w.id}"><AppWindow size={15} /><span class="clip">{w.title}</span></option>{/each}
             </select>
             <button class="btn" aria-pressed={!!o.area} disabled={!shot} onclick={() => (o.area = o.area ? null : { x: 0.2, y: 0.2, w: 0.6, h: 0.6 })}><Crop size={16} />Select area</button>
           </div>

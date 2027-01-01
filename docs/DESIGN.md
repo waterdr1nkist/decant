@@ -205,6 +205,8 @@ stay still until files are held over them.
 
 - Recording, clips and the microphone are off until they're switched on, and it's never a secret that they're on: a dot on the
   sidebar, a drop by the clock, and a red taskbar button while a recording runs.
+- The preview is live, because a still picture can't show that the right thing is picked. It's drawn at the size it's shown, only while
+  someone can see it, at 60 fps, or 15 in performance mode and 10 while a game is in front.
 - One key works in every program, and only while there's something for it to do, so Decant doesn't take keys from other programs.
 - The card that says a clip is saved sits in the top right corner of the display being played on, at that display's own scale. It shows a
   frame of the clip, a tick that draws itself, and the app's icon. It never takes the keyboard, lets clicks through to a game, and isn't in the recording.
@@ -219,6 +221,8 @@ stay still until files are held over them.
 - The page is a wall of pictures, because that's how people recognise a clip. Resting on one plays it without sound.
 - Each clip is filed under its game. The name comes from the game's shop (Steam, Epic or Xbox), then a short list of well-known games, then the
   window's title. It can be put right by hand, and it's remembered by the moment the clip was taken, so renamed clips and copies keep it.
+- A game's icon stands beside its name, because people know it at a glance. It's read from the game's own files, checked against Steam's
+  picture if there is one, and kept, so it's still there when the game isn't. A game without one gets its first letter.
 - The folder is the library. Nothing is moved or kept in a database, so clips deleted or added in File Explorer are simply gone or there.
 - One bar trims, and each audio track has a mute button beside its own wave. What's muted is silent at once. Anything more is Edit video's job.
 - Cutting only the end, or only muting, copies the picture as it is. Cutting the start makes the picture again, to the frame.

@@ -217,12 +217,24 @@ mod tests {
         put(r"C:\Windows\regedit.exe", "bin/seagame.exe");
         assert_eq!(best(&root, "Sea Game: Deluxe").unwrap().as_bytes(), from_file(Path::new(r"C:\Windows\regedit.exe")).unwrap().as_bytes());
     }
+    fn home() { HOME.get_or_init(|| std::env::var_os("DECANT_ICONS").map_or_else(|| tempfile::tempdir().unwrap().keep(), PathBuf::from)); }
+    #[test]
+    fn an_icon_is_kept_for_when_the_game_is_gone() {
+        home();
+        assert!(of("Gone Game").is_none());
+        remember("Gone Game", Path::new(r"C:\Windows\regedit.exe"));
+        let first = of("Gone Game").unwrap();
+        // The first one stays, whatever runs later under the same name.
+        remember("Gone Game", Path::new(r"C:\Windows\explorer.exe"));
+        assert_eq!(of("gone game:").unwrap(), first);
+        assert!(image::load_from_memory(&first).unwrap().width() <= SIZE);
+        let _ = std::fs::remove_file(place("Gone Game").unwrap());
+    }
     /// Draws the icon of every game on this PC, to look at.
     #[test]
     #[ignore]
     fn every_game_here_has_an_icon() {
-        let to = PathBuf::from(std::env::var("DECANT_ICONS").unwrap());
-        keep_in(to);
+        home();
         let extra = ["Roblox", "VALORANT", "Minecraft", "League of Legends", "Fortnite", "Nothing Like This"].map(String::from);
         for game in steam_games().into_iter().map(|g| g.0).chain(epic_games().into_iter().map(|g| g.0)).chain(extra) {
             let t = std::time::Instant::now();

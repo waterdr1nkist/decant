@@ -91,7 +91,7 @@ impl Drop for Media { fn drop(&mut self) { unsafe { let _ = MFShutdown(); } } }
 pub struct Screen { pub id: String, pub name: String, pub w: i32, pub h: i32, pub main: bool, #[serde(skip)] monitor: isize }
 impl Screen { fn handle(&self) -> HMONITOR { HMONITOR(self.monitor as _) } }
 #[derive(Serialize, Clone, Debug)]
-pub struct Window { pub id: isize, pub title: String, pub app: String }
+pub struct Window { pub id: isize, pub title: String, pub app: String, /** Minimised. */ away: bool }
 #[derive(Serialize)]
 pub struct Sources { screens: Vec<Screen>, windows: Vec<Window>, mics: Vec<(String, String)> }
 
@@ -124,15 +124,16 @@ fn windows() -> Vec<Window> {
             let _ = DwmGetWindowAttribute(w, DWMWA_CLOAKED, (&raw mut hidden).cast(), 4);
             let mut process = 0;
             GetWindowThreadProcessId(w, Some(&mut process));
-            if !IsWindowVisible(w).as_bool() || hidden != 0 || style & WS_EX_TOOLWINDOW.0 != 0 || process == std::process::id() || IsIconic(w).as_bool() { return true.into(); }
+            if !IsWindowVisible(w).as_bool() || hidden != 0 || style & WS_EX_TOOLWINDOW.0 != 0 || process == std::process::id() { return true.into(); }
+            let away = IsIconic(w).as_bool();
             let mut text = [0u16; 256];
             let n = GetWindowTextW(w, &mut text).max(0) as usize;
             let mut r = RECT::default();
             let _ = GetWindowRect(w, &mut r);
             let app = game::file_name(process).unwrap_or_default();
             // "Program Manager" is the desktop.
-            if n == 0 || r.right - r.left < 120 || r.bottom - r.top < 90 || (app == "explorer" && String::from_utf16_lossy(&text[..n]) == "Program Manager") { return true.into(); }
-            list.push(Window { id: w.0 as isize, title: String::from_utf16_lossy(&text[..n]), app });
+            if n == 0 || (!away && (r.right - r.left < 120 || r.bottom - r.top < 90)) || (app == "explorer" && String::from_utf16_lossy(&text[..n]) == "Program Manager") { return true.into(); }
+            list.push(Window { id: w.0 as isize, title: String::from_utf16_lossy(&text[..n]), app, away });
         }
         true.into()
     }

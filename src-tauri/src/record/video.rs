@@ -44,6 +44,10 @@ impl Source {
             Source::Window(w) => unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(HWND(*w as _))).as_bool() },
         }
     }
+    /// Windows draws nothing of a minimised window.
+    pub fn is_away(&self) -> bool {
+        matches!(self, Source::Window(w) if unsafe { windows::Win32::UI::WindowsAndMessaging::IsIconic(HWND(*w as _)) }.as_bool())
+    }
     pub fn item(&self) -> Result<GraphicsCaptureItem> {
         let make = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
         unsafe {

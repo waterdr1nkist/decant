@@ -28,5 +28,7 @@
 
 <style>
   .badge { flex: none; display: inline-grid; place-items: center; width: var(--size); height: var(--size); object-fit: contain; border-radius: min(calc(var(--round) * 0.5), 24%); vertical-align: -0.34em; }
+  /* Some icons are all white, and some all black. */
+  img { filter: drop-shadow(0 0 0.7px color-mix(in oklch, var(--ink) 60%, transparent)); }
   span { background: color-mix(in oklch, var(--pour) 24%, var(--surface)); color: var(--ink); font-size: 0.94em; font-weight: 700; line-height: 1; }
 </style>

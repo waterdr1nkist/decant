@@ -39,11 +39,11 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 ![Editing a PDF](docs/screenshots/pdf.png)
 
-**Record.** The whole screen, one window or just an area, with the PC's sound and your microphone if you want it. Or switch on **Instant replay**: Decant keeps the last seconds or minutes ready, and one key saves them, in any game or program. Your microphone can be kept on a track of its own, and every clip can get a smaller copy for Discord, WhatsApp or email. Send what you've recorded straight to Edit video or Compress.
+**Record.** The whole screen, one window or just an area, with a live preview, the PC's sound, and your microphone if you want it. Or switch on **Instant replay**: Decant keeps the last seconds or minutes ready, and one key saves them, in any game or program. Your microphone can be kept on a track of its own, and every clip can get a smaller copy for Discord, WhatsApp or email. Send what you've recorded straight to Edit video or Compress.
 
 ![Instant replay, ready to save the last 30 seconds](docs/screenshots/record.png)
 
-**Clips.** Every clip and recording in one place, sorted by game. Decant recognises what you were playing from Steam, Epic, Xbox or the game itself. Rest on a clip to preview it, open it to trim the ends or mute a track, then copy it straight into a chat. Star the good ones, and delete the rest to the Recycle Bin.
+**Clips.** Every clip and recording in one place, sorted by game. Decant recognises what you were playing from Steam, Epic, Xbox or the game itself, and shows the game's own icon. Rest on a clip to preview it, open it to trim the ends or mute a track, then copy it straight into a chat. Star the good ones, and delete the rest to the Recycle Bin.
 
 ![Clips from different games, newest first](docs/screenshots/clips.png)
 
