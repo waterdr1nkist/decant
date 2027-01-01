@@ -281,7 +281,7 @@ pub fn show(w: &WebviewWindow) {
 
 /// Rounds the window like any other on Windows 11, and gives its hairline edge a colour. Windows 10 ignores both.
 /// `faces` is how the page looks while Windows is light and while it's dark, for the next time it opens.
-pub fn dress(window: &WebviewWindow, line: Option<Rgb>, faces: [Face; 2]) -> Res {
+pub fn dress(window: &WebviewWindow, line: Option<Rgb>, back: Rgb, faces: [Face; 2]) -> Res {
     launch::end();
     let hwnd = HWND(window.hwnd().map_err(|e| e.to_string())?.0);
     let edge = line.map_or(DWMWA_COLOR_DEFAULT, |[r, g, b]| u32::from_le_bytes([r, g, b, 0]));
@@ -290,7 +290,7 @@ pub fn dress(window: &WebviewWindow, line: Option<Rgb>, faces: [Face; 2]) -> Res
         let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, (&raw const edge).cast(), 4);
         let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const round).cast(), 4);
     }
-    let [r, g, b] = faces[usize::from(!windows_is_light())].back;
+    let [r, g, b] = back;
     let _ = window.set_background_color(Some(Color(r, g, b, 255)));
     change(|k| (k.light, k.dark) = (Some(faces[0]), Some(faces[1])));
     write();

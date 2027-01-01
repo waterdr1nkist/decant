@@ -1,0 +1,53 @@
+<script lang="ts">
+  // Points at four things worth knowing and gets out of the way. Escape, Skip or a click outside ends it.
+  import { onMount } from 'svelte'
+  import { t } from '../lang/index.svelte'
+  import { still } from './feel'
+  let { done }: { done: () => void } = $props()
+  const STOPS = [
+    ['.tray', 'Every tool is here', 'Pick one to open it. You can also drag files onto a tool, and it opens with them.'],
+    ['main .drop', 'Add files any way you like', 'Drop them anywhere in the window, choose them here, or copy them and press Ctrl+V. Your originals are never changed.'],
+    ['.keys', 'Shortcuts, always in sight', 'The top two work in any app, even in a game. The others change with the tool you’re using.'],
+    ['.tray.end', 'Make it yours', 'Change the style, colours, sounds and tools in Settings. You can also start this tour again from there.'],
+  ] as const
+  let at = $state(0)
+  let box = $state({ x: 0, y: 0, w: 0, h: 0 })
+  let card = $state<HTMLDialogElement>()
+  let size = $state({ w: 0, h: 0 })
+  let view = $state({ w: innerWidth, h: innerHeight })
+  function measure() {
+    view = { w: innerWidth, h: innerHeight }
+    const r = document.querySelector(STOPS[at][0])?.getBoundingClientRect()
+    if (r) box = { x: r.x - 5, y: r.y - 5, w: r.width + 10, h: r.height + 10 }
+  }
+  function step(by: number) { const n = at + by; if (n < 0) return; if (n >= STOPS.length) return done(); at = n; measure() }
+  // Beside what it's about, and always inside the window.
+  const spot = $derived.by(() => {
+    const beside = box.x + box.w + 16 + size.w < view.w
+    const x = beside ? box.x + box.w + 16 : box.x + (box.w - size.w) / 2, y = beside ? box.y + Math.min(24, box.h / 2) : box.y + box.h / 2 - size.h / 2
+    return { x: Math.max(12, Math.min(view.w - size.w - 12, x)), y: Math.max(12, Math.min(view.h - size.h - 12, y)) }
+  })
+  onMount(() => { measure(); card!.showModal(); const again = setTimeout(measure, 300); return () => clearTimeout(again) })
+  function keys(e: KeyboardEvent) { if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1) }
+</script>
+
+<svelte:window onresize={measure} />
+<div class={['hole', { calm: still() }]} style="left:{box.x}px;top:{box.y}px;width:{box.w}px;height:{box.h}px"></div>
+<dialog class="lg-thick" bind:this={card} bind:offsetWidth={size.w} bind:offsetHeight={size.h} style="left:{spot.x}px;top:{spot.y}px" aria-labelledby="tour" onclose={done} onkeydown={keys} onclick={(e) => { if (e.target === card) { const r = card!.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) done() } }}>
+  <h2 id="tour">{t(STOPS[at][1])}</h2>
+  <p>{t(STOPS[at][2])}</p>
+  <div class="row">
+    <span class="dots" aria-label="{at + 1} of {STOPS.length}">{#each STOPS as _, i}<i class={{ on: i === at }}></i>{/each}</span>
+    {#if at < STOPS.length - 1}<button class="btn bare" onclick={done}>Skip</button>{/if}
+    <button class="btn pour" onclick={() => step(1)}>{at < STOPS.length - 1 ? 'Next' : 'Done'}</button>
+  </div>
+</dialog>
+
+<style>
+  .hole { position: fixed; z-index: 80; border-radius: calc(var(--round) + 6px); box-shadow: 0 0 0 200vmax oklch(0.15 0.02 var(--h) / 0.56), 0 0 0 2px var(--pour); pointer-events: none; transition: left 0.28s var(--settle), top 0.28s var(--settle), width 0.28s var(--settle), height 0.28s var(--settle); animation: dim 0.2s; }
+  .calm { transition: none; } @keyframes dim { from { opacity: 0; } }
+  dialog { position: fixed; margin: 0; width: min(23em, calc(100vw - 24px)); padding: 1.2em 1.3em 1.1em; border-radius: calc(var(--round) * 0.8 + 0.8em); outline: none; transition: left 0.28s var(--settle), top 0.28s var(--settle); }
+  dialog::backdrop { background: none; }
+  p { margin: 0.45em 0 1.1em; text-wrap: pretty; } .row { display: flex; align-items: center; gap: 0.4em; } .dots { flex: 1; display: flex; gap: 6px; }
+  i { width: 7px; height: 7px; border-radius: 4px; background: var(--line); transition: width 0.22s var(--spring), background 0.15s; } .on { width: 20px; background: var(--pour); }
+</style>

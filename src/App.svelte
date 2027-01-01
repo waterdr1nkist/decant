@@ -9,12 +9,17 @@
   import { app, Job, NAMES, queue, loaded, say } from './lib/app.svelte'
   import { cut, mix } from './edit/edit.svelte'
   import Ask from './lib/Ask.svelte'
-  import { knock, still } from './lib/feel'
+  import { knock, lite, still } from './lib/feel'
   import Flood from './lib/Flood.svelte'
   import { beforeClosing, close, dress, frame, follow, fullscreen } from './lib/frame.svelte'
+  import { guide } from './lib/guide.svelte'
+  import Keys from './lib/Keys.svelte'
   import Logo from './lib/Logo.svelte'
-  import { keepUp, rec } from './lib/recorder.svelte'
-  import { applyLook, compressWith, paint, save, settings, type Tool } from './lib/settings.svelte'
+  import Setup from './lib/Setup.svelte'
+  import Splash from './lib/Splash.svelte'
+  import Tour from './lib/Tour.svelte'
+  import { clipsTab, keepUp, rec, start as tape } from './lib/recorder.svelte'
+  import { applyLook, compressWith, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
   import WindowKeys from './lib/WindowKeys.svelte'
   import { hush, tune } from './look/sound'
@@ -54,6 +59,14 @@
   let systemStill = $state(calm.matches)
   calm.onchange = () => (systemStill = calm.matches)
 
+  // Narrow windows get the slim sidebar by themselves.
+  let wide = $state(innerWidth)
+  const slim = $derived(settings.slim || wide < 66 * settings.text)
+  // Short, skippable, and never in the way of someone who opened a file, wants less motion, or has a slow PC.
+  const opens = settings.splash && settings.motion && !calm.matches && settings.lite !== 'on' && !document.hidden
+  let opening = $state(opens)
+  if (!settings.met) setTimeout(() => (guide.now = 'setup'), opens ? 1500 : 200)
+
   const painted = new Promise<void>((ok) => new PerformanceObserver((_, o) => { o.disconnect(); ok() }).observe({ type: 'paint', buffered: true }))
   $effect(() => {
     applyLook(systemSolid, systemStill, slow)
@@ -65,7 +78,9 @@
     const face = { back, panel: box ? { x: box.x, y: box.y, w: box.width, gap: innerHeight - box.bottom, round: parseFloat(getComputedStyle(nav!).borderTopLeftRadius), colour: rgb(look.getPropertyValue('--glass')) } : null }
     const line = contrast ? null : rgb(look.getPropertyValue('--line'))
     // Not before the page is on screen: until then, the window shows how it looked last time.
-    painted.then(() => api.dressWindow(line, [face, face])).catch(() => {})
+    // With the opening animation on, the window starts as one sheet of glass next time.
+    const first = settings.splash && settings.motion && !systemStill && !lite() ? { back: tone() === 'oled' ? [0, 0, 0] : rgb(look.getPropertyValue('--glass')), panel: null } : face
+    painted.then(() => api.dressWindow(line, back, [first, first])).catch(() => {})
     dress(settings.icon, paint()).catch(() => {})
   })
   $effect(save)
@@ -110,6 +125,7 @@
   const NOFILES = ['settings', 'download', 'record', 'history']
   function take(paths: string[]) {
     if (!paths.length) return
+    opening = false
     if (NOFILES.includes(app.view)) go(paths.every((p) => /\.pdf$/i.test(p)) ? 'pdf' : 'convert')
     // Added to, not replaced: many files opened at once arrive one by one.
     app.incoming = [...app.incoming, ...paths]
@@ -238,11 +254,15 @@
     if (NOFILES.includes(app.view)) go('convert')
     setTimeout(() => document.querySelector<HTMLButtonElement>(`${app.view === 'pdf' ? '.keep' : 'main > section'} .drop button`)?.click())
   }
+  /** Windows only passes these two on while nothing else has claimed them. */
+  const named = (e: KeyboardEvent, keys: string) => [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.key.length === 1 ? e.key.toUpperCase() : e.key].filter(Boolean).join('+') === keys
   function keys(e: KeyboardEvent) {
     if (e.key === 'F11') { e.preventDefault(); if (!e.repeat) fullscreen(); return }
     if (['F3', 'F5', 'F7'].includes(e.key)) { e.preventDefault(); return } // the browser's own: F5 would reload the page and lose the list
     if (!e.ctrlKey || e.altKey) return
     if (document.querySelector('dialog[open]')) { e.preventDefault(); return }
+    if (named(e, settings.keys.record)) { e.preventDefault(); if (!rec.on) tape(); return }
+    if (named(e, settings.keys.save) && rec.clips === null) { e.preventDefault(); clipsTab(); go('record'); return }
     const n = Number(e.key)
     if (n >= 1 && n <= shown.length) { go(shown[n - 1]); e.preventDefault() }
     if (e.key === ',') { go('settings'); e.preventDefault() }
@@ -254,29 +274,30 @@
   }
 </script>
 
-<svelte:window onfocus={weigh} onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault() }} />
+<svelte:window bind:innerWidth={wide} onfocus={weigh} onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault() }} />
 
-<div class={['frame', { slim: settings.slim, ...trip }]}>
+<div class={['frame', { slim, ...trip }]}>
   <nav class="glide fill" aria-label="Tools" data-tauri-drag-region bind:this={nav} onpointermove={shine} onpointerleave={() => nav!.style.removeProperty('--mx')}>
-    <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} working={queue.overall !== null} slim={settings.slim} /></div>
+    <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} working={queue.overall !== null} {slim} /></div>
     <div class="tray">
     {#each shown as tool (tool)}
       {const Icon = $derived(TOOL[tool])}
       {const busy = $derived(queue.of(tool).filter((j) => j.busy).length)}
-      <button data-tool={tool} class={{ here: app.view === tool, aim: aim === tool && app.view !== tool }} aria-current={app.view === tool ? 'page' : undefined} title={settings.slim ? t(NAMES[tool]) : undefined} aria-label={t(NAMES[tool])} onclick={() => go(tool)}>
+      <button data-tool={tool} class={{ here: app.view === tool, aim: aim === tool && app.view !== tool }} aria-current={app.view === tool ? 'page' : undefined} title={slim ? t(NAMES[tool]) : undefined} aria-label={t(NAMES[tool])} onclick={() => go(tool)}>
         <Icon size={19} strokeWidth={1.9} /><span>{t(NAMES[tool])}</span>
         {#if tool === 'record' && (rec.on || rec.clips !== null)}<b class={{ live: rec.on }} title={rec.on ? 'Recording' : 'Instant replay is on'}></b>{/if}
         {#if busy}<i class="num" aria-label="{busy} in progress">{busy}</i>{/if}
       </button>
     {/each}
     </div>
+    <Keys {slim} />
     <div class="tray end">
     {#if update.version}
       <button class="new" disabled={update.state === 'getting'} title="Decant {update.version} is available" aria-label={update.state === 'ready' ? 'Restart to update' : `Update to ${update.version}`} onclick={next}>
         <ArrowUpCircle size={19} strokeWidth={1.9} /><span class="num">{update.state === 'found' ? `Update to ${update.version}` : update.state === 'getting' ? `Downloading ${Math.round(update.progress * 100)}%` : 'Restart to update'}</span>
       </button>
     {/if}
-    <button class={[{ here: app.view === 'settings' }]} title={settings.slim ? 'Settings' : undefined} aria-label="Settings" onclick={() => go('settings')}>
+    <button class={[{ here: app.view === 'settings' }]} title={slim ? 'Settings' : undefined} aria-label="Settings" onclick={() => go('settings')}>
       <Settings2 size={19} strokeWidth={1.9} /><span>Settings</span>
     </button>
     </div>
@@ -300,6 +321,9 @@
 </div>
 
 <WindowKeys />
+{#if opening}<Splash done={() => (opening = false)} />{/if}
+{#if guide.now === 'setup'}<Setup icons={TOOL} done={(tour) => { settings.met = true; if (tour) go(shown[0]); guide.now = tour ? 'tour' : null }} />
+{:else if guide.now === 'tour'}<Tour done={() => (guide.now = null)} />{/if}
 
 <Ask bind:this={askStop} title="Close Decant?" ok="Close anyway">
   <p>{running === 1 ? '1 file isn’t finished. If you close now, it won’t be saved. Your original files aren’t affected.' : `${running} files aren’t finished. If you close now, they won’t be saved. Your original files aren’t affected.`}</p>
@@ -336,7 +360,6 @@
   :global(:is([data-solid], [data-lite])) nav::after { display: none; }
   /* Slots cut into the glass. The tools sit in them like the keys of an old tape deck: one stays down, the rest are up. */
   .tray { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; margin: 0 -5px; padding: 4px 4px 6px; border-radius: calc(var(--round) + 4px); background: oklch(0.08 0.03 var(--h) / 0.3); box-shadow: inset 0 2px 5px oklch(0.08 0.03 var(--h) / 0.55), 0 1px 0 var(--lip); }
-  .end { margin-top: auto; }
   nav button {
     display: flex; align-items: center; gap: 0.75em; flex: 0 1 2.75em; min-height: 1.6em; padding: 0 0.85em; border: 0; border-radius: var(--round);
     background: oklch(from var(--glass) calc(l + 0.035) c h); color: var(--on-glass-soft); font-weight: 500; text-align: left;
@@ -378,7 +401,7 @@
   .slim nav button { position: relative; justify-content: center; width: 3.1em; padding: 0; }
   .slim nav span { display: none; }
   .slim nav i { position: absolute; top: 2px; right: 0; }
-  main { min-width: 0; min-height: 0; position: relative; overflow: clip; }
+  main { min-width: 0; min-height: 0; position: relative; overflow: clip; container: page / inline-size; }
   .keep { height: 100%; }
   .toast {
     position: fixed; z-index: 50; left: 50%; bottom: 5.5em; translate: -50% 0; display: flex; align-items: center; gap: 0.8em; max-width: min(36em, 80vw);

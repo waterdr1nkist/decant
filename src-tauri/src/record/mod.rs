@@ -236,13 +236,13 @@ struct Clips { engine: Arc<Mutex<Option<Engine>>>, stop: Arc<AtomicBool>, folder
 static CLIPS: Mutex<Option<Clips>> = Mutex::new(None);
 /// Of the drop in messages on the screen.
 static COLOUR: AtomicU32 = AtomicU32::new(0xF0A81E);
-pub fn colour() -> u32 { COLOUR.load(Ordering::Relaxed) }
 pub fn set_colour(c: u32) { COLOUR.store(c & 0xFF_FFFF, Ordering::Relaxed); }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> { m.lock().unwrap_or_else(|p| p.into_inner()) }
 
-/// Shows a line on the screen, over any program. What's after a | is dimmed. Never part of a recording.
-pub fn tell(text: &str, click: Option<PathBuf>) { toast::show(text.to_string(), COLOUR.load(Ordering::Relaxed), click); }
+pub use toast::Kind;
+/// Shows a card on the screen, over any program. Never part of a recording.
+pub fn tell(kind: Kind, title: &str, detail: &str, click: Option<PathBuf>) { toast::show(kind, title.to_string(), detail.to_string(), COLOUR.load(Ordering::Relaxed), click); }
 
 pub fn recording() -> Option<f64> { lock(&TAPE).as_ref().map(|t| t.long().as_secs_f64()) }
 pub fn paused() -> bool { lock(&TAPE).as_ref().is_some_and(|t| t.resting.is_some()) }
@@ -341,8 +341,8 @@ pub fn save_clip() -> Res<PathBuf> {
         mp4::save_replay(&folder, &name, s).map(|p| (p, long))
     });
     match made {
-        Ok((path, _)) => { tell(&format!("{}|{}", say("Clip saved"), path.file_stem().unwrap_or_default().to_string_lossy()), Some(path.clone())); Ok(path) }
-        Err(e) => { tell(&format!("{}|{}", say("Clip not saved"), say(&e)), None); Err(e) }
+        Ok((path, _)) => { tell(Kind::Done, &say("Clip saved"), &path.file_stem().unwrap_or_default().to_string_lossy(), Some(path.clone())); Ok(path) }
+        Err(e) => { tell(Kind::Bad, &say("Clip not saved"), &say(&e), None); Err(e) }
     }
 }
 

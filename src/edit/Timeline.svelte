@@ -264,5 +264,5 @@
     background: repeating-linear-gradient(-45deg, color-mix(in oklch, var(--hot) 46%, transparent) 0 7px, color-mix(in oklch, var(--hot) 28%, transparent) 7px 14px); box-shadow: inset 0 0 0 1.5px var(--hot); }
   .gone b { padding: 0.15em 0.6em; border-radius: 99px; background: var(--hot); color: #fff; font-weight: 600; }
   @container (width < 560px) { .more span { display: none; } }
-  @media (width < 820px) { .time { grid-template-columns: 6.2em minmax(0, 1fr); } .head { padding-left: 9px; } .meter { left: 9px; } .more span { display: none; } }
+  @container page (width < 46em) { .time { grid-template-columns: 6.2em minmax(0, 1fr); } .head { padding-left: 9px; } .meter { left: 9px; } .more span { display: none; } }
 </style>

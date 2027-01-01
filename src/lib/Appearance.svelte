@@ -1,0 +1,121 @@
+<script lang="ts">
+  // Style, mode, theme, accent and app icon. `few` leaves out the last two, for the first setup.
+  import { t } from '../lang/index.svelte'
+  import { Check, Crop, RefreshCw, Scissors } from '../look/icons'
+  import { LOOKS, type LookId } from '../look/looks'
+  import { audition } from '../look/sound'
+  import { TILE_IDS, TILES } from '../look/tiles'
+  import { spread } from './feel'
+  import Jar from './Jar.svelte'
+  import { autoTone, GLASSES, look, modeColours, OLEDS, paint, settings, theme, tone, type Mode } from './settings.svelte'
+  let { few = false }: { few?: boolean } = $props()
+
+  const POURS = [['#f0a81e', 'Amber'], ['#ff8f66', 'Coral'], ['#e8638c', 'Rose'], ['#a98bf5', 'Violet'], ['#5b9dff', 'Blue'], ['#3fbfa3', 'Sea green'], ['#a3c94a', 'Lime']]
+  const MODES: [Mode, string][] = [['light', 'Light'], ['slate', 'Ash'], ['dark', 'Dark'], ['oled', 'Onyx'], ['system', 'Auto']]
+  const ABOUT_MODE: Record<Mode, string> = { light: 'Bright and clear', slate: 'A soft grey, easy on the eyes', dark: 'Dark, with a little depth', oled: 'True black, for OLED screens', system: 'Follows Windows' }
+  type Theme = ReturnType<typeof look>
+  /** The theme's own pour first, then the rest. */
+  const picked = $derived(settings.pour ?? theme().pour)
+  const pours = $derived([[theme().pour, 'Theme default'], ...POURS.filter(([c]) => c !== theme().pour)])
+</script>
+
+{#snippet tick(on: boolean)}{#if on}<span class="badge"><Check size={11} strokeWidth={4} /></span>{/if}{/snippet}
+
+<fieldset>
+  <legend>Style</legend>
+  <div class="looks glide ring">
+    {#each Object.entries(LOOKS) as [id, l]}
+      {const on = $derived(settings.look === id)}
+      <button class={['look', `as-${id}`, { here: on }]} aria-pressed={on} title={t(l.about)} onclick={() => { spread(() => { settings.look = id as LookId; settings.round = l.round }); if (settings.sounds) audition(id as LookId) }}>
+        <span class="taste"><Jar size={28} level={0.6} look={id as LookId} /><Scissors size={16} look={id} /><Crop size={16} look={id} /></span>
+        <span class="called">{t(l.name)}</span>
+      </button>
+    {/each}
+  </div>
+  <small class="soft">{t(LOOKS[settings.look].about)}. {settings.look === 'glow' && tone() === 'light' ? 'Looks best in Dark or Onyx.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
+</fieldset>
+<fieldset>
+  <legend>Mode</legend>
+  <div class="squares">
+    {#each MODES as [id, name] (id)}
+      {const on = $derived(settings.mode === id)}
+      {const [page, card, line] = $derived(modeColours(id === 'system' ? autoTone() : id))}
+      <button class={['sq', { on }]} style="--page:{page};--card:{card};--rim:{line}" aria-pressed={on} title={t(name)} aria-label={t(name)} onclick={() => spread(() => (settings.mode = id))}>
+        <span class="face mode">{#if id === 'system'}<RefreshCw size={19} strokeWidth={2} color={autoTone() === 'light' ? '#33353b' : '#e9eaee'} />{/if}</span>{@render tick(on)}
+      </button>
+    {/each}
+    <span class="now"><b>{t(MODES.find(([id]) => id === settings.mode)![1])}</b><small class="soft">{t(ABOUT_MODE[settings.mode])}</small></span>
+  </div>
+</fieldset>
+<fieldset>
+  <legend>Theme<span class="soft">{theme().name}</span></legend>
+  <div class="squares">
+    {#snippet swatch(g: Theme, pick: () => void, black = false)}
+      {const on = $derived(theme().id === g.id)}
+      <button class={['sq', { on }]} aria-pressed={on} title={g.name} aria-label={g.name} style="--h:{g.h};--h2:{g.h2};--c:{g.c};--pour:{g.pour}" onclick={() => spread(() => { pick(); settings.pour = null })}>
+        <span class={['face theme', { black }]}><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M0 26c5-4 10-4 15 0s14 4 25-1v15H0z" /></svg></span>{@render tick(on)}
+      </button>
+    {/snippet}
+    {#each GLASSES as id}{@render swatch(look(id), () => { settings.glass = id; settings.oled = null })}{/each}
+    <span class="gap" role="separator"></span>
+    {#each OLEDS as id}{@render swatch(look(id), () => { settings.mode = 'oled'; settings.oled = id }, true)}{/each}
+  </div>
+  <small class="soft">The two black ones are made for Onyx, and choosing one turns it on.</small>
+</fieldset>
+{#if !few}
+<fieldset>
+  <legend>Accent colour</legend>
+  <div class="pours glide ring">
+    {#each pours as [c, name]}
+      <button class={['dot', { here: picked === c }]} style="background:{c}" aria-label={t(name)} title={t(name)} aria-pressed={picked === c} onclick={() => spread(() => (settings.pour = c === theme().pour ? null : c))}>{#if picked === c}<Check size={16} color="var(--on-pour)" strokeWidth={3} />{/if}</button>
+    {/each}
+    <label class="custom" title="Custom colour"><input class={{ here: !pours.some(([c]) => c === picked) }} type="color" aria-label="Custom colour" value={picked} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
+  </div>
+</fieldset>
+<fieldset>
+  <legend>App icon<span class="soft">{t(TILES[settings.icon].name)}</span></legend>
+  <div class="squares">
+    {#each TILE_IDS as id (id)}
+      {const on = $derived(settings.icon === id)}
+      <button class={['sq', { on }]} aria-pressed={on} title={t(TILES[id].name)} aria-label={t(TILES[id].name)} onclick={() => (settings.icon = id)}>
+        <img class="face" alt="" draggable="false" src="data:image/svg+xml,{encodeURIComponent(TILES[id].draw('p', paint()))}" />{@render tick(on)}
+      </button>
+    {/each}
+  </div>
+  <small class="soft">Shown on the taskbar, in the system tray and on Decant’s shortcuts.</small>
+</fieldset>
+{/if}
+
+<style>
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } legend { padding: 0 0 0.5em; font-weight: 500; }
+  .looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6em 0.5em; margin-bottom: 0.5em; } .looks::before { border-radius: var(--round); }
+  .look { display: grid; gap: 0.5em; padding: 0.7em 0.2em 0.55em; min-width: 0; border: 1px solid var(--line); border-radius: var(--round); background: var(--sunk); text-align: center; }
+  .look:hover { background: color-mix(in oklch, var(--sunk), var(--ink) 5%); } .look:active { scale: 0.97; }
+  .taste { display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .called { font: 600 1.05em/1.2 var(--display); } .look.here .called { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--pour); }
+  .as-glass .called, .as-deck .called { font-family: 'Familjen Grotesk Variable', sans-serif; } .as-deck .called { font-family: Bahnschrift, sans-serif; } .as-plain .called { font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif; } .as-paper .called { font-family: 'Literata Variable', Georgia, serif; }
+  .as-clay .called { font-family: 'Nunito Variable', sans-serif; font-weight: 850; } .as-pixel .called { font-family: 'Jersey 15', sans-serif; font-weight: 400; font-size: 1.35em; line-height: 0.93; } .as-glow .called { font-family: 'Exo 2 Variable', sans-serif; font-weight: 350; }
+  /* Small squares with soft corners: modes, themes and app icons. Each shows what it does and nothing else. */
+  legend { display: flex; gap: 0.6em; align-items: baseline; width: 100%; } legend .soft { font-weight: 400; }
+  .squares { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; } .squares + small { display: block; margin-top: 0.7em; }
+  .sq { --size: 44px; position: relative; width: var(--size); height: var(--size); padding: 0; border: 0; background: none; border-radius: 30%; transition: scale 0.2s var(--spring); }
+  .face { display: block; width: 100%; height: 100%; border-radius: 28%; overflow: hidden; }
+  @supports (corner-shape: squircle) { .sq, .face { border-radius: 42%; corner-shape: squircle; } }
+  .sq:hover { scale: 1.07; } .sq:active { scale: 0.93; transition-duration: 0.04s; }
+  .sq:focus-visible { outline-offset: 3px; }
+  .sq.on { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .badge { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--focus); color: var(--surface); box-shadow: 0 0 0 2px var(--surface); animation: pop 0.24s var(--spring); }
+  @keyframes pop { from { scale: 0.3; opacity: 0; } }
+  .mode { display: grid; place-items: center; background: var(--page); box-shadow: inset 0 0 0 1px var(--rim), 0 0 0 1px color-mix(in oklch, var(--ink) 16%, transparent); }
+  .theme { background: linear-gradient(150deg, oklch(0.5 calc(0.092 * var(--c)) var(--h2)), oklch(0.335 calc(0.07 * var(--c)) var(--h)) 72%); }
+  .theme.black { background: #000; box-shadow: inset 0 0 0 1.5px oklch(0.55 calc(0.08 * var(--c)) var(--h)); }
+  .theme svg { display: block; width: 100%; height: 100%; } .theme path { fill: var(--pour); }
+  .now { margin-left: 0.5em; line-height: 1.3; } .now b { display: block; font-weight: 600; } .now small { display: block; }
+  .gap { width: 1px; height: 26px; margin: 0 3px; background: var(--line); }
+  .pours { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; }
+  .dot { width: 2.1em; height: 2.1em; padding: 0; border-radius: 50%; border: 0; display: grid; place-items: center; }
+  .pours::before { border-radius: 50%; } .dot:active { scale: 0.88; }
+  .custom { display: flex; align-items: center; gap: 0.5em; margin-left: 0.3em; }
+  input[type='color'] { appearance: none; width: 2.1em; height: 2.1em; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; overflow: hidden; }
+  input[type='color']::-webkit-color-swatch-wrapper { padding: 0; } input[type='color']::-webkit-color-swatch { border: 0; }
+</style>

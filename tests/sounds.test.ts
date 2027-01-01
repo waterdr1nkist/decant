@@ -24,7 +24,7 @@ for (const id of readdirSync(dir).map((f) => f.replace('.ts', ''))) {
       need(m.harsh <= 0.16, `has ${Math.round(m.harsh * 100)}% of its energy where it hurts, at 2 to 5 kHz`)
       need(m.low <= 0.12, `has ${Math.round(m.low * 100)}% of its energy below 200 Hz, which laptops barely play`)
       need(m.ms < 1000, `lasts ${Math.round(m.ms)} ms`)
-      if (cue === 'press') need(m.fall <= 70, `takes ${m.fall} ms to die away, too long for a click`)
+      if (cue === 'press' || cue === 'type') need(m.fall <= 70, `takes ${m.fall} ms to die away, too long for a click`)
       if (UP.includes(cue)) need(m.rise > 1, 'should rise')
       if (DOWN.includes(cue)) need(m.rise < -1, 'should fall')
     }

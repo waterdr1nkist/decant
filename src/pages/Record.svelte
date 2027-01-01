@@ -1,14 +1,15 @@
 <script lang="ts" module>
   import { t } from '../lang/index.svelte'
   import Say from '../lang/Say.svelte'
-  const tab = $state({ now: 'record' as 'record' | 'clips' })
+  import { tab } from '../lib/recorder.svelte'
 </script>
 
 <script lang="ts">
-  import { AppWindow, Circle, Crop, FolderOpen, Minimize2, Monitor, RefreshCw, Save, Scissors, Square, Pause, Play } from '../look/icons'
+  import { AppWindow, Circle, Crop, FolderOpen, Minimize2, Monitor, RefreshCw, Save, Scissors, Slash, Square, Pause, Play } from '../look/icons'
   import { onMount } from 'svelte'
   import { api, clock, picture, type Source, type Sources } from '../lib/api'
   import { app, queue, say, show } from '../lib/app.svelte'
+  import Brand from '../lib/Brand.svelte'
   import CropBox from '../lib/CropBox.svelte'
   import Jar from '../lib/Jar.svelte'
   import KeyBox from '../lib/KeyBox.svelte'
@@ -23,6 +24,7 @@
   const o = $derived(settings.record)
   const c = $derived(settings.clips)
   const jobs = $derived(queue.of('record').toReversed())
+  const copy = $derived(settings.presets.find((p) => p.name === c.then))
   let all = $state.raw<Sources>({ screens: [], windows: [], mics: [] })
   let shot = $state.raw<{ url: string; w: number; h: number } | null>(null)
   let trouble = $state('')
@@ -119,7 +121,13 @@
         {#if all.screens.length > 1}<label><span>Display</span><select value={all.screens.some((s) => s.id === c.screen) ? c.screen : all.screens[0].id} onchange={(e) => (c.screen = e.currentTarget.value)}>{#each all.screens as s}<option value={s.id}>{t(s.name)}</option>{/each}</select></label>{/if}
         <label class="row"><span>Only during games<small class="soft">Any full-screen app counts, except known ones such as browsers and video players.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.gamesOnly} /></label>
         <label class="row"><span>Game audio only<small class="soft">Leaves out music, calls and other apps.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.gameSound} /></label>
-        <label><span>Also save a compressed copy</span><select bind:value={c.then}><option value="">Off</option>{#each settings.presets as p}<option value={p.name}>{t(p.name)}</option>{/each}</select></label>
+        <div class="copy" role="radiogroup" aria-label="Also save a compressed copy"><span>Also save a compressed copy</span>
+          <div class="marks">
+            <button role="radio" aria-checked={!copy} class={{ here: !copy }} onclick={() => (c.then = '')}><Slash size={19} /><small>Off</small></button>
+            {#each settings.presets.filter((p) => p.name !== 'Website photo') as p (p.name)}<button role="radio" aria-checked={copy === p} class={{ here: copy === p }} title={t(p.name)} onclick={() => (c.then = p.name)}><Brand of={p.name} size={19} /><small class="clip num">{p.name === 'Discord clip' ? 'Discord' : t(p.name)}</small></button>{/each}
+          </div>
+          {#if copy}<small class="soft num">{copy.mode === 'size' ? `Every clip also gets a copy under ${copy.mb} MB.` : 'Every clip also gets a smaller copy.'}</small>{/if}
+        </div>
         <label class="row"><span>Store replay on disk<small class="soft">Uses less RAM. Best for long replays.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.onDisk} /></label>
         <div class="row"><span>Save clip</span><KeyBox label="Save clip" bind:value={settings.keys.save} /></div>
         <hr />
@@ -130,6 +138,7 @@
         <label><span>Microphone volume <b class="num">{o.micVolume}%</b></span><input type="range" min="0" max="200" step="10" bind:value={o.micVolume} style="--at:{o.micVolume / 2}%" /></label>
       {/if}
       <label class="row"><span>System audio</span><input class="switch" type="checkbox" role="switch" bind:checked={o.sound} /></label>
+      {#if o.mic && o.sound}<label class="row"><span>Separate audio tracks<small class="soft">Keeps your voice and the PC’s sound apart, so you can change each one in Edit video.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={o.separate} /></label>{/if}
       <label class="row"><span>Mouse pointer</span><input class="switch" type="checkbox" role="switch" bind:checked={o.cursor} /></label>
       <label><span>Frame rate</span><select bind:value={o.fps}>{#each [30, 60, 120] as n}<option value={n}>{n} fps</option>{/each}</select></label>
       <label><span>Resolution</span><select bind:value={o.maxHeight}><option value={0}>Native</option>{#each [1440, 1080, 720] as n}<option value={n}>Up to {n}p</option>{/each}</select></label>
@@ -164,4 +173,10 @@
   aside > * { flex: none; } hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }
   label { display: flex; flex-direction: column; gap: 0.35em; font-weight: 500; } .row { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 0.8em; font-weight: 500; }
   small { display: block; font-weight: 400; }
+  .copy { display: flex; flex-direction: column; gap: 0.5em; font-weight: 500; }
+  .marks { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.75em, 1fr)); gap: 5px; }
+  .marks button { display: grid; justify-items: center; align-content: center; gap: 0.3em; min-width: 0; height: 4em; padding: 0 2px; border: 0; border-radius: calc(var(--round) * 0.9); background: var(--sunk); color: var(--soft); transition: color 0.1s, background 0.12s, scale 0.2s var(--spring); }
+  .marks button:hover { color: var(--ink); background: color-mix(in oklch, var(--sunk), var(--ink) 7%); } .marks button:active { scale: 0.94; transition-duration: 0.04s; }
+  .marks .here { color: var(--on-pour); background: var(--pour); box-shadow: var(--latched); } .marks .here:hover { color: var(--on-pour); background: var(--pour); }
+  .marks small { max-width: 100%; font-size: 0.8em; }
 </style>

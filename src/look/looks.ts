@@ -4,6 +4,7 @@ import type { Voice } from './voice'
 import clay from './voices/clay'
 import deck from './voices/deck'
 import glass from './voices/glass'
+import glow from './voices/glow'
 import paper from './voices/paper'
 import pixel from './voices/pixel'
 import plain from './voices/plain'
@@ -19,6 +20,6 @@ export const LOOKS = {
   deck: { name: 'Deck', about: 'Hi-fi keys, metal and lamps', round: 4, voice: deck, icons: 'deck', vessel: { d: 'M8 6h24a2 2 0 0 1 2 2v36a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z', surface: 'flat' } },
   clay: { name: 'Clay', about: 'Soft, round and squashy', round: 18, voice: clay, icons: 'clay', vessel: { d: 'M13 4h14c2.400 0 3.600 1.500 3.600 3.200 0 1.900-1.300 3-1.300 4 0 2.200 6.700 4.300 6.700 14.800C36 39 30.500 46 20 46S4 39 4 26C4 15.500 10.700 13.400 10.700 11.200c0-1-1.300-2.100-1.300-4C9.400 5.500 10.600 4 13 4z', surface: 'wave' } },
   pixel: { name: 'Pixel', about: 'Square, stepped and beepy', round: 0, voice: pixel, icons: 'pixel', vessel: { d: 'M12 2h16v2h2v6h-2v2h2v2h2v2h2v26h-2v2h-2v2H10v-2H8v-2H6V16h2v-2h2v-2h2v-2h-2V4h2z', surface: 'step' } },
-  glow: { name: 'Glow', about: 'Lit tubes in the dark', round: 12, voice: glass, vessel: { d: FLASK, surface: 'wave' } },
+  glow: { name: 'Glow', about: 'Lit tubes in the dark', round: 12, voice: glow, vessel: { d: FLASK, surface: 'wave' } },
 } satisfies Record<string, Look>
 export type LookId = keyof typeof LOOKS

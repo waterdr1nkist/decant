@@ -7,6 +7,7 @@ const pat = (f: number, g: number, d: number): Note[] => [['noise', f, g, d, { q
 export default {
   press: pat(950, 0.7, 26),
   release: pat(1250, 0.5, 18),
+  type: [stroke(1050, 1500, 34, 0.7), ['noise', 420, 0.3, 16, { q: 1.2 }]],
   select: [sheet(900, 1300, 45, 0.7)],
   on: all([stroke(800, 1500, 70, 0.8)], at(75, pat(1400, 0.4, 22))),
   off: all([stroke(1500, 800, 70, 0.8)], at(75, pat(800, 0.4, 28))),

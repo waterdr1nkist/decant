@@ -1,9 +1,9 @@
-// How a look sounds: thirteen short recipes, made into sound here instead of being played from files.
+// How a look sounds: fourteen short recipes, made into sound here instead of being played from files.
 // Every look follows the same grammar, so nobody has to learn a new one: on, start, add, undo and done rise, off, stop and delete fall, and error is
 // two low notes. Loudness is measured and set after rendering, so a new recipe can't come out louder than its neighbours.
 // The numbers, where they come from and how they're checked: docs/PACKS.md and tests/sounds.test.ts.
 
-export const CUES = ['press', 'release', 'select', 'on', 'off', 'add', 'delete', 'undo', 'done', 'error', 'start', 'stop', 'clip'] as const
+export const CUES = ['press', 'release', 'type', 'select', 'on', 'off', 'add', 'delete', 'undo', 'done', 'error', 'start', 'stop', 'clip'] as const
 export type Cue = (typeof CUES)[number]
 export type Shape = {
   /** When it starts, in ms. */ at?: number
@@ -34,9 +34,9 @@ export const hit = (body: Body, f: number, g: number, d: number, o?: Shape): Not
 
 // ---- levels
 /** Where each sound's loudest moment ends up: A-weighted over 125 ms, in dB below full scale. Windows' own clicks measure -42, its alerts -24 to -31. */
-export const LEVEL: Record<Cue, number> = { press: -42, release: -47, select: -44, on: -40, off: -40, add: -38, delete: -38, undo: -38, done: -34, error: -34, start: -34, stop: -34, clip: -31 }
+export const LEVEL: Record<Cue, number> = { press: -42, release: -47, type: -45, select: -44, on: -40, off: -40, add: -38, delete: -38, undo: -38, done: -34, error: -34, start: -34, stop: -34, clip: -31 }
 /** The ones heard over and over come in slightly different versions, or they wear people out. */
-const VERSIONS: Partial<Record<Cue, number>> = { press: 4, release: 4, select: 3, on: 2, off: 2 }
+const VERSIONS: Partial<Record<Cue, number>> = { press: 4, release: 4, type: 4, select: 3, on: 2, off: 2 }
 const CENTS = [0, -30, 25, -14]
 const PEAK = 0.3 // -10.5 dB
 export const RATE = 48000

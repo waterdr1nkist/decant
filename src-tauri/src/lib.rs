@@ -412,7 +412,7 @@ fn video_strip(path: PathBuf, seconds: f64) -> Res<tauri::ipc::Response> { video
 #[tauri::command]
 fn watch_folder(app: AppHandle, dir: Option<PathBuf>) { watch::folder(dir, move |p| { let _ = app.emit("watched-file", p); }) }
 #[tauri::command]
-fn dress_window(window: tauri::WebviewWindow, line: Option<[u8; 3]>, faces: [frame::Face; 2]) -> Res { frame::dress(&window, line, faces) }
+fn dress_window(window: tauri::WebviewWindow, line: Option<[u8; 3]>, back: [u8; 3], faces: [frame::Face; 2]) -> Res { frame::dress(&window, line, back, faces) }
 /// Carries on out of sight, with an icon by the clock.
 #[tauri::command]
 fn hide_window(window: tauri::WebviewWindow) { frame::hide(&window) }

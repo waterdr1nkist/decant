@@ -307,6 +307,6 @@
   .zones { position: absolute; z-index: 22; inset: calc(var(--top) + 0.4em) 1.9em 1.6em 1.2em; display: grid; grid-template-columns: 1fr 1fr; gap: 0.8em; pointer-events: none; animation: say 0.15s ease-out; }
   .zones div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35em; text-align: center; border-radius: calc(var(--round) * 1.6); border: 2px dashed color-mix(in oklch, var(--pour) 70%, var(--ink)); background: color-mix(in oklch, var(--bg) 88%, transparent); transition: background 0.15s, scale 0.2s var(--spring), color 0.1s; }
   .zones .on { background: var(--pour); color: var(--on-pour); border-style: solid; border-color: transparent; scale: 1.01; } .zones b { font: 600 1.35em/1.2 var(--display); }
-  @media (width < 980px) { .discord small { display: none; } .mini { display: none; } }
-  @media (width < 860px) { .view { flex-direction: column; } .view :global(aside) { width: auto; max-height: 15em; } .tools .group .btn span { display: none; } }
+  @container page (width < 58em) { .discord small { display: none; } .mini { display: none; } }
+  @container page (width < 48em) { .view { flex-direction: column; } .view :global(aside) { width: auto; max-height: 15em; } .tools .group .btn span { display: none; } }
 </style>

@@ -7,6 +7,7 @@ const drop = (f: number, g: number, d: number): Note => ['sine', f, g, d, { a: 3
 export default {
   press: tap(620, 0.8, 75),
   release: tap(830, 0.5, 50),
+  type: [drop(560, 0.6, 46), ['noise', 1500, 0.1, 8, { a: 1, lp: 2800 }]],
   select: [drop(640, 0.7, 70)],
   on: all(drop(480, 0.8, 90), at(65, [drop(720, 0.8, 110)])),
   off: all(drop(720, 0.8, 90), at(65, [drop(480, 0.8, 110)])),

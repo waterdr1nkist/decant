@@ -5,6 +5,7 @@ const soft = (f: number, g: number, d: number, a = 5): Note[] => [['sine', f, g,
 export default {
   press: all(soft(370, 0.8, 60, 4), ['noise', 700, 0.08, 14, { a: 1, lp: 1500 }]),
   release: soft(494, 0.6, 48, 4),
+  type: all(soft(415, 0.6, 34, 3), ['noise', 900, 0.14, 11, { a: 1, lp: 1600 }]),
   select: soft(440, 0.7, 56, 5),
   on: all(soft(440, 0.7, 80), at(60, soft(587, 0.8, 120))),
   off: all(soft(587, 0.7, 80), at(60, soft(440, 0.8, 120))),

@@ -122,7 +122,7 @@
   aside > * { flex: none; } aside > .link { align-self: start; }
   label { display: flex; flex-direction: column; gap: 0.35em; font-weight: 500; min-width: 0; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7em; }
   .tokens { display: flex; flex-wrap: wrap; gap: 0.6em 0.4em; } .tokens .btn { min-height: 2em; padding: 0 0.7em; font-size: 0.93em; }
-  @media (max-width: 960px) { .wide { display: none; } }
+  @container page (width < 50em) { .wide { display: none; } }
   .what { flex: 1; }
   .empty { flex: 1; display: flex; min-height: 0; } .hide { display: none; }
 </style>

@@ -47,9 +47,17 @@ const defaults = {
   /** Draws less. Auto is for PCs that need it: see slow_pc in the engine. */
   lite: 'auto' as 'auto' | 'on' | 'off',
   slim: false,
+  /** The logo that fills as Decant opens. */
+  splash: true,
+  /** The first setup has been shown, or turned down. */
+  met: false,
   /** What the app is made of: materials, icons, jars, sounds and movement. See src/look/looks.ts. */
   look: 'glass' as LookId,
   sounds: false,
+  /** With sound effects on, keys make a sound too. */
+  typing: true,
+  /** Plays when a clip is saved, whether or not the other sounds are on. */
+  clipSound: true,
   volume: 70,
   previews: true,
   order: [...TOOLS] as Tool[],
@@ -167,8 +175,8 @@ export const settings = $state<Settings>(load())
 export const save = () => localStorage.setItem(KEY, JSON.stringify(settings))
 
 export function resetLook() {
-  const { look, mode, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, volume, previews } = structuredClone(defaults)
-  Object.assign(settings, { look, mode, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, volume, previews })
+  const { look, mode, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews } = structuredClone(defaults)
+  Object.assign(settings, { look, mode, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews })
 }
 
 export const compressWith = (p: Omit<Preset, 'name'>, gpu: boolean) =>

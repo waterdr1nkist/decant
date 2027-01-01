@@ -6,6 +6,7 @@ const chip8 = (w: Note[0], f: number, g: number, d: number, o?: Shape): Note => 
 export default {
   press: [chip8('triangle', 440, 0.9, 2 * F, { to: 294, gl: F }), chip8('p25', 440, 0.15, F)],
   release: [chip8('triangle', 587, 0.6, 1.5 * F), chip8('p25', 587, 0.1, F)],
+  type: [chip8('triangle', 523, 0.8, 1.5 * F), chip8('p25', 523, 0.12, F)],
   select: [chip8('p50', 587, 0.5, 2 * F)],
   on: [chip8('p25', 440, 0.6, 3 * F), chip8('p25', 659, 0.6, 5 * F, { at: 4 * F })],
   off: [chip8('p25', 659, 0.6, 3 * F), chip8('p25', 440, 0.6, 5 * F, { at: 4 * F })],

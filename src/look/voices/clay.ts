@@ -7,6 +7,7 @@ const mar = (f: number, g: number, d: number): Note[] => all(hit(BAR, f, g, d, {
 export default {
   press: pot(311, 0.8, 78),
   release: pot(415, 0.5, 55),
+  type: all(pot(349, 0.55, 42), ['noise', 480, 0.14, 12, { q: 0.8, lp: 1300 }]),
   select: pot(466, 0.6, 58),
   on: all(mar(392, 0.7, 110), at(70, mar(523, 0.8, 170))),
   off: all(mar(523, 0.7, 110), at(70, mar(392, 0.8, 170))),

@@ -88,7 +88,7 @@ export const api = {
   installUpdate: () => invoke('install_update'),
   openPage: (path: string) => invoke('open_page', { path }),
   /** The hairline Windows draws round the window (null leaves it to Windows), and how the page looks while Windows is light and while it's dark. */
-  dressWindow: (line: number[] | null, faces: [Face, Face]) => invoke('dress_window', { line, faces }),
+  dressWindow: (line: number[] | null, back: number[], faces: [Face, Face]) => invoke('dress_window', { line, back, faces }),
   /** Carries on out of sight, with an icon by the clock. */
   hideWindow: () => invoke('hide_window'),
   /** Where the page's maximise button is, in real pixels, so Windows can offer its snap layouts there. */

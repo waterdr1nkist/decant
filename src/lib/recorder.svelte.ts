@@ -2,10 +2,14 @@
 import { listen } from '@tauri-apps/api/event'
 import { api, fileName, type Recorder } from './api'
 import { app, Job, queue, say, show } from './app.svelte'
+import { captured } from '../look/sound'
 import { past } from './history.svelte'
 import { compressWith, pourColour, settings } from './settings.svelte'
 
 export const rec = $state({ on: false, paused: false, clips: null as number | null, since: 0, starting: false, stopping: false })
+/** Which half of the Record page is open. */
+export const tab = $state({ now: 'record' as 'record' | 'clips' })
+export const clipsTab = () => { tab.now = 'clips' }
 function follow(r: Recorder) {
   Object.assign(rec, { on: r.recording !== null, paused: r.paused, clips: r.clips, since: performance.now() - (r.recording ?? 0) * 1000, starting: false, stopping: false })
   app.taping = rec.on
@@ -35,6 +39,7 @@ listen<string[]>('recorded', ({ payload }) => {
 })
 listen<string>('clipped', ({ payload: path }) => {
   made(path, true)
+  captured()
   const p = settings.presets.find((p) => p.name === settings.clips.then)
   if (!p) return
   const small = new Job('compress', fileName(path), { path, kind: 'video' })

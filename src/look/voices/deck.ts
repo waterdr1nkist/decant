@@ -7,6 +7,7 @@ const motor = (f: number, to: number, ms: number, g: number): Note[] => [['trian
 export default {
   press: all(click(1700, 0.5), at(9, thock(280, 0.8, 58))),
   release: all(click(2100, 0.4, 7), at(5, thock(380, 0.4, 34))),
+  type: all(click(1900, 0.5, 7), at(4, thock(330, 0.7, 38))),
   select: all(click(1500, 0.5, 11), thock(460, 0.35, 28)),
   on: all(click(1500, 0.4), at(6, thock(300, 0.5, 45)), at(48, [click(2000, 0.5)], thock(430, 0.6, 50))),
   off: all(click(2000, 0.4), at(6, thock(430, 0.5, 45)), at(48, [click(1500, 0.5)], thock(300, 0.6, 55))),

@@ -77,7 +77,7 @@ fn finish(app: &AppHandle) {
     match made {
         Ok(files) if files.is_empty() => {}
         Ok(files) => {
-            if !hid { record::tell(&format!("{}|{}", say("Recording saved"), files[0].file_stem().unwrap_or_default().to_string_lossy()), Some(files[0].clone())); }
+            if !hid { record::tell(record::Kind::Done, &say("Recording saved"), &files[0].file_stem().unwrap_or_default().to_string_lossy(), Some(files[0].clone())); }
             let _ = app.emit("recorded", files);
         }
         Err(e) => trouble(app, &e),
@@ -208,7 +208,7 @@ pub fn start_recording(app: AppHandle, options: Options, dir: Option<PathBuf>, h
     state.0.lock().unwrap().2 = w.is_some();
     changed(&app);
     let key = state.read().1;
-    record::tell(&format!("{}|{}", say("Recording"), with("Press {} to stop", &key)), None);
+    record::tell(record::Kind::Live, &say("Recording"), &with("Press {} to stop", &key), None);
     Ok(())
 }
 #[tauri::command(async)]

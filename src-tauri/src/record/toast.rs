@@ -1,4 +1,4 @@
-//! A small notification that comes out of the right edge of the screen and fades away by itself.
+//! A small card in the top right corner of the screen, which goes away by itself. It's on the display that's being played or worked on.
 
 // From Crust, https://github.com/kleo6647/Crust, changed to fit Decant.
 // MIT License, Copyright (c) 2026 kleo6647. The full licence is in THIRD_PARTY.md.
@@ -12,7 +12,7 @@ use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Graphics::GdiPlus::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::HiDpi::GetDpiForSystem;
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{w, HSTRING, PCWSTR};
 // Windows has an Ok of its own here.
@@ -20,32 +20,36 @@ use std::result::Result::Ok;
 
 type Result<T> = windows::core::Result<T>;
 
+/// What a card is about. It decides the mark on the picture.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind { Done, Bad, Live }
+
 // Sizes are for a 96 DPI screen and scaled when used.
-const HEIGHT: f32 = 56.0;
-/// How far the dark reaches to the left of the text.
-const FADE: f32 = 116.0;
-const GAP: f32 = 12.0;
-const LOGO: f32 = 23.0;
-/// Between the logo and the edge of the screen.
-const EDGE: f32 = 22.0;
-/// Between the two parts of the text.
-const SPACE: f32 = 4.0;
-/// Low enough to stay clear of the buttons of a window.
-const TOP: f32 = 96.0;
-const SLIDE: f32 = 40.0;
+const HEIGHT: f32 = 82.0;
+const ROUND: f32 = 16.0;
+const PAD: f32 = 12.0;
+/// Between the card and the edges of the screen.
+const EDGE: f32 = 16.0;
+/// Room for the shadow.
+const SHADOW: f32 = 22.0;
+const THUMB: (f32, f32) = (103.0, 58.0);
+const ICON: f32 = 46.0;
+const TEXT: (f32, f32) = (120.0, 250.0);
+const SLIDE: f32 = 46.0;
 
 // In seconds.
-const IN: f32 = 0.55;
-const HOLD: f32 = 1.70;
+const IN: f32 = 0.6;
+const HOLD: f32 = 2.4;
 /// Time enough to click it.
-const HOLD_CLICKABLE: f32 = 4.0;
-const OUT: f32 = 0.30;
+const HOLD_CLICKABLE: f32 = 4.5;
+const OUT: f32 = 0.26;
 
-/// Shows it on its own thread. What comes after a `|` in the text is dimmed.
-/// A click on it shows the file `click` in its folder.
-pub fn show(text: String, colour: u32, click: Option<PathBuf>) -> JoinHandle<()> {
+/// Shows it on its own thread. A click on it shows the file `click` in its folder.
+pub fn show(kind: Kind, title: String, detail: String, colour: u32, click: Option<PathBuf>) -> JoinHandle<()> {
     std::thread::spawn(move || {
-        if let Err(e) = unsafe { run(&text, colour, click) } {
+        // A look at the clip itself says more than its name.
+        let thumb = click.as_deref().and_then(|p| crate::video::frame(p, 0.5).ok()).and_then(|b| image::load_from_memory(&b).ok());
+        if let Err(e) = unsafe { run(kind, &title, &detail, colour, thumb, click) } {
             super::log(&format!("Notification: {}", e.message()));
         }
     })
@@ -54,36 +58,47 @@ pub fn show(text: String, colour: u32, click: Option<PathBuf>) -> JoinHandle<()>
 /// How visible it is (0 to 1) at a time.
 fn visible(t: f32, hold: f32) -> f32 {
     let gone = ((t - IN - hold) / OUT).clamp(0.0, 1.0);
-    (t / 0.2).clamp(0.0, 1.0) * (1.0 - gone * gone)
+    (t / 0.16).clamp(0.0, 1.0) * (1.0 - gone * gone)
 }
-
-/// The color of the dark behind the text, from nothing (0) to its darkest (1). Slow at both ends, so nobody can see where it starts.
-fn shade(near: f32) -> u32 {
-    let near = near.clamp(0.0, 1.0);
-    let dark = near * near * (3.0 - 2.0 * near) * 0.92;
-    let part = |color: f32| (color * dark) as u32;
-    part(255.0) << 24 | part(10.0) << 16 | part(10.0) << 8 | part(12.0)
-}
-
 /// How far a movement is (0 to 1) that begins at `from`, fast at first and slower at its end.
 fn part(t: f32, from: f32, seconds: f32) -> f32 {
     let left = 1.0 - ((t - from) / seconds).clamp(0.0, 1.0);
     1.0 - left * left * left
+}
+/// The same, but it goes a little too far and comes back.
+fn spring(t: f32, from: f32, seconds: f32) -> f32 {
+    let x = ((t - from) / seconds).clamp(0.0, 1.0);
+    if x >= 1.0 { return 1.0 }
+    1.0 - (-6.5 * x).exp() * (1.9 * std::f32::consts::PI * x).cos()
+}
+
+/// The display that's being looked at: the game's, or the one with the window in front. Gives the part that may be used and its scale.
+fn place() -> (RECT, f32) {
+    unsafe {
+        let game = super::game::display();
+        let monitor = game.unwrap_or_else(|| MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY));
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let _ = GetMonitorInfoW(monitor, &mut info);
+        let (mut x, mut y) = (96, 96);
+        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y);
+        (if game.is_some() { info.rcMonitor } else { info.rcWork }, x as f32 / 96.0)
+    }
 }
 
 unsafe extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
 
-unsafe fn run(text: &str, colour: u32, click: Option<PathBuf>) -> Result<()> {
+unsafe fn run(kind: Kind, title: &str, detail: &str, colour: u32, thumb: Option<image::DynamicImage>, click: Option<PathBuf>) -> Result<()> {
     unsafe {
         let mut gdi_plus = 0;
         let input = GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() };
         GdiplusStartup(&mut gdi_plus, &input, std::ptr::null_mut());
         let dc = CreateCompatibleDC(None);
-        let result = Picture::new(dc, text, colour).and_then(|picture| {
-            let old = SelectObject(dc, picture.bitmap.into());
-            let result = animate(dc, &picture, click);
+        let (area, scale) = place();
+        let result = Card::new(dc, scale, kind, title, detail, colour, thumb).and_then(|card| {
+            let old = SelectObject(dc, card.bitmap.into());
+            let result = animate(dc, &card, area, click);
             SelectObject(dc, old);
             result
         });
@@ -93,126 +108,212 @@ unsafe fn run(text: &str, colour: u32, click: Option<PathBuf>) -> Result<()> {
     }
 }
 
-/// The notification and everything needed to draw it again while it moves.
-struct Picture {
+/// A picture for GDI+, which keeps hold of the pixels it's made of.
+struct Art { image: *mut GpBitmap, _px: Vec<u8>, w: f32, h: f32 }
+impl Art {
+    unsafe fn new(mut px: image::RgbaImage) -> Self {
+        const STRAIGHT: i32 = 0x26200A;
+        px.pixels_mut().for_each(|p| p.0.swap(0, 2));
+        let (w, h) = px.dimensions();
+        let (data, mut image) = (px.into_raw(), std::ptr::null_mut());
+        unsafe { GdipCreateBitmapFromScan0(w as i32, h as i32, w as i32 * 4, STRAIGHT, Some(data.as_ptr()), &mut image); }
+        Art { image, _px: data, w: w as f32, h: h as f32 }
+    }
+}
+impl Drop for Art { fn drop(&mut self) { unsafe { GdipDisposeImage(self.image as _); } } }
+
+/// The card and everything needed to draw it again while it moves.
+struct Card {
     bitmap: HBITMAP,
     size: SIZE,
-    pixels: *mut u32,
     image: *mut GpBitmap,
     graphics: *mut GpGraphics,
-    /// Each part of the text with its font, color and size.
-    texts: [(HSTRING, *mut GpFont, u32, RectF); 2],
-    /// Of the drop.
+    /// Each line of the text with its font, colour and height.
+    texts: [(HSTRING, *mut GpFont, u32, f32); 2],
+    format: *mut GpStringFormat,
+    icon: Option<Art>,
+    thumb: Option<Art>,
+    kind: Kind,
     colour: u32,
+    text: f32,
     scale: f32,
 }
 
-impl Picture {
-    unsafe fn new(dc: HDC, text: &str, colour: u32) -> Result<Self> {
+type Path = *mut GpPath;
+unsafe fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> Path {
+    unsafe {
+        let (mut path, d) = (std::ptr::null_mut(), (r * 2.0).min(w).min(h));
+        GdipCreatePath(FillModeAlternate, &mut path);
+        for (x, y, from) in [(x, y, 180.0), (x + w - d, y, 270.0), (x + w - d, y + h - d, 0.0), (x, y + h - d, 90.0)] { GdipAddPathArc(path, x, y, d, d, from, 90.0); }
+        GdipClosePathFigure(path);
+        path
+    }
+}
+
+impl Card {
+    unsafe fn new(dc: HDC, scale: f32, kind: Kind, title: &str, detail: &str, colour: u32, thumb: Option<image::DynamicImage>) -> Result<Self> {
         unsafe {
-            let scale = GetDpiForSystem() as f32 / 96.0;
-            let (title, detail) = text.split_once('|').unwrap_or((text, ""));
+            let fit = |size: f32| (size * scale).round() as u32;
+            let thumb = thumb.map(|t| Art::new(t.resize_to_fill(fit(THUMB.0), fit(THUMB.1), image::imageops::FilterType::Triangle).to_rgba8()));
+            // Beside a picture of the clip the icon only says who's talking.
+            let side = if thumb.is_some() { 17.0 } else { ICON };
+            let icon = crate::icon::pixels(64).and_then(|p| image::RgbaImage::from_raw(64, 64, p))
+                .map(|i| Art::new(image::imageops::resize(&i, fit(side), fit(side), image::imageops::FilterType::Lanczos3)));
+
             let mut graphics = std::ptr::null_mut();
             GdipCreateFromHDC(dc, &mut graphics);
-            let texts = [(title, w!("Segoe UI Semibold"), 0xFFFFFF), (detail, w!("Segoe UI"), 0xC9C9CF)].map(|(text, name, color)| {
+            let mut wide = 0f32;
+            let texts = [(title, w!("Segoe UI Semibold"), 0xFFFFFF, 15.5), (detail, w!("Segoe UI"), 0xC4C6CC, 13.0)].map(|(text, name, color, size)| {
                 let (mut family, mut font, mut bounds) = (std::ptr::null_mut(), std::ptr::null_mut(), RectF::default());
                 GdipCreateFontFamilyFromName(name, std::ptr::null_mut(), &mut family);
-                GdipCreateFont(family, (14.0 * scale).round(), FontStyleRegular.0, UnitPixel, &mut font);
+                GdipCreateFont(family, (size * scale).round(), FontStyleRegular.0, UnitPixel, &mut font);
                 GdipDeleteFontFamily(family);
-                let (text, room) = (HSTRING::from(text), RectF { X: 0.0, Y: 0.0, Width: 2000.0, Height: 200.0 });
+                let (text, room) = (HSTRING::from(text), RectF { X: 0.0, Y: 0.0, Width: 4000.0, Height: 200.0 });
                 GdipMeasureString(graphics, &text, -1, font, &room, std::ptr::null(), &mut bounds, &mut 0, &mut 0);
-                (text, font, color, bounds)
+                wide = wide.max(bounds.Width + if name == w!("Segoe UI Semibold") && thumb.is_some() { 22.0 * scale } else { 0.0 });
+                (text, font, color, bounds.Height)
             });
             GdipDeleteGraphics(graphics);
+            // Names that are too long end in dots.
+            let mut format = std::ptr::null_mut();
+            GdipCreateStringFormat(StringFormatFlagsNoWrap.0, 0, &mut format);
+            GdipSetStringFormatTrimming(format, StringTrimmingEllipsisCharacter);
 
-            let text_width = texts[0].3.Width + if detail.is_empty() { 0.0 } else { SPACE * scale + texts[1].3.Width };
-            let size = SIZE { cx: ((FADE + GAP + LOGO + EDGE) * scale + text_width).ceil() as i32, cy: (HEIGHT * scale) as i32 };
+            let text = (wide + 4.0 * scale).clamp(TEXT.0 * scale, TEXT.1 * scale);
+            let art = if thumb.is_some() { THUMB.0 } else { ICON };
+            let size = SIZE { cx: ((SHADOW + PAD + art + 14.0 + 16.0 + EDGE) * scale + text).ceil() as i32, cy: ((EDGE + HEIGHT + SHADOW) * scale).ceil() as i32 };
             let info = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: size.cx,
-                    biHeight: -size.cy,
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    ..Default::default()
-                },
+                bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: size.cx, biHeight: -size.cy, biPlanes: 1, biBitCount: 32, ..Default::default() },
                 ..Default::default()
             };
             let mut pixels = std::ptr::null_mut();
             let bitmap = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut pixels, None, 0)?;
-
             const PREMULTIPLIED: i32 = 0xE200B;
             let mut image = std::ptr::null_mut();
             GdipCreateBitmapFromScan0(size.cx, size.cy, size.cx * 4, PREMULTIPLIED, Some(pixels as _), &mut image);
             GdipGetImageGraphicsContext(image as _, &mut graphics);
             GdipSetSmoothingMode(graphics, SmoothingModeAntiAlias);
+            GdipSetPixelOffsetMode(graphics, PixelOffsetModeHalf);
+            GdipSetInterpolationMode(graphics, InterpolationModeHighQualityBicubic);
             GdipSetTextRenderingHint(graphics, TextRenderingHintAntiAlias);
-            Ok(Self { bitmap, size, pixels: pixels as _, image, graphics, texts, colour, scale })
+            Ok(Self { bitmap, size, image, graphics, texts, format, icon, thumb, kind, colour, text, scale })
+        }
+    }
+
+    unsafe fn fill(&self, path: Path, argb: u32) {
+        unsafe {
+            let mut brush = std::ptr::null_mut();
+            GdipCreateSolidFill(argb, &mut brush);
+            GdipFillPath(self.graphics, brush as _, path);
+            GdipDeleteBrush(brush as _);
+            GdipDeletePath(path);
+        }
+    }
+    unsafe fn stroke(&self, path: Path, argb: u32, wide: f32) {
+        unsafe {
+            let mut pen = std::ptr::null_mut();
+            GdipCreatePen1(argb, wide, UnitPixel, &mut pen);
+            GdipSetPenLineCap197819(pen, LineCapRound, LineCapRound, DashCapRound);
+            GdipSetPenLineJoin(pen, LineJoinRound);
+            GdipDrawPath(self.graphics, pen, path);
+            GdipDeletePen(pen);
+            GdipDeletePath(path);
         }
     }
 
     /// Draws how it looks a number of seconds after it appeared.
     unsafe fn draw(&self, t: f32) {
         unsafe {
-            self.shade((1.0 - part(t, 0.0, 0.45)) * SLIDE * self.scale);
-            self.drop(part(t, 0.08, 0.42));
+            let k = self.scale;
+            GdipGraphicsClear(self.graphics, 0);
+            // It slides inside its own window, so nothing of it is ever seen on the next display.
+            let (x, y) = ((SHADOW + (1.0 - spring(t, 0.0, 0.55)) * SLIDE) * k, EDGE * k);
+            let (w, h) = (self.size.cx as f32 - (SHADOW + EDGE) * k, HEIGHT * k);
+            for n in (1..=7).rev() {
+                let out = n as f32 * 2.4 * k;
+                self.fill(rounded(x - out, y - out + 5.0 * k, w + out * 2.0, h + out * 2.0, ROUND * k + out), 0x0B00_0000);
+            }
+            self.fill(rounded(x, y, w, h, ROUND * k), 0xF51A_1B1F);
+            self.stroke(rounded(x + 0.5 * k, y + 0.5 * k, w - k, h - k, (ROUND - 0.5) * k), 0x30FF_FFFF, k);
 
-            let shown = part(t, 0.22, 0.33);
-            let mut left = (FADE + (1.0 - shown) * 12.0) * self.scale;
-            for (text, font, color, bounds) in &self.texts {
+            // The picture, and a mark that says how it went.
+            let pop = 0.86 + 0.14 * spring(t, 0.06, 0.5);
+            let (aw, ah) = self.thumb.as_ref().or(self.icon.as_ref()).map_or((ICON * k, ICON * k), |a| (a.w, a.h));
+            let (ax, ay) = (x + PAD * k, y + (h - ah) / 2.0);
+            let (pw, ph) = (aw * pop, ah * pop);
+            let (px, py) = (ax + (aw - pw) / 2.0, ay + (ah - ph) / 2.0);
+            if let Some(a) = &self.thumb {
+                let mut brush = std::ptr::null_mut();
+                GdipCreateTexture(a.image as _, WrapModeClamp, &mut brush);
+                GdipTranslateTextureTransform(brush, px, py, MatrixOrderPrepend);
+                GdipScaleTextureTransform(brush, pop, pop, MatrixOrderPrepend);
+                let path = rounded(px, py, pw, ph, 8.0 * k);
+                GdipFillPath(self.graphics, brush as _, path);
+                GdipDeleteBrush(brush as _);
+                GdipDeletePath(path);
+                self.stroke(rounded(px + 0.5, py + 0.5, pw - 1.0, ph - 1.0, 8.0 * k), 0x38FF_FFFF, k);
+            } else if let Some(a) = &self.icon { GdipDrawImageRect(self.graphics, a.image as _, px, py, pw, ph); }
+
+            let there = spring(t, 0.16, 0.46).max(0.0);
+            let (r, cx, cy) = (11.0 * k * there, ax + aw - 3.0 * k, ay + ah - 3.0 * k);
+            if r > 0.5 {
+                let (face, ink) = match self.kind { Kind::Done => (self.colour, if light(self.colour) { 0xFF17_120A } else { 0xFFFF_FFFF }), _ => (0xE5_3E36, 0xFFFF_FFFF) };
+                let ring = r + 3.0 * k;
+                self.fill(rounded(cx - ring, cy - ring, ring * 2.0, ring * 2.0, ring), 0xFF1A_1B1F);
+                self.fill(rounded(cx - r, cy - r, r * 2.0, r * 2.0, r), 0xFF00_0000 | face);
+                let drawn = part(t, 0.3, 0.26);
+                let mut path = std::ptr::null_mut();
+                GdipCreatePath(FillModeAlternate, &mut path);
+                match self.kind {
+                    // The tick is written, short stroke first.
+                    Kind::Done if drawn > 0.02 => {
+                        let (a, b, c) = ((-4.6, 0.3), (-1.5, 3.4), (4.7, -3.2));
+                        let (one, two) = ((drawn / 0.35).min(1.0), ((drawn - 0.35) / 0.65).max(0.0));
+                        let on = |p: (f32, f32), q: (f32, f32), s: f32| (cx + (p.0 + (q.0 - p.0) * s) * k, cy + (p.1 + (q.1 - p.1) * s) * k);
+                        let (p, q, z) = (on(a, b, 0.0), on(a, b, one), on(b, c, two));
+                        GdipAddPathLine(path, p.0, p.1, q.0, q.1);
+                        if two > 0.0 { GdipAddPathLine(path, q.0, q.1, z.0, z.1); }
+                        self.stroke(path, ink, 2.3 * k);
+                    }
+                    Kind::Bad => {
+                        GdipAddPathLine(path, cx, cy - 4.6 * k, cx, cy + 0.9 * k);
+                        self.stroke(path, ink, 2.3 * k);
+                        self.fill(rounded(cx - 1.3 * k, cy + 3.3 * k, 2.6 * k, 2.6 * k, 1.3 * k), ink);
+                    }
+                    Kind::Live => { GdipDeletePath(path); self.fill(rounded(cx - 4.0 * k, cy - 4.0 * k, 8.0 * k, 8.0 * k, 4.0 * k), ink); }
+                    _ => { GdipDeletePath(path); }
+                }
+            }
+
+            // The words follow a moment later.
+            let left = x + PAD * k + aw + 14.0 * k;
+            let tall = self.texts[0].3 + if self.texts[1].0.is_empty() { 0.0 } else { self.texts[1].3 };
+            let mut top = y + (h - tall) / 2.0;
+            for (n, (text, font, color, height)) in self.texts.iter().enumerate() {
+                let shown = part(t, 0.12 + n as f32 * 0.06, 0.34);
+                let mut from = left + (1.0 - shown) * 14.0 * k;
+                if let (0, Some(_), Some(a)) = (n, &self.thumb, &self.icon) {
+                    GdipDrawImageRect(self.graphics, a.image as _, from + 2.0 * k, top + (height - a.h) / 2.0, a.w, a.h);
+                    from += a.w + 4.0 * k;
+                }
                 let mut front = std::ptr::null_mut();
                 GdipCreateSolidFill(((shown * 255.0) as u32) << 24 | color, &mut front);
-                let place = RectF { X: left, Y: (self.size.cy as f32 - bounds.Height) / 2.0, Width: bounds.Width + 2.0, Height: bounds.Height + 2.0 };
-                GdipDrawString(self.graphics, text, -1, *font, &place, std::ptr::null(), front as _);
-                left += bounds.Width + SPACE * self.scale;
+                let place = RectF { X: from, Y: top, Width: left + self.text - from + (1.0 - shown) * 14.0 * k, Height: height + 2.0 };
+                GdipDrawString(self.graphics, text, -1, *font, &place, self.format, front as _);
                 GdipDeleteBrush(front as _);
+                top += height;
             }
             GdipFlush(self.graphics, FlushIntentionSync);
         }
     }
-
-    /// The dark that comes out of the edge of the screen. It starts `from` pixels to the right of the picture's left side.
-    unsafe fn shade(&self, from: f32) {
-        let (width, fade) = (self.size.cx as usize, FADE * self.scale);
-        let pixels = unsafe { std::slice::from_raw_parts_mut(self.pixels, width * self.size.cy as usize) };
-        let (first, others) = pixels.split_at_mut(width);
-        for (x, pixel) in first.iter_mut().enumerate() {
-            *pixel = shade((x as f32 - from) / fade);
-        }
-        for row in others.chunks_exact_mut(width) {
-            row.copy_from_slice(first);
-        }
-    }
-
-    /// A drop of what Decant pours, falling into place. `there` goes from 0 to 1.
-    unsafe fn drop(&self, there: f32) {
-        let size = LOGO * self.scale * (0.4 + 0.6 * there);
-        let (x, y) = (self.size.cx as f32 - (EDGE + LOGO / 2.0) * self.scale, self.size.cy as f32 / 2.0 - (1.0 - there) * 14.0 * self.scale);
-        let at = |a: f32, b: f32| (x + (a - 0.5) * size, y + (b - 0.5) * size);
-        unsafe {
-            let (mut path, mut brush) = (std::ptr::null_mut(), std::ptr::null_mut());
-            GdipCreatePath(FillModeAlternate, &mut path);
-            for [a, b, c, d] in [
-                [(0.5, 0.0), (0.62, 0.2), (0.86, 0.42), (0.86, 0.64)], [(0.86, 0.64), (0.86, 0.85), (0.7, 1.0), (0.5, 1.0)],
-                [(0.5, 1.0), (0.3, 1.0), (0.14, 0.85), (0.14, 0.64)], [(0.14, 0.64), (0.14, 0.42), (0.38, 0.2), (0.5, 0.0)],
-            ] {
-                let [a, b, c, d] = [a, b, c, d].map(|(x, y)| at(x, y));
-                GdipAddPathBezier(path, a.0, a.1, b.0, b.1, c.0, c.1, d.0, d.1);
-            }
-            GdipCreateSolidFill(((there * 255.0) as u32) << 24 | self.colour, &mut brush);
-            GdipFillPath(self.graphics, brush as _, path);
-            GdipDeleteBrush(brush as _);
-            GdipDeletePath(path);
-        }
-    }
 }
+fn light(c: u32) -> bool { let [b, g, r, _] = c.to_le_bytes().map(f32::from); r * 0.299 + g * 0.587 + b * 0.114 > 140.0 }
 
-impl Drop for Picture {
+impl Drop for Card {
     fn drop(&mut self) {
         unsafe {
-            for (_, font, ..) in &self.texts {
-                GdipDeleteFont(*font);
-            }
+            for (_, font, ..) in &self.texts { GdipDeleteFont(*font); }
+            GdipDeleteStringFormat(self.format);
             GdipDeleteGraphics(self.graphics);
             GdipDisposeImage(self.image as _);
             let _ = DeleteObject(self.bitmap.into());
@@ -220,7 +321,7 @@ impl Drop for Picture {
     }
 }
 
-unsafe fn animate(dc: HDC, picture: &Picture, click: Option<PathBuf>) -> Result<()> {
+unsafe fn animate(dc: HDC, picture: &Card, area: RECT, click: Option<PathBuf>) -> Result<()> {
     unsafe {
         let (class, size) = (w!("DecantNotification"), picture.size);
         let instance: HINSTANCE = GetModuleHandleW(None)?.into();
@@ -246,7 +347,7 @@ unsafe fn animate(dc: HDC, picture: &Picture, click: Option<PathBuf>) -> Result<
         // Seen on the monitor, but not in clips. Windows before 10 version 2004 can't, and then it is in them.
         let _ = SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
 
-        let to = POINT { x: GetSystemMetrics(SM_CXSCREEN) - size.cx, y: (TOP * picture.scale) as i32 };
+        let to = POINT { x: area.right - size.cx, y: area.top };
         let start = Instant::now();
         // It does not come in again when one is there already.
         let begin = if replaced.is_some() { IN } else { 0.0 };
@@ -306,25 +407,35 @@ unsafe fn animate(dc: HDC, picture: &Picture, click: Option<PathBuf>) -> Result<
 mod tests {
     use super::*;
 
-    /// Draws the message into a file, since it's kept out of screenshots on purpose: DECANT_DRAW=somewhere.png
+    /// Draws the card into files, since it's kept out of screenshots on purpose: DECANT_DRAW=a folder, DECANT_CLIP=a video
     #[test]
     #[ignore]
     fn it_can_be_looked_at() {
         unsafe {
             let (mut gdi_plus, input) = (0, GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() });
             GdiplusStartup(&mut gdi_plus, &input, std::ptr::null_mut());
+            let to = PathBuf::from(std::env::var("DECANT_DRAW").unwrap());
             let dc = CreateCompatibleDC(None);
-            let picture = Picture::new(dc, "Clip saved|The last 30 seconds", 0xf0a81e).unwrap();
-            picture.draw(2.0);
-            let (w, h) = (picture.size.cx as u32, picture.size.cy as u32);
-            let pixels = std::slice::from_raw_parts(picture.pixels, (w * h) as usize);
-            // Over the kind of bright picture that would hide it.
-            let shown = image::RgbImage::from_fn(w, h, |x, y| {
-                let [b, g, r, a] = pixels[(y * w + x) as usize].to_le_bytes();
-                let back = if (x / 12 + y / 12) % 2 == 0 { 235 } else { 150 };
-                image::Rgb([r, g, b].map(|v| (v as u32 + back * (255 - a as u32) / 255).min(255) as u8))
-            });
-            shown.save(std::env::var("DECANT_DRAW").unwrap()).unwrap();
+            let thumb = crate::video::frame(std::path::Path::new(&std::env::var("DECANT_CLIP").unwrap()), 0.5).ok().and_then(|b| image::load_from_memory(&b).ok());
+            for (name, kind, title, detail, thumb, t) in [
+                ("done", Kind::Done, "Clip saved", "Clip 2027-01-01 16.40.12 with a long name that goes on", thumb.clone(), 2.0), ("arriving", Kind::Done, "Clip saved", "Clip 2027-01-01 16.40.12", thumb, 0.2),
+                ("bad", Kind::Bad, "Clip not saved", "There's nothing to save yet.", None, 2.0), ("live", Kind::Live, "Recording", "Press Ctrl+F9 to stop", None, 2.0),
+            ] {
+                let card = Card::new(dc, 2.0, kind, title, detail, 0xf0a81e, thumb).unwrap();
+                card.draw(t);
+                let (w, h) = (card.size.cx as u32, card.size.cy as u32);
+                let mut data = BitmapData::default();
+                GdipBitmapLockBits(card.image, &Rect { X: 0, Y: 0, Width: w as i32, Height: h as i32 }, 1, 0xE200B, &mut data);
+                let pixels = std::slice::from_raw_parts(data.Scan0 as *const u32, (w * h) as usize);
+                // Over the kind of bright picture that would hide it.
+                let shown = image::RgbImage::from_fn(w, h, |x, y| {
+                    let [b, g, r, a] = pixels[(y * w + x) as usize].to_le_bytes();
+                    let back = if (x / 24 + y / 24) % 2 == 0 { 225 } else { 150 };
+                    image::Rgb([r, g, b].map(|v| (v as u32 + back * (255 - a as u32) / 255).min(255) as u8))
+                });
+                GdipBitmapUnlockBits(card.image, &mut data);
+                shown.save(to.join(format!("toast-{name}.png"))).unwrap();
+            }
         }
     }
 }
