@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lang/index.svelte'
   import { ClipboardPaste, LoaderCircle, Scissors, Search } from '../look/icons'
   import { api, clock, parseTime, type Entry } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
@@ -30,7 +31,7 @@
     try {
       const f = await api.lookUp(`look${++n}`, url, whole)
       const tall = f.heights[0]
-      f.entries.forEach((e) => add(e, f.playlist ? f.title : [f.channel, tall && `up to ${tall >= 2160 ? '4K' : `${tall}p`}`].filter(Boolean).join(' · ')))
+      f.entries.forEach((e) => add(e, f.playlist ? f.title : [f.channel, tall && t(`Up to ${tall >= 2160 ? '4K' : `${tall}p`}`)].filter(Boolean).join(' · ')))
       if (!f.entries.length) problems.push('That playlist is empty or private.')
       // A video opened from a playlist: offer the rest instead of guessing.
       if (!whole && !f.playlist && /[?&]list=(?!RD|WL|LL)/.test(url)) playlists.push(url)
@@ -82,11 +83,11 @@
   <div class="opts">
     <Seg label="Download as" bind:value={o.type} options={[['video', 'Video'], ['mp3', 'Audio (MP3)'], ['m4a', 'Audio (M4A)']]} />
     {#if o.type === 'video'}
-      <select aria-label="Quality" bind:value={o.height}>{#each HEIGHTS as [h, t]}<option value={h}>{t}</option>{/each}</select>
-      <label class="subs"><input class="switch" type="checkbox" role="switch" bind:checked={o.subtitles} />English subtitles</label>
+      <select aria-label="Quality" bind:value={o.height}>{#each HEIGHTS as [h, name]}<option value={h}>{t(name)}</option>{/each}</select>
+      <label class="subs"><input class="switch" type="checkbox" role="switch" bind:checked={o.subtitles} />Subtitles</label>
     {/if}
   </div>
-  {#each problems as p}<p class="problem" role="alert">{p}</p>{/each}
+  {#each problems as p}<p class="problem" role="alert">{t(p)}</p>{/each}
   {#each playlists as url}
     <p class="offer">This video is in a playlist.
       <button class="btn" onclick={() => { playlists = playlists.filter((x) => x !== url); find(url, true) }}>Add whole playlist</button>
@@ -98,7 +99,7 @@
       {#snippet row(job)}
         <Row {job} label={o.type === 'video' ? 'mp4' : o.type} retry={() => run(job)}>
           {#if job.part}
-            <input class="input num time" aria-label="Start of {job.name}" bind:value={job.part.from} /><span class="soft">to</span><input class="input num time" aria-label="End of {job.name}" bind:value={job.part.to} />
+            <input class="input num time" aria-label="Start of {job.name}" bind:value={job.part.from} /><span class="soft">–</span><input class="input num time" aria-label="End of {job.name}" bind:value={job.part.to} />
             <button class="btn bare" onclick={() => (job.part = null)}>Full video</button>
           {:else}
             <button class="btn bare" onclick={() => (job.part = { from: '0:00', to: clock(job.detail.duration ?? 60) })}><Scissors size={15} />Trim</button>
@@ -129,7 +130,7 @@
   .offer { display: flex; align-items: center; gap: 0.6em; padding: 0.4em 0.5em 0.4em 1em; border-radius: var(--round); background: var(--sunk); }
   .offer .btn:first-of-type { margin-left: auto; }
   .looking { display: flex; align-items: center; gap: 0.6em; }
-  .looking :global(svg) { animation: spin 0.9s linear infinite; }
+  .looking :global(svg) { animation: spin 0.9s steps(18) infinite; }
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
   .empty h2 { font-size: 1.7em; margin-top: 0.8em; }
   .empty p { max-width: 46ch; margin-top: 0.5em; text-wrap: balance; }

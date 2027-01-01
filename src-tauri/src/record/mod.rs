@@ -15,6 +15,7 @@ mod video;
 
 use crate::pdf::Area;
 use crate::proc::Res;
+use crate::words::say;
 use buffer::{Buffer, Shared};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -337,8 +338,8 @@ pub fn save_clip() -> Res<PathBuf> {
         mp4::save_replay(&folder, &name, s).map(|p| (p, long))
     });
     match made {
-        Ok((path, long)) => { tell(&format!("Clip saved|Last {long} seconds"), Some(path.clone())); Ok(path) }
-        Err(e) => { tell(&format!("Clip not saved|{e}"), None); Err(e) }
+        Ok((path, _)) => { tell(&format!("{}|{}", say("Clip saved"), path.file_stem().unwrap_or_default().to_string_lossy()), Some(path.clone())); Ok(path) }
+        Err(e) => { tell(&format!("{}|{}", say("Clip not saved"), say(&e)), None); Err(e) }
     }
 }
 

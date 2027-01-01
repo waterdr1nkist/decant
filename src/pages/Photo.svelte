@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lang/index.svelte'
   import { FlipVertical2, Plus, RotateCw, X } from '../look/icons'
   import { api, type PhotoEdit } from '../lib/api'
   import { app, Job, loaded, queue, say } from '../lib/app.svelte'
@@ -96,7 +97,7 @@
         <div class="tools">
           <button class="btn" title="Rotate 90° clockwise" onclick={() => p.rotate()}><RotateCw size={16} />Rotate</button>
           <button class="btn" title="Flip horizontally" onclick={() => p.mirror()}><FlipVertical2 size={16} />Flip</button>
-          <label>Crop<select value={p.shape} disabled={!p.pic} onchange={(e) => p.setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{name}</option>{/each}</select></label>
+          <label>Crop<select value={p.shape} disabled={!p.pic} onchange={(e) => p.setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>
           {#if p.crop && bench.all.length > 1}<button class="link" onclick={everywhere}>Apply crop to all</button>{/if}
         </div>
         <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
@@ -104,8 +105,8 @@
             <canvas bind:this={canvas}></canvas>
             {#if p.crop && p.pic}<CropBox bind:area={p.crop} w={fit.w} h={fit.h} ratio={ratioOf(p.shape)} />{/if}
           </div>
-          {#if p.wait}<div class="wait lg-thick" role="status"><Jar size={38} level={0.6} state="running" /><span class="num">{p.wait}</span></div>
-          {:else if p.trouble}<div class="wait lg-thick" role="alert"><span>{p.trouble}</span></div>{/if}
+          {#if p.wait}<div class="wait lg-thick" role="status"><Jar size={38} level={0.6} state="running" /><span class="num">{t(p.wait)}</span></div>
+          {:else if p.trouble}<div class="wait lg-thick" role="alert"><span>{t(p.trouble)}</span></div>{/if}
         </div>
         <ol class="glide ring">
           {#each bench.all as x, i (x.id)}
@@ -130,7 +131,7 @@
         <label class="row"><span>Watermark</span><input class="switch" type="checkbox" role="switch" bind:checked={o.marked} /></label>
         {#if o.marked}
           <input class="input" placeholder="Your name or website" aria-label="Watermark text" maxlength="80" bind:value={o.mark.text} />
-          <label><span>Position</span><select bind:value={o.mark.place}>{#each PLACES as [v, t]}<option value={v}>{t}</option>{/each}</select></label>
+          <label><span>Position</span><select bind:value={o.mark.place}>{#each PLACES as [v, name]}<option value={v}>{t(name)}</option>{/each}</select></label>
           <label><span>Text size</span><input type="range" min="2" max="25" bind:value={o.mark.size} style="--at:{((o.mark.size - 2) / 23) * 100}%" /></label>
           <label><span>Opacity</span><input type="range" min="10" max="100" step="5" bind:value={o.mark.strength} style="--at:{((o.mark.strength - 10) / 90) * 100}%" /></label>
         {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lang/index.svelte'
   import { Bold, Circle, ArrowDown, ArrowUp, Copy, EyeOff, FilePlus2, Highlighter, ImagePlus, Italic, Lock, LockOpen, Minus, MousePointer2, Pencil, Plus, Printer, Redo2, RotateCw, Save, Search, Signature, Square, Trash2, Type, Undo2, Slash, FileX, X } from '../look/icons'
   import { listen } from '@tauri-apps/api/event'
   import { open, save as saveAs } from '@tauri-apps/plugin-dialog'
@@ -277,7 +278,7 @@
   async function extract() {
     const pages = target
     const path = await saveAs({ defaultPath: doc!.path.replace(/(\.pdf)?$/i, pages.length === 1 ? ` (page ${pages[0] + 1}).pdf` : ' (pages).pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
-    if (path) api.pdf.extract(pages, path).then(() => say(`Saved ${pages.length === 1 ? 'the page' : `${pages.length} pages`} to a new PDF`), (e) => say(String(e), true))
+    if (path) api.pdf.extract(pages, path).then(() => say(pages.length === 1 ? 'Saved the page to a new PDF' : `Saved ${pages.length} pages to a new PDF`), (e) => say(String(e), true))
   }
   async function split() {
     const dir = await open({ directory: true, title: 'Choose a folder for the pages' })
@@ -412,7 +413,7 @@
         <button onclick={act(() => askMark!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'watermark', text: mark.text, color: mark.color, opacity: mark.opacity / 100 }) }))}>Add watermark…</button>
         <button onclick={act(readScans)}>Make scans searchable (OCR)</button>
         <hr />
-        <button onclick={act(extract)}>Extract {target.length > 1 ? `${target.length} pages` : 'page'}…</button>
+        <button onclick={act(extract)}>{target.length > 1 ? `Extract ${target.length} pages…` : 'Extract page…'}</button>
         <button disabled={doc.pages.length < 2} onclick={act(split)}>Split into single pages…</button>
       </div>
       <button class="btn" title="Save a copy (Ctrl+Shift+S)" aria-label="Save a copy" onclick={saveCopy}><Copy size={15} /><span>Save a copy</span></button>
@@ -423,7 +424,7 @@
       <div class="notice" role="status">
         <span>Draw a box over anything you want to redact. Those pages are turned into images, so the hidden text can’t be copied or recovered.</span>
         <button class="btn" onclick={() => { ed.redactions = []; ed.setMode('select') }}>Cancel</button>
-        <button class="btn pour" disabled={!ed.redactions.length || ed.busy} onclick={redact}>Redact {ed.redactions.length === 1 ? '1 area' : ed.redactions.length ? `${ed.redactions.length} areas` : ''}</button>
+        <button class="btn pour" disabled={!ed.redactions.length || ed.busy} onclick={redact}>{ed.redactions.length === 1 ? 'Redact 1 area' : ed.redactions.length ? `Redact ${ed.redactions.length} areas` : 'Redact'}</button>
       </div>
     {/if}
     {#if reading}<div class="notice" role="status"><span class="num">Recognising text, page {Math.max(1, reading[0])} of {reading[1]}</span></div>{/if}
@@ -442,15 +443,15 @@
           {#if carry?.on && carry.to === doc.pages.length}<div class="gap"></div>{/if}
         </div>
         <div class="pageacts">
-          <button class="btn bare icon" title="Rotate {target.length > 1 ? `${target.length} pages` : 'page'}" aria-label="Rotate page" onclick={() => ed.edit({ op: 'rotate', pages: target, degrees: 90 })}><RotateCw size={17} /></button>
+          <button class="btn bare icon" title={target.length > 1 ? `Rotate ${target.length} pages` : 'Rotate page'} aria-label="Rotate page" onclick={() => ed.edit({ op: 'rotate', pages: target, degrees: 90 })}><RotateCw size={17} /></button>
           <button class="btn bare icon" title="Add pages from another PDF" aria-label="Add pages from another PDF" onclick={addPdf}><FilePlus2 size={17} /></button>
-          <button class="btn bare icon" title={all ? 'Close PDF' : `Delete ${target.length > 1 ? `${target.length} pages` : 'page'}`} aria-label={all ? 'Close PDF' : 'Delete page'} onclick={remove}><Trash2 size={17} /></button>
+          <button class="btn bare icon" title={all ? 'Close PDF' : target.length > 1 ? `Delete ${target.length} pages` : 'Delete page'} aria-label={all ? 'Close PDF' : 'Delete page'} onclick={remove}><Trash2 size={17} /></button>
         </div>
       </div>
       <div class="desk" style:--bars="{bar + 26}px">
         <div class="tools lg glide fill" role="toolbar" aria-label="Editing tools" bind:offsetHeight={bar} {@attach lens}>
           {#each MODES as [m, name, Icon, key]}
-            <button class={['btn bare icon', { here: ed.mode === m }]} aria-label={name} title="{name} ({key})" aria-pressed={ed.mode === m} onclick={() => ed.setMode(m)}><Icon size={18} /></button>
+            <button class={['btn bare icon', { here: ed.mode === m }]} aria-label={t(name)} title="{t(name)} ({key})" aria-pressed={ed.mode === m} onclick={() => ed.setMode(m)}><Icon size={18} /></button>
           {/each}
           <button class="btn bare icon" aria-label="Add image" title="Add image" onclick={pickImage}><ImagePlus size={18} /></button>
           <button class="btn bare icon" aria-label="Add signature" title="Add signature" onclick={signature}><Signature size={18} /></button>

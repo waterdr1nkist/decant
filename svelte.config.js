@@ -1,2 +1,3 @@
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte'
-export default { preprocess: vitePreprocess() }
+import { translate } from './src/lang/wrap.js'
+export default { preprocess: [translate, vitePreprocess()] }

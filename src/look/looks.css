@@ -4,7 +4,7 @@
 
 /* ---- Plain: Windows' own manners. Flat, quiet, and nothing moves that doesn't have to. */
 :root[data-look='plain'][data-mode][data-mode][data-mode] {
-  --display: 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+  --display: 'Segoe UI Variable Display', 'Segoe UI', var(--cjk), sans-serif;
   --glass: var(--sunk); --on-glass: var(--ink); --on-glass-soft: var(--soft);
   --spring: cubic-bezier(0, 0, 0, 1); --settle: cubic-bezier(0.1, 0.9, 0.2, 1);
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
@@ -25,7 +25,7 @@
 
 /* ---- Paper: ink on a page. Thin drawn lines, a serif for titles, and a marker pen for whatever's chosen. */
 :root[data-look='paper'][data-mode][data-mode][data-mode] {
-  --display: 'Literata Variable', Georgia, serif; --ui: 'Literata Variable', Georgia, serif; --fit: 0.5;
+  --display: 'Literata Variable', Georgia, var(--cjk), serif; --ui: 'Literata Variable', Georgia, var(--cjk), serif; --fit: 0.5;
   --glass: var(--surface); --on-glass: var(--ink); --on-glass-soft: var(--soft);
   --spring: cubic-bezier(0.2, 0.6, 0.2, 1); --settle: cubic-bezier(0.2, 0.6, 0.2, 1);
   --pen: color-mix(in oklch, var(--ink) 72%, transparent);
@@ -52,7 +52,7 @@
 
 /* ---- Deck: a hi-fi with real keys. Deep square buttons, a metal face, and a lamp beside the one that's on. */
 :root[data-look='deck'][data-mode][data-mode][data-mode] {
-  --display: Bahnschrift, 'Segoe UI Variable Display', sans-serif; --ui: Bahnschrift, 'Segoe UI', sans-serif;
+  --display: Bahnschrift, 'Segoe UI Variable Display', var(--cjk), sans-serif; --ui: Bahnschrift, 'Segoe UI', var(--cjk), sans-serif;
   --spring: linear(0, 0.19, 0.56, 0.89, 1.09, 1.16, 1.14, 1.08, 1.03, 1); --settle: cubic-bezier(0.3, 0.9, 0.3, 1);
   --glass: color-mix(in oklch, oklch(0.27 0.006 var(--h)), var(--line) 12%); --on-glass: #f4f2ec; --on-glass-soft: #c4c1b8;
   --side: color-mix(in oklch, var(--line), #000 42%); --gloss: linear-gradient(oklch(1 0 0 / 0.16), transparent 45%) !important;
@@ -78,7 +78,7 @@
 
 /* ---- Clay: soft, round and squashable. */
 :root[data-look='clay'][data-mode][data-mode][data-mode] {
-  --display: 'Nunito Variable', 'Segoe UI Variable Display', sans-serif; --ui: 'Nunito Variable', 'Segoe UI', sans-serif; --fit: 0.5;
+  --display: 'Nunito Variable', 'Segoe UI Variable Display', var(--cjk), sans-serif; --ui: 'Nunito Variable', 'Segoe UI', var(--cjk), sans-serif; --fit: 0.5;
   --spring: linear(0, 0.04, 0.13, 0.27, 0.42, 0.57, 0.72, 0.85, 0.96, 1.04, 1.1, 1.14, 1.16, 1.15, 1.13, 1.1, 1.06, 1.02, 1);
   --puff: inset 0 2px 3px oklch(1 0 0 / 0.38), inset 0 -4px 6px oklch(0.2 0.03 var(--h) / 0.16);
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
@@ -105,7 +105,7 @@
 
 /* ---- Pixel: an old console. Square corners, two-pixel lines, and everything moves in whole steps. */
 :root[data-look='pixel'][data-mode][data-mode][data-mode] {
-  --display: 'Jersey 15', 'Pixelify Sans Variable', sans-serif; --ui: 'Jersey 15', 'Pixelify Sans Variable', 'Segoe UI', sans-serif; --fit: 0.54; font-synthesis: none;
+  --display: 'Jersey 15', 'Pixelify Sans Variable', var(--cjk), sans-serif; --ui: 'Jersey 15', 'Pixelify Sans Variable', 'Segoe UI', var(--cjk), sans-serif; --fit: 0.54; font-synthesis: none;
   --spring: steps(2, start); --settle: steps(3, start);
   --px: color-mix(in oklch, var(--ink) 80%, var(--bg));
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
@@ -134,7 +134,7 @@
 
 /* ---- Glow: lit tubes in the dark. Outlines instead of surfaces, and only what matters glows. */
 :root[data-look='glow'][data-mode][data-mode][data-mode] {
-  --display: 'Exo 2 Variable', 'Segoe UI Variable Display', sans-serif; --ui: 'Exo 2 Variable', 'Segoe UI', sans-serif; --fit: 0.51;
+  --display: 'Exo 2 Variable', 'Segoe UI Variable Display', var(--cjk), sans-serif; --ui: 'Exo 2 Variable', 'Segoe UI', var(--cjk), sans-serif; --fit: 0.51;
   --lit: oklch(from var(--pour) max(l, 0.72) c h); --tube: color-mix(in oklch, var(--focus) 55%, transparent);
   --spring: cubic-bezier(0.2, 0.7, 0.2, 1); --settle: cubic-bezier(0.2, 0.7, 0.2, 1);
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
@@ -171,3 +171,14 @@
 :root[data-look='deck'] .keys.keys :is(button:active, .down) span { scale: 1; translate: 0 2px; box-shadow: inset 0 0 0 1px var(--line), inset 0 2px 4px #0005; }
 :root[data-look='clay'] .keys.keys span { border-radius: 50%; background: var(--surface); box-shadow: inset 0 2px 3px oklch(1 0 0 / 0.38), inset 0 -3px 5px oklch(0.2 0.03 var(--h) / 0.16), 0 1px 4px oklch(0.2 0.03 var(--h) / 0.16); }
 :root[data-look='pixel'] .keys.keys span { border-radius: 0; background: var(--surface); box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ink) 80%, var(--bg)); }
+
+/* Languages the looks' own fonts can't write. Each is drawn in one font from Windows, never two in one word. */
+:root:lang(ja) { --cjk: 'Yu Gothic UI', 'Meiryo UI'; }
+:root:lang(ko) { --cjk: 'Malgun Gothic'; word-break: keep-all; overflow-wrap: anywhere; }
+:root:lang(zh-CN) { --cjk: 'Microsoft YaHei UI'; }
+:root:lang(zh-TW) { --cjk: 'Microsoft JhengHei UI'; }
+:root:lang(ja, ko, zh) body { line-height: 1.55; }
+:root:lang(ja, ko, zh) :is(h1, h2, .brand) { line-height: 1.25; letter-spacing: 0; }
+/* Familjen Grotesk and Jersey 15 have no Cyrillic. */
+:root[data-look='glass']:lang(ru, uk) { --display: 'Segoe UI Variable Display', 'Segoe UI', sans-serif; }
+:root[data-look='pixel']:lang(ru, uk) { --display: 'Pixelify Sans Variable', sans-serif; --ui: 'Pixelify Sans Variable', 'Segoe UI', sans-serif; --fit: 0.53; }

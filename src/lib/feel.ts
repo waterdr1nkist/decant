@@ -3,6 +3,8 @@ import { flushSync } from 'svelte'
 import { settings } from './settings.svelte'
 
 export const still = () => document.documentElement.hasAttribute('data-still')
+/** Nothing that moves the whole window or never stops. */
+const lite = () => document.documentElement.hasAttribute('data-lite')
 
 // ---- liquid with weight. One damped spring tilts the liquid in everything on screen, so it all moves as one.
 let angle = 0
@@ -11,7 +13,7 @@ let frame = 0
 let last = 0
 /** Knocks the liquid sideways. The number is roughly how many pixels its container moved. */
 export function knock(px: number) {
-  if (still() || document.hidden) return
+  if (still() || lite() || document.hidden) return
   speed -= Math.max(-40, Math.min(40, px)) * 4.5
   if (!frame) { last = performance.now(); frame = requestAnimationFrame(swing) }
 }
@@ -46,7 +48,7 @@ addEventListener('click', (e) => {
   requestAnimationFrame(() => document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('button, label, a, input, select')?.click())
 }, true)
 export function spread(change: () => void) {
-  if (still()) return change()
+  if (still() || lite()) return change()
   pouring?.skipTransition()
   const { x, y } = at
   const t = (pouring = document.startViewTransition(() => { change(); flushSync() }))

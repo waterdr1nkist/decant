@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lang/index.svelte'
   import { open } from '@tauri-apps/plugin-dialog'
   import { folderName } from './api'
   import { app } from './app.svelte'
@@ -13,7 +14,7 @@
 
 <div class="to">
   <span class="soft">Save to</span>
-  <button class="link clip" title={dir ?? shown} onclick={pick}>{shown}</button>
+  <button class="link clip" title={dir ?? t(shown)} onclick={pick}>{t(shown)}</button>
   {#if dir}<button class="link soft reset" onclick={() => (dir = null)}>Reset</button>{/if}
 </div>
 

@@ -1,0 +1,167 @@
+# Phrases scripts/words.mjs finds that are never translated: names, units, file formats and things only code reads.
+Decant
+HEIC
+MP4
+PDF
+80 MB
+MP3
+JPG
+GPS
+INK
+PNG
+WebP
+AVIF
+TIFF
+WAV
+FLAC
+OGG
+Opus
+OLED
+WhatsApp
+mp4
+KB
+MB
+GB
+{} KB
+{} MB
+{} dB
+{}{} dB
+{} px
+IMG_
+XMP
+EXIF
+IPTC
+Alt
+Shift
+Escape
+Arial
+Times New Roman
+Courier New
+Calibri
+Segoe UI
+Verdana
+Georgia
+Trebuchet MS
+Tahoma
+Consolas
+Comic Sans MS
+Segoe Script
+Ink Free
+Exif\0\0
+XML:com.adobe
+TotalTime
+II*\0
+MM\0*
+RIFF
+ICC_PROFILE
+IEND
+WEBP
+VP8X
+{}<cp:coreProperties xmlns:cp=
+{}<Properties xmlns=
+{} (clean).{}
+{} (clean).jpg
+ERROR
+ERROR:
+{},fps,vcodec:h264,acodec:aac
+{}.*,en.*,-live_chat
+DL|
+PP|
+FILE|
+Downloading{}
+KiB/s
+MiB/s
+GiB/s
+{} MB/s
+{} KB/s
+Unknown B/s
+AppsUseLightTheme
+Tauri Window
+DECANT_MAXIMISE
+{} and {} more.pdf
+{} (smaller).{}
+II*\0\x08\0\0\0
+II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0
+GRAY
+RGB
+ICCP
+ALPH
+VP8L
+RIFF\0\0\0\0WEBP
+GIF8
+ANIM
+Video:
+Audio:
+{},zscale=t=bt709:m=bt709:r=tv
+LUT_3D_SIZE {}
+{} (smaller).mp4
+RightClickMenu
+Decant.1Convert
+Decant.2Compress
+Decant.3Video
+Decant.3Photo
+Decant.3Sound
+Decant.3Edit
+MUIVerb
+Icon
+MultiSelectModel
+Player
+Single
+SystemRoot
+STATIC
+{} - page {}.{}
+WINDIR
+Fonts
+{}.ttf
+{} - page {}.pdf
+{} (smaller).pdf
+{} (edited).{}
+UNC
+CARGO_MANIFEST_DIR
+Sound: {}
+Game sound only: {}
+Microphone (
+{}{}-{}.tmp
+DECANT_USE_CPU
+CON
+PRN
+AUX
+NUL
+COM
+LPT
+Program Manager
+Game
+Sound file: {}
+{} ({}).mp4
+Notification: {}
+Segoe UI Semibold
+DecantNotification
+TRUE
+FALSE
+Sheet{}
+{}concat=n={}:v=0:a=1
+Decant update
+Decant {} setup.exe
+{} (trimmed).{}
+{}concat=n={}:v=1:a={}[v]{}
+{}{}hstack=inputs={}
+{} .drop button
+(edited).pdf
+(page {}).pdf
+(pages).pdf
+Trip {}
+{} -b:v {}k -maxrate {}k -bufsize {}k
+{},apad,atrim=duration={},asetpts=PTS-STARTPTS[a{}];
+Smoke
+Porcelain
+Bottle
+Sea glass
+Cobalt
+Amethyst
+Damson
+Claret
+Copper
+Tonic
+Olive
+Noir
+Neon

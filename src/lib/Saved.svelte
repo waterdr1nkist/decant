@@ -11,7 +11,7 @@
 
 <div class="saved num" role="img" aria-label="{size(before)} before, {size(after)} after">
   <Jar size={34} level={0.92} /><Jar size={34} level={Math.max(0.04, 0.92 * (after / before))} />
-  <span class="clip"><b>{size(Math.max(0, n.current))} saved</b><small class="soft">{size(before)} to {size(after)}</small></span>
+  <span class="clip"><b>{size(Math.max(0, n.current))} saved</b><small class="soft">{size(before)} → {size(after)}</small></span>
 </div>
 
 <style>

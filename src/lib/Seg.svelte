@@ -1,11 +1,12 @@
 <script lang="ts" generics="T extends string | number">
+  import { t } from '../lang/index.svelte'
   let { options, value = $bindable(), label }: { options: [T, string][]; value: T; label: string } = $props()
   const name = $props.id()
 </script>
 
 <div class="seg glide" role="radiogroup" aria-label={label}>
   {#each options as [v, text]}
-    <label class={{ here: value === v }}><input type="radio" {name} value={v} bind:group={value} />{text}</label>
+    <label class={{ here: value === v }}><input type="radio" {name} value={v} bind:group={value} />{t(text)}</label>
   {/each}
 </div>
 

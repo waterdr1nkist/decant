@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t, lang } from '../lang/index.svelte'
   import { ExternalLink, FolderOpen, RotateCcw, Undo2, X } from '../look/icons'
   import { api } from '../lib/api'
   import { app, Job, NAMES, queue, say } from '../lib/app.svelte'
@@ -13,8 +14,8 @@
   let find = $state('')
   let ask = $state<Ask>()
   let gone = $state.raw(new Set<number>())
-  const day = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
-  const hour = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+  const day = $derived(new Intl.DateTimeFormat(lang.region, { weekday: 'long', day: 'numeric', month: 'long' }))
+  const hour = $derived(new Intl.DateTimeFormat(lang.region, { hour: 'numeric', minute: '2-digit' }))
   const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0)
   function when(t: number) {
     const ago = Math.round((midnight(Date.now()) - t) / 864e5)
@@ -22,7 +23,7 @@
   }
   const shown = $derived.by(() => {
     const words = find.trim().toLowerCase()
-    return past.all.filter((p) => !words || `${p.name} ${NAMES[p.tool]} ${p.outputs[0] ?? ''}`.toLowerCase().includes(words))
+    return past.all.filter((p) => !words || `${p.name} ${t(NAMES[p.tool])} ${p.outputs[0] ?? ''}`.toLowerCase().includes(words))
   })
   const days = $derived.by(() => {
     const by = new Map<number, Past[]>()
@@ -58,7 +59,7 @@
   {/snippet}
   {#each days as [d, items] (d)}
     <section>
-      <h2>{when(d)}</h2>
+      <h2>{t(when(d))}</h2>
       <ul>
         {#each items as p (p.id)}
           <li class={{ gone: gone.has(p.id) }}>
@@ -66,7 +67,7 @@
             {#if settings.previews && pictured(p) && !gone.has(p.id)}<Thumb path={p.outputs[0]} />{/if}
             <div class="what">
               <div class="name clip" title={p.outputs[0]}>{p.name}</div>
-              <div class="soft num clip">{NAMES[p.tool]} · {hour.format(p.at)}{gone.has(p.id) ? ' · Moved or deleted' : p.note ? ` · ${p.note}` : p.outputs.length > 1 ? ` · ${p.outputs.length} files` : ''}</div>
+              <div class="soft num clip">{[t(NAMES[p.tool]), hour.format(p.at), t(gone.has(p.id) ? 'Moved or deleted' : p.note ? p.note : p.outputs.length > 1 ? `${p.outputs.length} files` : '')].filter(Boolean).join(' · ')}</div>
             </div>
             {#if p.back}<button class="btn" onclick={() => undo(p)}><Undo2 size={15} />Undo</button>
             {:else if p.work}<button class="btn" title="Repeat with the same settings" onclick={() => again(p)}><RotateCcw size={15} /><span>Repeat</span></button>{/if}

@@ -1,3 +1,4 @@
+import type { Language } from '../lang/index.svelte'
 import { LOOKS, type LookId } from '../look/looks'
 import { palette, type Tone } from '../look/palette'
 import { COLOURED, FOR_OLED, QUIET, RETIRED, THEMES, type ThemeId } from '../look/themes'
@@ -24,6 +25,8 @@ export type Mode = 'system' | 'light' | 'slate' | 'dark' | 'oled'
 const defaults = {
   /** Goes up when saved settings need a one-time change. See load(). */
   rev: 2,
+  /** null follows Windows. */
+  language: null as Language | null,
   mode: 'system' as Mode,
   glass: 'bottle' as Glass,
   /** Replaces the glass while the mode is OLED. The glass is kept for when it isn't. */
@@ -35,6 +38,8 @@ const defaults = {
   text: 14,
   motion: true,
   effects: true,
+  /** Draws less. Auto is for PCs that need it: see slow_pc in the engine. */
+  lite: 'auto' as 'auto' | 'on' | 'off',
   slim: false,
   /** What the app is made of: materials, icons, jars, sounds and movement. See src/look/looks.ts. */
   look: 'glass' as LookId,
@@ -151,8 +156,8 @@ export const settings = $state<Settings>(load())
 export const save = () => localStorage.setItem(KEY, JSON.stringify(settings))
 
 export function resetLook() {
-  const { look, mode, glass, oled, pour, round, spacing, text, motion, effects, slim, sounds, volume, previews } = structuredClone(defaults)
-  Object.assign(settings, { look, mode, glass, oled, pour, round, spacing, text, motion, effects, slim, sounds, volume, previews })
+  const { look, mode, glass, oled, pour, round, spacing, text, motion, effects, lite, slim, sounds, volume, previews } = structuredClone(defaults)
+  Object.assign(settings, { look, mode, glass, oled, pour, round, spacing, text, motion, effects, lite, slim, sounds, volume, previews })
 }
 
 export const compressWith = (p: Omit<Preset, 'name'>, gpu: boolean) =>
@@ -174,7 +179,7 @@ export const theme = () => look(worn())
 const colours = $derived(palette(THEMES[worn()], tone(), { accent: settings.pour }))
 export const pourColour = () => colours.pour
 
-export function applyLook(systemSolid: boolean, systemStill: boolean) {
+export function applyLook(systemSolid: boolean, systemStill: boolean, slow: boolean) {
   const root = document.documentElement
   const glass = theme()
   const p = colours
@@ -184,7 +189,9 @@ export function applyLook(systemSolid: boolean, systemStill: boolean) {
   root.dataset.tone = tone()
   root.dataset.look = settings.look
   root.toggleAttribute('data-still', systemStill || !settings.motion)
-  root.toggleAttribute('data-solid', systemSolid || !settings.effects)
+  const lite = settings.lite === 'on' || (settings.lite === 'auto' && slow)
+  root.toggleAttribute('data-lite', lite)
+  root.toggleAttribute('data-solid', systemSolid || !settings.effects || lite)
   const vars = {
     '--h': glass.h, '--h2': glass.h2, '--c': glass.c,
     ...Object.fromEntries((['bg', 'sunk', 'surface', 'line', 'ink', 'soft', 'pour', 'on-pour', 'bad', 'bad-bg', 'good'] as const).map((k) => [`--${k}`, p[k]])),

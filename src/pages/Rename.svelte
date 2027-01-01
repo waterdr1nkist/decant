@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { t } from '../lang/index.svelte'
   /** Kept while other tools are used. */
   const bench = $state({ files: [] as string[] })
 </script>
@@ -48,13 +49,13 @@
   async function folder() { const d = await open({ directory: true, title: 'Choose folder' }); if (d) app.incoming = [d] }
   async function go() {
     if (!changed.length) return say('No names would change. Edit the pattern first.')
-    if (wrong) return say(`${wrong === 1 ? '1 name has' : `${wrong} names have`} a problem, marked in the list. Nothing is renamed until it's fixed.`, true)
+    if (wrong) return say(wrong === 1 ? '1 name has a problem, marked in the list. Nothing is renamed until it’s fixed.' : `${wrong} names have a problem, marked in the list. Nothing is renamed until it's fixed.`, true)
     const pairs = changed.map((n): [string, string] => [n.from, `${folderOf(n.from)}\\${n.to}`])
     busy = true
     try {
       await api.renameFiles(pairs)
       const back = pairs.map(([a, b]): [string, string] => [b, a])
-      const item = past.add({ tool: 'rename', name: pairs.length === 1 ? fileName(pairs[0][1]) : `${pairs.length} files in ${folderName(folderOf(pairs[0][0]))}`, outputs: pairs.map((p) => p[1]), back })
+      const item = past.add({ tool: 'rename', name: pairs.length === 1 ? fileName(pairs[0][1]) : t(`${pairs.length} files in ${folderName(folderOf(pairs[0][0]))}`), outputs: pairs.map((p) => p[1]), back })
       const was = [...bench.files]
       bench.files = []
       say(pairs.length === 1 ? 'Renamed.' : `${pairs.length} files renamed.`, false, { label: 'Undo', go: async () => {
@@ -78,14 +79,14 @@
         {#each plan as n, i (n.from)}
           <li class={{ bad: n.problem, same: n.to === fileName(n.from) }}>
             <span class="clip" title={n.from}>{fileName(n.from)}</span><ArrowRight size={15} />
-            <span class="to"><b class="clip" title={n.to}>{n.to}</b>{#if n.problem}<small>{n.problem}</small>{/if}</span>
+            <span class="to"><b class="clip" title={n.to}>{n.to}</b>{#if n.problem}<small>{t(n.problem)}</small>{/if}</span>
             <button class="btn bare icon" aria-label="Remove {fileName(n.from)} from the list" title="Remove from list" onclick={() => bench.files.splice(i, 1)}><X size={15} /></button>
           </li>
         {/each}
       </ul>
       <aside>
         <label><span>New name</span><input class="input" bind:this={box} bind:value={r.pattern} placeholder="Trip {'{number}'}" spellcheck="false" /></label>
-        <div class="tokens">{#each TOKENS as [t, name]}<button class="btn" title="Insert {t}" onclick={() => put(t)}>{name}</button>{/each}</div>
+        <div class="tokens">{#each TOKENS as [token, name]}<button class="btn" title="Insert {token}" onclick={() => put(token)}>{t(name)}</button>{/each}</div>
         {#if r.pattern.includes('{number}')}
           <div class="two">
             <label><span>Start at</span><input class="input num" type="number" min="0" max="999999" bind:value={() => r.start, (v) => (r.start = Math.max(0, Math.floor(Number(v) || 0)))} /></label>

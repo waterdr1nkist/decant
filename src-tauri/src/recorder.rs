@@ -1,6 +1,7 @@
 //! What the window, the tray icon and the shortcuts can do with the recorder.
 
 use crate::proc::Res;
+use crate::words::{say, with};
 use crate::record::{self, keys, Options, Source};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -76,7 +77,7 @@ fn finish(app: &AppHandle) {
     match made {
         Ok(files) if files.is_empty() => {}
         Ok(files) => {
-            if !hid { record::tell(&format!("Recording saved|{}", files[0].file_stem().unwrap_or_default().to_string_lossy()), Some(files[0].clone())); }
+            if !hid { record::tell(&format!("{}|{}", say("Recording saved"), files[0].file_stem().unwrap_or_default().to_string_lossy()), Some(files[0].clone())); }
             let _ = app.emit("recorded", files);
         }
         Err(e) => trouble(app, &e),
@@ -89,6 +90,11 @@ fn save(app: &AppHandle) {
     }
 }
 
+/// 0:30 reads the same in every language.
+fn clock(s: u32) -> String { format!("{}:{:02}", s / 60, s % 60) }
+/// Says it all again, in another language.
+pub fn retell(app: &AppHandle) { let (a, n) = (app.clone(), now()); let _ = app.run_on_main_thread(move || { let _ = tray(&a, &n); }); }
+
 fn tray(app: &AppHandle, n: &Now) -> tauri::Result<()> {
     if n.recording.is_none() && n.clips.is_none() {
         app.remove_tray_by_id(TRAY);
@@ -99,16 +105,16 @@ fn tray(app: &AppHandle, n: &Now) -> tauri::Result<()> {
     let (save, record, _) = app.state::<Chosen>().read();
     let menu = Menu::new(app)?;
     let item = |id: &str, text: String| MenuItem::with_id(app, id, text, true, None::<&str>);
-    menu.append(&item("open", "Open Decant".into())?)?;
+    menu.append(&item("open", say("Open Decant"))?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    if let Some(s) = n.clips { menu.append(&item("save", format!("Save clip (last {})\t{save}", if s < 120 { format!("{s} seconds") } else { format!("{} minutes", s / 60) }))?)?; }
-    menu.append(&item("record", format!("{}\t{record}", if n.recording.is_some() { "Stop recording" } else { "Start recording" }))?)?;
-    if n.recording.is_some() { menu.append(&item("pause", if n.paused { "Resume recording" } else { "Pause recording" }.into())?)?; }
-    if n.clips.is_some() { menu.append(&item("off", "Turn off instant replay".into())?)?; }
+    if let Some(s) = n.clips { menu.append(&item("save", format!("{}\t{save}", with("Save clip (last {})", &clock(s))))?)?; }
+    menu.append(&item("record", format!("{}\t{record}", say(if n.recording.is_some() { "Stop recording" } else { "Start recording" })))?)?;
+    if n.recording.is_some() { menu.append(&item("pause", say(if n.paused { "Resume recording" } else { "Pause recording" }))?)?; }
+    if n.clips.is_some() { menu.append(&item("off", say("Turn off instant replay"))?)?; }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&item("quit", "Quit Decant".into())?)?;
+    menu.append(&item("quit", say("Quit Decant"))?)?;
     let icon = drop_icon(if n.recording.is_some() { 0xE5_3935 } else { record::colour() });
-    let tip = if n.paused { "Recording paused" } else if n.recording.is_some() { "Decant is recording" } else { "Decant: instant replay is on" };
+    let tip = say(if n.paused { "Recording paused" } else if n.recording.is_some() { "Decant is recording" } else { "Decant: instant replay is on" });
     if let Some(t) = app.tray_by_id(TRAY) {
         t.set_menu(Some(menu))?;
         t.set_icon(Some(icon))?;
@@ -202,7 +208,7 @@ pub fn start_recording(app: AppHandle, options: Options, dir: Option<PathBuf>, h
     state.0.lock().unwrap().2 = w.is_some();
     changed(&app);
     let key = state.read().1;
-    record::tell(&format!("Recording|Press {key} to stop"), None);
+    record::tell(&format!("{}|{}", say("Recording"), with("Press {} to stop", &key)), None);
     Ok(())
 }
 #[tauri::command(async)]

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lang/index.svelte'
   import type { Snippet } from 'svelte'
   import { Copy, ExternalLink, FolderOpen, RotateCcw, X } from '../look/icons'
   import { api, clock, size } from './api'
@@ -26,12 +27,12 @@
   {#if settings.previews}{#if d.thumbnail}<Thumb url={d.thumbnail} />{:else if pictured}<Thumb path={d.path} sure={d.kind !== 'audio'} />{/if}{/if}
   <div class="what">
     <div class="name clip" title={d.path ?? d.url ?? job.name}>{job.name}</div>
-    <div class={['sub num clip', { bad: job.state === 'failed' }]} title={job.busy ? '' : job.text} role="status">
-      {#if job.state === 'failed'}{job.text}
+    <div class={['sub num clip', { bad: job.state === 'failed' }]} title={job.busy ? '' : t(job.text)} role="status">
+      {#if job.state === 'failed'}{t(job.text)}
       {:else if job.busy}{[percent, job.text, left].filter(Boolean).join(' · ')}
       {:else if job.state === 'cancelled'}Cancelled
       {:else if job.state === 'done'}
-        {#if job.before !== null && job.after !== null && job.outputs.length}{size(job.before)} to {size(job.after)} · <b>{job.text}</b>{:else}{job.text || (job.outputs.length ? 'Done' : '')}{/if}
+        {#if job.before !== null && job.after !== null && job.outputs.length}{size(job.before)} → {size(job.after)} · <b>{t(job.text)}</b>{:else}{t(job.text || (job.outputs.length ? 'Done' : ''))}{/if}
       {:else}{[d.size !== undefined && size(d.size), clock(d.duration ?? null), d.badge, note].filter(Boolean).join(' · ')}{/if}
     </div>
     {#if job.state === 'done' && job.before && job.after !== null && job.outputs.length}<div class="shrunk" aria-hidden="true"><i style="--to:{Math.max(0.02, job.after / job.before)}"></i></div>{/if}
@@ -41,7 +42,7 @@
     {#if job.outputs.length}
       {@render more?.()}
       <button class="btn" title="Open" aria-label="Open {job.name}" onclick={() => api.openFile(job.outputs[0]).catch(fail)}><ExternalLink size={15} /><span>Open</span></button>
-      <button class="btn bare icon" title="Copy {job.outputs.length > 1 ? 'files' : 'file'}" aria-label="Copy {job.name}" onclick={() => api.copyFiles($state.snapshot(job.outputs)).then(() => say('Copied. Paste it anywhere with Ctrl+V.'), fail)}><Copy size={16} /></button>
+      <button class="btn bare icon" title="Copy" aria-label="Copy {job.name}" onclick={() => api.copyFiles($state.snapshot(job.outputs)).then(() => say('Copied. Paste it anywhere with Ctrl+V.'), fail)}><Copy size={16} /></button>
       <button class="btn" title="Show in folder" aria-label="Show {job.name} in folder" onclick={() => api.reveal(job.outputs[0]).catch(fail)}><FolderOpen size={16} /><span>Show</span></button>
     {/if}
     {#if (job.state === 'failed' || job.state === 'cancelled') && retry}

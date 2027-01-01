@@ -202,14 +202,38 @@ stay still until files are held over them.
 
 ## Type
 
-Familjen Grotesk for titles and the wordmark. Segoe UI Variable, the Windows 11 system font, for
-everything else, so the app feels native and stays sharp at small sizes. Sizes, percentages and
-times use tabular figures so they don't jiggle while they count.
+Every look has its own type, so changing the look changes the voice as well as the surface:
+
+| Look | Titles | Everything else |
+|---|---|---|
+| Glass | Familjen Grotesk | Segoe UI Variable |
+| Plain | Segoe UI Variable | Segoe UI Variable |
+| Paper | Literata | Segoe UI Variable |
+| Deck | Bahnschrift | Segoe UI Variable |
+| Clay | Nunito | Segoe UI Variable |
+| Pixel | Jersey 15 | Jersey 15 |
+| Glow | Exo 2 | Segoe UI Variable |
+
+Segoe UI Variable is the Windows 11 system font, so small text stays sharp and feels native. Sizes, percentages and times use
+tabular figures so they don't jiggle while they count. Chinese, Japanese and Korean use Windows' own fonts in every look, because
+none of the title fonts has those characters. Russian and Ukrainian fall back where a title font lacks Cyrillic.
+
+## Languages
+
+Fifteen, following Windows unless one is picked. English is written in the code as whole sentences, and each language is one file
+of translations: see [TRANSLATING.md](TRANSLATING.md). Sentences are never glued together from pieces, counts use each language's
+own plural rules, and every page is checked at the smallest window in every language. Theme names stay as they are, like the names of paints.
+
+## Slower PCs
+
+Performance mode removes live blur, wide shadows, moving light and endless animation. On Auto it's used on PCs with two processor
+cores, under 5 GB of memory or no graphics chip, in remote sessions, and while battery saver is on. Anything that repeats moves in
+steps, twenty a second at most, so a fast screen doesn't mean more work. Nothing moves when nothing is happening.
 
 ## What can be customised
 
 Light, slate, dark, OLED, or matching Windows. Theme and pour, including any custom pour colour. Glass effects,
-corner roundness, spacing, text size, motion, sounds, file previews, a slim or full sidebar, the order of the tools and which ones
+corner roundness, spacing, text size, motion, sounds, file previews, a slim or full sidebar, performance mode, language, the order of the tools and which ones
 show, the tool Decant opens with, where each tool saves, and how many jobs run at once.
 
 ## Rules

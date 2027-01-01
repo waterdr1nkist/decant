@@ -85,6 +85,8 @@ pub fn run(cmd: &mut Command, ctx: &Ctx, mut on_line: impl FnMut(&str)) -> Res {
         .spawn()
         .map_err(|e| format!("Couldn't start {name}: {e}"))?;
 
+    full_speed(child.as_raw_handle());
+
     // The tool and anything it starts live in one Windows job. Closing it ends them all,
     // which also happens by itself if Decant crashes.
     let mut limits = win32job::ExtendedLimitInfo::new();
@@ -127,6 +129,22 @@ pub fn run(cmd: &mut Command, ctx: &Ctx, mut on_line: impl FnMut(&str)) -> Res {
         _ if tail.is_empty() => Err(format!("{name} stopped unexpectedly.")),
         _ => Err(tail),
     }
+}
+
+/// Battery saver, or energy saver on Windows 11.
+pub fn saving_power() -> bool {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut s = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut s) }.is_ok() && s.SystemStatusFlag == 1
+}
+
+/// Windows slows down tools whose window is minimised or covered, and on laptops moves them to the slowest cores. Somebody
+/// who started a job and went to do something else still wants it done. Unless the PC is saving power: then it's Windows' call.
+fn full_speed(tool: std::os::windows::io::RawHandle) {
+    use windows::Win32::{Foundation::HANDLE, System::Threading::*};
+    if saving_power() { return }
+    let never = PROCESS_POWER_THROTTLING_STATE { Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION, ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED, StateMask: 0 };
+    let _ = unsafe { SetProcessInformation(HANDLE(tool), ProcessPowerThrottling, std::ptr::from_ref(&never).cast(), size_of_val(&never) as u32) };
 }
 
 /// Lines may end in \r (progress bars) and may not be valid UTF-8.

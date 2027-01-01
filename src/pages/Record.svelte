@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import { t } from '../lang/index.svelte'
+  import Say from '../lang/Say.svelte'
   const tab = $state({ now: 'record' as 'record' | 'clips' })
 </script>
 
@@ -72,11 +74,11 @@
       {#if tab.now === 'record'}
         {#if rec.on}
           <div class="stage taping" role="status"><Jar size={118} level={0.35 + 0.55 * ((time % 60) / 60)} state={rec.paused ? 'ready' : 'running'} />
-            <div><h2 class="num"><i></i>{clock(Math.max(1, time)) }</h2><p>{rec.paused ? 'Paused.' : 'Recording.'} Press <b>{settings.keys.record}</b> in any app to stop.</p></div></div>
+            <div><h2 class="num"><i></i>{clock(Math.max(1, time)) }</h2><p><Say of={rec.paused ? `Paused. Press <b>${settings.keys.record}</b> in any app to stop.` : `Recording. Press <b>${settings.keys.record}</b> in any app to stop.`} /></p></div></div>
         {:else}
           <div class="pick">
             <select aria-label="What to record" value={picked} onchange={(e) => choose(e.currentTarget.value)}>
-              {#each all.screens as s}<option value="screen:{s.id}"><Monitor size={15} />{s.name}</option>{/each}
+              {#each all.screens as s}<option value="screen:{s.id}"><Monitor size={15} />{t(s.name)}</option>{/each}
               {#each all.windows as w}<option value="window:{w.id}"><AppWindow size={15} /><span class="clip">{w.title}</span></option>{/each}
             </select>
             <button class="btn" aria-pressed={!!o.area} disabled={!shot} onclick={() => (o.area = o.area ? null : { x: 0.2, y: 0.2, w: 0.6, h: 0.6 })}><Crop size={16} />Select area</button>
@@ -84,7 +86,7 @@
           </div>
           <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
             {#if shot}<div class="picture" style="width:{fit.w}px;height:{fit.h}px"><img src={shot.url} alt="Preview of the recording" draggable="false" />{#if o.area}<CropBox bind:area={o.area} w={fit.w} h={fit.h} label="Recording area" />{/if}</div>
-            {:else if trouble}<p class="soft">{trouble}</p>{/if}
+            {:else if trouble}<p class="soft">{t(trouble)}</p>{/if}
           </div>
         {/if}
       {:else}
@@ -92,8 +94,8 @@
           <Jar size={104} level={rec.clips !== null ? 0.9 : 0.25} state={rec.clips !== null ? 'running' : 'ready'} label={rec.clips !== null ? 'ON' : 'OFF'} />
           <div>
             <h2>{rec.clips !== null ? 'Instant replay is on' : 'Save what just happened'}</h2>
-            <p class="soft">{#if rec.clips !== null}Press <b>{settings.keys.save}</b> in any game or app to save the last {long} as a clip.{c.gamesOnly ? ' Instant replay starts when a game is running.' : ''} An icon in the system tray shows that it’s on.
-              {:else}Decant keeps the last {long} of your screen ready. Press <b>{settings.keys.save}</b> to save it as a clip. Nothing else is kept, and nothing is sent anywhere.{/if}</p>
+            <p class="soft">{#if rec.clips !== null}<Say of={`Press <b>${settings.keys.save}</b> in any game or app to save the last ${long} as a clip.`} /> {#if c.gamesOnly}Instant replay starts when a game is running.{' '}{/if}An icon in the system tray shows that it’s on.
+              {:else}<Say of={`Decant keeps the last ${long} of your screen ready. Press <b>${settings.keys.save}</b> to save it as a clip. Nothing else is kept, and nothing is sent anywhere.`} />{/if}</p>
             <div class="do">
               <button class={['btn big', { pour: !c.on }]} onclick={() => (c.on = !c.on)}>{c.on ? 'Turn off instant replay' : 'Turn on instant replay'}</button>
               {#if rec.clips !== null}<button class="btn pour big" onclick={() => api.record.saveClip()}><Save size={17} />Save clip</button>{/if}
@@ -113,11 +115,11 @@
     </div>
     <aside>
       {#if tab.now === 'clips'}
-        <label><span>Replay length</span><select bind:value={c.seconds}>{#each LONG as [n, t]}<option value={n}>{t}</option>{/each}</select></label>
-        {#if all.screens.length > 1}<label><span>Display</span><select value={all.screens.some((s) => s.id === c.screen) ? c.screen : all.screens[0].id} onchange={(e) => (c.screen = e.currentTarget.value)}>{#each all.screens as s}<option value={s.id}>{s.name}</option>{/each}</select></label>{/if}
+        <label><span>Replay length</span><select bind:value={c.seconds}>{#each LONG as [n, name]}<option value={n}>{t(name)}</option>{/each}</select></label>
+        {#if all.screens.length > 1}<label><span>Display</span><select value={all.screens.some((s) => s.id === c.screen) ? c.screen : all.screens[0].id} onchange={(e) => (c.screen = e.currentTarget.value)}>{#each all.screens as s}<option value={s.id}>{t(s.name)}</option>{/each}</select></label>{/if}
         <label class="row"><span>Only during games<small class="soft">Any full-screen app counts, except known ones such as browsers and video players.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.gamesOnly} /></label>
         <label class="row"><span>Game audio only<small class="soft">Leaves out music, calls and other apps.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.gameSound} /></label>
-        <label><span>Also save a compressed copy</span><select bind:value={c.then}><option value="">Off</option>{#each settings.presets as p}<option value={p.name}>{p.name}</option>{/each}</select></label>
+        <label><span>Also save a compressed copy</span><select bind:value={c.then}><option value="">Off</option>{#each settings.presets as p}<option value={p.name}>{t(p.name)}</option>{/each}</select></label>
         <label class="row"><span>Store replay on disk<small class="soft">Uses less RAM. Best for long replays.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.onDisk} /></label>
         <div class="row"><span>Save clip</span><KeyBox label="Save clip" bind:value={settings.keys.save} /></div>
         <hr />
@@ -142,7 +144,7 @@
     <button class="btn bare" onclick={() => api.record.folder(settings.recordDir).then(api.openFolder).catch((e) => say(String(e), true))}><FolderOpen size={16} />Open folder</button>
     {#if rec.on}<button class="btn big" disabled={rec.stopping} onclick={() => api.record.pause(!rec.paused)}>{#if rec.paused}<Play size={16} />Resume{:else}<Pause size={16} />Pause{/if}</button>
       <button class="btn big halt" disabled={rec.stopping} onclick={stop}><Square size={14} fill="currentColor" />{rec.stopping ? 'Saving' : 'Stop recording'}</button>
-    {:else if tab.now === 'record'}<button class="btn pour big" disabled={rec.starting} onclick={start}><Circle size={14} fill="currentColor" />Record {o.area ? 'area' : o.source.kind === 'window' ? 'window' : 'screen'}</button>{/if}
+    {:else if tab.now === 'record'}<button class="btn pour big" disabled={rec.starting} onclick={start}><Circle size={14} fill="currentColor" />{o.area ? 'Record area' : o.source.kind === 'window' ? 'Record window' : 'Record screen'}</button>{/if}
   {/snippet}
 </Page>
 
@@ -153,9 +155,9 @@
   .stage { position: relative; flex: 1 0 15em; display: grid; place-items: center; overflow: hidden; border-radius: var(--round); background: #0b0d0c; text-align: center; }
   .picture { position: relative; } img { width: 100%; height: 100%; display: block; } .stage > .soft { color: #c4cac7; max-width: 30em; padding: 1em; }
   .taping { grid-auto-flow: column; justify-content: center; gap: 2em; text-align: left; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); padding: 1em; }
-  .taping h2 { display: flex; align-items: center; gap: 0.35em; font-size: 3em; } .taping i { width: 0.36em; height: 0.36em; border-radius: 50%; background: #e53935; animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: 0.35; } }
+  .taping h2 { display: flex; align-items: center; gap: 0.35em; font-size: 3em; } .taping i { width: 0.36em; height: 0.36em; border-radius: 50%; background: #e53935; animation: beat 1.6s steps(5) infinite; } @keyframes beat { 50% { opacity: 0.35; } }
   .clips { display: flex; align-items: center; gap: 2em; flex: 1 0 auto; padding: 2em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); }
-  .clips h2 { font-size: 1.7em; } .clips p { max-width: 46ch; margin: 0.5em 0 1.3em; text-wrap: pretty; } .clips b { color: var(--ink); } .do { display: flex; flex-wrap: wrap; gap: 0.7em; }
+  .clips h2 { font-size: 1.7em; } .clips p { max-width: 46ch; margin: 0.5em 0 1.3em; text-wrap: pretty; } .clips :global(b) { color: var(--ink); } .do { display: flex; flex-wrap: wrap; gap: 0.7em; }
   .made { display: flex; align-items: center; justify-content: space-between; padding-top: 0.4em; }
   .halt { background: #c62f2a; border-color: transparent; color: #fff; font-weight: 600; box-shadow: var(--shine), 0 3px 0 -0.5px #7f1a17; } .halt:hover:not(:disabled) { background: #b32823; }
   aside { display: flex; flex-direction: column; gap: 0.95em; overflow: auto; padding: 1.1em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); align-self: start; max-height: calc(100% - var(--under)); }

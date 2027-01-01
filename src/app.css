@@ -34,8 +34,10 @@
   /* A key that's stayed down, filled with the pour. Shaded at the very top, clear of the text. */
   --latched: inset 0 2px 4px oklch(from var(--pour) calc(l * 0.35) c h / 0.6), inset 0 0 0 1px oklch(from var(--pour) calc(l * 0.45) c h / 0.35), 0 1px 0 oklch(1 0 0 / 0.16);
   /* The look's own fonts: one for titles and one for everything else. --fit draws every one as large as Windows' own. */
-  --display: 'Familjen Grotesk Variable', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
-  --ui: 'Segoe UI Variable Text', 'Segoe UI', sans-serif; --fit: none;
+  --display: 'Familjen Grotesk Variable', 'Segoe UI Variable Display', 'Segoe UI', var(--cjk), sans-serif;
+  /* What Chinese, Japanese and Korean are drawn with. The fonts of the looks don't have them. */
+  --cjk: 'Segoe UI';
+  --ui: 'Segoe UI Variable Text', 'Segoe UI', var(--cjk), sans-serif; --fit: none;
   color-scheme: light;
 }
 :root[data-mode='dark'] {
@@ -103,6 +105,8 @@ svg.lucide { flex: none; }
 .lg { background: var(--lg); box-shadow: var(--lg-light), var(--shadow); backdrop-filter: var(--lens, blur(8px)) saturate(1.5); --soft: var(--ink); }
 .lg :focus-visible { outline-color: var(--ink); }
 :root[data-solid] .lg { backdrop-filter: none; }
+/* Wide soft shadows are slow to draw without a graphics chip. */
+:root[data-lite] { --shadow: 0 1px 3px #0004; }
 .lg .btn.bare:hover:not(:disabled, [aria-pressed='true']) { background: color-mix(in oklch, var(--ink) 11%, transparent); }
 /* One highlight that glides to whatever is selected. Put `glide` on the group and `here` on the selected thing. */
 .glide { position: relative; isolation: isolate; anchor-scope: --here; }

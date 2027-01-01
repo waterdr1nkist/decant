@@ -26,6 +26,7 @@ mod tests;
 mod updates;
 mod video;
 mod watch;
+mod words;
 
 use formats::Kind;
 use proc::{Ctx, Res, Staging, CANCELLED};
@@ -424,6 +425,18 @@ fn open_page(app: AppHandle, path: &str) -> Res {
 fn menu_shown() -> bool { menu::is_on() }
 #[tauri::command(async)]
 fn show_menu(on: bool) -> Res { menu::set(on) }
+/// Few processor cores, little memory, no graphics chip, a remote session or battery saver: any of these, and the page draws less.
+#[tauri::command(async)]
+fn slow_pc() -> bool { proc::saving_power() || frame::weak() }
+#[tauri::command(async)]
+fn show_window(window: tauri::WebviewWindow) { frame::show(&window) }
+/// The page has changed language.
+#[tauri::command(async)]
+fn speak(app: AppHandle, code: String, words: std::collections::HashMap<String, String>) {
+    words::learn(code, words);
+    menu::relabel();
+    recorder::retell(&app);
+}
 
 pub fn run() {
     // The installer runs these. They do one thing and leave, without opening a window.
@@ -459,7 +472,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            start_job, cancel_job, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
+            start_job, cancel_job, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
             photo_preview, remover_ready, forget_remover, sound_wave, hidden_details, plan_names, rename_files, files_in, still_there,
             recorder::record_sources, recorder::record_shot, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,

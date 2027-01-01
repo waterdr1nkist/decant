@@ -1,3 +1,4 @@
+import { local } from '../lang/index.svelte'
 import { invoke } from '@tauri-apps/api/core'
 
 export type Kind = 'image' | 'audio' | 'video' | 'sheet' | 'subtitle' | 'document' | 'slides' | 'pdf'
@@ -66,6 +67,9 @@ export const api = {
   updateDownloader: () => invoke<string>('update_downloader'),
   reveal: (path: string) => invoke('reveal', { path }),
   takeOpened: () => invoke<Opened[]>('take_opened'),
+  /** Whether this PC needs Decant to draw less. */
+  slowPc: () => invoke<boolean>('slow_pc'),
+  showWindow: () => invoke('show_window'),
   menuShown: () => invoke<boolean>('menu_shown'),
   showMenu: (on: boolean) => invoke('show_menu', { on }),
   probeMedia: (path: string) => invoke<MediaInfo>('probe_media', { path }),
@@ -137,7 +141,7 @@ export function size(n: number) {
   const units = ['B', 'KB', 'MB', 'GB']
   let i = 0
   while (n >= 1024 && i < 3) { n /= 1024; i++ }
-  return `${i < 2 || n >= 100 ? Math.round(n) : n.toFixed(1)} ${units[i]}`
+  return `${i < 2 || n >= 100 ? Math.round(n) : local(n.toFixed(1))} ${units[i]}`
 }
 export function clock(s: number | null) {
   if (!s) return ''
@@ -159,7 +163,7 @@ export function precise(s: number) {
 }
 /** Reads 75, 1:15 or 1:02:03.5 as seconds. */
 export function parseTime(text: string): number | null {
-  const parts = text.trim().split(':')
+  const parts = text.trim().replace(',', '.').split(':')
   if (parts.length > 3 || !parts.every((p) => /^\d+(\.\d+)?$/.test(p))) return null
   return parts.reduce((t, p) => t * 60 + Number(p), 0)
 }

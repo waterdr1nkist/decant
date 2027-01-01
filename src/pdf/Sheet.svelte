@@ -168,7 +168,7 @@
   {#if ed.mode === 'select'}
     {#each items as i}
       {#if i.type === 'field' && field?.id !== i.id}
-        <button class="form" style={css(i.area)} aria-label="Form field: {i.value || 'empty'}" onpointerdown={(e) => e.stopPropagation()} onclick={() => (field = { id: i.id, area: i.area, value: i.value })}></button>
+        <button class="form" style={css(i.area)} aria-label={i.value || 'Empty form field'} onpointerdown={(e) => e.stopPropagation()} onclick={() => (field = { id: i.id, area: i.area, value: i.value })}></button>
       {:else if i.type === 'check'}
         <button class="form" style={css(i.area)} role="checkbox" aria-checked={i.checked} aria-label="Checkbox" onpointerdown={(e) => e.stopPropagation()} onclick={() => ed.edit({ op: 'setCheck', page: index, id: i.id })}></button>
       {:else if i.type === 'choice'}

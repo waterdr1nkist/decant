@@ -208,6 +208,22 @@ fn rest(w: &WebviewWindow, out_of_sight: bool) {
         if let Ok(v) = v.controller().CoreWebView2().and_then(|v| v.cast::<ICoreWebView2_19>()) { let _ = v.SetMemoryUsageTargetLevel(level); }
     });
 }
+/// What this PC has to draw with. Battery saver is asked about separately, because it comes and goes.
+pub fn weak() -> bool {
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    static WEAK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // Changes when somebody connects from another PC.
+    (unsafe { GetSystemMetrics(SM_REMOTESESSION) } != 0) || *WEAK.get_or_init(|| unsafe {
+        let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+        let small = GlobalMemoryStatusEx(&mut m).is_ok() && m.ullTotalPhys < 5 << 30;
+        let few = std::thread::available_parallelism().is_ok_and(|n| n.get() <= 2);
+        // Windows draws with the processor if the first adapter is its own stand-in for a graphics chip.
+        let none = CreateDXGIFactory1::<IDXGIFactory1>().and_then(|f| f.EnumAdapters1(0)).and_then(|a| a.GetDesc1()).is_ok_and(|d| d.VendorId == 0x1414);
+        small || few || none
+    })
+}
+
 pub fn hide(w: &WebviewWindow) { let _ = w.hide(); rest(w, true); write(); }
 pub fn show(w: &WebviewWindow) {
     rest(w, false);

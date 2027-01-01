@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lang/index.svelte'
   import { Plus } from '../look/icons'
   import { api } from '../lib/api'
   import { app, askGpu, Job, queue, loaded, say } from '../lib/app.svelte'
@@ -71,7 +72,7 @@
     <aside>
       <div class="presets glide fill">
         {#each settings.presets as p (p.name)}
-          <button class={['btn', { here: chosen === p }]} aria-pressed={chosen === p} onclick={() => { const { name, ...rest } = $state.snapshot(p); Object.assign(o, rest) }}><span class="clip">{p.name}</span><small class="num">{p.mode === 'size' ? `${p.mb} MB` : `Quality ${p.quality}`}</small></button>
+          <button class={['btn', { here: chosen === p }]} aria-pressed={chosen === p} onclick={() => { const { name, ...rest } = $state.snapshot(p); Object.assign(o, rest) }}><span class="clip">{t(p.name)}</span><small class="num">{p.mode === 'size' ? `${p.mb} MB` : `Quality ${p.quality}`}</small></button>
         {/each}
         {#if naming !== null}
           <form onsubmit={(e) => { e.preventDefault(); keep() }}>

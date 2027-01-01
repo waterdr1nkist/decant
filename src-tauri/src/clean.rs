@@ -340,10 +340,13 @@ pub fn make(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Option<(PathBuf, String)
     }
     // Looked at again, because a copy that's only nearly clean is worse than none.
     let left = find(&out)?;
-    if !left.is_empty() { return Err(format!("Couldn't remove all metadata. Still in the file: {}.", left.iter().map(|d| d.name.to_lowercase()).collect::<Vec<_>>().join(", "))); }
-    let names: Vec<_> = found.iter().take(3).map(|d| if d.name.starts_with("XMP") { d.name.clone() } else { d.name.to_lowercase() }).collect();
-    let more = found.len() - names.len();
-    let mut note = format!("Removed {}", match (&names[..], more) { ([one], 0) => one.clone(), ([all @ .., last], 0) => format!("{} and {last}", all.join(", ")), (all, n) => format!("{} and {n} more", all.join(", ")) });
-    if redone { note += ". Saved as a new JPG"; }
+    if !left.is_empty() { return Err(format!("Couldn't remove all metadata. Still in the file: {}.", left.iter().map(|d| d.name.clone()).collect::<Vec<_>>().join(", "))); }
+    let names = found.iter().take(3).map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
+    let note = match (found.len().saturating_sub(3), redone) {
+        (0, false) => format!("Removed: {names}"),
+        (0, true) => format!("Removed: {names}. Saved as a new JPG"),
+        (n, false) => format!("Removed: {names} (+{n})"),
+        (n, true) => format!("Removed: {names} (+{n}). Saved as a new JPG"),
+    };
     Ok(Some((out, note)))
 }

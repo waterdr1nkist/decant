@@ -39,7 +39,8 @@
     "shortDescription": "Convert, download, compress and edit files on your own PC",
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
-      "nsis": { "installMode": "currentUser", "installerHooks": "installer.nsh", "compression": "lzma" }
+      "nsis": { "installMode": "currentUser", "installerHooks": "installer.nsh", "compression": "lzma",
+        "languages": ["English", "German", "SpanishInternational", "French", "Italian", "Polish", "PortugueseBR", "Turkish", "Russian", "Ukrainian", "Japanese", "Korean", "SimpChinese", "TradChinese"] }
     }
   }
 }

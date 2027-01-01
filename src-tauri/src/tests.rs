@@ -446,7 +446,10 @@ fn youtube_lookup_and_downloads_work() {
         let o = download::Download { url: VIDEO.into(), audio: audio.map(Into::into), max_height: Some(144), subtitles: false, part: None };
         work(&Work::Download { options: o }, Some(d.path()), &Ctx::silent()).unwrap().outputs.remove(0)
     };
-    let v = media::probe(&get(None)).unwrap();
+    // The first starts from what was just looked up, the second has to ask the site again.
+    let time = |what: &str| { let t = std::time::Instant::now(); let f = get(None); println!("{what}: {:.1} s", t.elapsed().as_secs_f32()); f };
+    let v = media::probe(&time("already looked up")).unwrap();
+    time("asked again");
     assert!(v.height <= 144 && !v.audio.is_empty() && v.duration > 600.0, "{v:?}");
     let a = get(Some("mp3"));
     assert_eq!(media::probe(&a).unwrap().audio, "mp3");
@@ -802,7 +805,7 @@ fn photos_lose_their_notes_but_not_a_single_pixel() {
     assert_eq!((value("Location"), value("Camera"), value("Date taken"), value("Comment")), (Some("51.50000, -0.12500"), Some("Canon"), Some("2026:08:14 09:30:05"), Some("my home")), "{found:?}");
     assert!(value("Extra data after the photo").is_some());
     let done = cleaned(&src);
-    assert!(done.note.starts_with("Removed location, camera, date taken and 2 more"), "{}", done.note);
+    assert!(done.note.starts_with("Removed: Location, Camera, Date taken (+2)"), "{}", done.note);
     let clean = std::fs::read(&done.outputs[0]).unwrap();
     for gone in [&b"Canon"[..], b"my home", b"hidden video", b"2026:08"] { assert!(!clean.windows(gone.len()).any(|w| w == gone)); }
     // Read by the app itself, which turns photos the way their one remaining note says.

@@ -3,6 +3,7 @@
 use crate::proc::{quiet, run, tool, Ctx, Res, Staging, CANCELLED};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::time::{Duration, Instant};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
@@ -80,6 +81,11 @@ fn explain(e: String) -> String {
     }
 }
 
+/// What the site said about each video looked up lately. Downloading it can start from that, instead of asking all over again.
+static SEEN: Mutex<Vec<(String, Instant, String)>> = Mutex::new(vec![]);
+/// The addresses inside stop working after some hours.
+const FRESH: Duration = Duration::from_secs(45 * 60);
+
 pub fn lookup(url: &str, whole_playlist: bool, ctx: &Ctx) -> Res<Found> { with_newer(ctx, || find(url, whole_playlist, ctx)) }
 
 fn find(url: &str, whole_playlist: bool, ctx: &Ctx) -> Res<Found> {
@@ -89,7 +95,13 @@ fn find(url: &str, whole_playlist: bool, ctx: &Ctx) -> Res<Found> {
     cmd.args(["--dump-single-json", "--flat-playlist", if whole_playlist { "--yes-playlist" } else { "--no-playlist" }, "--", url]);
     run(&mut cmd, ctx, |l| json.push_str(l)).map_err(explain)?;
     let v: Value = serde_json::from_str(&json).map_err(|_| "The site sent an unexpected response. Try again later.".to_string())?;
-    Ok(parse(&v, url))
+    let found = parse(&v, url);
+    if let (false, [one]) = (found.playlist, &found.entries[..]) {
+        let mut seen = SEEN.lock().unwrap();
+        seen.retain(|(u, at, _)| at.elapsed() < FRESH && *u != one.url);
+        seen.push((one.url.clone(), Instant::now(), json));
+    }
+    Ok(found)
 }
 
 fn text(v: &Value, keys: &[&str]) -> String {
@@ -153,9 +165,21 @@ fn with_newer<T>(ctx: &Ctx, go: impl Fn() -> Res<T>) -> Res<T> {
     }
 }
 
-pub fn download(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> { with_newer(ctx, || fetch(opt, st, ctx)) }
+pub fn download(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
+    let known = { let mut s = SEEN.lock().unwrap(); s.iter().position(|(u, at, _)| *u == opt.url && at.elapsed() < FRESH).map(|i| s.remove(i).2) };
+    if let Some(json) = known {
+        let info = st.path("info.json");
+        if std::fs::write(&info, json).is_ok() {
+            let got = fetch(opt, Some(&info), st, ctx);
+            let _ = std::fs::remove_file(&info);
+            // Anything wrong with it, and the site is asked again.
+            if got.is_ok() || ctx.check().is_err() { return got; }
+        }
+    }
+    with_newer(ctx, || fetch(opt, None, st, ctx))
+}
 
-fn fetch(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
+fn fetch(opt: &Download, known: Option<&Path>, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
     let url = check_url(&opt.url)?;
     ctx.progress(None, "Getting video info");
     let mut cmd = command()?;
@@ -174,7 +198,8 @@ fn fetch(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
             let res = opt.max_height.map_or("res".into(), |h| format!("res:{h}"));
             cmd.args(["-f", "bv*+ba/b", "--merge-output-format", "mp4", "-S"]).arg(format!("{res},fps,vcodec:h264,acodec:aac"));
             if opt.subtitles {
-                cmd.args(["--write-subs", "--embed-subs", "--sub-langs", "en.*,-live_chat"]);
+                // In the language Decant is in, and English, which far more videos have.
+                cmd.args(["--write-subs", "--embed-subs", "--sub-langs", &format!("{}.*,en.*,-live_chat", crate::words::code())]);
             }
             false
         }
@@ -186,7 +211,7 @@ fn fetch(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
         // ffmpeg does the fetching here and doesn't report how far it is.
         ctx.progress(None, "Downloading the selected part");
     }
-    cmd.args(["--", url]);
+    match known { Some(info) => cmd.arg("--load-info-json").arg(info), None => cmd.args(["--", url]) };
 
     let mut files = vec![];
     let (mut part, mut last) = (0, 0.0f32);

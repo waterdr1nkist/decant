@@ -124,7 +124,7 @@
     if (untouched) return say('Nothing to export yet. Trim the audio, or set a fade or volume first.')
     audio?.pause()
     const first = mix.all[0].name.replace(/\.[^.]+$/, '')
-    const job = new Job('sound', mix.all.length > 1 ? `${first} and ${mix.all.length - 1} more` : first, { duration: total })
+    const job = new Job('sound', mix.all.length > 1 ? `${first} (+${mix.all.length - 1})` : first, { duration: total })
     job.target = o.target
     queue.add(job)
     queue.start(job, { kind: 'sound', mix: { pieces: mix.all.map((c) => ({ src: c.path, start: c.start, end: c.end, gain: c.gain })), fadeIn: o.fadeIn, fadeOut: o.fadeOut, even: o.even, target: o.target } }, settings.soundDir)

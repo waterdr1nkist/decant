@@ -5,6 +5,7 @@
   import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
   import { onMount, untrack } from 'svelte'
   import { api } from './lib/api'
+  import { t } from './lang/index.svelte'
   import { app, Job, NAMES, queue, loaded, say } from './lib/app.svelte'
   import Ask from './lib/Ask.svelte'
   import { knock, still } from './lib/feel'
@@ -44,13 +45,17 @@
   const dab = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
   function rgb(colour: string) { dab.fillStyle = colour; dab.fillRect(0, 0, 1, 1); return [...dab.getImageData(0, 0, 1, 1).data.slice(0, 3)] }
   plain.onchange = () => (systemSolid = plain.matches)
+  // On a PC that would struggle, or one that's saving its battery, Decant draws less. Looked at again on coming back, since a charger may have been unplugged.
+  let slow = $state(false)
+  const weigh = () => api.slowPc().then((s) => (slow = s), () => {})
+  weigh()
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
   let systemStill = $state(calm.matches)
   calm.onchange = () => (systemStill = calm.matches)
 
   const painted = new Promise<void>((ok) => new PerformanceObserver((_, o) => { o.disconnect(); ok() }).observe({ type: 'paint', buffered: true }))
   $effect(() => {
-    applyLook(systemSolid, systemStill)
+    applyLook(systemSolid, systemStill, slow)
     // Windows' own menus and file windows follow the app's light or dark choice.
     getCurrentWindow().setTheme(settings.mode === 'system' ? null : settings.mode === 'light' ? 'light' : 'dark').catch(() => {})
     const look = getComputedStyle(document.body)
@@ -147,7 +152,7 @@
   addEventListener('unhandledrejection', (e) => say(typeof e.reason === 'string' ? e.reason : `Unexpected error in Decant: ${e.reason?.message ?? e.reason}`, true))
 
   // --- files held over the window
-  const doing = $derived(({ compress: 'compress', video: 'edit', sound: 'edit', photo: 'edit', pdf: 'open', clean: 'check for metadata', rename: 'rename' } as Record<string, string>)[app.view] ?? 'convert')
+  const doing = $derived(({ compress: 'Drop to compress', video: 'Drop to edit', sound: 'Drop to edit', photo: 'Drop to edit', pdf: 'Drop to open', clean: 'Drop to check for metadata', rename: 'Drop to rename' } as Record<string, string>)[app.view] ?? 'Drop to convert')
   let aim = $state<Tool | null>(null)
   let dwell: ReturnType<typeof setTimeout>
   const under = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-tool]')?.dataset.tool as Tool | undefined) ?? null
@@ -194,7 +199,7 @@
     listen('quit', async () => {
       quitting = true
       // Only comes up if there's something to ask about.
-      if (running || app.unsaved) { await getCurrentWindow().show(); await getCurrentWindow().unminimize(); await getCurrentWindow().setFocus() }
+      if (running || app.unsaved) await api.showWindow()
       close()
     })
     beforeClosing(async () => !running || (await askStop!.ask()) === 'ok')
@@ -249,18 +254,18 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault() }} />
+<svelte:window onfocus={weigh} onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault() }} />
 
 <div class={['frame', { slim: settings.slim, ...trip }]}>
   <nav class="glide fill" aria-label="Tools" data-tauri-drag-region bind:this={nav} onpointermove={shine} onpointerleave={() => nav!.style.removeProperty('--mx')}>
     <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} /><span>Decant</span></div>
     <div class="tray">
-    {#each shown as t (t)}
-      {const Icon = $derived(TOOL[t])}
-      {const busy = $derived(queue.of(t).filter((j) => j.busy).length)}
-      <button data-tool={t} class={{ here: app.view === t, aim: aim === t && app.view !== t }} aria-current={app.view === t ? 'page' : undefined} title={settings.slim ? NAMES[t] : undefined} aria-label={NAMES[t]} onclick={() => go(t)}>
-        <Icon size={19} strokeWidth={1.9} /><span>{NAMES[t]}</span>
-        {#if t === 'record' && (rec.on || rec.clips !== null)}<b class={{ live: rec.on }} title={rec.on ? 'Recording' : 'Instant replay is on'}></b>{/if}
+    {#each shown as tool (tool)}
+      {const Icon = $derived(TOOL[tool])}
+      {const busy = $derived(queue.of(tool).filter((j) => j.busy).length)}
+      <button data-tool={tool} class={{ here: app.view === tool, aim: aim === tool && app.view !== tool }} aria-current={app.view === tool ? 'page' : undefined} title={settings.slim ? t(NAMES[tool]) : undefined} aria-label={t(NAMES[tool])} onclick={() => go(tool)}>
+        <Icon size={19} strokeWidth={1.9} /><span>{t(NAMES[tool])}</span>
+        {#if tool === 'record' && (rec.on || rec.clips !== null)}<b class={{ live: rec.on }} title={rec.on ? 'Recording' : 'Instant replay is on'}></b>{/if}
         {#if busy}<i class="num" aria-label="{busy} in progress">{busy}</i>{/if}
       </button>
     {/each}
@@ -290,25 +295,25 @@
     {:else if app.view === 'settings'}<Settings />{/if}
     <!-- Stays alive so an open document isn't lost when switching tools. -->
     <div class="keep" hidden={app.view !== 'pdf'}><Pdf /></div>
-    {#if app.dragging}<Flood text={`Drop to ${doing}`} />{/if}
+    {#if app.dragging}<Flood text={t(doing)!} />{/if}
   </main>
 </div>
 
 <WindowKeys />
 
 <Ask bind:this={askStop} title="Close Decant?" ok="Close anyway">
-  <p>{running === 1 ? '1 file isn’t finished. If you close now, it won’t be saved.' : `${running} files aren’t finished. If you close now, they won’t be saved.`} Your original files aren’t affected.</p>
+  <p>{running === 1 ? '1 file isn’t finished. If you close now, it won’t be saved. Your original files aren’t affected.' : `${running} files aren’t finished. If you close now, they won’t be saved. Your original files aren’t affected.`}</p>
 </Ask>
 
 <Ask bind:this={askTray} title={rec.on ? 'Decant is still recording' : 'Instant replay is on'} ok="Close anyway">
-  <p>{rec.on ? 'Closing stops the recording and saves it.' : 'Closing turns off instant replay.'} Or keep Decant running in the system tray.</p>
+  <p>{rec.on ? 'Closing stops the recording and saves it. Or keep Decant running in the system tray.' : 'Closing turns off instant replay. Or keep Decant running in the system tray.'}</p>
   {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('keep')}>Keep running</button>{/snippet}
 </Ask>
 
 {#if app.toast}
   <div class={['toast lg-thick', { bad: app.toast.bad }]} role={app.toast.bad ? 'alert' : 'status'}>
-    <span>{app.toast.text}</span>
-    {#if app.toast.action}<button class="do" onclick={() => { const a = app.toast!.action!; app.toast = null; a.go() }}>{app.toast.action.label}</button>{/if}
+    <span>{t(app.toast.text)}</span>
+    {#if app.toast.action}<button class="do" onclick={() => { const a = app.toast!.action!; app.toast = null; a.go() }}>{t(app.toast.action.label)}</button>{/if}
     <button aria-label="Dismiss" onclick={() => (app.toast = null)}><X size={16} /></button>
   </div>
 {/if}
@@ -329,7 +334,7 @@
   .brand { text-shadow: 0 -1px 0 oklch(0.08 0.03 var(--h) / 0.7); }
   /* Light that follows the mouse, as if the glass were turned towards it. */
   nav::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(10em 10em at var(--mx, -20em) var(--my, 0), oklch(0.97 0.05 var(--h2) / 0.13), transparent); }
-  :global([data-solid]) nav::after { display: none; }
+  :global(:is([data-solid], [data-lite])) nav::after { display: none; }
   /* Slots cut into the glass. The tools sit in them like the keys of an old tape deck: one stays down, the rest are up. */
   .tray { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; margin: 0 -5px; padding: 4px 4px 6px; border-radius: calc(var(--round) + 4px); background: oklch(0.08 0.03 var(--h) / 0.3); box-shadow: inset 0 2px 5px oklch(0.08 0.03 var(--h) / 0.55), 0 1px 0 var(--lip); }
   .end { margin-top: auto; }
@@ -364,7 +369,7 @@
   nav .new { outline: 1px solid var(--pour); outline-offset: -1px; color: var(--on-glass); }
   nav i { margin-left: auto; min-width: 1.6em; padding: 0 0.4em; border-radius: 1em; background: color-mix(in oklch, currentColor 18%, transparent); font-style: normal; font-size: 0.86em; text-align: center; }
   nav b { margin-left: auto; width: 9px; height: 9px; border-radius: 50%; background: currentColor; } nav b + i { margin-left: 0; }
-  nav b.live { background: #ff5247; box-shadow: 0 0 0 2px #fff8; animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: 0.4; } }
+  nav b.live { background: #ff5247; box-shadow: 0 0 0 2px #fff8; animation: beat 1.6s steps(5) infinite; } @keyframes beat { 50% { opacity: 0.4; } }
   .slim nav b { position: absolute; top: 6px; right: 6px; }
   /* Eleven tools have to fit in the smallest window. */
   @media (max-height: 760px) { nav { padding-block: 0.6em; } .brand { padding-bottom: 0.7em; } }

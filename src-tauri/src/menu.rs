@@ -37,11 +37,40 @@ fn add(root: &RegKey, exe: &Path) -> io::Result<()> {
     let exe = exe.display();
     for (ext, v) in entries() {
         let (key, _) = root.create_subkey(format!(r"{TYPES}\.{ext}\shell\{}", v.key))?;
-        key.set_value("MUIVerb", &v.label)?;
+        key.set_value("MUIVerb", &label(root, v))?;
         key.set_value("Icon", &format!("\"{exe}\",0"))?;
         // Without "Player", Windows hides the entry when more than 15 files are selected.
         key.set_value("MultiSelectModel", &if v.many { "Player" } else { "Single" })?;
         key.create_subkey("command")?.0.set_value("", &format!("\"{exe}\" {} \"%1\"", v.flag))?;
+    }
+    Ok(())
+}
+
+/// What an entry says. The installer runs without a page to ask, so the words are also kept beside Decant's other setting.
+fn label(root: &RegKey, v: &Verb) -> String {
+    let said = crate::words::say(v.label);
+    if said != v.label { return said; }
+    root.open_subkey(format!(r"{OURS}\Words")).and_then(|k| k.get_value(v.key)).unwrap_or(said)
+}
+
+/// Puts the entries in the language Decant is now in, if they're this copy's own.
+pub fn relabel() {
+    let root = RegKey::predef(HKEY_CURRENT_USER);
+    let Ok(exe) = std::env::current_exe() else { return };
+    let mine = root.open_subkey(format!(r"{TYPES}\.pdf\shell\{}\command", CONVERT.key)).and_then(|k| k.get_value::<String, _>("")).is_ok_and(|c| c.contains(&exe.display().to_string()));
+    if mine { let _ = relabel_in(&root); }
+}
+fn relabel_in(root: &RegKey) -> io::Result<()> {
+    let keep = root.create_subkey(format!(r"{OURS}\Words"))?.0;
+    let mut changed = false;
+    for v in [&CONVERT, &COMPRESS, &TRIM, &PHOTO, &SOUND, &EDIT] {
+        let said = crate::words::say(v.label);
+        changed |= keep.get_value::<String, _>(v.key).unwrap_or_else(|_| v.label.into()) != said;
+        keep.set_value(v.key, &said)?;
+    }
+    if !changed { return Ok(()); }
+    for (ext, v) in entries() {
+        if let Ok(key) = root.open_subkey_with_flags(format!(r"{TYPES}\.{ext}\shell\{}", v.key), winreg::enums::KEY_SET_VALUE) { key.set_value("MUIVerb", &crate::words::say(v.label))?; }
     }
     Ok(())
 }

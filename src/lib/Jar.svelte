@@ -78,10 +78,12 @@
   .bubble { fill: #fff; opacity: 0; }
   .shine { fill: none; stroke-width: 1.9; stroke-linecap: round; opacity: 0.8; } .thin { stroke: #fff; stroke-width: 1.1; opacity: 0.4; }
   .liquid { transform-origin: 20px 28px; transition: transform 0.7s var(--settle); }
-  .running .near { animation: slosh 1.8s linear infinite; }
-  .running .still { animation: slosh-back 1.8s linear infinite; }
-  .running .far { animation: slosh-back 2.7s linear infinite; }
-  .running .bubble { animation: rise 2.4s ease-in infinite; }
+  /* Twenty steps a second, each about half a pixel. It looks the same as every frame, and on a 240 Hz screen it's a twelfth of the drawing. */
+  .running .near { animation: slosh 1.8s steps(36) infinite; }
+  .running .still { animation: slosh-back 1.8s steps(36) infinite; }
+  .running .far { animation: slosh-back 2.7s steps(54) infinite; }
+  .running .bubble { animation: rise 2.4s steps(12) infinite; }
+  :global([data-lite]) .running :is(.near, .still, .far, .bubble) { animation: none; }
   .running .edge { opacity: 1; }
   .failed .edge { stroke: var(--bad); opacity: 1; }
   text { font-family: var(--display); font-weight: 700; fill: var(--ink); letter-spacing: 0; paint-order: stroke; }
@@ -106,6 +108,8 @@
   /* 0 to 0.2 s it pours, then it splashes, and by 0.55 s the lid is on. */
   .stream { fill: var(--pour); transform-origin: 20px -16px; animation: pour 0.26s ease-in both; }
   .drop { fill: var(--pour); animation: fling-x 0.42s 0.14s linear both, fling-y 0.42s 0.14s both; }
+  /* Progress arrives ten times a second, and each time starts this again. */
+  .running .liquid { transition: transform 0.7s steps(14); }
   .now-done .liquid { transition: transform 0.42s 0.06s var(--spring); }
   .now-done .lid { animation: cap 0.34s 0.3s var(--spring) both; }
   .now-failed { animation: shudder 0.28s ease-out; }

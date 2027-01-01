@@ -18,6 +18,6 @@
   svg { flex: none; border-radius: 22%; box-shadow: 0 -1px 1px oklch(0.08 0.03 var(--h) / 0.7), 0 1px 0 var(--lip); }
   .back { fill: oklch(0.2 calc(0.05 * var(--c)) var(--h)); }
   .body { fill: oklch(0.91 calc(0.022 * var(--c)) var(--h)); }
-  .liquid { fill: var(--pour); transform-origin: 256px 256px; transition: transform 0.7s var(--settle); }
+  .liquid { fill: var(--pour); transform-origin: 256px 256px; transition: transform 0.7s steps(14); }
   path { transition: fill 0.3s; }
 </style>

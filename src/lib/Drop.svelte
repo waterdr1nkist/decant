@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lang/index.svelte'
   import { open } from '@tauri-apps/plugin-dialog'
   import type { Snippet } from 'svelte'
   import { app } from './app.svelte'
@@ -7,7 +8,7 @@
     { set: Set; title: string; hint: string; button?: string; extensions: string[]; multiple?: boolean; children?: Snippet } = $props()
 
   export async function browse() {
-    const picked = await open({ multiple, filters: [{ name: 'Supported files', extensions }] })
+    const picked = await open({ multiple, filters: [{ name: t('Supported files'), extensions }] })
     if (picked) app.incoming = [picked].flat()
   }
 </script>
@@ -16,7 +17,7 @@
   <Scene {set} live={app.dragging} />
   <h2>{title}</h2>
   <p class="soft">{hint}</p>
-  <div class="go"><button class="btn pour big" onclick={browse}>{button}</button>{@render children?.()}</div>
+  <div class="go"><button class="btn pour big" onclick={browse}>{t(button)}</button>{@render children?.()}</div>
 </div>
 
 <style>

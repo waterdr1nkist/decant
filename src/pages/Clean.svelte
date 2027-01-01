@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { t } from '../lang/index.svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import type { Detail } from '../lib/api'
   /** What was found in each file, or why it couldn't be looked at. Kept while the list is. */
@@ -45,8 +46,8 @@
     if (f === undefined) return 'Checking'
     if (typeof f === 'string') return f
     if (!f.length) return 'No metadata found'
-    const names = f.slice(0, 3).map((d) => d.name.toLowerCase()).join(', ')
-    return `Contains ${names}${f.length > 3 ? ` and ${f.length - 3} more` : ''}`
+    const names = f.slice(0, 3).map((d) => d.name).join(', ')
+    return f.length > 3 ? `Contains: ${names} (+${f.length - 3})` : `Contains: ${names}`
   }
   const run = (job: Job) => queue.start(job, { kind: 'clean', src: job.detail.path! }, settings.cleanDir)
 </script>
@@ -66,7 +67,7 @@
           {#if details?.length}<button class="btn bare" aria-expanded={open === job.id} onclick={() => (open = open === job.id ? null : job.id)}>{details.length === 1 ? 'Show details' : `See all ${details.length}`}<ChevronDown size={15} style="rotate:{open === job.id ? 180 : 0}deg" /></button>{/if}
         </Row>
         {#if open === job.id && details && !job.busy && job.state !== 'done'}
-          <dl>{#each details as d}<div><dt>{d.name}</dt><dd>{d.value}</dd></div>{/each}</dl>
+          <dl>{#each details as d}<div><dt>{t(d.name)}</dt><dd>{t(d.value)}</dd></div>{/each}</dl>
         {/if}
       {/snippet}
     </Rows>

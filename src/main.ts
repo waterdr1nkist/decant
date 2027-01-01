@@ -8,5 +8,9 @@ import './app.css'
 import './look/looks.css'
 import { mount } from 'svelte'
 import App from './App.svelte'
+import { speak } from './lang/index.svelte'
+import { settings } from './lib/settings.svelte'
 
+// The words first, so nothing is seen in English and then changes.
+await speak(settings.language).catch(() => {})
 mount(App, { target: document.getElementById('app')! })

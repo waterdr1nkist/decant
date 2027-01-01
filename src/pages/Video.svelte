@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lang/index.svelte'
   import { Minimize2, Pause, Play, Plus } from '../look/icons'
   import { convertFileSrc } from '@tauri-apps/api/core'
   import { api, precise } from '../lib/api'
@@ -90,7 +91,7 @@
     if (untouched) return say('Nothing to export yet. Trim the video or choose a crop first.')
     video?.pause()
     const first = cut.all[0].name.replace(/\.[^.]+$/, '')
-    const job = new Job('video', cut.all.length > 1 ? `${first} and ${cut.all.length - 1} more` : first, { duration: total })
+    const job = new Job('video', cut.all.length > 1 ? `${first} (+${cut.all.length - 1})` : first, { duration: total })
     queue.add(job)
     queue.start(job, { kind: 'video', gpu: settings.compress.gpu, fast: settings.fastTrim,
       clips: cut.all.map((c) => ({ src: c.path, start: c.start, end: c.end, crop: c.crop })) }, settings.videoDir)
@@ -127,7 +128,7 @@
       <span class="num at">{precise(now)}</span>
       <TimeBox label="Start" value={clip.start} title="Start at current position (I)" set={(t) => { clip.setStart(t); seek(clip.start) }} />
       <TimeBox label="End" value={clip.end} title="End at current position (O)" set={(t) => { clip.setEnd(t); seek(clip.end) }} />
-      <label class="shape">Crop<select value={clip.shape} onchange={(e) => clip!.setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{name}</option>{/each}</select></label>
+      <label class="shape">Crop<select value={clip.shape} onchange={(e) => clip!.setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>
       {#if cut.all.length === 1 && !clip.crop}<label class="shape fast" title="Saves in seconds with no quality loss. The video may start up to a few seconds earlier than the point you chose.">Trim without re-encoding<input class="switch" type="checkbox" role="switch" bind:checked={settings.fastTrim} /></label>{/if}
     </div>
     <Trim piece={clip} duration={clip.info.duration} {now} {seek} pause={() => video?.pause()}>
@@ -150,7 +151,7 @@
   {#snippet foot()}
     <SaveTo bind:dir={settings.videoDir} />
     {#if clip}<span class="soft num">Duration {precise(total)}</span>{/if}
-    <button class="btn pour big" disabled={!clip} onclick={make}>{label}</button>
+    <button class="btn pour big" disabled={!clip} onclick={make}>{t(label)}</button>
   {/snippet}
 </Page>
 

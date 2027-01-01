@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lang/index.svelte'
   import { Images, Plus } from '../look/icons'
   import { api, type Kind, type SpeechModel } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
@@ -49,7 +50,7 @@
   const run = (job: Job) => queue.start(job, { kind: 'convert', src: job.detail.path!, target: job.target, quality: settings.imageQuality, model: settings.speech }, settings.convertDir)
   function combine() {
     const srcs = photos.map((j) => j.detail.path!)
-    const job = new Job('convert', `${srcs.length} photos in one PDF`)
+    const job = new Job('convert', t(`${srcs.length} photos in one PDF`))
     job.target = 'pdf'
     photos.forEach((j) => queue.remove(j))
     queue.add(job)
@@ -75,7 +76,7 @@
       <span class="soft">Convert all {ready.length} to</span>
       <select value="" onchange={(e) => { ready.forEach((j) => choose(j, e.currentTarget.value)); e.currentTarget.value = '' }}>
         <option value="" hidden>Choose format</option>
-        {#each shared as t}<option value={t}>{name(t, ready[0])}</option>{/each}
+        {#each shared as to}<option value={to}>{t(name(to, ready[0]))}</option>{/each}
       </select>
     </label>{/if}
   </div>{/if}
@@ -86,7 +87,7 @@
           {#if job.target}
             <span class="soft">to</span>
             <select aria-label="Format for {job.name}" value={job.target} onchange={(e) => choose(job, e.currentTarget.value)}>
-              {#each job.detail.targets! as t}<option value={t}>{name(t, job)}</option>{/each}
+              {#each job.detail.targets! as to}<option value={to}>{t(name(to, job))}</option>{/each}
             </select>
           {/if}
         </Row>

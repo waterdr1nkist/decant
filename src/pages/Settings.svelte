@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { LANGUAGES, nearest, speak, t, type Language } from '../lang/index.svelte'
   import { ArrowDown, ArrowUp, Check } from '../look/icons'
   import { open } from '@tauri-apps/plugin-dialog'
   import { api, folderName, type SpeechModel } from '../lib/api'
@@ -79,18 +80,22 @@
     <div class="col">
     <section>
       <h2>Appearance</h2>
+      <label class="line"><span>Language</span><select value={settings.language ?? ''} onchange={(e) => { settings.language = (e.currentTarget.value || null) as Language | null; speak(settings.language) }}>
+        <option value="">{t('Same as Windows')} ({LANGUAGES[nearest(navigator.languages)]})</option>
+        {#each Object.entries(LANGUAGES) as [code, name]}<option value={code} lang={code}>{name}</option>{/each}
+      </select></label>
       <fieldset>
         <legend>Style</legend>
         <div class="looks glide ring">
           {#each Object.entries(LOOKS) as [id, l]}
             {const on = $derived(settings.look === id)}
-            <button class={['look', `as-${id}`, { here: on }]} aria-pressed={on} title={l.about} onclick={() => { spread(() => { settings.look = id as LookId; settings.round = l.round }); if (settings.sounds) audition(id as LookId) }}>
+            <button class={['look', `as-${id}`, { here: on }]} aria-pressed={on} title={t(l.about)} onclick={() => { spread(() => { settings.look = id as LookId; settings.round = l.round }); if (settings.sounds) audition(id as LookId) }}>
               <span class="taste"><Jar size={28} level={0.6} look={id as LookId} /><Scissors size={16} look={id} /><Crop size={16} look={id} /></span>
-              <span class="called">{l.name}</span>
+              <span class="called">{t(l.name)}</span>
             </button>
           {/each}
         </div>
-        <small class="soft">{LOOKS[settings.look].about}. {settings.look === 'glow' && document.documentElement.dataset.mode === 'light' ? 'Looks best in Dark or OLED.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
+        <small class="soft">{t(LOOKS[settings.look].about)}. {settings.look === 'glow' && document.documentElement.dataset.mode === 'light' ? 'Looks best in Dark or OLED.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
       </fieldset>
       <Seg label="Mode" bind:value={() => settings.mode, (m) => spread(() => (settings.mode = m))} options={[['system', 'Auto'], ['light', 'Light'], ['slate', 'Slate'], ['dark', 'Dark'], ['oled', 'OLED']]} />
       {#if settings.mode === 'system'}<small class="soft">Auto follows Windows.</small>{/if}
@@ -112,7 +117,7 @@
         <legend>Accent colour</legend>
         <div class="pours glide ring">
           {#each pours as [c, name]}
-            <button class={['dot', { here: picked === c }]} style="background:{c}" aria-label={name} title={name} aria-pressed={picked === c} onclick={() => spread(() => (settings.pour = c === theme().pour ? null : c))}>{#if picked === c}<Check size={16} color="#17120a" strokeWidth={3} />{/if}</button>
+            <button class={['dot', { here: picked === c }]} style="background:{c}" aria-label={t(name)} title={t(name)} aria-pressed={picked === c} onclick={() => spread(() => (settings.pour = c === theme().pour ? null : c))}>{#if picked === c}<Check size={16} color="#17120a" strokeWidth={3} />{/if}</button>
           {/each}
           <label class="custom" title="Custom colour"><input class={{ here: !pours.some(([c]) => c === picked) }} type="color" aria-label="Custom colour" value={picked} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
         </div>
@@ -123,6 +128,7 @@
       <label class="line"><span>Icon-only sidebar</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.slim} /></label>
       <label class="line"><span>Animation effects</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.motion} /></label>
       <label class="line"><span>Transparency effects<small class="soft">See-through bars and menus. Off when transparency is off in Windows.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.effects} /></label>
+      <label class="line"><span>Performance mode<small class="soft">Simpler effects, for slower PCs. Auto also turns it on while battery saver is on.</small></span><select bind:value={settings.lite}><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select></label>
       <label class="line"><span>Thumbnails<small class="soft">Shows a preview beside each photo, video and PDF.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.previews} /></label>
       <label class="line"><span>Sound effects<small class="soft">Plays on button clicks and when a file is done.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.sounds, (on) => { settings.sounds = on; if (on) audition(settings.look) }} /></label>
       {#if settings.sounds}<label class="line"><span>Volume</span><input type="range" min="10" max="100" bind:value={settings.volume} onchange={() => audition(settings.look)} style="--at:{((settings.volume - 10) / 90) * 100}%" /></label>{/if}
@@ -130,7 +136,7 @@
       <section>
         <h2>Keyboard shortcuts</h2>
         <dl>
-          {#each shortcuts as [keys, what]}<div class="line"><dt>{what}</dt><dd>{#each keys.split(' ') as k}<kbd>{k}</kbd>{/each}</dd></div>{/each}
+          {#each shortcuts as [keys, what]}<div class="line"><dt>{t(what)}</dt><dd>{#each keys.split(' ') as k}<kbd>{k}</kbd>{/each}</dd></div>{/each}
         </dl>
       </section>
     </div>
@@ -138,16 +144,16 @@
       <section>
         <h2>Tools</h2>
         <ul>
-          {#each settings.order as t, i (t)}
+          {#each settings.order as tool, i (tool)}
             <li>
-              <label><input class="switch" type="checkbox" role="switch" checked={!settings.hidden.includes(t)} disabled={!settings.hidden.includes(t) && settings.hidden.length === settings.order.length - 1} onchange={(e) => toggle(t, e.currentTarget.checked)} />{NAMES[t]}</label>
-              <button class="btn bare icon" aria-label="Move {NAMES[t]} up" disabled={i === 0} onclick={() => move(i, -1)}><ArrowUp size={16} /></button>
-              <button class="btn bare icon" aria-label="Move {NAMES[t]} down" disabled={i === settings.order.length - 1} onclick={() => move(i, 1)}><ArrowDown size={16} /></button>
+              <label><input class="switch" type="checkbox" role="switch" checked={!settings.hidden.includes(tool)} disabled={!settings.hidden.includes(tool) && settings.hidden.length === settings.order.length - 1} onchange={(e) => toggle(tool, e.currentTarget.checked)} />{t(NAMES[tool])}</label>
+              <button class="btn bare icon" aria-label="Move {t(NAMES[tool])} up" disabled={i === 0} onclick={() => move(i, -1)}><ArrowUp size={16} /></button>
+              <button class="btn bare icon" aria-label="Move {t(NAMES[tool])} down" disabled={i === settings.order.length - 1} onclick={() => move(i, 1)}><ArrowDown size={16} /></button>
             </li>
           {/each}
         </ul>
         <label class="line"><span>Start with</span>
-          <select bind:value={settings.start}><option value="last">Last used tool</option>{#each settings.order.filter((t) => !settings.hidden.includes(t)) as t}<option value={t}>{NAMES[t]}</option>{/each}</select>
+          <select bind:value={settings.start}><option value="last">Last used tool</option>{#each settings.order.filter((t) => !settings.hidden.includes(t)) as tool}<option value={tool}>{t(NAMES[tool])}</option>{/each}</select>
         </label>
       </section>
       <section>
@@ -169,7 +175,7 @@
         <label class="line"><span>Save history<small class="soft">Keeps a list of finished files on the History page. The list stays on this PC.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.remember} /></label>
         <label class="line"><span>Files at once</span><select bind:value={settings.parallel}>{#each [1, 2, 3, 4, 6] as n}<option value={n}>{n}</option>{/each}</select></label>
         {#each models.filter((m) => m.ready) as m}
-          <div class="line"><span>Speech model ({m.id === 'fast' ? 'fast' : 'accurate'})<small class="soft num">{m.mb} MB. Downloads again when needed.</small></span><button class="btn" onclick={() => api.forgetSpeechModel(m.id).then(readModels, (e) => say(String(e), true))}>Remove</button></div>
+          <div class="line"><span>{m.id === 'fast' ? 'Speech model (fast)' : 'Speech model (accurate)'}<small class="soft num">{m.mb} MB. Downloads again when needed.</small></span><button class="btn" onclick={() => api.forgetSpeechModel(m.id).then(readModels, (e) => say(String(e), true))}>Remove</button></div>
         {/each}
         {#if remover}<div class="line"><span>Background remover<small class="soft num">44 MB. Downloads again when needed.</small></span><button class="btn" onclick={() => api.forgetRemover().then(readRemover, (e) => say(String(e), true))}>Remove</button></div>{/if}
       </section>
@@ -179,8 +185,8 @@
         {#if settings.watch.on}
           <div class="line"><button class="link clip" title={settings.watch.dir} onclick={pickWatch}>{folderName(settings.watch.dir ?? '')}</button>
             <select aria-label="What to do with new files" bind:value={settings.watch.then}>
-              {#each THEN as [v, t]}<option value={v}>{t}</option>{/each}
-              {#each settings.presets as p}<option value="preset:{p.name}">Compress: {p.name}</option>{/each}
+              {#each THEN as [v, name]}<option value={v}>{t(name)}</option>{/each}
+              {#each settings.presets as p}<option value="preset:{p.name}">Compress: {t(p.name)}</option>{/each}
             </select></div>
         {/if}
         <label class="line"><span>Detect copied links<small class="soft">Copy a YouTube link in any app and Decant offers to download it.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.clipboard} /></label>
@@ -191,7 +197,7 @@
         <p class="soft">Decant {app.about?.version ?? ''} is free and open source. Your files never leave this PC.</p>
         <div class="line"><span>Updates<small class="soft"><button class="link soft" onclick={() => api.openPage('/releases').catch((e) => say(String(e), true))}>Release notes</button></small></span>
           <button class="btn" disabled={looking} onclick={lookForUpdate}>{looking ? 'Checking' : 'Check for updates'}</button></div>
-        <div class="line"><span>Video downloader (yt-dlp)<small class="soft num">{downloader ? `Version ${downloader}. ` : ''}Update it if downloads stop working.</small></span>
+        <div class="line"><span>Video downloader (yt-dlp)<small class="soft num">{downloader ? `Version ${downloader}. Update it if downloads stop working.` : 'Update it if downloads stop working.'}</small></span>
           <button class="btn" disabled={updating} onclick={update}>{updating ? 'Updating' : 'Update'}</button></div>
       </section>
     </div>
