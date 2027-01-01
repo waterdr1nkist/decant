@@ -13,7 +13,7 @@ use std::path::Path;
 use std::ptr::{null, null_mut};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
-const RUNTIME: &str = "onnx-directml";
+pub const RUNTIME: &str = "onnx-directml";
 const MISSING: &str = "This needs the Modern AI Runtime. Install it in Settings, under Add-ons.";
 const BUSY: &str = "The AI runtime is in use. Try again once it's done.";
 
@@ -45,6 +45,7 @@ mod at {
     pub const FREE_VALUE: usize = 96;
     pub const FREE_ABOUT: usize = 99;
     pub const FREE_OPTIONS: usize = 100;
+    pub const SETTING: usize = 130;
     pub const PROVIDER: usize = 195;
 }
 const FLOAT: i32 = 1;
@@ -135,8 +136,27 @@ const ODD: &str = "The AI model gave an answer that makes no sense. Repair it in
 
 /// Where a model should run. `Card` still falls back to the processor by itself.
 #[derive(Clone, Copy, PartialEq, Debug)]
-#[allow(dead_code)] // the speech finder is quicker without a card, and the next ones won't be
-pub enum Place { Card, Processor }
+pub enum Place {
+    Card,
+    /// One thread, for a model so small that more would only get in each other's way.
+    Processor,
+    /// Half of the processor, for a large one.
+    Cores,
+}
+/// How much of the main graphics card's memory is free, in bytes. Windows lets a program have more, but takes it from the others to do so.
+pub fn room() -> u64 {
+    use windows::core::Interface;
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIAdapter3, IDXGIFactory1, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO};
+    let look = || unsafe {
+        let card: IDXGIAdapter3 = CreateDXGIFactory1::<IDXGIFactory1>()?.EnumAdapters1(0)?.cast()?;
+        let mut m = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+        card.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut m)?;
+        windows::core::Result::Ok(m.Budget.saturating_sub(m.CurrentUsage))
+    };
+    look().unwrap_or(0)
+}
+/// Leaves the other half to whatever else is going on.
+fn cores() -> i32 { (std::thread::available_parallelism().map_or(2, |n| n.get()) / 2).clamp(1, 8) as i32 }
 
 /// A model that's ready to be asked. Closing it gives back everything it had, on the graphics card too.
 pub struct Session { session: Own, place: Place, runtime: Arc<Runtime> }
@@ -148,7 +168,7 @@ impl Session {
         if !model.is_file() { return Err("The AI model isn't there. Install it in Settings, under Add-ons.".into()) }
         // No card, an old one, or one that's out of memory: the processor can do it too.
         if place == Place::Card { if let Ok(s) = Self::on(&runtime, model, place) { return Ok(s) } }
-        Self::on(&runtime, model, Place::Processor)
+        Self::on(&runtime, model, if place == Place::Card { Place::Cores } else { place })
     }
     fn on(runtime: &Arc<Runtime>, model: &Path, place: Place) -> Res<Self> {
         let api = runtime.api;
@@ -160,14 +180,15 @@ impl Session {
                 // DirectML works through a model in order, and looks after its own memory.
                 api.ok(call!(api, at::NO_MEMORY_PATTERN, (Thing) -> Status, options.2))?;
                 api.ok(call!(api, at::EXECUTION_MODE, (Thing, i32) -> Status, options.2, 0))?;
+                // Otherwise it makes one piece of work of a whole model and wants the memory for all of it at once, which for a large one is more than any card has.
+                api.ok(call!(api, at::SETTING, (Thing, *const c_char, *const c_char) -> Status, options.2, c"ep.dml.disable_graph_fusion".as_ptr(), c"1".as_ptr()))?;
                 let mut directml: *const *const c_void = null();
                 api.ok(call!(api, at::PROVIDER, (*const c_char, u32, *mut *const *const c_void) -> Status, c"DML".as_ptr(), VERSION, &mut directml))?;
                 if directml.is_null() { return Err(ODD.into()) }
                 // The first function in its own table takes the number of a card. 0 is the main one.
                 api.ok(call!(Api(directml), 0, (Thing, i32) -> Status, options.2, 0))?;
             } else {
-                // Decant's models for the processor are small, and more threads only get in each other's way.
-                api.ok(call!(api, at::THREADS, (Thing, i32) -> Status, options.2, 1))?;
+                api.ok(call!(api, at::THREADS, (Thing, i32) -> Status, options.2, if place == Place::Cores { cores() } else { 1 }))?;
             }
             let path: Vec<u16> = model.as_os_str().encode_wide().chain([0]).collect();
             let mut session = null_mut();

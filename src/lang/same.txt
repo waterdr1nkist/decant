@@ -307,3 +307,46 @@ WAVEfmt \x10\0\0\0\x01\0
 OrtGetApiBase\0
 DML
 PATH
+# What Decant reads text with, and the PIN and address of a device nearby.
+Windows
+PIN
+Windows has no text recognition for your language
+LocalSend User
+# What one device answers another.
+GET
+POST
+OK
+No Content
+Bad Request
+Unauthorized
+Forbidden
+Not Found
+Conflict
+Unprocessable Content
+Too Many Requests
+Internal Server Error
+Invalid body
+Invalid fingerprint
+PIN required
+Invalid PIN
+Too many attempts
+Too many files
+Blocked by another session
+Not enough space
+Rejected
+Can't save
+Missing parameters
+Invalid session
+Invalid token
+Already sent
+Incomplete
+Longer than announced
+Shorter than announced
+Checksum mismatch
+Option::is_none
+COMPUTERNAME
+PC
+HTTP/1.1 100 Continue\r \r
+Content-Type: application/json\r Content-Length: {}\r
+HTTP/1.1 {} {}\r {}Connection: {}\r \r {}
+{} {}{} HTTP/1.1\r Host: {}\r Content-Type: {}\r Content-Length: {}\r \r

@@ -9,7 +9,7 @@ use windows::AI::MachineLearning::{LearningModel, LearningModelBinding, Learning
 /// A model, and what there is to know about it.
 pub struct About {
     pub open: fn() -> Res<LearningModel>,
-    /// What goes in, and how many numbers come out. A model with several answers gives them one after another, in its own order.
+    /// What goes in, and how many numbers are wanted. A model with several answers gives them one after another, in its own order, and the ones after that aren't read.
     pub shape: &'static [i64],
     pub out: usize,
     /// How long the graphics card may take before the processor gets a go too, in seconds.
@@ -43,6 +43,7 @@ impl Runner {
             let said = self.session.Evaluate(&bind, &HSTRING::new())?.Outputs()?;
             let mut all = vec![];
             for o in &self.outputs {
+                if all.len() >= self.about.out { break }
                 let view = said.Lookup(o)?.cast::<TensorFloat>()?.GetAsVectorView()?;
                 let from = all.len();
                 all.resize(from + view.Size()? as usize, 0.0);

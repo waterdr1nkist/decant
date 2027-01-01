@@ -14,6 +14,7 @@ mod frame;
 mod icon;
 mod images;
 mod keep;
+mod lan;
 mod media;
 mod menu;
 mod mind;
@@ -24,6 +25,7 @@ mod outside;
 mod pdf;
 mod photos;
 mod proc;
+mod rapid;
 mod recipe;
 mod record;
 mod recorder;
@@ -260,6 +262,40 @@ fn inspect(paths: Vec<PathBuf>) -> Vec<FileInfo> {
 /// What new files take over from the old ones.
 #[tauri::command]
 fn keep_from_originals(notes: String, dates: bool) { keep::prefer(&notes, dates); }
+#[tauri::command(async)]
+fn lan_status() -> lan::Status { lan::status() }
+/// Turns receiving from devices nearby on or off. `folder` is where files go, or Downloads.
+#[tauri::command(async)]
+fn lan_receive(app: AppHandle, on: bool, pin: bool, folder: Option<PathBuf>) -> Res<lan::Status> {
+    let folder = match folder { Some(f) => f, None => app.path().download_dir().map_err(|e| e.to_string())? };
+    let a = app.clone();
+    lan::receive(on, pin, folder, move |e| {
+        // Nobody would see the question if Decant isn't in front, and it only waits for two minutes.
+        if let lan::Event::Ask(ask) = &e {
+            let seen = a.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
+            if !seen { record::tell(record::Kind::Live, &words::with("{} wants to send you files", &ask.from), &words::say("Open Decant to accept or decline."), None); }
+        }
+        let _ = a.emit("lan", e);
+    })
+}
+#[tauri::command(async)]
+fn lan_answer(id: String, yes: bool) { lan::answer(&id, yes); }
+#[tauri::command(async)]
+fn lan_refuse(id: String) { lan::refuse(&id); }
+/// Looks for devices until `cancel_job` stops it. Each goes out as it's found.
+#[tauri::command(async)]
+fn lan_look(app: AppHandle, jobs: State<Jobs>, id: String) -> Res {
+    let (a, i) = (app.clone(), id.clone());
+    aside(&app, &jobs, id, |c| lan::look(|d| { let _ = a.emit("lan-found", (&i, d)); }, c))
+}
+#[tauri::command(async)]
+fn lan_meet(address: String) -> Res<lan::Device> { lan::meet(&address) }
+#[tauri::command(async)]
+fn lan_send(app: AppHandle, jobs: State<Jobs>, id: String, to: lan::Device, files: Vec<PathBuf>, pin: String) -> Res<lan::Sent> { aside(&app, &jobs, id, |c| lan::send(&to, &files, &pin, c)) }
+
+/// What reads the text in pictures.
+#[tauri::command]
+fn read_text_with(offline: bool) { ocr::prefer(offline); }
 
 #[tauri::command(async)]
 fn probe_media(path: PathBuf) -> Res<media::Info> { media::probe(&path) }
@@ -341,7 +377,7 @@ fn pdf_split(dir: PathBuf) -> Res<Vec<PathBuf>> { pdf::with(|s| s.split(&dir)) }
 
 /// `id` is what progress is reported under, for the first time, when the background remover has to be fetched.
 #[tauri::command(async)]
-fn photo_preview(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, cut: bool) -> Res<tauri::ipc::Response> {
+fn photo_preview(app: AppHandle, jobs: State<Jobs>, id: String, path: PathBuf, cut: Option<photos::Detail>) -> Res<tauri::ipc::Response> {
     aside(&app, &jobs, id, |c| photos::preview(&path, cut, c)).map(tauri::ipc::Response::new)
 }
 #[tauri::command(async)]
@@ -616,7 +652,8 @@ fn check_update(app: AppHandle) -> Res<Option<updates::Update>> { updates::check
 fn install_update(app: AppHandle) -> Res { updates::install()?; app.exit(0); Ok(()) }
 #[tauri::command(async)]
 fn open_page(app: AppHandle, path: &str) -> Res {
-    // Only Decant's own pages; the window can't ask for just any address.
+    // Only Decant's own pages, and where phones get what sends files here. The window can't ask for just any address.
+    if path == "localsend" { return app.opener().open_url("https://localsend.org/download", None::<&str>).map_err(|e| e.to_string()); }
     if !["", "/releases", "/issues"].contains(&path) { return Err("Decant can't open this page.".into()); }
     app.opener().open_url(format!("https://github.com/waterdr1nkist/decant{path}"), None::<&str>).map_err(|e| e.to_string())
 }
@@ -693,7 +730,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            start_job, cancel_job, picture_size, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folders, watch_clipboard, send_to_shown, show_send_to, recent_files, missing_tools, recipe_trouble, clip_markers,
+            start_job, cancel_job, picture_size, inspect, keep_from_originals, read_text_with, lan_status, lan_receive, lan_answer, lan_refuse, lan_look, lan_meet, lan_send, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folders, watch_clipboard, send_to_shown, show_send_to, recent_files, missing_tools, recipe_trouble, clip_markers,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, remote_thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
             photo_preview, remover_ready, forget_remover, addons_list, addons_place, addon_install, addon_remove, addon_verify, addons_move_dir, downloader_state, sound_wave, sound_level, sound_track, split_vocals, clean_voice, find_speech, photo_find, vocals_ready, forget_vocals, hear_words, let_go, edits_size, clear_edits, file_stamp, write_text, read_project, beside_games, hidden_details, plan_names, rename_files, sort_files, read_history, write_history, files_in, still_there, clip_library, clip_look, game_icon, recycle,
             recorder::record_sources, recorder::record_preview, recorder::stop_preview, recorder::watch_levels, recorder::recorder_status, recorder::game_rules, recorder::recording_soon, recorder::hold_keys, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::mark_moment, recorder::recordings_folder, recorder::open_folder,
@@ -701,5 +738,5 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("Decant couldn't start")
-        .run(|_, e| if matches!(e, tauri::RunEvent::Exit) { recorder::leave() });
+        .run(|_, e| if matches!(e, tauri::RunEvent::Exit) { lan::leave(); recorder::leave() });
 }

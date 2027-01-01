@@ -4,6 +4,7 @@
   import { cubicOut } from 'svelte/easing'
   import { t } from '../lang/index.svelte'
   import { X } from '../look/icons'
+  import { near } from './near.svelte'
   import { hold, toasts, unsay } from './app.svelte'
   import { still } from './feel'
   const leave = (_: Element) => (still() ? { duration: 0 } : { duration: 120, easing: cubicOut, css: (x: number) => `opacity:${x};scale:${0.96 + x * 0.04}` })
@@ -11,6 +12,10 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="toasts" onpointerenter={() => hold(true)} onpointerleave={() => hold(false)} onfocusin={() => hold(true)} onfocusout={() => hold(false)}>
+  {#if near.coming}
+    {const c = $derived(near.coming)}
+    <div class="toast lg-thick" role="status" out:leave><span class="num">Receiving from {c.from} · {Math.round(c.progress * 100)}%</span><button class="do" disabled={c.stopping} onclick={() => near.stop()}>Stop</button></div>
+  {/if}
   {#each toasts as m (m.id)}
     <div class={['toast lg-thick', { bad: m.bad }]} role={m.bad ? 'alert' : 'status'} out:leave animate:flip={{ duration: still() ? 0 : 160, easing: cubicOut }}>
       <span>{t(m.text)}</span>

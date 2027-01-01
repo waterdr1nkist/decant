@@ -1,7 +1,7 @@
 <script lang="ts">
   // A small dialog. Resolves to true for the main button, false for anything else.
   import type { Snippet } from 'svelte'
-  let { title, ok, danger = false, easy = false, children, extra }: { title: string; ok: string; /** It can't be taken back. */ danger?: boolean; /** Nothing's lost by going ahead, so Enter does. */ easy?: boolean; children?: Snippet; extra?: Snippet<[(v: string) => void]> } = $props()
+  let { title, ok, no: nay = 'Cancel', danger = false, easy = false, children, extra }: { title: string; ok: string; no?: string; /** It can't be taken back. */ danger?: boolean; /** Nothing's lost by going ahead, so Enter does. */ easy?: boolean; children?: Snippet; extra?: Snippet<[(v: string) => void]> } = $props()
   const name = $props.id()
   let el = $state<HTMLDialogElement>()
   let no = $state<HTMLButtonElement>(), yes = $state<HTMLButtonElement>()
@@ -17,13 +17,15 @@
     return new Promise<string>((r) => (answer = r))
   }
   const close = (v: string) => el!.close(v)
+  /** Takes the question back. */
+  export function shut() { if (el!.open) close('') }
 </script>
 
 <dialog class="lg-thick" aria-labelledby={name} bind:this={el} onclose={() => answer(el!.returnValue)}>
   <form method="dialog">
     <h2 id={name}>{title}</h2>
     {@render children?.()}
-    <div class="row">{@render extra?.(close)}<span></span><button type="button" class="btn" bind:this={no} onclick={() => close('')}>Cancel</button><button class={['btn', danger ? 'harm' : 'pour']} bind:this={yes} value="ok">{ok}</button></div>
+    <div class="row">{@render extra?.(close)}<span></span><button type="button" class="btn" bind:this={no} onclick={() => close('')}>{nay}</button><button class={['btn', danger ? 'harm' : 'pour']} bind:this={yes} value="ok">{ok}</button></div>
   </form>
 </dialog>
 

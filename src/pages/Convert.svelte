@@ -1,12 +1,15 @@
 <script lang="ts">
   import { t } from '../lang/index.svelte'
   import { ArrowRight, Images, Plus } from '../look/icons'
+  import { lacks } from '../lib/addon'
   import { addons } from '../lib/addons.svelte'
   import { api, type Kind, type Missing, type SpeechModel } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
   import Batch from '../lib/Batch.svelte'
   import Drop from '../lib/Drop.svelte'
+  import InstallOcr from '../lib/InstallOcr.svelte'
   import Page from '../lib/Page.svelte'
+  import Reader from '../lib/Reader.svelte'
   import Row from '../lib/Row.svelte'
   import Rows from '../lib/Rows.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
@@ -30,6 +33,9 @@
   const graded = $derived(ready.some((j) => ['jpg', 'webp', 'avif'].includes(j.target)))
   const photos = $derived(ready.filter((j) => j.detail.kind === 'image'))
   const talk = (j: Job) => ['audio', 'video'].includes(j.detail.kind!) && ['srt', 'txt'].includes(j.target)
+  const reads = (j: Job) => j.detail.kind === 'image' && j.target === 'txt'
+  /** Pictures Windows has nothing to read with. */
+  const unread = $derived(jobs.filter((j) => j.state === 'failed' && lacks(j.text)))
   const wait = (m: SpeechModel) => (m.ready ? '' : ` (one-time ${m.mb} MB download)`)
   let drop = $state<Drop>()
   // The smaller installer leaves out the two largest converters. They're fetched the first time, which is worth knowing beforehand.
@@ -93,7 +99,8 @@
     {/if}
   {/snippet}
   {#if needs}<p class="soft">{needs.id === 'speech' ? `The first time, Decant downloads its speech tool (${needs.mb} MB).` : `The first time, Decant downloads its document converter (${needs.mb} MB).`}</p>{/if}
-  {#if shared.length || kinds.length || graded || photos.length > 1 || ready.some(talk) || recipes.length}<div class="all">
+  {#if unread.length}<div class="lack" role="status"><span>Offline OCR reads English and Chinese without any help from Windows.</span><InstallOcr then={() => unread.forEach((j) => (j.detail.path ? run(j) : queue.again(j)))} /></div>{/if}
+  {#if shared.length || kinds.length || graded || photos.length > 1 || ready.some(talk) || ready.some(reads) || recipes.length}<div class="all">
     {#if recipes.length}<select aria-label="Run a recipe" value="" onchange={(e) => { const r = recipes.find((r) => r.id === e.currentTarget.value); e.currentTarget.value = ''; if (r) void cook(r) }}>
       <option value="" hidden>Run a recipe</option>{#each recipes as r (r.id)}<option value={r.id} title={inShort(r)}>{r.name}</option>{/each}</select>{/if}
     {#if ready.some(talk)}
@@ -101,6 +108,7 @@
         <select bind:value={settings.speech}>{#each addons.speech as m}<option value={m.id}>{m.id === 'fast' ? 'Fast' : 'Accurate'}{wait(m)}</option>{/each}</select>
       </label>
     {/if}
+    {#if ready.some(reads)}<div class="reader"><span class="soft">Text recognition</span><Reader /></div>{/if}
     {#if photos.length > 1}<button class="btn" onclick={combine}><Images size={16} />Combine {photos.length} photos into one PDF</button>{/if}
     {#if shared.length}<label>
       <span class="soft">Convert all {ready.length} to</span>
@@ -144,6 +152,8 @@
 
 <style>
   .all { display: flex; align-items: center; justify-content: flex-end; gap: 0.6em 1.2em; flex-wrap: wrap; padding-bottom: 0.2em; } .all label { display: flex; align-items: center; gap: 0.6em; }
+  .reader { display: flex; align-items: center; gap: 0.6em; }
+  .lack { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 1em; padding: 0.8em 1em; border-radius: var(--round); background: var(--sunk); } .lack > span { flex: 1 1 18em; }
   .all .grade { padding: 0 0.9em; min-height: 2.3em; border-radius: calc(var(--round) * 0.8); background: var(--sunk); } .grade input { width: 7em; } .grade b { min-width: 3ch; text-align: end; font-weight: 600; }
   .empty { flex: 1; display: flex; min-height: 0; }
   .hide { display: none; }

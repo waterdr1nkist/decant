@@ -40,7 +40,7 @@
       {#if at === 0}
         <div class="hello"><div class="glass"><Logo level={0.5} working height="62px" /></div>
           <h2 id="setup" tabindex="-1">{t(TITLES[0])}</h2>
-          <p class="soft">Convert, download, compress, edit and record. Your files never leave this PC.</p>
+          <p class="soft">Convert, download, compress, edit and record. Nothing is uploaded.</p>
           <label><span>Language</span><select value={settings.language ?? ''} onchange={(e) => { settings.language = (e.currentTarget.value || null) as Language | null; speak(settings.language) }}>
             <option value="">{t('Same as Windows')} ({LANGUAGES[nearest(navigator.languages)]})</option>
             {#each Object.entries(LANGUAGES) as [code, name]}<option value={code} lang={code}>{name}</option>{/each}

@@ -2,13 +2,14 @@
   // One clip, large, with what people do to clips most: cut off the ends, mute a track, send it.
   import Badge from './Badge.svelte'
   import { onDestroy, untrack } from 'svelte'
-  import { ArrowRight, Copy, ExternalLink, FolderOpen, Minimize2, Pause, Play, RotateCcw, Save, Scissors, Star, Trash2, Volume2, VolumeX } from '../look/icons'
+  import { ArrowRight, Copy, ExternalLink, FolderOpen, Minimize2, Pause, Play, RotateCcw, Save, Scissors, Smartphone, Star, Trash2, Volume2, VolumeX } from '../look/icons'
   import { t, lang } from '../lang/index.svelte'
   import { api, clock, precise, size } from '../lib/api'
   import { Job, queue, say, show } from '../lib/app.svelte'
   import { library, type Clip } from '../lib/clips.svelte'
   import Discord from '../lib/Discord.svelte'
   import { lens } from '../lib/glass'
+  import { near } from '../lib/near.svelte'
   import { context, type Choice } from '../lib/ContextMenu.svelte'
   import { around, nearest, next } from './marks'
   import { compressWith, discord, settings } from '../lib/settings.svelte'
@@ -174,6 +175,7 @@
         <button class="btn" aria-pressed={library.starred(clip)} onclick={() => library.star(clip)}><Star size={16} fill={library.starred(clip) ? 'currentColor' : 'none'} />Favourite</button>
         <button class="btn" onclick={() => { pause(); show('video', [clip.path]) }}><Scissors size={16} />Edit video</button>
         <button class="btn" onclick={() => { pause(); show('compress', [clip.path]) }}><Minimize2 size={16} />Compress</button>
+        <button class="btn" title="To a phone or PC on the same Wi-Fi" onclick={() => { pause(); near.send([clip.path]) }}><Smartphone size={16} />Send to device…</button>
         <button class="btn" title="Show in folder" onclick={() => api.reveal(clip.path).catch(fail)}><FolderOpen size={16} />Show</button>
         <button class="btn" onclick={() => { pause(); api.openFile(clip.path).catch(fail) }}><ExternalLink size={16} />Open</button>
         <button class="btn" onclick={remove}><Trash2 size={16} />Delete</button>

@@ -31,6 +31,7 @@ Type          text-t                    art-text            title               
 Trash2        delete                    trash               delete                     delete-2
 TextCursorInput rename                  text-cursor-input   drive-file-rename-outline  textbox
 Slash         line                      minus               pen-size-2                 minus-line
+Smartphone    phone                     smartphone          smartphone                 cellphone
 Signature     signature                 pen-square          signature                  signature
 ShieldCheck   shield-checkmark          shield              verified-user              safe-shield-2
 Settings2     options                   sliders             tune                       settings-6

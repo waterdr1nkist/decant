@@ -27,13 +27,14 @@ test('what it needs is counted once, and only if it isn’t here', () => {
   assert.equal(toGet(addon('x', { deps: ['y'] }), [addon('x', { deps: ['y'] }), addon('y', { deps: ['x'] })]).size, 2e6)
 })
 test('the words people type find the right one', () => {
-  const names: Record<string, string> = { 'whisper-fast': 'Speech model (fast)', 'whisper-accurate': 'Speech model (accurate)', 'vocals-ai': 'AI vocal remover', 'bg-remover': 'Background remover', 'onnx-directml': 'Modern AI Runtime',
+  const names: Record<string, string> = { 'whisper-fast': 'Speech model (fast)', 'whisper-accurate': 'Speech model (accurate)', 'vocals-ai': 'AI vocal remover', 'bg-remover': 'Background remover', 'bg-remover-hd': 'Background remover (high detail)', 'ocr-offline': 'Offline OCR', 'onnx-directml': 'Modern AI Runtime',
     'whisper-vulkan': 'Faster captions (graphics card)', 'privacy-blur': 'Face finder', 'silero-vad': 'Speech finder', 'voice-denoise': 'AI voice cleaner' }
   // With the head start each kind gets in Find.svelte.
   const all = [...Object.entries(names).map(([id, n]) => [id, n, ADDON[id], 10] as const), ...SETTINGS.map(([n, , also]) => [n, n, also, 4] as const)]
   const best = (typed: string) => all.map(([id, n, also, lead]) => ({ id, s: score(typed, n, also), lead })).filter((x) => x.s !== null).sort((a, b) => b.s! + b.lead - a.s! - a.lead)[0]?.id
   assert.match(best('whisper')!, /^whisper-/)
   assert.deepEqual([best('background'), best('vocals'), best('add-ons'), best('addons')], ['bg-remover', 'vocals-ai', 'Add-ons', 'Add-ons'])
-  assert.deepEqual(['blur faces', 'noise', 'dead air', 'vulkan'].map(best), ['privacy-blur', 'voice-denoise', 'silero-vad', 'whisper-vulkan'])
+  assert.deepEqual(['blur faces', 'noise', 'dead air', 'vulkan', 'ocr', 'hair'].map(best), ['privacy-blur', 'voice-denoise', 'silero-vad', 'whisper-vulkan', 'ocr-offline', 'bg-remover-hd'])
+  assert.deepEqual(['localsend', 'airdrop', 'ask for a pin', 'text recognition'].map(best), ['Receive from phone', 'Receive from phone', 'Ask for a PIN', 'Text recognition'])
   assert.deepEqual(Object.keys(ADDON).sort(), Object.keys(names).sort())
 })

@@ -4,6 +4,7 @@
   import { listen } from '@tauri-apps/api/event'
   import { open, save as saveAs } from '@tauri-apps/plugin-dialog'
   import { onMount, tick } from 'svelte'
+  import { lacks } from '../lib/addon'
   import { api, type Edit } from '../lib/api'
   import { context, type Choice } from '../lib/ContextMenu.svelte'
   import { lens } from '../lib/glass'
@@ -12,6 +13,7 @@
   import { beforeClosing } from '../lib/frame.svelte'
   import Ask from '../lib/Ask.svelte'
   import Drop from '../lib/Drop.svelte'
+  import InstallOcr from '../lib/InstallOcr.svelte'
   import Page from '../lib/Page.svelte'
   import { settings } from '../lib/settings.svelte'
   import { leftAt } from '../pdf/left'
@@ -228,7 +230,7 @@
       printing = null
     }
   }
-  async function close() { if (await mayLeave()) { await api.pdf.close(); ed.show(null) } }
+  async function close() { if (await mayLeave()) { await api.pdf.close(); ed.show(null); unable = '' } }
 
   $effect(() => {
     if (app.view !== 'pdf' || !app.incoming.length) return
@@ -260,11 +262,14 @@
   }
   let reading = $state<[number, number] | null>(null)
   let stopping = $state(false)
+  /** Windows has nothing to read text with, which the add-on is for. */
+  let unable = $state('')
   async function readScans() {
     if (reading) return
+    unable = ''
     reading = [0, doc!.pages.length]
     stopping = false
-    const ok = await ed.readScans('scans')
+    const ok = await ed.readScans('scans', (trouble) => { if (lacks(trouble)) unable = trouble; return !!unable })
     reading = null
     if (ok) { ed.setMode('select'); say('Text recognised. You can now select, copy and search it. Save to keep it.') }
   }
@@ -547,6 +552,7 @@
       </div>
     {/if}
     {#if reading}<div class="notice" role="status"><span class="num">Recognising text, page {Math.max(1, reading[0])} of {reading[1]}</span><button class="btn" disabled={stopping} onclick={() => { stopping = true; api.cancelJob('scans') }}>Cancel</button></div>{/if}
+    {#if unable}<div class="notice care" role="alert"><span>{t(unable)}</span><button class="btn" onclick={() => (unable = '')}>Cancel</button><InstallOcr then={readScans} /></div>{/if}
     {#if printing}<div class="notice" role="status"><span class="num">Preparing page {printing.n} of {printing.of} to print</span><button class="btn" disabled={printing.stop} onclick={() => (printing!.stop = true)}>Cancel</button></div>{/if}
     <div class="work">
       {#if strips}<div class="side" id="pdf-pages">

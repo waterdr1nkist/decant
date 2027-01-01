@@ -37,6 +37,11 @@ sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 flate2 = "1"
 libloading = "0.9"
+# Sending to devices nearby (lan.rs). Encryption, this PC's own certificate, plain HTTP, and finding devices.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+httparse = "1"
+socket2 = "0.6"
 windows-core = "0.62"
 webview2-com = "0.39"
 
@@ -44,7 +49,7 @@ webview2-com = "0.39"
 version = "0.62"
 features = [
     "AI_MachineLearning", "Foundation", "Foundation_Collections", "Globalization", "Graphics", "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Graphics_Imaging",
-    "Media_Ocr", "Storage_Streams", "Foundation_Metadata", "Win32_Devices_Display", "Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi",
+    "Media_Ocr", "Storage_Streams", "Foundation_Metadata", "Win32_Devices_Display", "Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_Media_Audio", "Win32_Media_KernelStreaming", "Win32_Media_MediaFoundation", "Win32_Security",
     "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_SystemServices",
     "Win32_System_Performance", "Win32_System_Power", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Time", "Win32_System_Variant", "Win32_System_WinRT_Direct3D11",

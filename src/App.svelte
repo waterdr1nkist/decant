@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowUpCircle, Search, Settings2 } from './look/icons'
+  import { ArrowUpCircle, Search, Settings2, Smartphone } from './look/icons'
   import { listen } from '@tauri-apps/api/event'
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
@@ -21,6 +21,10 @@
   import Flood from './lib/Flood.svelte'
   import { beforeClosing, close, dress, frame, follow, fullscreen } from './lib/frame.svelte'
   import { guide } from './lib/guide.svelte'
+  import Incoming from './lib/Incoming.svelte'
+  import { near } from './lib/near.svelte'
+  import SendTo from './lib/SendTo.svelte'
+  import { sift } from './lib/sift.svelte'
   import { past } from './lib/history.svelte'
   import Keys from './lib/Keys.svelte'
   import Logo from './lib/Logo.svelte'
@@ -176,6 +180,8 @@
   $effect(() => { api.keepFromOriginals(settings.photoInfo, settings.keepDates) })
   $effect(keepWatch)
   $effect(() => { api.watchClipboard(settings.clipboard) })
+  $effect(() => { api.readTextWith(settings.reader === 'offline').catch(() => {}) })
+  $effect(near.keepUp)
   function copied(link: string) {
     if (app.view === 'download' && document.hasFocus()) return // they're already here to paste it
     say('Video link found on the clipboard.', false, { label: 'Download', go: () => { go('download'); app.link = link } })
@@ -347,6 +353,9 @@
         <ArrowUpCircle size={19} strokeWidth={1.9} /><span class="num">{update.state === 'found' ? `Update to ${update.version}` : update.state === 'getting' ? `Downloading ${Math.round(update.progress * 100)}%` : 'Restart to update'}</span>
       </button>
     {/if}
+    {#if near.on}
+      <button class="new" title="Devices nearby can send files here" aria-label="Receiving is on" onclick={() => { sift.tab = 'auto'; sift.typed = ''; go('settings') }}><Smartphone size={19} strokeWidth={1.9} /><span>Receiving is on</span></button>
+    {/if}
     <div class="last">
       <button class={{ here: app.view === 'settings' }} aria-current={app.view === 'settings' ? 'page' : undefined} title={slim ? 'Settings' : undefined} aria-label="Settings" onpointerenter={() => need('settings')} onfocus={() => need('settings')} onclick={() => go('settings')}>
         <Settings2 size={19} strokeWidth={1.9} /><span>Settings</span>
@@ -371,6 +380,9 @@
 {#if opening}<Splash done={() => { opening = false; welcome() }} />{/if}
 {#if guide.now === 'setup'}{#await import('./lib/Setup.svelte') then { default: Setup }}<Setup icons={TOOL} done={(tour) => { settings.met = true; if (tour || (app.view !== 'settings' && !shown.includes(app.view))) go(tour ? (files[0] ?? shown[0]) : shown[0]); guide.now = tour ? 'tour' : null }} />{/await}
 {:else if guide.now === 'tour'}{#await import('./lib/Tour.svelte') then { default: Tour }}<Tour done={() => (guide.now = null)} />{/await}{/if}
+
+<SendTo />
+<Incoming />
 
 <Ask bind:this={askStop} title="Close Decant?" ok="Close anyway" danger>
   <p>{running === 1 ? '1 file isn’t finished. If you close now, it won’t be saved. Your original files aren’t affected.' : `${running} files aren’t finished. If you close now, they won’t be saved. Your original files aren’t affected.`}</p>

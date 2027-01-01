@@ -1,7 +1,9 @@
-//! Reading text in pictures, with the text recognition built into Windows. Nothing is uploaded.
+//! Reading text in pictures, with the text recognition built into Windows or with the add-on in rapid.rs. Nothing is uploaded.
 
 use crate::proc::Res;
+use crate::{addons, rapid};
 use image::DynamicImage;
+use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
 use windows::Media::Ocr::OcrEngine;
 use windows::Storage::Streams::DataWriter;
@@ -9,9 +11,32 @@ use windows::Storage::Streams::DataWriter;
 /// A line of text and where it is, as fractions of the picture.
 pub struct Line { pub text: String, pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
 
+/// The pages look for how this starts, and offer to install the add-on.
+const MISSING: &str = "Windows has no text recognition for your language. Add a language with \"Optical character recognition\" in Windows Settings, or install Offline OCR, which reads English and Chinese.";
+/// Whether somebody chose the add-on. Windows is the one that's used otherwise.
+static OFFLINE: AtomicBool = AtomicBool::new(false);
+pub fn prefer(offline: bool) { OFFLINE.store(offline, Ordering::Relaxed); }
+
+#[derive(PartialEq, Debug)]
+enum Reader { Windows, Offline }
+/// Neither is any use if it isn't there, whatever was chosen.
+fn reader(chosen: bool, offline: bool, windows: bool) -> Res<Reader> {
+    match (chosen, offline, windows) {
+        (true, true, _) | (_, true, false) => Ok(Reader::Offline),
+        (_, _, true) => Ok(Reader::Windows),
+        (_, false, false) => Err(MISSING.into()),
+    }
+}
+
 pub fn read(img: &DynamicImage) -> Res<Vec<Line>> {
-    let engine = OcrEngine::TryCreateFromUserProfileLanguages()
-        .map_err(|_| "Windows has no text recognition for your language. Add a language with \"Optical character recognition\" in Windows Settings.")?;
+    let windows = OcrEngine::TryCreateFromUserProfileLanguages().ok();
+    match (reader(OFFLINE.load(Ordering::Relaxed), addons::ready(rapid::PACK), windows.is_some())?, windows) {
+        (Reader::Windows, Some(engine)) => with_windows(&engine, img),
+        _ => rapid::read(img),
+    }
+}
+
+fn with_windows(engine: &OcrEngine, img: &DynamicImage) -> Res<Vec<Line>> {
     let max = OcrEngine::MaxImageDimension().unwrap_or(4096).min(8000);
     // Small print is read much better when enlarged.
     let side = img.width().max(img.height());
@@ -42,4 +67,21 @@ pub fn text(img: &DynamicImage) -> Res<String> {
     let lines = read(img)?;
     if lines.is_empty() { return Err("No text found in this image.".into()); }
     Ok(lines.into_iter().map(|l| l.text + "\r\n").collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_reads_unless_it_cannot_or_somebody_chose_otherwise() {
+        for (chosen, offline, windows, who) in [
+            (false, false, true, Some(Reader::Windows)), (false, true, true, Some(Reader::Windows)), (true, true, true, Some(Reader::Offline)),
+            // Chosen and then removed.
+            (true, false, true, Some(Reader::Windows)),
+            (false, true, false, Some(Reader::Offline)), (false, false, false, None), (true, false, false, None),
+        ] { assert_eq!(reader(chosen, offline, windows).ok(), who, "{chosen} {offline} {windows}"); }
+        // What the pages look for.
+        assert!(reader(false, false, false).unwrap_err().starts_with("Windows has no text recognition for your language."));
+    }
 }

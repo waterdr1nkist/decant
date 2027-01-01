@@ -65,12 +65,12 @@ export class Editor {
     return i
   }
   /** Edits run one after another, so each one sees the result of the last. */
-  #do(work: () => Promise<Doc>): Promise<boolean> {
+  #do(work: () => Promise<Doc>, /** Takes care of what went wrong, if it can. */ care?: (trouble: string) => boolean): Promise<boolean> {
     this.settle()
     this.busy = true
     const run = this.#line.then(async () => {
       this.busy = true
-      try { this.show(await work()); return true } catch (e) { if (e !== 'cancelled') say(String(e), true); return false } finally { this.busy = false }
+      try { this.show(await work()); return true } catch (e) { if (e !== 'cancelled' && !care?.(String(e))) say(String(e), true); return false } finally { this.busy = false }
     })
     this.#line = run
     return run
@@ -118,7 +118,7 @@ export class Editor {
   }
   redo() { return !this.drawn && this.doc?.canRedo ? this.#do(api.pdf.redo) : null }
   lock(password: string | null) { return this.#do(() => api.pdf.lock(password)) }
-  readScans(id: string) { return this.#do(() => api.pdf.readScans(id)) }
+  readScans(id: string, care: (trouble: string) => boolean) { return this.#do(() => api.pdf.readScans(id), care) }
   save(path: string) { return this.#do(() => api.pdf.save(path).then((d) => { invalidateThumb(path); return d })) }
 
   setMode(m: Mode) { this.settle(); this.mode = m; this.selection = null }

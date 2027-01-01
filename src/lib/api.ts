@@ -22,7 +22,9 @@ export type Step = { do: 'convert'; target: string; quality: number; model: stri
 /** What new files take over from the old ones. Jobs made before this was kept with them go by the settings. */
 export type Keep = { photoInfo?: 'all' | 'noPlace' | 'none'; keepDates?: boolean }
 export type Mark = { text: string; place: string; size: number; strength: number }
-export type PhotoEdit = { flip: boolean; turn: number; crop: Area | null; longest: number | null; mark: Mark | null; back: string | null; target: string; quality: number
+/** How closely a photo's subject is cut out. The closer one is an add-on of its own. */
+export type Cut = 'standard' | 'high'
+export type PhotoEdit = { flip: boolean; turn: number; crop: Area | null; longest: number | null; mark: Mark | null; back: string | null; detail: Cut; target: string; quality: number
   /** In steps of a camera, and two from -100 to 100. */
   exposure: number; brightness: number; contrast: number; hide: Stroke[] }
 /** One go with the privacy brush. Places are fractions of the photo as it came, and `size` of its shorter side. */
@@ -87,6 +89,18 @@ export type Face = { back: number[]; panel: { x: number; y: number; w: number; g
 
 /** Files opened from outside, and the tool chosen for them if there was one. */
 export type Opened = { tool: 'convert' | 'compress' | 'video' | 'pdf' | 'photo' | 'sound' | 'clean' | 'rename' | /** From the list on the taskbar. */ 'clips' | 'record' | 'saveClip' | 'recent' | null; paths: string[] }
+/** What others need to know to send something here. There's no PIN if nobody is asked for one. */
+export type LanStatus = { on: boolean; name: string; pin: string | null; addresses: string[] }
+/** Something nearby that can receive. `id` is how it's recognised, so nothing else can pretend to be it. */
+export type Device = { id: string; name: string; kind: string; model: string; ip: string; port: number }
+/** Somebody wants to send files. `names` are only the first few of `count`. */
+export type Ask = { id: string; from: string; kind: string; ip: string; names: string[]; count: number; size: number }
+export type LanEvent =
+  | ({ what: 'ask' } & Ask)
+  | { what: 'gone'; id: string }
+  | { what: 'going'; id: string; done: number; of: number }
+  | { what: 'over'; id: string; from: string; files: string[]; missing: number; stopped: boolean }
+  | { what: 'trouble'; text: string }
 /** A large tool this copy came without. It's fetched the first time it's needed. */
 export type Missing = { id: 'documents' | 'speech' | 'downloads'; mb: number }
 
@@ -149,7 +163,8 @@ export const api = {
   /** The picture a website shows for a video. Only JPG, PNG and WebP, up to 2 MB. */
   remoteThumbnail: (url: string) => invoke<ArrayBuffer>('remote_thumbnail', { url }),
   openFile: (path: string) => invoke('open_file', { path }),
-  photoPreview: (id: string, path: string, cut: boolean) => invoke<ArrayBuffer>('photo_preview', { id, path, cut }),
+  /** `cut` leaves only the subject. null is the whole photo. */
+  photoPreview: (id: string, path: string, cut: Cut | null) => invoke<ArrayBuffer>('photo_preview', { id, path, cut }),
   soundWave: (id: string, path: string, track: number, seconds: number) => invoke<ArrayBuffer>('sound_wave', { id, path, track, seconds }),
   /** The decibels that bring a stretch to the usual loudness. */
   soundLevel: (path: string, track: number, start: number, end: number) => invoke<number>('sound_level', { path, track, start, end }),
@@ -164,6 +179,22 @@ export const api = {
   photoFind: (id: string, path: string, text: boolean) => invoke<Area[]>('photo_find', { id, path, text }),
   /** `language` is a short code such as "de", or "auto". */
   hearWords: (id: string, path: string, track: number, model: string, language: string) => invoke<Word[]>('hear_words', { id, path, track, model, language }),
+  /** Reads text in pictures with the add-on rather than with Windows, once it's there. */
+  readTextWith: (offline: boolean) => invoke('read_text_with', { offline }),
+  /** Sending to devices nearby, and receiving from them. What happens comes as 'lan' events. */
+  lan: {
+    status: () => invoke<LanStatus>('lan_status'),
+    /** Nothing listens until this turns it on. null is the Downloads folder. */
+    receive: (on: boolean, pin: boolean, folder: string | null) => invoke<LanStatus>('lan_receive', { on, pin, folder }),
+    answer: (id: string, yes: boolean) => invoke('lan_answer', { id, yes }),
+    /** Stops files that are on their way here. */
+    refuse: (id: string) => invoke('lan_refuse', { id }),
+    /** Looks for devices until cancelJob stops it. Each comes as a 'lan-found' event with this id. */
+    look: (id: string) => invoke('lan_look', { id }),
+    /** Finds the one at an address somebody typed. */
+    meet: (address: string) => invoke<Device>('lan_meet', { address }),
+    send: (id: string, to: Device, files: string[], pin: string) => invoke<{ what: 'done'; files: number } | { what: 'pin'; wrong: boolean }>('lan_send', { id, to, files, pin }),
+  },
   /** Says that an edit doesn't play these working copies any more. */
   letGo: (paths: string[]) => invoke('let_go', { paths }),
   /** What the editors' working copies take up, in bytes. */

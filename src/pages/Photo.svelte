@@ -4,7 +4,7 @@
   import { EyeOff, FlipVertical2, ScanFace, Type, Plus, Redo2, RotateCcw, RotateCw, SquareSplitHorizontal, Undo2, X, ZoomIn, ZoomOut } from '../look/icons'
   import { mb, toGet } from '../lib/addon'
   import { addons } from '../lib/addons.svelte'
-  import { api, type PhotoEdit, type Stroke } from '../lib/api'
+  import { api, type Cut, type PhotoEdit, type Stroke } from '../lib/api'
   import { app, Job, loaded, queue, say } from '../lib/app.svelte'
   import CropBox from '../lib/CropBox.svelte'
   import Drop from '../lib/Drop.svelte'
@@ -30,10 +30,13 @@
   let drop = $state<Drop>()
   let stage = $state({ w: 0, h: 0 })
   let canvas = $state<HTMLCanvasElement>()
+  const REMOVER: Record<Cut, string> = { standard: 'bg-remover', high: 'bg-remover-hd' }
+  /** What still has to be downloaded to cut a subject out this closely. */
+  const lacks = (how: Cut) => { const a = addons.of(REMOVER[how]), need = a && toGet(a, addons.all); return !need || (a.installed && !need.also.length) ? '' : mb(need.size - (a.installed ? a.size : 0)) }
   /** Whether the background remover is on this PC yet. It isn't fetched until someone asks. */
-  const ready = $derived(!addons.known || addons.has('bg-remover'))
-  let agreed = $state(false)
-  const cutting = $derived(o.back !== 'keep' && (ready || agreed))
+  const ready = $derived(!lacks(o.detail))
+  let agreed = $state<Partial<Record<Cut, boolean>>>({})
+  const cutting = $derived(o.back !== 'keep' && (ready || !!agreed[o.detail]))
   /** How large it's shown: as large as fits, times the zoom, and how far it's been moved from the middle. */
   let zoom = $state(1)
   let pan = $state({ x: 0, y: 0 })
@@ -83,7 +86,7 @@
     const kind = spots
     if (!kind || !p?.pic || p.wait || p.found[kind] || lacking || (kind === 'faces' && !addons.known)) return
     const now = p
-    untrack(() => void now.find(kind, brush.pixels).then(() => { if (!now.found[kind] && p === now) spots = '' }))
+    untrack(() => void now.find(kind, brush.pixels, () => { if (p === now) spots = '' }, () => { if (p === now && !spots) look(kind) }))
   })
   const all = (on: boolean) => { const k = spots; if (p?.pic && k && found) p.put({ hide: on ? hideAll(p.look.hide, k, found, p.pic.w, p.pic.h, brush.pixels) : showAll(p.look.hide, k) }) }
   const toggle = (n: number) => { const k = spots; if (p?.pic && k && found) p.put({ hide: flick(p.look.hide, k, n, found[n], p.pic.w, p.pic.h, brush.pixels) }) }
@@ -172,11 +175,12 @@
   })
   $effect(() => {
     const now = p
-    if (!now?.pic || now.alone || !cutting || now.wait || now.trouble) return
-    void now.cutOut().then(async () => {
+    const how = o.detail
+    if (!now?.pic || (now.alone && now.how === how) || !cutting || now.wait || now.trouble) return
+    void now.cutOut(how).then(async () => {
       await addons.refresh()
       // Without the download there's nothing to try again yet, so the offer comes back.
-      if (now.trouble && !ready) { agreed = false; if (now.trouble === 'Cancelled') now.trouble = '' }
+      if (now.trouble && lacks(how)) { agreed[how] = false; if (now.trouble === 'Cancelled') now.trouble = '' }
     })
   })
   $effect(() => {
@@ -198,12 +202,12 @@
   function edit(x: Photo): PhotoEdit {
     const back = o.back === 'colour' ? o.colour : o.back === 'keep' ? null : o.back
     const { shape: _, hide, ...look } = x.look
-    return { ...look, hide: plain(hide), longest: o.longest || null, mark: o.marked && o.mark.text.trim() ? { ...o.mark } : null, back, target: o.target, quality: settings.imageQuality }
+    return { ...look, hide: plain(hide), longest: o.longest || null, mark: o.marked && o.mark.text.trim() ? { ...o.mark } : null, back, detail: o.detail, target: o.target, quality: settings.imageQuality }
   }
   function make(which: Photo[]) {
     const changed = shared ? which : which.filter((x) => x.touched)
     if (!changed.length) return say('Nothing to save yet. Rotate, crop or change a setting first.')
-    if (o.back !== 'keep' && !ready && !agreed) return say('Download the background remover first, or set Background to Original.')
+    if (o.back !== 'keep' && !cutting) return say('Download the background remover first, or set Background to Original.')
     for (const x of changed) {
       const job = new Job('photo', x.name, { path: x.path, kind: 'image' })
       queue.add(job)
@@ -295,8 +299,13 @@
           <select bind:value={o.back} onchange={() => { if (p) p.trouble = '' }}><option value="keep">Original</option><option value="clear">Remove</option><option value="colour">Solid colour</option><option value="blur">Blur</option></select>
         </label>
         {#if o.back === 'colour'}<label class="row"><span>Colour</span><input type="color" bind:value={o.colour} /></label>{/if}
-        {#if o.back !== 'keep' && !ready && !agreed}
-          <div class="get"><p>This needs the background remover, a one-time 44 MB download from GitHub. After that it works offline. Your photos stay on this PC.</p><button class="btn pour" onclick={() => (agreed = true)}>Download</button></div>
+        {#if o.back !== 'keep'}
+          <label title="High detail keeps finer edges, such as hair and fur, and takes a little longer."><span>Quality</span>
+            <select bind:value={o.detail} onchange={() => { if (p) p.trouble = '' }}>{#each ['standard', 'high'] as const as how}<option value={how}>{how === 'high' ? 'High detail' : 'Standard'}{lacks(how) ? ` (${lacks(how)})` : ''}</option>{/each}</select>
+          </label>
+          {#if !cutting}
+            <div class="get"><p>{o.detail === 'high' ? `This needs the high-detail background remover, a one-time ${lacks('high')} download. After that it works offline. Your photos stay on this PC.` : 'This needs the background remover, a one-time 44 MB download from GitHub. After that it works offline. Your photos stay on this PC.'}</p><button class="btn pour" onclick={() => (agreed[o.detail] = true)}>Download</button></div>
+          {/if}
         {/if}
         <label class="row"><span>Watermark</span><input class="switch" type="checkbox" role="switch" bind:checked={o.marked} /></label>
         {#if o.marked}

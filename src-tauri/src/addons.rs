@@ -159,6 +159,44 @@ pub const ADDONS: &[AddonSpec] = &[
         license: "MIT / Apache-2.0", license_url: "https://github.com/Rikorose/DeepFilterNet#license", notice: include_str!("../notices/deepfilternet.txt"),
         prefers_gpu: false, version: 1, label: "Downloading the AI voice cleaner (one time)", shared: false,
     },
+    // IS-Net for general use, by the makers of the standard one, as rembg turned it into ONNX. BiRefNet is a little better still, but wants 10 GB of a
+    // graphics card or 6 GB of memory for every photo, which most PCs don't have to spare.
+    AddonSpec {
+        id: "bg-remover-hd", name: "Background remover (high detail)", summary: "Cuts out hair, fur, leaves and spokes that the standard one misses. Quickest on a graphics card.", category: Category::Photo,
+        used_by: &["Edit photos"], folder: "bg-remover-hd", early: false, requires: &["onnx-directml"],
+        artifacts: &[Artifact {
+            url: "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx", file: "isnet-general-use.onnx",
+            size: 178_648_008, sha256: "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a", extract: &[],
+        }],
+        license: "Apache-2.0", license_url: "https://github.com/xuebinqin/DIS/blob/main/LICENSE.md", notice: include_str!("../notices/isnet.txt"),
+        prefers_gpu: true, version: 1, label: "Downloading the detailed background remover (one time)", shared: false,
+    },
+    // PP-OCRv4 (mobile) by PaddlePaddle, as RapidOCR turned it into ONNX. The addresses name the commits, so what's there can't change. The sums are
+    // also the names the models have in the repository's large file storage, and the ones RapidOCR checks for. The characters are the ones inside the reader.
+    AddonSpec {
+        id: "ocr-offline", name: "Offline OCR", summary: "Reads text in photos and scans, even at an angle. Best for English and Chinese, whatever languages Windows has.", category: Category::Pdf,
+        used_by: &["Convert", "Edit PDF", "Edit photos"], folder: "ocr-offline", early: false, requires: &["onnx-directml"],
+        artifacts: &[
+            Artifact {
+                url: "https://huggingface.co/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx", file: "ch_PP-OCRv4_det_infer.onnx",
+                size: 4_745_517, sha256: "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9", extract: &[],
+            },
+            Artifact {
+                url: "https://huggingface.co/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173/PP-OCRv4/ch_PP-OCRv4_rec_infer.onnx", file: "ch_PP-OCRv4_rec_infer.onnx",
+                size: 10_857_958, sha256: "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b", extract: &[],
+            },
+            Artifact {
+                url: "https://huggingface.co/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173/PP-OCRv1/ch_ppocr_mobile_v2.0_cls_infer.onnx", file: "ch_ppocr_mobile_v2.0_cls_infer.onnx",
+                size: 585_532, sha256: "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c", extract: &[],
+            },
+            Artifact {
+                url: "https://github.com/PaddlePaddle/PaddleOCR/raw/19ad3d9557f2769f9df2984e391e328b441837f7/ppocr/utils/ppocr_keys_v1.txt", file: "ppocr_keys_v1.txt",
+                size: 26_249, sha256: "28b2362ad4ab2dc38769aa72feb535e3a9ddb3fd2a7585a05920e6393b1dc7f7", extract: &[],
+            },
+        ],
+        license: "Apache-2.0", license_url: "https://github.com/RapidAI/RapidOCR/blob/main/LICENSE", notice: include_str!("../notices/rapidocr.txt"),
+        prefers_gpu: false, version: 1, label: "Downloading offline OCR (one time)", shared: false,
+    },
     // ONNX Runtime 1.24.4, the newest one Microsoft has made with DirectML (there are newer ones without it). The package comes from NuGet, which
     // signs it. Its sum was worked out from the file, whose SHA-512 is the one in NuGet's catalogue, and the program inside is signed by Microsoft.
     // DirectML.dll isn't in it: that's part of Windows. Microsoft's newer copy is a 202 MB package under terms of its own, so it isn't fetched.
@@ -524,7 +562,13 @@ fn now() -> Res<MutexGuard<'static, ()>> {
 }
 /// Models that stay open between uses have to be closed first, and mustn't be opened again until it's over.
 fn release(id: &str) -> Res<Held> {
-    Ok(match id { "bg-remover" => photos::let_go(), "vocals-ai" => stems::let_go()?, "onnx-directml" => ort::let_go()?, _ => Box::new(()) })
+    Ok(match id {
+        "bg-remover" => photos::let_go(),
+        "vocals-ai" => stems::let_go()?,
+        // What the runtime has open can only be closed along with it.
+        _ if id == ort::RUNTIME || spec(ADDONS, id)?.requires.contains(&ort::RUNTIME) => ort::let_go()?,
+        _ => Box::new(()),
+    })
 }
 
 /// Stands in for a folder somebody has a model in, for tests that need one.
@@ -541,7 +585,17 @@ pub fn file(id: &str) -> PathBuf {
     let s = spec(shelf.all, id).expect("an add-on that's in the list");
     shelf.found(s).unwrap_or_else(|| shelf.home(s)).join(s.pieces()[0].name)
 }
-pub fn ready(id: &str) -> bool { file(id).is_file() }
+/// Another of its files, which are all in one folder.
+pub fn beside(id: &str, name: &str) -> PathBuf { file(id).with_file_name(name) }
+/// Whether all of it is there, and everything it needs.
+pub fn ready(id: &str) -> bool {
+    let shelf = shelf();
+    order(shelf.all, id).is_ok_and(|all| all.iter().all(|s| shelf.found(s).is_some() || stands_in(s.id)))
+}
+#[cfg(not(test))]
+fn stands_in(_: &str) -> bool { false }
+#[cfg(test)]
+fn stands_in(id: &str) -> bool { STAND_IN.lock().unwrap().iter().any(|s| s.0 == id) && file(id).is_file() }
 /// The same, for a job that can't go on without it. Fetched first if it isn't there, as part of the job.
 pub fn need(id: &str, ctx: &Ctx) -> Res<PathBuf> {
     if !ready(id) {
@@ -906,7 +960,7 @@ mod tests {
     fn what_is_listed_is_what_arrives() {
         let d = tempfile::tempdir().unwrap();
         let s = Shelf { all: ADDONS, local: d.path().to_path_buf(), own: None };
-        for id in ["whisper-vulkan", "privacy-blur", "silero-vad", "voice-denoise"] {
+        for id in ["whisper-vulkan", "privacy-blur", "silero-vad", "voice-denoise", "bg-remover-hd", "ocr-offline"] {
             s.install(id, &Ctx::silent()).unwrap();
             assert!(s.verify(id).unwrap(), "{id}");
             println!("{id}: {} bytes", s.list().into_iter().find(|a| a.id == id).unwrap().bytes);

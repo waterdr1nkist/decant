@@ -18,6 +18,10 @@ Decant's screen recorder (`src-tauri/src/record`) is built on code from [Crust](
 
 The background remover isn't included either. The first time you ask for it, Decant downloads a small U²-Net model called silueta (Apache-2.0, from [U-2-Net](https://github.com/xuebinqin/U-2-Net)), as published by [rembg](https://github.com/danielgatis/rembg) (MIT), and checks that it's the right file. Windows' own machine learning runs it.
 
+The high-detail background remover isn't included. If you choose **High detail**, Decant downloads IS-Net's general-use model, from [DIS](https://github.com/xuebinqin/DIS) (Apache-2.0, Xuebin Qin and others), as published by [rembg](https://github.com/danielgatis/rembg) (MIT) in the ONNX form, and the Modern AI Runtime, which runs it.
+
+Offline OCR isn't included. If you install it, Decant downloads three small models of [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (Apache-2.0, PaddlePaddle Authors): PP-OCRv4's text finder and reader, and the one that tells which way up a line is. They come in the ONNX form from [RapidOCR](https://github.com/RapidAI/RapidOCR) (Apache-2.0), from its author's page on [Hugging Face](https://huggingface.co/SWHL/RapidOCR), and the list of characters comes from PaddleOCR itself. The Modern AI Runtime runs them.
+
 The AI vocal remover isn't included. If you choose it, Decant downloads a model called UVR-MDX-NET-Inst_HQ_4, made by the developers of [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (Anjok07 and aufr33), who let other apps use their models under the MIT licence with credit. It's an [MDX-Net](https://github.com/kuielab/mdx-net) (MIT, KUIELab and Woosung Choi), as published by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Decant checks that it's the right file, and Windows' own machine learning runs it. Decant isn't made or endorsed by any of them.
 
 Speech models aren't included. The first time you make subtitles, Decant downloads the one you chose, converted from OpenAI's Whisper (MIT), from [Hugging Face](https://huggingface.co/ggerganov/whisper.cpp).
@@ -35,6 +39,16 @@ Decant checks that each of these is the right file, and isn't made or endorsed b
 The Modern AI Runtime add-on isn't included. If you install it, or something that needs it, Decant downloads [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.24.4 (MIT, Microsoft) with DirectML support, from Microsoft's [NuGet package](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.DirectML/1.24.4), and checks that it's the right file. It uses the DirectML that comes with Windows.
 
 Each add-on's licence is saved with it: in `addons\licenses` in Decant's data folder, or in `licenses` in the folder you chose.
+
+Sending to devices nearby and receiving from them follows version 2 of the open [LocalSend protocol](https://github.com/localsend/protocol). It's Decant's own code, and nothing of the [LocalSend](https://github.com/localsend/localsend) app (Apache-2.0) is in it. Decant isn't made or endorsed by LocalSend's makers. These libraries are compiled in for it:
+
+| Library | Used for | Licence |
+|---|---|---|
+| [rustls](https://github.com/rustls/rustls) 0.23 | Encrypted connections | Apache-2.0, ISC or MIT |
+| [ring](https://github.com/briansmith/ring) 0.17 | The cryptography under it | Apache-2.0 and ISC |
+| [rcgen](https://github.com/rustls/rcgen) 0.14 | The certificate this PC is recognised by, made anew each time Decant starts | MIT or Apache-2.0 |
+| [httparse](https://github.com/seanmonstar/httparse) 1 | Reading what other devices ask | MIT or Apache-2.0 |
+| [socket2](https://github.com/rust-lang/socket2) 0.6 | Finding devices on the network | MIT or Apache-2.0 |
 
 The Discord and WhatsApp marks are from [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0). They're trademarks of their owners and only name where a file is going.
 

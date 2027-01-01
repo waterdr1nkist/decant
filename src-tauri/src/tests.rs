@@ -722,7 +722,29 @@ fn passwords_can_be_added_and_taken_off() {
 }
 
 #[test]
-fn scans_can_be_read_searched_and_converted() {
+fn scans_can_be_read_searched_and_converted() { scans_work() }
+/// DECANT_ORT has the runtime, and DECANT_OCR the add-on that reads instead of Windows.
+#[test]
+#[ignore = "needs the models"]
+fn scans_can_be_read_offline() {
+    let dir = |n: &str| PathBuf::from(std::env::var_os(n).unwrap());
+    crate::addons::stand_in("onnx-directml", dir("DECANT_ORT"));
+    crate::addons::stand_in("ocr-offline", dir("DECANT_OCR"));
+    ocr::prefer(true);
+    scans_work();
+    // A full page.
+    let d = self::dir();
+    let mut s = blank(d.path());
+    let say = ["Dear Ms Okafor, thank you for your letter of 3 March 2026.", "The total is £1,204.50 (incl. 20% VAT) for 12 items.", "Größe und Straße: schöne Grüße aus München.", "Café crème, déjà vu, señor Núñez, façade.", "Mail office@example.com or see www.example.com/help", "I don't know; it's \"fine\" - isn't it?"];
+    for i in 0..36 { s.edit(Edit::AddText { page: 0, x: 0.1, y: 0.05 + i as f32 * 0.025, text: say[i % 6].into(), style: style(11.0) }).unwrap(); }
+    let img = image::load_from_memory(&s.render(0, 2480).unwrap()).unwrap();
+    let start = Instant::now();
+    let text = ocr::text(&img).unwrap();
+    println!("a page in {:.1} s\n{}", start.elapsed().as_secs_f64(), text.lines().take(6).collect::<Vec<_>>().join("\n"));
+    assert_eq!(text.lines().count(), 36);
+    assert_eq!(text.matches("thank you for your letter of 3 March 2026").count(), 6);
+}
+fn scans_work() {
     let d = dir();
     let mut s = blank(d.path());
     s.edit(Edit::AddText { page: 0, x: 0.1, y: 0.2, text: "The invoice total is 482 dollars".into(), style: style(18.0) }).unwrap();
@@ -951,7 +973,7 @@ fn a_photo_preview_starts_with_its_real_size() {
     let d = dir();
     let src = d.path().join("big.png");
     image::RgbImage::from_pixel(3200, 1000, image::Rgb([9, 90, 200])).save(&src).unwrap();
-    let b = photos::preview(&src, false, &Ctx::silent()).unwrap();
+    let b = photos::preview(&src, None, &Ctx::silent()).unwrap();
     assert_eq!((u32::from_le_bytes(b[..4].try_into().unwrap()), u32::from_le_bytes(b[4..8].try_into().unwrap())), (3200, 1000));
     assert_eq!(image::load_from_memory(&b[8..]).unwrap().width(), 1600);
 }

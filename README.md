@@ -29,6 +29,8 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 ![Editing a video with three audio tracks and captions](docs/screenshots/video.png)
 
+**Send to your phone, and back.** Finished files go straight to a phone or another PC on the same Wi-Fi, and **Receive from phone** takes files the other way. It works with [LocalSend](https://localsend.org), a free app for every kind of phone and computer.
+
 **Edit audio.** The same timeline for sound: split, cut, fade, join and mix several files, with the loud parts shown in colour.
 
 **Edit photos.** Crop, turn, mirror and resize, add a watermark, or take the background away. Find faces or text and blur them with one click, or brush over whatever else shouldn't be seen. One photo or a whole batch.
@@ -72,14 +74,15 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 ## Good to know
 
 - Your originals are never changed or overwritten. The exceptions are pressing **Save** on a PDF you're editing (**Save a copy** leaves the first one alone), and Rename, which changes only the name.
-- Files are never uploaded. Decant goes online to look up and download videos, to see if there's a new version of itself (you can turn that off), to fetch updates when you ask, to fetch tools that a smaller installer left out, to fetch a speech model from Hugging Face the first time you make subtitles, to fetch the AI vocal remover from GitHub if you choose it, and to fetch other add-ons, such as the background remover or the face finder, from GitHub or Microsoft when you ask for them.
+- Files are never uploaded. They only leave this PC when you choose **Send to device…**, and then they go straight to that phone or PC on your own network, encrypted. Receiving is off until you switch it on in Settings → Automation, and off again the next time Decant starts. Until then nothing listens for other devices. Each transfer needs your yes, and a PIN unless you turn that off.
+- Decant goes online to look up and download videos, to see if there's a new version of itself (you can turn that off), to fetch updates when you ask, to fetch tools that a smaller installer left out, to fetch a speech model from Hugging Face the first time you make subtitles, to fetch the AI vocal remover from GitHub if you choose it, and to fetch other add-ons, such as the background remover or the face finder, from GitHub or Microsoft when you ask for them.
 - A shortcut such as Ctrl+F10 is handled by Windows. If you choose a key that also types or moves something, such as `` ` `` or Insert, Decant has to listen to the keyboard while instant replay or a recording is on. It compares each key with your shortcut and keeps nothing.
 - Recording, instant replay and the microphone are off until you switch them on. While instant replay is on, the last moments are held in memory (or on your drive, if you choose that) and thrown away unless you save them. There's an icon by the clock the whole time. Ask before you record other people, and don't record what you're not allowed to.
 - On Windows 10, recording a single window shows Windows' own yellow border around it. Displays, areas and instant replay don't have it, and nor does anything on Windows 11.
 - Remove metadata takes out the hidden details Decant knows about. It can't remove what's visible in the picture or written in the text.
 - Windows may say the installer is from an unknown publisher, because it isn't signed. Choose **More info**, then **Run anyway**.
 - If downloads stop working, a video site has probably changed. Press **Update** in Settings.
-- Subtitles and text read from pictures can contain mistakes, so check them. Reading pictures uses the languages set up in Windows.
+- Subtitles and text read from pictures can contain mistakes, so check them. Reading pictures uses the languages set up in Windows, or the **Offline OCR** add-on, which is best for English and Chinese.
 - PDF to Word keeps the text, not the exact layout. Old `.doc` and `.ppt` files need saving as `.docx` or `.pptx` first.
 - Only download videos you have the right to keep, and follow the site's terms.
 

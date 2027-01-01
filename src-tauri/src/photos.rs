@@ -3,7 +3,8 @@
 use crate::images::{self, Picture};
 use crate::pdf::Area;
 use crate::mind::{About, Mind};
-use crate::proc::{ext, stem, Com, Ctx, Res, Staging};
+use crate::ort::{Place, Session, Tensor};
+use crate::proc::{ext, stem, Com, Ctx, Gate, Res, Staging};
 use crate::addons;
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, GrayImage, Luma, Rgba, RgbaImage};
@@ -15,6 +16,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 use windows::core::HSTRING;
 use windows::AI::MachineLearning::LearningModel;
+
+/// How closely the subject is looked at. Each has a model of its own.
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Detail { #[default] Standard, High }
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -30,6 +36,7 @@ pub struct Edit {
     pub mark: Option<Mark>,
     /// None keeps the background. Otherwise "clear", "blur" or a colour.
     pub back: Option<String>,
+    pub detail: Detail,
     /// In steps of a camera: each is twice the light.
     pub exposure: f32,
     /// Both from -100 to 100.
@@ -84,7 +91,7 @@ pub fn make(src: &Path, e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     let Picture { image, about } = images::load(src, st, ctx)?;
     ctx.check()?;
     // The background is found in the whole photo as it came, where there's the most to go on.
-    let mask = e.back.is_some().then(|| outline(src, &image, ctx)).transpose()?;
+    let mask = e.back.is_some().then(|| outline(src, &image, e.detail, ctx)).transpose()?;
     ctx.check()?;
     let image = apply(image, e, mask.as_deref())?;
     ctx.check()?;
@@ -266,12 +273,12 @@ pub fn let_go() -> Box<dyn Any> {
 
 static ABOUT: About = About {
     open: || LearningModel::LoadFromFilePath(&HSTRING::from(addons::file(MODEL).as_os_str())).map_err(say), shape: &[1, 3, N as i64, N as i64], out: (N * N) as usize, slow: 0.3, say,
-    bad: "No clear subject was found in this photo.", best: Mutex::new(None),
+    bad: NOTHING, best: Mutex::new(None),
 };
 fn say(e: windows::core::Error) -> String { format!("Windows couldn't run the background remover: {}", e.message()) }
 
-/// A file as it was: where, how long, and when it last changed.
-type Was = (PathBuf, u64, Option<SystemTime>);
+/// A file as it was: where, how long, and when it last changed. And how closely it was looked at.
+type Was = (PathBuf, u64, Option<SystemTime>, Detail);
 /// Kept between photos, because loading the model takes longer than using it, and because a photo that was just looked at is
 /// usually saved next. Neither stays for good: a game may want the memory.
 struct Kept { mind: Option<Mind>, masks: VecDeque<(Was, Arc<GrayImage>)>, used: Option<Instant>, watched: bool }
@@ -310,10 +317,10 @@ impl Kept {
 }
 
 /// How much each pixel of a photo belongs to the subject. Worked out once for each photo.
-fn outline(src: &Path, img: &DynamicImage, ctx: &Ctx) -> Res<Arc<GrayImage>> {
-    let was = std::fs::metadata(src).ok().map(|m| (src.to_path_buf(), m.len(), m.modified().ok()));
+fn outline(src: &Path, img: &DynamicImage, detail: Detail, ctx: &Ctx) -> Res<Arc<GrayImage>> {
+    let was = std::fs::metadata(src).ok().map(|m| (src.to_path_buf(), m.len(), m.modified().ok(), detail));
     if let Some(found) = was.as_ref().and_then(|w| kept().recall(w, (img.width(), img.height()))) { return Ok(found) }
-    let made = Arc::new(subject(img, ctx)?);
+    let made = Arc::new(match detail { Detail::Standard => subject(img, ctx), Detail::High => subject_closely(img, ctx) }?);
     let mut k = kept();
     if let Some(w) = was { k.remember(w, made.clone()); }
     k.touch();
@@ -322,15 +329,24 @@ fn outline(src: &Path, img: &DynamicImage, ctx: &Ctx) -> Res<Arc<GrayImage>> {
 
 /// The side of the picture the model looks at, and of its answer.
 const N: u32 = 320;
+const NOTHING: &str = "No clear subject was found in this photo.";
+/// The middle and the spread of the reds, greens and blues a model was taught with.
+type Taught = [(f32, f32); 3];
+const USUAL: Taught = [(0.485, 0.229), (0.456, 0.224), (0.406, 0.225)];
+/// What a model looks at: a square with all of the reds, then the greens and the blues.
+fn square(img: &DynamicImage, n: u32, taught: Taught) -> Vec<f32> {
+    let small = images::on_white(&img.resize_exact(n, n, FilterType::Triangle));
+    let top = small.as_raw().iter().copied().max().unwrap_or(1).max(1) as f32;
+    let mut data = Vec::with_capacity((n * n * 3) as usize);
+    for (c, (mean, spread)) in taught.into_iter().enumerate() {
+        data.extend(small.pixels().map(|p| (p[c] as f32 / top - mean) / spread));
+    }
+    data
+}
 /// How much each pixel belongs to the subject.
 fn subject(img: &DynamicImage, ctx: &Ctx) -> Res<GrayImage> {
     let _com = Com::start();
-    let small = images::on_white(&img.resize_exact(N, N, FilterType::Triangle));
-    let top = small.as_raw().iter().copied().max().unwrap_or(1).max(1) as f32;
-    let mut data = Vec::with_capacity((N * N * 3) as usize);
-    for (c, (mean, spread)) in [(0.485, 0.229), (0.456, 0.224), (0.406, 0.225)].into_iter().enumerate() {
-        data.extend(small.pixels().map(|p| (p[c] as f32 / top - mean) / spread));
-    }
+    let data = square(img, N, USUAL);
     let found = {
         // Before the lock: whoever removes an add-on holds both, this one last.
         addons::need(MODEL, ctx)?;
@@ -342,20 +358,50 @@ fn subject(img: &DynamicImage, ctx: &Ctx) -> Res<GrayImage> {
         found?
     };
     ctx.check()?;
-    let (low, high) = found.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
-    if !(high - low > 0.05) { return Err("No clear subject was found in this photo.".into()); }
-    let rough: Vec<f32> = found[..(N * N) as usize].iter().map(|v| (v - low) / (high - low)).collect();
-    Ok(refine(img, &rough, N))
+    Ok(refine(img, &spread(&found[..(N * N) as usize])?, N, 900, 110))
+}
+/// From nothing to surely, however sure the model was at most.
+fn spread(said: &[f32]) -> Res<Vec<f32>> {
+    let (low, high) = said.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
+    if !(high - low > 0.05) || !(high - low).is_finite() { return Err(NOTHING.into()); }
+    Ok(said.iter().map(|v| (v - low) / (high - low)).collect())
 }
 
-/// The model answers in 320 by 320 dots. This follows the photo's own edges to turn that into a sharp outline
+/// A larger one (IS-Net), which sees hair, spokes and leaves. Windows can't run it well, so the add-on that other add-ons need does.
+const CLOSE: &str = "bg-remover-hd";
+const CLOSE_N: u32 = 1024;
+const CLOSE_TAUGHT: Taught = [(0.5, 1.0); 3];
+/// What it takes up on a graphics card while it works. With less than this free, a game would have to make way for it, so the processor does it.
+const CLOSE_ROOM: u64 = 1 << 30;
+/// One at a time, however many photos are being saved.
+static CLOSELY: Gate = Gate::new(1);
+
+fn subject_closely(img: &DynamicImage, ctx: &Ctx) -> Res<GrayImage> {
+    addons::need(CLOSE, ctx)?;
+    let data = Tensor::Float(square(img, CLOSE_N, CLOSE_TAUGHT), vec![1, 3, CLOSE_N as i64, CLOSE_N as i64]);
+    let _mine = CLOSELY.enter(ctx)?;
+    ctx.progress(None, "Finding the subject");
+    // It's closed as soon as it has answered, which gives everything back. Opening it again takes a second.
+    let think = |place| Session::open(&addons::file(CLOSE), place)?.run(&[("input_image", &data)], &["output_image"]);
+    let card = crate::ort::room() >= CLOSE_ROOM;
+    let found = if card { think(Place::Card).or_else(|_| { ctx.check()?; think(Place::Cores) }) } else { think(Place::Cores) }?;
+    ctx.check()?;
+    closely(img, found.into_iter().next().ok_or(NOTHING)?.floats()?)
+}
+fn closely(img: &DynamicImage, said: Vec<f32>) -> Res<GrayImage> {
+    if said.len() != (CLOSE_N * CLOSE_N) as usize || said.iter().any(|v| !v.is_finite()) { return Err("The background remover gave an answer that makes no sense. Repair it in Settings, under Add-ons.".into()) }
+    Ok(refine(img, &spread(&said)?, CLOSE_N, 1800, 450))
+}
+
+/// The model answers in `n` by `n` dots. This follows the photo's own edges to turn that into a sharp outline
 /// (a guided filter, He et al. 2010): in every small area the outline is a straight-line function of brightness.
-fn refine(img: &DynamicImage, rough: &[f32], n: u32) -> GrayImage {
-    let k = (900.0 / img.width().max(img.height()) as f32).min(1.0);
+/// It's worked out in a copy no larger than `side`, and `part` says how small the areas are. A rougher answer needs larger ones.
+fn refine(img: &DynamicImage, rough: &[f32], n: u32, side: u32, part: u32) -> GrayImage {
+    let k = (side as f32 / img.width().max(img.height()) as f32).min(1.0);
     let (w, h) = (((img.width() as f32 * k) as u32).max(1), ((img.height() as f32 * k) as u32).max(1));
     let guide: Vec<f32> = img.resize_exact(w, h, FilterType::Triangle).to_luma8().as_raw().iter().map(|v| *v as f32 / 255.0).collect();
     let mask: Vec<f32> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| at(rough, n, n, (x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32)).collect();
-    let r = (w.max(h) / 110).max(2) as usize;
+    let r = (w.max(h) / part).max(2) as usize;
     let mean = |v: &[f32]| blur(v, w as usize, h as usize, r);
     let times = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).collect::<Vec<_>>();
     let (mi, mp, mii, mip) = (mean(&guide), mean(&mask), mean(&times(&guide, &guide)), mean(&times(&guide, &mask)));
@@ -425,12 +471,12 @@ fn rebuild(img: &DynamicImage, mask: &GrayImage, back: &str) -> Res<DynamicImage
 }
 
 /// A picture for the window: its real width and height as two numbers, then a smaller JPEG or PNG.
-pub fn preview(src: &Path, cut: bool, ctx: &Ctx) -> Res<Vec<u8>> {
+pub fn preview(src: &Path, cut: Option<Detail>, ctx: &Ctx) -> Res<Vec<u8>> {
     let st = Staging::new(&std::env::temp_dir())?;
     let img = images::load(src, &st, ctx)?.plain();
     let small = if img.width().max(img.height()) > 1600 { img.resize(1600, 1600, FilterType::Triangle) } else { img.clone() };
     // Found in the whole photo, so that saving it needs nothing more.
-    let small = if cut { let m = outline(src, &img, ctx)?; rebuild(&small, &imageops::resize(&*m, small.width(), small.height(), FilterType::Triangle), "clear")? } else { small };
+    let small = if let Some(detail) = cut { let m = outline(src, &img, detail, ctx)?; rebuild(&small, &imageops::resize(&*m, small.width(), small.height(), FilterType::Triangle), "clear")? } else { small };
     let mut out = [img.width().to_le_bytes(), img.height().to_le_bytes()].concat();
     let mut file = std::io::Cursor::new(vec![]);
     if small.color().has_alpha() { small.to_rgba8().write_to(&mut file, image::ImageFormat::Png) }
@@ -489,17 +535,86 @@ mod tests {
     #[test]
     fn old_edits_still_open() {
         let e: Edit = serde_json::from_str(r#"{"flip":false,"turn":1,"crop":null,"longest":null,"mark":null,"back":null,"target":"same","quality":90}"#).unwrap();
-        assert!(e.hide.is_empty() && e.exposure == 0.0 && e.turn == 1);
+        assert!(e.hide.is_empty() && e.exposure == 0.0 && e.turn == 1 && e.detail == Detail::Standard);
+        assert!(serde_json::from_str::<Edit>(r#"{"back":"clear","detail":"high"}"#).unwrap().detail == Detail::High);
+    }
+
+    #[test]
+    fn a_model_gets_a_square_around_the_middle() {
+        let data = square(&image::RgbImage::from_fn(40, 20, |x, _| if x < 20 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) }).into(), 8, USUAL);
+        assert_eq!(data.len(), 3 * 64);
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+        // Red on the left and blue on the right, each in a sheet of its own.
+        assert!(near(data[0], (1.0 - 0.485) / 0.229) && near(data[7], -0.485 / 0.229) && near(data[64], -0.456 / 0.224) && near(data[128], -0.406 / 0.225) && near(data[135], (1.0 - 0.406) / 0.225));
+        // The brightest there is counts as white, so a dark photo isn't all shadow.
+        let dark: DynamicImage = image::RgbImage::from_pixel(9, 9, image::Rgb([50, 50, 50])).into();
+        assert!(near(square(&dark, 4, USUAL)[0], (1.0 - 0.485) / 0.229));
+        // The detailed one only wants them around the middle.
+        assert!(square(&dark, 4, CLOSE_TAUGHT).iter().all(|v| near(*v, 0.5)));
+    }
+    #[test]
+    fn a_close_answer_becomes_an_outline_as_large_as_the_photo() {
+        let n = CLOSE_N as usize;
+        // The left half is the subject.
+        let said: Vec<f32> = (0..n * n).map(|i| if i % n < n / 2 { 0.8 } else { 0.1 }).collect();
+        let img: DynamicImage = image::RgbImage::from_fn(600, 300, |x, _| if x < 300 { image::Rgb([200, 180, 160]) } else { image::Rgb([20, 30, 40]) }).into();
+        let m = closely(&img, said).unwrap();
+        assert_eq!(m.dimensions(), (600, 300));
+        for (x, want) in [(0, 255), (290, 255), (310, 0), (599, 0)] { assert_eq!(m.get_pixel(x, 150)[0], want, "{x}"); }
+        // It sees the same everywhere, or it isn't an answer.
+        assert_eq!(closely(&img, vec![0.3; n * n]).unwrap_err(), NOTHING);
+        assert!(closely(&img, vec![1.0; 9]).is_err());
+        let mut odd = vec![1.0; n * n];
+        odd[7] = f32::NAN;
+        assert!(closely(&img, odd).is_err());
     }
 
     #[test]
     fn only_the_last_outlines_are_kept() {
         let mut k = Kept { mind: None, masks: VecDeque::new(), used: None, watched: true };
-        let was = |n: u64| (PathBuf::from("a.jpg"), n, None);
+        let was = |n: u64| (PathBuf::from("a.jpg"), n, None, Detail::Standard);
         for n in 0..3 { k.remember(was(n), Arc::new(GrayImage::new(4, 4))); }
         assert!(k.recall(&was(0), (4, 4)).is_some() && k.recall(&was(0), (5, 4)).is_none());
         k.remember(was(3), Arc::new(GrayImage::new(4, 4)));
         assert!(k.recall(&was(0), (4, 4)).is_some() && k.recall(&was(1), (4, 4)).is_none() && k.recall(&was(3), (4, 4)).is_some());
+        // The same photo, looked at more closely, is another outline.
+        let close = (PathBuf::from("a.jpg"), 3, None, Detail::High);
+        assert!(k.recall(&close, (4, 4)).is_none());
+        k.remember(close.clone(), Arc::new(GrayImage::from_pixel(4, 4, Luma([9]))));
+        assert!(k.recall(&close, (4, 4)).unwrap().get_pixel(0, 0)[0] == 9 && k.recall(&was(3), (4, 4)).unwrap().get_pixel(0, 0)[0] == 0);
+    }
+
+    /// DECANT_ORT has the runtime, DECANT_CLOSE the model, DECANT_PHOTOS photos, and what's made of them goes in DECANT_OUT.
+    #[test]
+    #[ignore = "needs the model"]
+    fn a_subject_is_cut_out_closely() {
+        let dir = |n: &str| PathBuf::from(std::env::var_os(n).unwrap());
+        addons::stand_in("onnx-directml", dir("DECANT_ORT"));
+        addons::stand_in(CLOSE, dir("DECANT_CLOSE"));
+        addons::stand_in(MODEL, dir("DECANT_CLOSE"));
+        for f in std::fs::read_dir(dir("DECANT_PHOTOS")).unwrap().flatten().map(|f| f.path()) {
+            for detail in [Detail::High, Detail::Standard] {
+                let start = Instant::now();
+                let first = preview(&f, Some(detail), &Ctx::silent());
+                let took = start.elapsed().as_secs_f64();
+                let again = Instant::now();
+                let second = preview(&f, Some(detail), &Ctx::silent());
+                assert!(first.is_ok(), "{} {detail:?}: {first:?}", stem(&f));
+                println!("{} {detail:?}: {took:.2} s, then {:.2} s {}", stem(&f), again.elapsed().as_secs_f64(), first.as_ref().err().cloned().unwrap_or_default());
+                assert_eq!(first, second);
+                // On pink, where anything left over shows.
+                if let Ok(b) = first {
+                    let mut pink = RgbaImage::from_pixel(1, 1, Rgba([255, 0, 200, 255]));
+                    let cut = image::load_from_memory(&b[8..]).unwrap().to_rgba8();
+                    pink = imageops::resize(&pink, cut.width(), cut.height(), FilterType::Nearest);
+                    imageops::overlay(&mut pink, &cut, 0, 0);
+                    pink.save(dir("DECANT_OUT").join(format!("{}-{detail:?}.png", stem(&f)))).unwrap();
+                }
+            }
+        }
+        println!("{} MB free on the card", crate::ort::room() >> 20);
+        // Nothing is open any more, or this would say that it's busy.
+        assert!(crate::ort::let_go().is_ok());
     }
 
     #[test]

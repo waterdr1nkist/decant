@@ -1,6 +1,8 @@
 import { listen } from '@tauri-apps/api/event'
-import { api, picture, type Area, type JobUpdate } from '../lib/api'
+import { lacks } from '../lib/addon'
+import { api, picture, type Area, type Cut, type JobUpdate } from '../lib/api'
 import { say } from '../lib/app.svelte'
+import { getOcr } from '../lib/ocr.svelte'
 import { Reel } from '../lib/reel.svelte'
 import { boxFor, onItsSide, type Shape } from '../lib/crop'
 import { hideAll, type Hidden, type Kind } from './spots'
@@ -23,6 +25,8 @@ export class Photo {
   pic = $state.raw<{ w: number; h: number; img: ImageBitmap } | null>(null)
   /** The same picture with nothing behind the subject. */
   alone = $state.raw<ImageBitmap | null>(null)
+  /** How closely that was cut out. */
+  how = $state<Cut>('standard')
   /** What's being waited for, and what went wrong. */
   wait = $state('')
   trouble = $state('')
@@ -84,22 +88,23 @@ export class Photo {
       const stamp = (await api.fileStamp(this.path).catch(() => null))?.join() ?? ''
       if (stamp !== this.#stamp) { this.forget(); this.found = {} }
       this.#stamp = stamp
-      const p = picture(await api.photoPreview(this.#job, this.path, false)), img = await createImageBitmap(p.blob)
+      const p = picture(await api.photoPreview(this.#job, this.path, null)), img = await createImageBitmap(p.blob)
       if (this.#gone) img.close(); else this.pic = { w: p.w, h: p.h, img }
     } catch (e) { if (!this.#gone) { this.#broken = true; this.trouble = String(e) } } finally { this.wait = '' }
   }
-  async cutOut() {
-    if (this.alone || this.wait) return
+  /** The one there was stays until there's a better one. */
+  async cutOut(how: Cut) {
+    if (this.wait || (this.alone && this.how === how)) return
     this.wait = 'Finding the subject'
     this.trouble = ''
     this.stops = true
     try {
-      const img = await createImageBitmap(picture(await api.photoPreview(this.#job, this.path, true)).blob)
-      if (this.#gone) img.close(); else { this.alone = img; keep(this) }
+      const img = await createImageBitmap(picture(await api.photoPreview(this.#job, this.path, how)).blob)
+      if (this.#gone) img.close(); else { this.alone?.close(); this.alone = img; this.how = how; keep(this) }
     } catch (e) { if (!this.#gone) this.trouble = String(e) === 'cancelled' ? 'Cancelled' : String(e) } finally { this.wait = ''; this.stops = false }
   }
-  /** Finds faces or text and hides them all. Every one of them can be shown again. */
-  async find(kind: Kind, pixels: boolean) {
+  /** Finds faces or text and hides them all. Every one of them can be shown again. `lost` is called when that couldn't be done, and `again` once what was missing has been downloaded. */
+  async find(kind: Kind, pixels: boolean, lost: () => void, again: () => void) {
     if (this.found[kind] || this.wait || !this.pic) return
     this.wait = kind === 'faces' ? 'Looking for faces' : 'Looking for text'
     this.stops = true
@@ -108,7 +113,11 @@ export class Photo {
       if (this.#gone) return
       this.found = { ...this.found, [kind]: all }
       if (all.length && this.pic) this.put({ hide: hideAll(this.#look.hide, kind, all, this.pic.w, this.pic.h, pixels) })
-    } catch (e) { if (!this.#gone && String(e) !== 'cancelled') say(String(e), true) } finally { this.wait = ''; this.stops = false }
+    } catch (e) {
+      const text = String(e)
+      if (!this.#gone) lost()
+      if (!this.#gone && text !== 'cancelled') say(text, true, lacks(text) ? { label: 'Install Offline OCR', go: async () => { if (await getOcr() && !this.#gone) again() } } : undefined)
+    } finally { this.wait = ''; this.stops = false }
   }
   stop() { api.cancelJob(this.#job) }
   /** Lets go of the picture while another photo is on the bench. */

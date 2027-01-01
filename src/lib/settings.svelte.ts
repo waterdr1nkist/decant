@@ -6,7 +6,7 @@ import type { Paint } from '../look/logo'
 import { palette, WORN, type Palette, type Tone } from '../look/palette'
 import { BLENDS, COLOURED, FOR_OLED, QUIET, RETIRED, THEMES, type ThemeId } from '../look/themes'
 import { TILE_IDS, type TileId } from '../look/tiles'
-import type { Capture, Rule } from './api'
+import type { Capture, Cut, Rule } from './api'
 import { CAPTURE, ordered, TOOLS, type Tool } from './order'
 import { fromOne, rulesFrom, type WatchRule } from './rules'
 import { recipesFrom, type Recipe } from './steps'
@@ -102,7 +102,7 @@ const defaults = {
     preset('Discord clip', { mb: 20 }), preset('WhatsApp', { mb: 64 }), preset('Email', { mb: 18 }),
     preset('Website photo', { mode: 'quality', quality: 60, maxHeight: 1080 }),
   ],
-  photo: { longest: 0, marked: false, mark: { text: '', place: 'br', size: 5, strength: 70 }, back: 'keep' as 'keep' | 'clear' | 'colour' | 'blur', colour: '#ffffff', target: 'same' },
+  photo: { longest: 0, marked: false, mark: { text: '', place: 'br', size: 5, strength: 70 }, back: 'keep' as 'keep' | 'clear' | 'colour' | 'blur', detail: 'standard' as Cut, colour: '#ffffff', target: 'same' },
   sound: { fadeIn: 0, fadeOut: 0, even: false, target: 'mp3' },
   rename: { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0, lowerExt: false } as Rule,
   record: {
@@ -139,6 +139,10 @@ const defaults = {
   cleanStrength: 80,
   /** How speech is told from quiet. The model is used whenever it's there, so this only says not to ask about it again. */
   speechFinder: '' as '' | 'basic',
+  /** What reads text in pictures. Windows needs no download, and the other is an add-on. */
+  reader: 'windows' as 'windows' | 'offline',
+  /** Whoever sends something here has to type a PIN. Whether anybody can isn't kept: that's off each time Decant starts. */
+  lanPin: true,
   /** A few steps with a name of their own. See steps.ts. */
   recipes: [] as Recipe[],
   /** Folders whose new files are seen to. See rules.ts. */
@@ -183,6 +187,8 @@ function load(): Settings {
     if (!/^([a-z]{2,3}|auto)$/.test(s.spoken)) s.spoken = 'auto'
     if (!['', 'ai', 'basic'].includes(s.cleaner)) s.cleaner = ''
     if (!(s.cleanStrength >= 10 && s.cleanStrength <= 100)) s.cleanStrength = 80
+    if (!['standard', 'high'].includes(s.photo.detail)) s.photo.detail = 'standard'
+    if (!['windows', 'offline'].includes(s.reader)) s.reader = 'windows'
     s.clipVolume = Math.max(0, Math.min(1, s.clipVolume))
     if (typeof s.pour !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.pour)) s.pour = null
     // A window from last time is long gone, and so is what an area was drawn on.

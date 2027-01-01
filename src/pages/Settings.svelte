@@ -17,7 +17,10 @@
   import Watches from '../lib/Watches.svelte'
   import { grouped } from '../lib/order'
   import Page from '../lib/Page.svelte'
+  import { near } from '../lib/near.svelte'
+  import { spaced } from '../lib/near'
   import Part from '../lib/Part.svelte'
+  import Reader from '../lib/Reader.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
   import Seg from '../lib/Seg.svelte'
   import { guide } from '../lib/guide.svelte'
@@ -225,6 +228,7 @@
         <Line label="Save history" hint="Keeps a list of finished files on the History page and under Recent on the taskbar. The list stays on this PC."><input class="switch" type="checkbox" role="switch" bind:checked={settings.remember} /></Line>
         <Line label="Save unfinished edits" hint="Keeps your last five video and audio edits until you export them. They stay on this PC."><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.drafts, (on) => { settings.drafts = on; if (!on) drafts.discard(drafts.all, () => (settings.drafts = true)) }} /></Line>
         <Line label="Editing cache" hint={kept ? `${size(kept)}. Separated vocals and audio copied out of videos. Decant makes them again when needed.` : 'Empty. Holds separated vocals and audio copied out of videos, up to 1 GB.'} group><button class="btn" disabled={!kept || clearing} onclick={clearKept}>Clear cache</button></Line>
+        <Line label="Text recognition" hint="Reads text in photos and scanned PDFs. Offline OCR is best for English and Chinese, and works without Windows’ language features." group><Reader /></Line>
         <Line label="Files at once"><select bind:value={settings.parallel}>{#each [1, 2, 3, 4, 6] as n}<option value={n}>{n}</option>{/each}</select></Line>
       </Part>
 
@@ -236,13 +240,21 @@
       </Part>
       <Part title="Automation" tab="auto">
         <Line label="Detect copied links" hint="Copy a YouTube link in any app and Decant offers to download it."><input class="switch" type="checkbox" role="switch" bind:checked={settings.clipboard} /></Line>
+        <Line label="Receive from phone" hint="Phones and PCs on the same Wi-Fi can send you files with LocalSend, a free app. You approve each transfer. It’s off every time Decant starts."><input class="switch" type="checkbox" role="switch" disabled={near.turning} bind:checked={() => near.on, (on) => void near.receive(on)} /></Line>
+        {#if near.on && near.status && fits(t('Receive from phone'))}
+          <div class="here" data-find={t('Receive from phone')}>
+            <dl><div><dt class="soft">This PC is called</dt><dd>{near.status.name}</dd></div>{#if near.status.pin}<div><dt class="soft">PIN</dt><dd class="pin num">{spaced(near.status.pin)}</dd></div>{/if}<div><dt class="soft">Address</dt><dd class="num">{near.status.addresses.join(', ') || t('No network')}</dd></div></dl>
+            <p class="soft">In LocalSend, choose Send and pick this PC. If it isn’t there, allow Decant in Windows Firewall. Files go to {settings.downloadDir ?? t('Downloads')}.</p>
+          </div>
+        {/if}
+        <Line label="Ask for a PIN" hint="Whoever sends something types the PIN shown here first. There’s a new one each time you turn receiving on."><input class="switch" type="checkbox" role="switch" bind:checked={settings.lanPin} /></Line>
         <Line label="Check for updates automatically" hint="Checks GitHub when Decant opens."><input class="switch" type="checkbox" role="switch" bind:checked={settings.checkUpdates} /></Line>
       </Part>
 
       <Part title="Add-ons" tab="addons"><AddonList /></Part>
 
       <Part title="About" tab="about">
-        {#if !typed}<p class="soft">Decant {app.about?.version ?? ''} is free and open source. Your files never leave this PC.</p>{/if}
+        {#if !typed}<p class="soft">Decant {app.about?.version ?? ''} is free and open source. It works on this PC and uploads nothing. Files only leave it when you send them to a device nearby.</p>{/if}
         <Line label="Updates" group><button class="link soft" onclick={() => api.openPage('/releases').catch((e) => say(String(e), true))}>Release notes</button>
           <button class="btn" disabled={looking} onclick={lookForUpdate}>{looking ? 'Checking' : 'Check for updates'}</button></Line>
         <Line label="Video downloader (yt-dlp)" hint={t(about)} group><button class="btn" disabled={updating} onclick={update}>{updating ? 'Updating' : 'Update'}</button></Line>
@@ -264,6 +276,7 @@
   .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1em; }
   .none { text-align: center; } .none h2 { padding: 2.4em 0 0.4em; }
   .stack { display: grid; gap: 0.9em; }
+  .panel .here { display: grid; gap: 0.7em; padding: 0.8em 1.1em; border-radius: var(--round); background: var(--sunk); animation: here 0.2s var(--spring); } @keyframes here { from { opacity: 0; translate: 0 -4px; } } .here dl { grid-template-columns: minmax(0, 1fr); } .here dl div { justify-content: flex-start; } .here dt { flex: none; width: 11em; } .here dd { user-select: text; overflow-wrap: anywhere; } .here .pin { font-weight: 700; font-size: 1.35em; letter-spacing: 0.04em; }
   h3 { font: 600 1.02em/1.3 var(--ui); padding: 0.7em 0 0.35em; } .keys { border-top: 1px solid var(--line); }
   dl, dd { margin: 0; } dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21em), 1fr)); gap: 0 2.2em; } dl div { display: flex; align-items: center; justify-content: space-between; gap: 1em; min-height: 2.1em; }
   ul { list-style: none; margin: 0; padding: 0; } li { position: relative; min-height: 2.7em; display: flex; align-items: center; padding: calc(0.15em * var(--gap)) 0; border-radius: calc(var(--round) * 0.8); }

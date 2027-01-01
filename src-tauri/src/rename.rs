@@ -85,11 +85,13 @@ fn title(s: &str) -> String {
 fn wrong(name: &str, full: &str) -> Option<String> {
     if name.trim().is_empty() { return Some("The name would be empty".into()); }
     if let Some(c) = name.chars().find(|c| r#"\/:*?"<>|"#.contains(*c) || c.is_control()) { return Some(format!("File names can't contain {c}")); }
-    let first = name.split('.').next().unwrap_or("").trim().to_uppercase();
-    if ["CON", "PRN", "AUX", "NUL"].contains(&first.as_str()) || (first.len() == 4 && (first.starts_with("COM") || first.starts_with("LPT")) && first.ends_with(|c: char| c.is_ascii_digit())) {
-        return Some("Windows reserves this name".into());
-    }
+    if reserved(name) { return Some("Windows reserves this name".into()); }
     (full.encode_utf16().count() > 250).then(|| "The name is too long".into())
+}
+/// Names that are a device to Windows, whatever comes after the first dot.
+pub fn reserved(name: &str) -> bool {
+    let first = name.split('.').next().unwrap_or("").trim().to_uppercase();
+    ["CON", "PRN", "AUX", "NUL"].contains(&first.as_str()) || (first.len() == 4 && (first.starts_with("COM") || first.starts_with("LPT")) && first.ends_with(|c: char| c.is_ascii_digit()))
 }
 
 pub fn plan(files: &[PathBuf], r: &Rule) -> Vec<Row> {

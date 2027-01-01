@@ -239,8 +239,19 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
 - Removing one that others need says which, and asks first. When the last add-on that needs a shared part goes, Decant offers to remove that part too.
 - A tool that can do without its add-on always does: loudness instead of the speech finder, ffmpeg's noise filter instead of the voice cleaner, the brush instead of the face finder,
   the processor instead of the graphics card. The offer says what the download adds, and the other way is one click beside it.
+- **High detail** sits beside **Background**, the way **Accurate** does for speech. Each kind of cut-out is kept by itself, so going back and forth between them doesn't find the subject again.
+- Windows reads text until somebody chooses **Offline OCR**. Where Windows can't read at all, the message comes with a button that gets it and then does what was asked for.
 - What needs more than Windows' own machine learning runs on the Modern AI Runtime (`src-tauri/src/ort.rs`). It's loaded when a job starts and let go of when the job ends, so a game gets its video memory back.
 - The first four stay in the folders they've always been in, unless another folder is chosen. Across drives, a move copies and checks everything before it deletes anything, and a move that fails is undone.
+
+## Devices nearby
+
+- Sending and receiving speak LocalSend's protocol (`src-tauri/src/lan.rs`), so any phone with that free app will do. Decant has no app of its own for phones.
+- **Send to device…** is in **Continue with**, in the menus of finished files, in History and beside a clip. It looks for devices only while its window is open, and never listens itself.
+- **Receive from phone** is in Settings → Automation. It's off each time Decant starts, and isn't remembered. While it's on, the sidebar says so, and a click there goes to where it's turned off.
+- Somebody has to say yes to every transfer, after seeing who it's from, where, what and how much. No answer in two minutes is a no. The keyboard starts on **Decline**.
+- Names come from somebody else, so they're cleaned before they're shown or saved, and nothing is ever replaced. What arrives is marked as coming from outside, as a browser would.
+- Only addresses on the person's own network count, in both directions.
 
 ## Recipes and watched folders
 
