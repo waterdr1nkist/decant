@@ -93,7 +93,7 @@ pub fn thumb(src: &Path) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-fn see_through(img: &DynamicImage) -> bool {
+pub fn see_through(img: &DynamicImage) -> bool {
     img.color().has_alpha() && img.to_rgba8().pixels().any(|p| p[3] < 255)
 }
 

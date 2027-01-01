@@ -35,6 +35,7 @@ base64 = "0.22"
 winreg = "0.56"
 sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+flate2 = "1"
 windows-core = "0.62"
 webview2-com = "0.39"
 

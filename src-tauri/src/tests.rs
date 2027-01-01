@@ -871,6 +871,81 @@ fn photos_lose_their_notes_but_not_a_single_pixel() {
     assert!(src.exists());
 }
 
+/// Whatever gets taken out has to be found first, or the file would be called clean and left as it is.
+#[test]
+fn nothing_hidden_passes_as_clean() {
+    let d = dir();
+    let p = |n: &str| d.path().join(n);
+    let has = |f: &Path, name: &str| clean::find(f).unwrap().into_iter().find(|x| x.name == name).map(|x| x.value);
+    let gone = |f: &Path, words: &[u8]| {
+        let out = cleaned(f).outputs.pop().unwrap_or_else(|| panic!("{} was called clean", f.display()));
+        assert!(clean::find(&out).unwrap().is_empty() && !std::fs::read(&out).unwrap().windows(words.len()).any(|w| w == words), "{}", f.display());
+        out
+    };
+    let plain = p("plain.jpg");
+    image::RgbImage::from_pixel(40, 30, image::Rgb([90, 120, 60])).save(&plain).unwrap();
+    assert_eq!(clean::find(&plain).unwrap(), vec![]);
+    let bytes = std::fs::read(&plain).unwrap();
+    let noted = |name: &str, marker: u8, data: &[u8]| {
+        let all = [&[0xFF, 0xD8, 0xFF, marker][..], &(data.len() as u16 + 2).to_be_bytes(), data, &bytes[2..]].concat();
+        std::fs::write(p(name), all).unwrap();
+        p(name)
+    };
+    let entry = |tag: u16, kind: u16, count: u32, v: u32| [&tag.to_le_bytes()[..], &kind.to_le_bytes(), &count.to_le_bytes(), &v.to_le_bytes()].concat();
+    // Only which way up it is, and a small copy from before it was cropped.
+    let small = b"\xFF\xD8 an uncropped face";
+    let exif = [&b"Exif\0\0II*\0\x08\0\0\0\x01\0"[..], &entry(0x0112, 3, 1, 1), &26u32.to_le_bytes(), &[2, 0], &entry(0x0201, 4, 1, 56), &entry(0x0202, 4, 1, small.len() as u32), &[0; 4], small].concat();
+    let f = noted("cropped.jpg", 0xE1, &exif);
+    assert!(has(&f, "Hidden preview").is_some());
+    gone(&f, b"uncropped face");
+    // What's typed into its Properties in Windows.
+    let wide: Vec<u8> = "Sam's flat\0".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let exif = [&b"Exif\0\0II*\0\x08\0\0\0\x01\0"[..], &entry(0x9C9C, 1, wide.len() as u32, 26), &[0; 4], &wide].concat();
+    let f = noted("typed.jpg", 0xE1, &exif);
+    assert_eq!(has(&f, "Comments").as_deref(), Some("Sam's flat"));
+    gone(&f, &wide[..10]);
+    // A camera's own block, and a small copy in the very first one.
+    gone(&noted("odd.jpg", 0xE5, b"a serial number"), b"serial");
+    gone(&noted("first.jpg", 0xE0, b"JFXX\0\x10 a tiny face"), b"tiny face");
+    // Squeezed words in a PNG, in both of the ways there are, and another photo's notes written out as letters.
+    let png = p("plain.png");
+    image::RgbImage::from_pixel(20, 20, image::Rgb([1, 2, 3])).save(&png).unwrap();
+    let b = std::fs::read(&png).unwrap();
+    let squeeze = |w: &[u8]| { let mut e = flate2::write::ZlibEncoder::new(vec![], Default::default()); std::io::Write::write_all(&mut e, w).unwrap(); e.finish().unwrap() };
+    let with = |name: &str, kind: &[u8], data: Vec<u8>, after: &[u8]| {
+        std::fs::write(p(name), [&b[..33], &(data.len() as u32).to_be_bytes(), kind, &data, &[0; 4], &b[33..], after].concat()).unwrap();
+        p(name)
+    };
+    let f = with("z.png", b"zTXt", [&b"Author\0\0"[..], &squeeze(b"Ren\xE9")].concat(), b"");
+    assert_eq!(has(&f, "Author").as_deref(), Some("Ren\u{e9}"));
+    gone(&f, b"Author");
+    let f = with("i.png", b"iTXt", [&b"Comment\0\x01\0en\0\0"[..], &squeeze("caf\u{e9} at home".as_bytes())].concat(), b"");
+    assert_eq!(has(&f, "Comment").as_deref(), Some("caf\u{e9} at home"));
+    let raw = [b"Exif\0\0".to_vec(), camera_notes()].concat();
+    let hex = format!("\nexif\n{:8}\n{}\n", raw.len(), raw.chunks(36).map(|l| l.iter().map(|b| format!("{b:02x}")).collect::<String>()).collect::<Vec<_>>().join("\n"));
+    let f = with("raw.png", b"zTXt", [&b"Raw profile type exif\0\0"[..], &squeeze(hex.as_bytes())].concat(), b"");
+    assert_eq!(has(&f, "Location").as_deref(), Some("51.50000, -0.12500"));
+    gone(&f, b"Raw profile");
+    gone(&with("after.png", b"tEXt", b"a\0b".to_vec(), b"hidden after the end"), b"hidden after");
+    // One short field of someone's own in a document.
+    std::fs::write(p("letter.md"), "Hello there.").unwrap();
+    let docx = one(&p("letter.md"), "docx");
+    let mut zip = zip::ZipWriter::new_append(std::fs::OpenOptions::new().read(true).write(true).open(&docx).unwrap()).unwrap();
+    if zip.start_file("docProps/custom.xml", zip::write::SimpleFileOptions::default()).is_ok() {
+        std::io::Write::write_all(&mut zip, b"<Properties><property name=\"Client\"><vt:lpwstr>Sam</vt:lpwstr></property></Properties>").unwrap();
+        zip.finish().unwrap();
+        assert!(has(&docx, "Custom properties").is_some());
+    }
+    // A see-through photo that has to be made anew stays see-through.
+    let tif = p("logo.tif");
+    image::RgbaImage::from_pixel(30, 30, image::Rgba([200, 10, 10, 90])).save(&tif).unwrap();
+    let mut all = std::fs::read(&tif).unwrap();
+    all.extend(b"<x:xmpmeta Sam");
+    std::fs::write(&tif, all).unwrap();
+    let out = gone(&tif, b"Sam");
+    assert_eq!((ext(&out).as_str(), image::open(&out).unwrap().to_rgba8().get_pixel(5, 5)[3]), ("png", 90));
+}
+
 #[test]
 fn every_kind_of_file_can_be_cleaned() {
     let d = dir();

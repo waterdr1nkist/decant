@@ -251,3 +251,8 @@ LaunchExecutable
 DECANT_CAPTURE
 Windows.Graphics.Capture.GraphicsCaptureSession
 IsBorderRequired
+C2PA
+Ducky
+Raw profile type
+JFXX\0
+JFIF\0

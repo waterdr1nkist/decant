@@ -35,7 +35,7 @@ pub fn find(src: &Path) -> Res<Vec<Detail>> {
         ("heic" | "heif" | "avif" | "tif" | "tiff", _) => {
             let all = read(src)?;
             // The notes are one block somewhere inside. TIFF files are that block.
-            if let Some(i) = inside(&all) { found.exif(&all[i..]); }
+            if let Some(i) = inside(&all) { found.exif(&all[i..], i == 0); }
             if all.windows(11).any(|w| w == b"<x:xmpmeta ") { found.add("Editing notes", "XMP"); }
         }
         (_, Some(Kind::Pdf)) => for (name, value) in pdf::details(src)? { found.add(&name, &value); },
@@ -54,7 +54,8 @@ impl Found {
         let d = Detail { name: name.into(), value: value.trim().into() };
         if !d.value.is_empty() && !self.0.iter().any(|x| x.name == d.name) { self.0.push(d); }
     }
-    fn exif(&mut self, tiff: &[u8]) {
+    /// `whole` when it's a TIFF photo itself, which needs many of these to be shown at all.
+    fn exif(&mut self, tiff: &[u8], whole: bool) {
         let Some(t) = Tiff::open(tiff) else { return };
         let main = t.start().map(|s| t.entries(s)).unwrap_or_default();
         let (more, place) = (t.child(&main, 0x8769), t.child(&main, 0x8825));
@@ -66,34 +67,68 @@ impl Found {
             ("Date taken", &more, 0x9003), ("Date", &main, 0x0132), ("Author", &main, 0x013B), ("Copyright", &main, 0x8298), ("Description", &main, 0x010E),
             ("Software", &main, 0x0131), ("Camera owner", &more, 0xA430), ("Serial number", &more, 0xA431), ("Lens", &more, 0xA434), ("Lens serial number", &more, 0xA435),
         ] { if let Some(v) = say(list, tag) { self.add(name, &v); } }
-        if self.0.is_empty() && main.iter().any(|e| ![0x0112, 0x0100, 0x0101, 0x011A, 0x011B, 0x0128, 0x0213].contains(&e.tag)) && !more.is_empty() { self.add("Camera settings", "Exposure, lens and so on"); }
+        // What's typed into a photo's Properties in Windows.
+        for (name, tag) in [("Title", 0x9C9B), ("Comments", 0x9C9C), ("Author", 0x9C9D), ("Keywords", 0x9C9E), ("Subject", 0x9C9F)] {
+            if let Some(v) = main.iter().find(|e| e.tag == tag).and_then(|e| t.wide(e)) { self.add(name, &v); }
+        }
+        // A small copy, which many programs forget to change when the photo is cropped.
+        let second = t.start().and_then(|s| t.four(s + 2 + t.two(s)? as usize * 12)).filter(|n| *n > 0 && !whole);
+        if second.is_some_and(|n| t.entries(n as usize).iter().any(|e| [0x0201, 0x0111].contains(&e.tag))) { self.preview(); }
+        // Anything else that isn't only about how the picture is stored still has to go.
+        const PLAIN: &[u16] = &[0x0100, 0x0101, 0x0102, 0x0103, 0x0106, 0x0112, 0x0115, 0x011A, 0x011B, 0x011C, 0x0128, 0x0213, 0x8769, 0x9000, 0x9101, 0xA000, 0xA001, 0xA002, 0xA003, 0xA005, 0xEA1C];
+        let odd = |list: &[Entry]| list.iter().any(|e| !PLAIN.contains(&e.tag));
+        if self.0.is_empty() && (!place.is_empty() || odd(&more) || (!whole && odd(&main))) { self.camera(); }
     }
+    fn preview(&mut self) { self.add("Hidden preview", "May show parts that were cropped out"); }
+    fn camera(&mut self) { self.add("Camera settings", "Exposure, lens and so on"); }
     fn jpeg(&mut self, marker: u8, data: &[u8]) {
         match marker {
-            0xE1 if data.starts_with(b"Exif\0\0") => self.exif(&data[6..]),
+            0xE0 => self.preview(),
+            0xE1 if data.starts_with(b"Exif\0\0") => self.exif(&data[6..], false),
             0xE1 => self.add("Editing notes", "XMP"),
             0xED => self.add("Caption and keywords", "IPTC"),
             0xFE => self.add("Comment", &String::from_utf8_lossy(data)),
             0xD9 => self.add("Extra data after the photo", &format!("{} KB", data.len().div_ceil(1024))),
+            // Where the photo came from and who changed it, as some cameras and editors sign it.
+            0xEB => self.add("Editing notes", "C2PA"),
+            0xEC if data.starts_with(b"Ducky") => {}
+            0xE3..=0xEF => self.camera(),
             _ => {}
         }
     }
     fn png(&mut self, kind: &[u8], data: &[u8]) {
         match kind {
-            b"eXIf" => self.exif(data),
+            b"eXIf" => self.exif(data, false),
+            b"IEND" => self.jpeg(0xD9, data),
             b"tIME" => if let [a, b, month, day, ..] = data { self.add("Date", &format!("{}-{month:02}-{day:02}", u16::from_be_bytes([*a, *b]))) },
             _ => {
                 let mut parts = data.splitn(2, |b| *b == 0);
                 let key = String::from_utf8_lossy(parts.next().unwrap_or_default()).into_owned();
-                let text = String::from_utf8_lossy(parts.next().unwrap_or_default()).into_owned();
+                let rest = parts.next().unwrap_or_default();
+                let text = match kind {
+                    b"zTXt" => unpacked(rest.get(1..).unwrap_or_default()),
+                    b"iTXt" => {
+                        // After two bytes about packing come the language and the name in that language.
+                        let words = rest.get(2..).unwrap_or_default().splitn(3, |b| *b == 0).nth(2).unwrap_or_default();
+                        if rest.first() == Some(&1) { unpacked(words) } else { words.to_vec() }
+                    }
+                    _ => rest.to_vec(),
+                };
                 if key.starts_with("XML:com.adobe") { self.add("Editing notes", "XMP") }
-                // Some of these are squeezed and can't be shown as they are.
-                else if kind == b"tEXt" { self.add(&key, &text) } else { self.add(&key, text.trim_start_matches(['\0', '\u{1}'])) }
+                else if let Some(what) = key.strip_prefix("Raw profile type ") {
+                    // The notes of another kind of photo, written out as letters: a name, a length and then the notes.
+                    let hex: Vec<u8> = text.split(|b| *b == b'\n').filter(|l| !l.is_empty()).skip(2).flatten().filter_map(|b| (*b as char).to_digit(16)).map(|d| d as u8).collect();
+                    let notes: Vec<u8> = hex.chunks_exact(2).map(|h| h[0] << 4 | h[1]).collect();
+                    let before = self.0.len();
+                    self.exif(notes.strip_prefix(b"Exif\0\0").unwrap_or(&notes), false);
+                    if self.0.len() == before { self.add("Editing notes", &what.to_uppercase()) }
+                }
+                else { self.add(&key, if text.is_empty() && !rest.is_empty() { "…".into() } else { String::from_utf8(text).unwrap_or_else(|e| e.as_bytes().iter().map(|b| *b as char).collect()) }.as_str()) }
             }
         }
     }
     fn riff(&mut self, kind: &[u8], data: &[u8]) {
-        if kind == b"EXIF" { self.exif(data.strip_prefix(b"Exif\0\0").unwrap_or(data)) } else { self.add("Editing notes", "XMP") }
+        if kind == b"EXIF" { self.exif(data.strip_prefix(b"Exif\0\0").unwrap_or(data), false) } else { self.add("Editing notes", "XMP") }
     }
     fn media(&mut self, src: &Path) -> Res {
         let out = quiet(tool("ffmpeg.exe")).args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"]).arg(src).args("-map 0:v? -map 0:a? -c copy -f ffmetadata pipe:1".split(' ')).output().map_err(|e| e.to_string())?;
@@ -124,9 +159,17 @@ impl Found {
                 if v != "0" { self.add(name, &v.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")); }
             }
         }
-        if zip.by_name("docProps/custom.xml").is_ok_and(|f| f.size() > 400) { self.add("Custom properties", "Extra fields saved in the document"); }
+        let mut own = String::new();
+        if zip.by_name("docProps/custom.xml").is_ok_and(|mut f| f.read_to_string(&mut own).is_err() || own.contains("<property")) { self.add("Custom properties", "Extra fields saved in the document"); }
         Ok(())
     }
+}
+
+/// Squeezed text in a PNG, or as much of it as can be read.
+fn unpacked(b: &[u8]) -> Vec<u8> {
+    let mut out = vec![];
+    let _ = flate2::read::ZlibDecoder::new(b).take(1 << 20).read_to_end(&mut out);
+    out
 }
 
 fn capital(s: &str) -> String { let mut c = s.chars(); c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default() }
@@ -196,6 +239,12 @@ impl<'a> Tiff<'a> {
         let b = self.all.get(e.at..e.at.checked_add(e.count as usize)?)?;
         Some(String::from_utf8_lossy(b.split(|c| *c == 0).next()?).trim().to_string()).filter(|s| !s.is_empty())
     }
+    /// Words the way Windows writes them, two bytes a letter.
+    fn wide(&self, e: &Entry) -> Option<String> {
+        let b = self.all.get(e.at..e.at.checked_add(e.count as usize)?)?;
+        let words: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|c| *c != 0).collect();
+        Some(String::from_utf16_lossy(&words)).filter(|s| !s.trim().is_empty())
+    }
     fn degrees(&self, list: &[Entry], side: u16, tag: u16) -> Option<f64> {
         let e = list.iter().find(|e| e.tag == tag && e.count == 3)?;
         let part = |n: usize| Some(self.four(e.at + n * 8)? as f64 / (self.four(e.at + n * 8 + 4)? as f64).max(1.0));
@@ -236,7 +285,9 @@ fn jpeg(all: &[u8], mut note: impl FnMut(u8, &[u8])) -> Res<Vec<u8>> {
             // The picture itself runs until the next real marker.
             while !(all.get(end).ok_or(DAMAGED)? == &0xFF && !matches!(all.get(end + 1).ok_or(DAMAGED)?, 0 | 0xD0..=0xD7 | 0xFF)) { end += 1; }
         }
-        let keep = match m { 0xE0 | 0xEE => true, 0xE2 => data.starts_with(b"ICC_PROFILE"), 0xE1..=0xEF | 0xFE => false, _ => true };
+        // The first block can have a small copy of the photo in it too.
+        let small = data.starts_with(b"JFXX\0") || (data.starts_with(b"JFIF\0") && matches!(data.get(12..14), Some([w, h]) if *w > 0 && *h > 0));
+        let keep = match m { 0xE0 => !small, 0xEE => true, 0xE2 => data.starts_with(b"ICC_PROFILE"), 0xE1..=0xEF | 0xFE => false, _ => true };
         if keep { body.extend(&all[i..end]) } else {
             if m == 0xE1 && data.starts_with(b"Exif\0\0") { turn = orientation(&data[6..]); }
             note(m, data);
@@ -262,7 +313,10 @@ fn png(all: &[u8], mut note: impl FnMut(&[u8], &[u8])) -> Res<Vec<u8>> {
         let kind = &chunk[4..8];
         if [b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME"].iter().any(|k| *k == kind) { note(kind, &chunk[8..8 + len]) } else { out.extend(chunk) }
         i += chunk.len();
-        if kind == b"IEND" { break }
+        if kind == b"IEND" {
+            if all[i..].iter().any(|b| *b != 0) { note(b"IEND", &all[i..]); }
+            break
+        }
     }
     Ok(out)
 }
@@ -317,7 +371,7 @@ pub fn make(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Option<(PathBuf, String)
     let e = ext(src);
     let mut out = st.path(format!("{} (clean).{e}", stem(src)));
     let put = |out: &Path, bytes: Vec<u8>| std::fs::write(out, bytes).map_err(|e| e.to_string());
-    let mut redone = false;
+    let mut redone = None;
     match (e.as_str(), formats::kind_of(src)) {
         ("jpg" | "jpeg" | "jfif", _) => put(&out, jpeg(&read(src)?, |_, _| {})?)?,
         ("png", _) => put(&out, png(&read(src)?, |_, _| {})?)?,
@@ -325,10 +379,12 @@ pub fn make(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Option<(PathBuf, String)
         (e, _) if OFFICE.contains(&e) => office(src, &out)?,
         (_, Some(Kind::Pdf)) => put(&out, pdf::without_details(src)?)?,
         (_, Some(Kind::Image)) => {
-            out = st.path(format!("{} (clean).jpg", stem(src)));
             let p = images::load(src, st, ctx)?;
-            images::write(&p.image, &images::About { icc: p.about.icc, exif: None }, "jpg", 95, &out, st, ctx)?;
-            redone = true;
+            // A JPG can't be see-through.
+            let kind = if images::see_through(&p.image) { "png" } else { "jpg" };
+            out = st.path(format!("{} (clean).{kind}", stem(src)));
+            images::write(&p.image, &images::About { icc: p.about.icc, exif: None }, kind, 95, &out, st, ctx)?;
+            redone = Some(kind.to_uppercase());
         }
         (_, kind) => {
             let info = media::probe(src)?;
@@ -343,10 +399,10 @@ pub fn make(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Option<(PathBuf, String)
     if !left.is_empty() { return Err(format!("Couldn't remove all metadata. Still in the file: {}.", left.iter().map(|d| d.name.clone()).collect::<Vec<_>>().join(", "))); }
     let names = found.iter().take(3).map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
     let note = match (found.len().saturating_sub(3), redone) {
-        (0, false) => format!("Removed: {names}"),
-        (0, true) => format!("Removed: {names}. Saved as a new JPG"),
-        (n, false) => format!("Removed: {names} (+{n})"),
-        (n, true) => format!("Removed: {names} (+{n}). Saved as a new JPG"),
+        (0, None) => format!("Removed: {names}"),
+        (0, Some(kind)) => format!("Removed: {names}. Saved as a new {kind}"),
+        (n, None) => format!("Removed: {names} (+{n})"),
+        (n, Some(kind)) => format!("Removed: {names} (+{n}). Saved as a new {kind}"),
     };
     Ok(Some((out, note)))
 }

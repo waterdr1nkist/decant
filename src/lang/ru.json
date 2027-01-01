@@ -702,8 +702,8 @@
  "Removed from the list.": "Убрано из списка.",
  "Removed: {}": "Удалено: {}",
  "Removed: {} (+{})": "Удалено: {} (+{})",
- "Removed: {} (+{}). Saved as a new JPG": "Удалено: {} (+{}). Сохранено как новый JPG",
- "Removed: {}. Saved as a new JPG": "Удалено: {}. Сохранено как новый JPG",
+ "Removed: {} (+{}). Saved as a new {}": "Удалено: {} (+{}). Сохранено как новый {}",
+ "Removed: {}. Saved as a new {}": "Удалено: {}. Сохранено как новый {}",
  "Removing metadata": "Удаление метаданных",
  "Removing vocals": "Удаление вокала",
  "Remuxing, no quality loss": "Смена контейнера без потери качества",
@@ -1225,5 +1225,7 @@
  "Leaves out music, calls and other apps. Silent while no game is open.": "Без музыки, звонков и других приложений. Пока игра не открыта, звука нет.",
  "Stop the recording, then update.": "Остановите запись, затем обновите.",
  "Decant can't open this page.": "Decant не может открыть эту страницу.",
- "The download changed after it arrived, so it wasn't used. Try again.": "Файл изменился после скачивания и не был использован. Повторите попытку."
+ "The download changed after it arrived, so it wasn't used. Try again.": "Файл изменился после скачивания и не был использован. Повторите попытку.",
+ "Hidden preview": "Скрытая миниатюра",
+ "May show parts that were cropped out": "Может показывать обрезанные части"
 }

@@ -682,8 +682,8 @@
  "Removed from the list.": "Listeden kaldırıldı.",
  "Removed: {}": "Kaldırıldı: {}",
  "Removed: {} (+{})": "Kaldırıldı: {} (+{})",
- "Removed: {} (+{}). Saved as a new JPG": "Kaldırıldı: {} (+{}). Yeni bir JPG olarak kaydedildi",
- "Removed: {}. Saved as a new JPG": "Kaldırıldı: {}. Yeni bir JPG olarak kaydedildi",
+ "Removed: {} (+{}). Saved as a new {}": "Kaldırıldı: {} (+{}). Yeni bir {} olarak kaydedildi",
+ "Removed: {}. Saved as a new {}": "Kaldırıldı: {}. Yeni bir {} olarak kaydedildi",
  "Removing metadata": "Meta veriler kaldırılıyor",
  "Removing vocals": "Vokal kaldırılıyor",
  "Remuxing, no quality loss": "Yeniden paketleniyor, kalite kaybı yok",
@@ -1171,5 +1171,7 @@
  "Leaves out music, calls and other apps. Silent while no game is open.": "Müzik, arama ve diğer uygulamaların sesini dışarıda bırakır. Açık oyun yokken ses kaydedilmez.",
  "Stop the recording, then update.": "Kaydı durdurun, sonra güncelleyin.",
  "Decant can't open this page.": "Decant bu sayfayı açamıyor.",
- "The download changed after it arrived, so it wasn't used. Try again.": "İndirilen dosya sonradan değiştiği için kullanılmadı. Yeniden deneyin."
+ "The download changed after it arrived, so it wasn't used. Try again.": "İndirilen dosya sonradan değiştiği için kullanılmadı. Yeniden deneyin.",
+ "Hidden preview": "Gizli önizleme",
+ "May show parts that were cropped out": "Kırpılan bölümleri gösterebilir"
 }

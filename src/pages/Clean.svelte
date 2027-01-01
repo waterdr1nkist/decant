@@ -19,7 +19,8 @@
 
   const jobs = $derived(queue.of('clean'))
   const list = (j: Job) => { const f = found.get(j.id); return Array.isArray(f) ? f : null }
-  const ready = $derived(jobs.filter((j) => j.state === 'ready' && list(j)?.length !== 0))
+  // Not the ones with nothing to take out, or that couldn't be read.
+  const ready = $derived(jobs.filter((j) => j.state === 'ready' && (!found.has(j.id) || list(j)?.length)))
   const looking = $derived(jobs.some((j) => j.state === 'ready' && !found.has(j.id)))
   let drop = $state<Drop>()
   let open = $state<string | null>(null)

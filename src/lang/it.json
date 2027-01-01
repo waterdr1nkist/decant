@@ -682,8 +682,8 @@
  "Removed from the list.": "Rimosso dall’elenco.",
  "Removed: {}": "Rimosso: {}",
  "Removed: {} (+{})": "Rimosso: {} (+{})",
- "Removed: {} (+{}). Saved as a new JPG": "Rimosso: {} (+{}). Salvato come nuovo JPG",
- "Removed: {}. Saved as a new JPG": "Rimosso: {}. Salvato come nuovo JPG",
+ "Removed: {} (+{}). Saved as a new {}": "Rimosso: {} (+{}). Salvato come nuovo {}",
+ "Removed: {}. Saved as a new {}": "Rimosso: {}. Salvato come nuovo {}",
  "Removing metadata": "Rimozione metadati",
  "Removing vocals": "Rimozione della voce",
  "Remuxing, no quality loss": "Remux, senza perdita di qualità",
@@ -1171,5 +1171,7 @@
  "Leaves out music, calls and other apps. Silent while no game is open.": "Esclude musica, chiamate e altre app. Nessun suono se non c’è un gioco aperto.",
  "Stop the recording, then update.": "Interrompi la registrazione, poi aggiorna.",
  "Decant can't open this page.": "Decant non può aprire questa pagina.",
- "The download changed after it arrived, so it wasn't used. Try again.": "Il download è cambiato dopo l’arrivo e non è stato usato. Riprova."
+ "The download changed after it arrived, so it wasn't used. Try again.": "Il download è cambiato dopo l’arrivo e non è stato usato. Riprova.",
+ "Hidden preview": "Anteprima nascosta",
+ "May show parts that were cropped out": "Può mostrare parti ritagliate"
 }
