@@ -25,14 +25,14 @@ export class Photo {
   async load() {
     if (this.pic || this.wait) return
     this.wait = 'Opening photo'
-    try { const p = picture(await api.photoPreview(`look${this.id}`, this.path, false)); this.pic = { w: p.w, h: p.h, img: await createImageBitmap(p.blob) } }
+    try { const p = picture(await api.photoPreview(`photo-look-${this.id}`, this.path, false)); this.pic = { w: p.w, h: p.h, img: await createImageBitmap(p.blob) } }
     catch (e) { this.trouble = String(e) } finally { this.wait = '' }
   }
   async cutOut() {
     if (this.alone || this.wait) return
     this.wait = 'Finding the subject'
     this.trouble = ''
-    try { this.alone = await createImageBitmap(picture(await api.photoPreview(`look${this.id}`, this.path, true)).blob) }
+    try { this.alone = await createImageBitmap(picture(await api.photoPreview(`photo-look-${this.id}`, this.path, true)).blob) }
     catch (e) { this.trouble = String(e) } finally { this.wait = '' }
   }
   setShape(s: Shape) { this.shape = s; this.crop = boxFor(s, this.size.w, this.size.h, this.crop) }
@@ -65,7 +65,7 @@ class Bench extends Reel<Photo> {
 }
 export const bench = new Bench()
 listen<JobUpdate>('job', ({ payload: u }) => {
-  if (u.state !== 'running' || !u.id.startsWith('look')) return
-  const p = bench.all.find((p) => u.id === `look${p.id}`)
+  if (u.state !== 'running' || !u.id.startsWith('photo-look-')) return
+  const p = bench.all.find((p) => u.id === `photo-look-${p.id}`)
   if (p?.wait) p.wait = u.progress === null ? u.text : `${u.text} · ${Math.round(u.progress * 100)}%`
 })

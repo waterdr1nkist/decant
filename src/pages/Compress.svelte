@@ -23,6 +23,8 @@
   const chosen = $derived(settings.presets.find(same))
   /** Some choices only mean something for videos. */
   const videos = $derived(!jobs.length || jobs.some((j) => j.detail.kind === 'video'))
+  /** In a PDF only the pictures get smaller, and by how sharp they are rather than how tall. */
+  const pdfs = $derived(jobs.length > 0 && jobs.every((j) => j.detail.kind === 'pdf'))
   let naming = $state<string | null>(null)
   function keep() {
     const name = naming?.trim()
@@ -94,12 +96,13 @@
           <div class="ends soft"><span>Smaller file</span><span>Better quality</span></div>
         </div>
       {/if}
-      <label><span>Resolution</span>
+      {#if pdfs}<p class="soft hint">{o.mode === 'size' ? 'Images go down to between 200 and 72 DPI, as far as it takes to fit. Text stays sharp.' : `Images are saved at up to ${80 + Math.round(1.2 * o.quality)} DPI. Text stays sharp.`}</p>
+      {:else}<label><span>Resolution</span>
         <select bind:value={o.maxHeight}>
           <option value={0}>Original</option>
           {#each [2160, 1440, 1080, 720, 480] as h}<option value={h}>Up to {h === 2160 ? '4K' : `${h}p`}</option>{/each}
         </select>
-      </label>
+      </label>{/if}
       {#if videos}<label><span>Video codec</span>
         <select bind:value={o.hevc}><option value={false}>H.264 (most compatible)</option><option value={true}>H.265 / HEVC (more efficient)</option></select>
       </label>{/if}
@@ -128,6 +131,7 @@
   .presets > .btn { flex-direction: column; gap: 0; padding: 0.4em; min-width: 0; } .presets > .btn span { max-width: 100%; }
   .presets .link, .presets form { grid-column: 1 / -1; justify-self: start; margin-top: 0.2em; } .presets form { display: flex; gap: 0.4em; } .presets .input { flex: 1; }
   small { font-weight: 400; font-size: 0.86em; opacity: 0.85; display: block; }
+  .hint { text-wrap: pretty; }
   .ends { display: flex; justify-content: space-between; font-size: 0.9em; }
   label { display: flex; flex-direction: column; gap: 0.35em; font-weight: 500; }
   .row { flex-direction: row; justify-content: space-between; align-items: center; }

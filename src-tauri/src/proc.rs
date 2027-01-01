@@ -49,12 +49,14 @@ type Report = Arc<dyn Fn(Option<f32>, &str) + Send + Sync>;
 #[derive(Clone)]
 pub struct Ctx {
     pub cancel: Arc<AtomicBool>,
+    /// What the new files take over from the old ones.
+    pub keep: crate::keep::Keep,
     report: Report,
 }
 
 impl Ctx {
     pub fn new(cancel: Arc<AtomicBool>, report: impl Fn(Option<f32>, &str) + Send + Sync + 'static) -> Self {
-        Self { cancel, report: Arc::new(report) }
+        Self { cancel, keep: Default::default(), report: Arc::new(report) }
     }
     /// For work nobody is watching.
     pub fn quiet() -> Self {
@@ -75,9 +77,13 @@ impl Ctx {
 /// Runs a tool to completion, feeding each stdout line to `on_line`.
 /// On failure the error is the last few lines the tool printed.
 /// It gives way to whatever else the PC is doing, so a long job never makes a game or a call stutter.
-pub fn run(cmd: &mut Command, ctx: &Ctx, mut on_line: impl FnMut(&str)) -> Res {
+pub fn run(cmd: &mut Command, ctx: &Ctx, on_line: impl FnMut(&str)) -> Res { run_with(cmd, None, ctx, on_line) }
+
+/// The same, for a tool that's told something through its input.
+pub fn run_with(cmd: &mut Command, say: Option<&str>, ctx: &Ctx, mut on_line: impl FnMut(&str)) -> Res {
     ctx.check()?;
     cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY);
+    if say.is_some() { cmd.stdin(Stdio::piped()); }
     let name = Path::new(cmd.get_program()).file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let mut child = cmd
         .stdout(Stdio::piped())
@@ -106,6 +112,8 @@ pub fn run(cmd: &mut Command, ctx: &Ctx, mut on_line: impl FnMut(&str)) -> Res {
         }
     });
 
+    // If it stops listening, what it prints says why.
+    if let (Some(text), Some(mut input)) = (say, child.stdin.take()) { let _ = std::io::Write::write_all(&mut input, text.as_bytes()); }
     let stderr = child.stderr.take().unwrap();
     let errors = std::thread::spawn(move || {
         let mut tail: VecDeque<String> = VecDeque::new();

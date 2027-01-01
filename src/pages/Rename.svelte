@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import { t } from '../lang/index.svelte'
   /** Kept while other tools are used. */
-  const bench = $state({ files: [] as string[] })
+  const bench = $state({ files: [] as string[], /** What they were last put in order by. */ by: '' as '' | 'name' | 'date' | 'size' })
 </script>
 
 <script lang="ts">
@@ -31,6 +31,7 @@
       const fresh = files.filter((f) => !bench.files.includes(f))
       if (!files.length) return say('There are no files in that folder.', true)
       bench.files.push(...fresh)
+      if (fresh.length) bench.by = ''
     })
   })
   // Every keystroke shows what the names would become. Answers that arrive late are ignored.
@@ -45,6 +46,11 @@
     const at = box?.selectionStart ?? r.pattern.length, to = box?.selectionEnd ?? at
     r.pattern = r.pattern.slice(0, at) + token + r.pattern.slice(to)
     setTimeout(() => { box?.focus(); box?.setSelectionRange(at + token.length, at + token.length) })
+  }
+  /** Numbers follow the order of the list. */
+  async function sort(by: typeof bench.by) {
+    bench.by = by
+    if (by) try { const files = await api.sortFiles($state.snapshot(bench.files), by); if (bench.by === by && files.length === bench.files.length) bench.files = files } catch (e) { say(String(e), true) }
   }
   async function folder() { const d = await open({ directory: true, title: t('Choose folder') }); if (d) app.incoming = [d] }
   async function go() {
@@ -94,10 +100,15 @@
           </div>
         {/if}
         {#if r.pattern.includes('{date}') || r.pattern.includes('{time}')}<p class="soft">Uses the date taken if a photo has one, otherwise the date modified.</p>{/if}
+        <div class="two">
+          <label><span>Sort by</span><select bind:value={() => bench.by, sort}><option value="">As added</option><option value="name">Name</option><option value="date">Date</option><option value="size">Size</option></select></label>
+          <button class="btn" onclick={() => bench.files.reverse()}>Reverse</button>
+        </div>
         <label><span>Find</span><input class="input" bind:value={r.find} placeholder="IMG_" spellcheck="false" /></label>
         <label><span>Replace with</span><input class="input" bind:value={r.replace} placeholder="Leave empty to delete" spellcheck="false" /></label>
         <label><span>Letter case</span><select bind:value={r.case}><option value="">Unchanged</option><option value="lower">lowercase</option><option value="upper">UPPERCASE</option><option value="title">Capitalise Each Word</option></select></label>
-        <button class="link soft" onclick={() => Object.assign(r, { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0 })}>Reset</button>
+        <label class="line"><span>Lowercase extensions</span><input class="switch" type="checkbox" role="switch" bind:checked={r.lowerExt} /></label>
+        <button class="link soft" onclick={() => Object.assign(r, { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0, lowerExt: false })}>Reset</button>
       </aside>
     </div>
   {/if}
@@ -120,7 +131,7 @@
   .to { min-width: 0; } .bad b, small { color: var(--bad); } small { display: block; }
   aside { display: flex; flex-direction: column; gap: 1em; overflow: auto; padding: 1.1em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); align-self: start; max-height: calc(100% - var(--under)); }
   aside > * { flex: none; } aside > .link { align-self: start; }
-  label { display: flex; flex-direction: column; gap: 0.35em; font-weight: 500; min-width: 0; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7em; }
+  label { display: flex; flex-direction: column; gap: 0.35em; font-weight: 500; min-width: 0; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7em; align-items: end; } label.line { flex-direction: row; align-items: center; justify-content: space-between; }
   .tokens { display: flex; flex-wrap: wrap; gap: 0.6em 0.4em; } .tokens .btn { min-height: 2em; padding: 0 0.7em; font-size: 0.93em; }
   @container page (width < 50em) { .wide { display: none; } }
   .what { flex: 1; }

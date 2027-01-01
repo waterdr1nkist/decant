@@ -187,7 +187,7 @@ fn script(lines: &[Vec<Word>], w: u32, h: u32) -> String {
     out
 }
 /// A path as ffmpeg's filters want it: two rounds of escaping.
-fn quoted(p: &Path) -> String {
+pub fn quoted(p: &Path) -> String {
     let guard = |s: &str, special: &str| s.chars().flat_map(|c| special.contains(c).then_some('\\').into_iter().chain([c])).collect::<String>();
     guard(&guard(&p.to_string_lossy().replace('\\', "/"), ":'"), "\\'[],;")
 }

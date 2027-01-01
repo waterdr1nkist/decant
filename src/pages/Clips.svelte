@@ -24,7 +24,7 @@
   /** A game's name, '' for clips without one, or null for all of them. */
   let game = $state<string | null>(null)
   let stars = $state(false)
-  let picked = $state.raw<string[]>([])
+  let picked = $state.raw<ReadonlySet<string>>(new Set())
   let ask = $state<Ask>()
   let going = $state.raw<Clip[]>([])
 
@@ -48,12 +48,12 @@
   })
   const groups = $derived.by(() => {
     const by = new Map<string, Clip[]>()
-    for (const c of shown) { const k = settings.clipSort === 'big' ? '' : settings.clipSort === 'game' ? named(c.game) : when(c.at); by.set(k, [...(by.get(k) ?? []), c]) }
+    for (const c of shown) { const k = settings.clipSort === 'big' ? '' : settings.clipSort === 'game' ? named(c.game) : when(c.at); const g = by.get(k); if (g) g.push(c); else by.set(k, [c]) }
     return [...by]
   })
   const now = $derived(library.all.find((c) => c.path === library.open))
   const place = $derived(shown.findIndex((c) => c.path === library.open))
-  const chosen = $derived(shown.filter((c) => picked.includes(c.path)))
+  const chosen = $derived(shown.filter((c) => picked.has(c.path)))
   const jobs = $derived(queue.of('clips').filter((j) => j.state !== 'done'))
   const fail = (e: unknown) => say(String(e), true)
 
@@ -69,7 +69,7 @@
     }
   })
 
-  const choose = (c: Clip) => { picked = picked.includes(c.path) ? picked.filter((p) => p !== c.path) : [...picked, c.path] }
+  const choose = (c: Clip) => { const next = new Set(picked); if (!next.delete(c.path)) next.add(c.path); picked = next }
   const copy = (list: Clip[]) => api.copyFiles(list.map((c) => c.path)).then(() => say(list.length === 1 ? 'Clip copied. Paste it in a chat or a folder.' : `${list.length} clips copied. Paste them in a chat or a folder.`), fail)
   async function remove(list: Clip[]) {
     if (!list.length) return
@@ -77,14 +77,14 @@
     if ((await ask!.ask()) !== 'ok') return
     // On to the next one, as when sorting through a pile.
     if (library.open) library.open = (shown[place + 1] ?? shown[place - 1])?.path ?? null
-    picked = []
+    picked = new Set()
     try { await library.remove(list); say(list.length === 1 ? 'Clip moved to the Recycle Bin.' : `${list.length} clips moved to the Recycle Bin.`) } catch (e) { fail(e) }
   }
   const step = (by: number) => { const to = shown[place + by]; if (to) library.open = to.path }
   const folder = () => api.record.folder(settings.recordDir).then(api.openFolder).catch(fail)
   function keys(e: KeyboardEvent) {
-    if (now || !picked.length || document.querySelector('dialog[open]') || (e.target as HTMLElement).closest('.input')) return
-    if (e.key === 'Escape') picked = []
+    if (now || !picked.size || document.querySelector('dialog[open]') || (e.target as HTMLElement).closest('.input')) return
+    if (e.key === 'Escape') picked = new Set()
     if (e.key === 'Delete') remove(chosen)
   }
 </script>
@@ -93,7 +93,7 @@
 
 {#snippet foot()}
   <span class="grow num"><b>{chosen.length === 1 ? '1 clip selected' : `${chosen.length} clips selected`}</b> · {size(chosen.reduce((n, c) => n + c.size, 0))}</span>
-  <button class="btn bare" onclick={() => (picked = [])}><X size={16} /><span>Cancel</span></button>
+  <button class="btn bare" onclick={() => (picked = new Set())}><X size={16} /><span>Cancel</span></button>
   <button class="btn" onclick={() => copy(chosen)}><Copy size={16} />Copy</button>
   <button class="btn" onclick={() => remove(chosen)}><Trash2 size={16} />Delete</button>
 {/snippet}
@@ -133,7 +133,7 @@
       <section>
         {#if title}<h2>{#if settings.clipSort === 'game'}<Badge game={list[0].game} />{/if}{t(title)}</h2>{/if}
         <ul>{#each list as c (c.path)}
-          <Card clip={c} when={settings.clipSort === 'new' || settings.clipSort === 'old' ? hour.format(c.at) : short.format(c.at)} chosen={picked.includes(c.path)} choosing={chosen.length > 0} choose={() => choose(c)} copy={() => copy([c])} />
+          <Card clip={c} when={settings.clipSort === 'new' || settings.clipSort === 'old' ? hour.format(c.at) : short.format(c.at)} chosen={picked.has(c.path)} choosing={chosen.length > 0} choose={() => choose(c)} copy={() => copy([c])} />
         {/each}</ul>
       </section>
     {:else}

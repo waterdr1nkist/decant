@@ -62,6 +62,10 @@ enum Work {
     Update,
 }
 
+/// A job the way the page sends it: what to do, and what the new files take over.
+#[derive(Deserialize, Clone, Debug)]
+struct Order { #[serde(flatten)] work: Work, #[serde(flatten)] keep: keep::Keep }
+
 #[derive(Serialize, Clone, Default, Debug)]
 struct Done { outputs: Vec<PathBuf>, note: String, before: Option<u64>, after: Option<u64> }
 
@@ -79,7 +83,7 @@ fn fitted(made: PathBuf, fit: Option<&media::Compress>, st: &Staging, ctx: &Ctx)
 fn work(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
     let done = make(w, out_dir, ctx)?;
     // Not for joined files: those have no one date to take.
-    if let Work::Convert { src, .. } | Work::Compress { src, .. } | Work::Photo { src, .. } | Work::Clean { src } = w { keep::dates(src, &done.outputs); }
+    if let Work::Convert { src, .. } | Work::Compress { src, .. } | Work::Photo { src, .. } | Work::Clean { src } = w { keep::dates(src, &done.outputs, ctx.keep); }
     Ok(done)
 }
 
@@ -187,11 +191,13 @@ fn context(app: &AppHandle, id: &str, cancel: Arc<AtomicBool>) -> Ctx {
 }
 
 #[tauri::command]
-fn start_job(app: AppHandle, jobs: State<Jobs>, id: String, work: Work, out_dir: Option<PathBuf>) {
+fn start_job(app: AppHandle, jobs: State<Jobs>, id: String, work: Order, out_dir: Option<PathBuf>) {
     let cancel = Arc::new(AtomicBool::new(false));
     jobs.0.lock().unwrap().insert(id.clone(), cancel.clone());
     std::thread::spawn(move || {
-        let ctx = context(&app, &id, cancel);
+        let Order { work, keep } = work;
+        let mut ctx = context(&app, &id, cancel);
+        ctx.keep = keep;
         // A damaged file can make a decoder panic. That should fail one job, not the app.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self::work(&work, out_dir.as_deref(), &ctx)))
             .unwrap_or_else(|_| Err("This file couldn't be processed. It may be damaged.".into()));
@@ -307,8 +313,8 @@ fn pdf_save(path: PathBuf) -> Res<pdf::State> { pdf::with(|s| { s.save(&path)?; 
 #[tauri::command(async)]
 fn pdf_lock(password: Option<String>) -> Res<pdf::State> { pdf::with(|s| { s.set_lock(password)?; s.state() }) }
 #[tauri::command(async)]
-fn pdf_read_scans(app: AppHandle) -> Res<pdf::State> {
-    pdf::with(|s| { s.read_scans(|page, of| { let _ = app.emit("reading", (page, of)); })?; s.state() })
+fn pdf_read_scans(app: AppHandle, jobs: State<Jobs>, id: String) -> Res<pdf::State> {
+    aside(&app, &jobs, id, |c| pdf::with(|s| { s.read_scans(c, |page, of| { let _ = app.emit("reading", (page, of)); })?; s.state() }))
 }
 #[tauri::command(async)]
 fn pdf_extract(pages: Vec<u16>, path: PathBuf) -> Res { pdf::with(|s| s.extract(&pages, &path)) }
@@ -371,6 +377,8 @@ fn hidden_details(path: PathBuf) -> Res<Vec<clean::Detail>> { clean::find(&path)
 fn plan_names(files: Vec<PathBuf>, rule: rename::Rule) -> Vec<rename::Row> { rename::plan(&files, &rule) }
 #[tauri::command(async)]
 fn rename_files(pairs: Vec<(PathBuf, PathBuf)>) -> Res { rename::apply(&pairs) }
+#[tauri::command(async)]
+fn sort_files(mut files: Vec<PathBuf>, by: String) -> Vec<PathBuf> { rename::sort(&mut files, &by); files }
 /// Every file directly inside the folders, and the files themselves. Hidden ones stay out of it.
 #[tauri::command(async)]
 fn files_in(paths: Vec<PathBuf>) -> Vec<PathBuf> {
@@ -389,11 +397,46 @@ fn clip_library(app: AppHandle, dir: Option<PathBuf>) -> Res<Vec<clips::Found>> 
 #[tauri::command(async)]
 fn game_icon(game: String) -> tauri::ipc::Response { tauri::ipc::Response::new(record::badge::of(&game).unwrap_or_default()) }
 #[tauri::command(async)]
-fn clip_picture(path: PathBuf, at: f64) -> Res<tauri::ipc::Response> { clips::picture(&path, at).map(tauri::ipc::Response::new) }
+fn clip_look(path: PathBuf) -> Res<tauri::ipc::Response> {
+    let (info, picture) = clips::look(&path)?;
+    // Together in one answer: how long the description is, the description, and the picture.
+    let about = serde_json::to_vec(&info).map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new([&(about.len() as u32).to_le_bytes()[..], &about, &picture].concat()))
+}
 #[tauri::command(async)]
 fn recycle(paths: Vec<PathBuf>) -> Res { clips::recycle(&paths) }
 #[tauri::command(async)]
 fn still_there(paths: Vec<PathBuf>) -> Vec<bool> { paths.iter().map(|p| p.exists()).collect() }
+
+/// The list of what Decant has made, kept in a file of its own. Nothing if there isn't one yet.
+#[tauri::command(async)]
+fn read_history(app: AppHandle) -> Res<Option<String>> { past_in(&app.path().app_local_data_dir().map_err(|e| e.to_string())?) }
+#[tauri::command(async)]
+fn write_history(app: AppHandle, list: String) -> Res { keep_past(&app.path().app_local_data_dir().map_err(|e| e.to_string())?, &list) }
+
+fn past_in(dir: &Path) -> Res<Option<String>> {
+    let file = dir.join("history.json");
+    match rename::patient(|| std::fs::read(&file)) {
+        Ok(b) => {
+            let text = String::from_utf8_lossy(&b).into_owned();
+            if serde_json::from_str::<Vec<serde_json::Value>>(&text).is_ok() { return Ok(Some(text)); }
+            // Put aside instead of written over.
+            std::fs::rename(&file, dir.join("history (damaged).json")).map_err(|e| e.to_string())?;
+            Ok(None)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+/// Written beside it first, so a power cut leaves the old list or the new one, never half of one.
+fn keep_past(dir: &Path, list: &str) -> Res {
+    serde_json::from_str::<Vec<serde_json::Value>>(list).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let mut new = tempfile::Builder::new().prefix("history-").tempfile_in(dir).map_err(|e| e.to_string())?;
+    std::io::Write::write_all(&mut new, list.as_bytes()).and_then(|()| new.as_file().sync_all()).map_err(|e| e.to_string())?;
+    let new = new.into_temp_path();
+    rename::patient(|| std::fs::rename(&new, dir.join("history.json"))).map_err(|e| e.to_string())
+}
 
 /// Files handed to Decant from outside, and the tool they're meant for if the person chose one.
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -411,7 +454,8 @@ fn opened(args: impl Iterator<Item = String>) -> Opened {
             "--photo" => o.tool = Some("photo"),
             "--sound" => o.tool = Some("sound"),
             "--clean" => o.tool = Some("clean"),
-            _ => o.paths.extend(Some(PathBuf::from(a)).filter(|p| p.is_file())),
+            "--rename" => o.tool = Some("rename"),
+            _ => o.paths.extend(Some(PathBuf::from(a)).filter(|p| p.is_file() || p.is_dir())),
         }
     }
     o
@@ -457,6 +501,10 @@ fn picture_size(path: PathBuf) -> Res<(u32, u32)> { images::size(&path) }
 /// A small picture of a file, for lists.
 #[tauri::command(async)]
 fn thumbnail(path: PathBuf) -> Res<tauri::ipc::Response> { images::thumb(&path).map(tauri::ipc::Response::new) }
+
+/// The same for a video on a website. The page can't reach the internet itself.
+#[tauri::command(async)]
+fn remote_thumbnail(url: String) -> Res<tauri::ipc::Response> { net::picture(&url).map(tauri::ipc::Response::new) }
 
 /// Opens a file in whatever Windows uses for it. Only for kinds Decant works with, so never a program.
 #[tauri::command(async)]
@@ -536,6 +584,7 @@ pub fn run() {
             speech::set_home(app.path().app_local_data_dir()?.join("speech"));
             edit::set_home(app.path().app_local_data_dir()?.join("edits"));
             photos::set_home(app.path().app_local_data_dir()?.join("photos"));
+            media::set_home(app.path().app_local_data_dir()?.join("colours"));
             stems::set_home(app.path().app_local_data_dir()?.join("vocals"));
             recorder::listen(app.handle());
             if let Ok(d) = app.path().app_local_data_dir() { record::badge::keep_in(d.join("game-icons")); record::set_home(d.join("replay-buffer")); }
@@ -543,8 +592,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             start_job, cancel_job, picture_size, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
-            check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
-            photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, beside_games, hidden_details, plan_names, rename_files, files_in, still_there, clip_library, clip_picture, game_icon, recycle,
+            check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, remote_thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
+            photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, beside_games, hidden_details, plan_names, rename_files, sort_files, read_history, write_history, files_in, still_there, clip_library, clip_look, game_icon, recycle,
             recorder::record_sources, recorder::record_preview, recorder::stop_preview, recorder::hold_keys, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,
             pdf_open, pdf_close, pdf_render, pdf_items, pdf_find, pdf_edit, pdf_undo, pdf_redo, pdf_save, pdf_extract, pdf_split
         ])

@@ -1,10 +1,10 @@
 <script lang="ts">
   // A small dialog. Resolves to true for the main button, false for anything else.
   import type { Snippet } from 'svelte'
-  let { title, ok, danger = false, children, extra }: { title: string; ok: string; /** It can't be taken back. */ danger?: boolean; children?: Snippet; extra?: Snippet<[(v: string) => void]> } = $props()
+  let { title, ok, danger = false, easy = false, children, extra }: { title: string; ok: string; /** It can't be taken back. */ danger?: boolean; /** Nothing's lost by going ahead, so Enter does. */ easy?: boolean; children?: Snippet; extra?: Snippet<[(v: string) => void]> } = $props()
   const name = $props.id()
   let el = $state<HTMLDialogElement>()
-  let no = $state<HTMLButtonElement>()
+  let no = $state<HTMLButtonElement>(), yes = $state<HTMLButtonElement>()
   let answer: (v: string) => void = () => {}
   export function ask() {
     el!.returnValue = ''
@@ -12,7 +12,7 @@
     else {
       el!.showModal()
       // Enter shouldn't throw anything away: start on Cancel, unless there's something to type.
-      if (!el!.contains(document.activeElement) || !(document.activeElement instanceof HTMLInputElement)) no?.focus()
+      if (!el!.contains(document.activeElement) || !(document.activeElement instanceof HTMLInputElement)) (easy ? yes : no)?.focus()
     }
     return new Promise<string>((r) => (answer = r))
   }
@@ -23,7 +23,7 @@
   <form method="dialog">
     <h2 id={name}>{title}</h2>
     {@render children?.()}
-    <div class="row">{@render extra?.(close)}<span></span><button type="button" class="btn" bind:this={no} onclick={() => close('')}>Cancel</button><button class={['btn', danger ? 'harm' : 'pour']} value="ok">{ok}</button></div>
+    <div class="row">{@render extra?.(close)}<span></span><button type="button" class="btn" bind:this={no} onclick={() => close('')}>Cancel</button><button class={['btn', danger ? 'harm' : 'pour']} bind:this={yes} value="ok">{ok}</button></div>
   </form>
 </dialog>
 

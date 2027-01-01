@@ -1,20 +1,15 @@
 <script lang="ts" module>
   import { api } from './api'
+  import { Shelf, turns } from './shelf'
   // Pictures are made two at a time, so a folder of 300 photos doesn't slow the work itself down.
-  const made = new Map<string, Promise<string>>()
-  const line: (() => void)[] = []
-  let busy = 0
-  function pump() { while (busy < 2 && line.length) { busy++; line.pop()!() } } // newest first: that's what's on screen
-  function picture(path: string) {
-    let p = made.get(path)
-    if (!p) {
-      p = new Promise<string>((ok, no) => line.push(() => api.thumbnail(path).then((b) => ok(URL.createObjectURL(new Blob([b], { type: 'image/jpeg' }))), no).finally(() => { busy--; pump() })))
-      made.set(path, p)
-      if (made.size > 400) { const [old, url] = made.entries().next().value!; made.delete(old); url.then(URL.revokeObjectURL, () => {}) }
-      pump()
-    }
-    return p
-  }
+  const made = new Shelf<string>(400, URL.revokeObjectURL)
+  const making = turns(2), fetching = turns(4)
+  const address = (b: ArrayBuffer, type = '') => URL.createObjectURL(new Blob([b], { type }))
+  const local = (path: string) => made.take(path, () => making(async () => address(await api.thumbnail(path), 'image/jpeg')))
+  /** From a website, by way of Decant: the page itself may not reach the internet. */
+  const remote = (url: string) => made.take(url, () => fetching(async () => address(await api.remoteThumbnail(url))))
+  /** Call this after a file is saved over, or its old picture would stay. */
+  export const invalidateThumb = (path: string) => made.forget((key) => key.toLowerCase() === path.toLowerCase())
 </script>
 
 <script lang="ts">
@@ -23,14 +18,15 @@
   let src = $state<string | null>(null)
   let none = $state(false)
   function look(el: HTMLElement) {
-    if (url) { src = url; return }
+    let mine: ReturnType<typeof local> | undefined
     const o = new IntersectionObserver(([e]) => {
       if (!e.isIntersecting) return
       o.disconnect()
-      picture(path!).then((u) => (src = u), () => (none = true))
+      mine = url ? remote(url) : local(path!)
+      mine.made.then((u) => (src = u), () => (none = true))
     }, { rootMargin: '200px' })
     o.observe(el)
-    return () => o.disconnect()
+    return () => { o.disconnect(); mine?.done() }
   }
 </script>
 

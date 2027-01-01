@@ -1,6 +1,6 @@
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow, ProgressBarStatus, UserAttentionType } from '@tauri-apps/api/window'
-import { api, type About, type JobUpdate, type Work } from './api'
+import { api, type About, type JobUpdate, type Keep, type Work } from './api'
 import { sound } from '../look/sound'
 import { past } from './history.svelte'
 import { settings, type Tool } from './settings.svelte'
@@ -25,7 +25,7 @@ export const app = $state({
   unsaved: false,
 })
 
-type Action = { label: string; go: () => void }
+type Action = { label: string; go: () => void; /** Called when the message goes away, whether it was used or not. */ after?: () => void }
 let next = 1
 /** Wait for this before judging a file: files can arrive before `app.about` does when Decant is opened with them. */
 export const loaded = api.about().then((a) => { app.about = a })
@@ -46,6 +46,7 @@ export function unsay(which: Toast | string) {
     clearTimeout(timers.get(m.id))
     timers.delete(m.id)
     toasts.splice(toasts.indexOf(m), 1)
+    m.action?.after?.()
   }
   if (!toasts.length) held = false
 }
@@ -78,6 +79,8 @@ export class Job {
   outputs = $state<string[]>([])
   /** For downloading only part of a video, as typed. */
   part = $state<{ from: string; to: string } | null>(null)
+  /** Taken off the list for good. */
+  lapsed = false
   before = $state<number | null>(null)
   after = $state<number | null>(null)
   /** Seconds left, once there's enough to go on. */
@@ -104,20 +107,28 @@ export class Job {
 class Queue {
   jobs = $state<Job[]>([])
   #made = new Map<Tool, number>()
-  #plans = new Map<string, { work: Work; dir: string | null }>()
+  #plans = new Map<string, { work: Work & Keep; dir: string | null }>()
+  #told: ((job: Job) => void)[] = []
 
   of(tool: Tool) { return this.jobs.filter((j) => j.tool === tool) }
   add(...jobs: Job[]) { this.jobs.push(...jobs) }
-  remove(job: Job) { this.jobs = this.jobs.filter((j) => j !== job) }
+  remove(job: Job) { this.jobs = this.jobs.filter((j) => j !== job); this.#forget([job]) }
+  /** For what a page keeps about its jobs: called with each one that's gone for good. */
+  onGone(tell: (job: Job) => void) { this.#told.push(tell) }
+  #forget(gone: Job[]) { for (const j of gone) { j.lapsed = true; this.#plans.delete(j.id); this.#told.forEach((f) => f(j)) } }
   /** Takes jobs off the list, with a moment to change your mind. The files themselves are never touched. */
   #take(gone: Job[], what: string) {
     if (!gone.length) return
     const was = this.jobs
     this.jobs = was.filter((j) => !gone.includes(j))
+    let back = false
     say(what, false, { label: 'Undo', go: () => {
+      back = true
       // Back where they were, along with anything added since.
       this.jobs = [...was.filter((j) => gone.includes(j) || this.jobs.includes(j)), ...this.jobs.filter((j) => !was.includes(j))]
-    } }, 6000)
+    },
+    // The message goes just before its button does its work, so this waits to see which it was.
+    after: () => setTimeout(() => { if (!back) this.#forget(gone) }) }, 6000)
   }
   dismiss(job: Job) { if (job.state === 'ready') this.#take([job], 'Removed from the list.'); else this.remove(job) }
   clear(tool: Tool) {
@@ -130,9 +141,9 @@ class Queue {
     return busy.length ? busy.reduce((a, j) => a + (j.state === 'running' ? (j.progress ?? 0) : 0), 0) / busy.length : null
   }
 
-  start(job: Job, work: Work, dir: string | null) {
+  start(job: Job, work: Work & Keep, dir: string | null) {
     // Settings are read now, so changing them later doesn't affect jobs already lined up.
-    this.#plans.set(job.id, { work: $state.snapshot(work) as Work, dir })
+    this.#plans.set(job.id, { work: { photoInfo: settings.photoInfo, keepDates: settings.keepDates, ...($state.snapshot(work) as Work & Keep) }, dir })
     Object.assign(job, { state: 'waiting', progress: 0, text: 'Waiting', outputs: [], before: null, after: null, left: null })
     job.time(null)
     this.#pump()

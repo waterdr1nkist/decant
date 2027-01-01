@@ -32,12 +32,14 @@
     if (!s.video) { trouble = 'This file has no picture.'; return }
     src = s
     end = s.info.duration
-    s.tracks.forEach((a) => s.want(a.index, 'all'))
+    s.tracks.forEach((a) => s.see(a.index, 'all'))
   }, (e) => (trouble = String(e)))
 
   // The window only plays a file's first track. That's everything together, or the only one, until something is muted. Then each plays by itself.
   const mixed = $derived(!!src && src.tracks.length < src.info.tracks.length)
   const apart = $derived(!!src && src.tracks.length > 1 && (!mixed || off.length > 0))
+  // Each track is only copied out of the file once it's needed, which for most clips is never. What's muted is silent at once, and the rest joins in when it's ready.
+  $effect(() => { if (apart) src!.tracks.forEach((a) => src!.hear(a.index, 'all')) })
   const quiet = $derived(apart || (src?.tracks.length === 1 && off.length === 1))
   const call = (n: string, i: number) => n || (src!.tracks.length > 1 ? `Track ${i + 1}` : 'Sound')
   const mute = (track: number) => { off = off.includes(track) ? off.filter((n) => n !== track) : [...off, track] }

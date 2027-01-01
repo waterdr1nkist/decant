@@ -19,6 +19,7 @@ export class Source {
   split = $state.raw<Record<string, string>>({})
   words = $state<Word[] | null>(null)
   #asked = new Set<string>()
+  #heard = new Map<string, Promise<void>>()
   /** The audio tracks worth showing. A recording's mix only repeats the tracks after it. */
   tracks: { index: number; name: string }[]
 
@@ -33,15 +34,27 @@ export class Source {
   url = $state('')
 
   /** Gets a track ready to be seen and heard. Asking again costs nothing. */
-  want(track: number, keep: Keep) {
+  want(track: number, keep: Keep) { this.see(track, keep); void this.hear(track, keep) }
+  /** Only how loud it is. */
+  see(track: number, keep: Keep) {
     const key = `${track} ${keep}`
     const file = keep === 'all' ? this.path : this.split[key]
     if (!file || this.#asked.has(key)) return
     this.#asked.add(key)
     api.soundWave(file, keep === 'all' ? track : 0, this.info.duration).then((b) => (this.waves = { ...this.waves, [key]: new Uint8Array(b) }), () => {})
+  }
+  /** Only its sound. Done once it can be played, or can't be. */
+  hear(track: number, keep: Keep): Promise<void> {
+    const key = `${track} ${keep}`
+    const file = keep === 'all' ? this.path : this.split[key]
+    if (!file) return Promise.resolve()
+    const asked = this.#heard.get(key)
+    if (asked) return asked
     // The window can only play a file's first track, so others are copied out.
     const ready = keep !== 'all' ? Promise.resolve(file) : track === 0 && this.info.tracks.length === 1 ? api.allowPreview(this.path).then(() => this.path) : this.#take(track)
-    ready.then((f) => (this.urls = { ...this.urls, [key]: convertFileSrc(f) }), () => {})
+    const heard = ready.then((f) => { this.urls = { ...this.urls, [key]: convertFileSrc(f) } }, () => {})
+    this.#heard.set(key, heard)
+    return heard
   }
   #take(track: number) { return api.soundTrack(`side${next++}`, this.path, track) }
   /** The window couldn't play it as it is, so it gets a copy it can. */

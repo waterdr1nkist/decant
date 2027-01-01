@@ -22,6 +22,11 @@ pub struct Info {
     /// Whether each of them has only one channel.
     #[serde(skip)]
     pub mono: Vec<bool>,
+    /// What each of them is written in, and whether it has more than two channels.
+    #[serde(skip)]
+    pub audio_codecs: Vec<String>,
+    #[serde(skip)]
+    pub wide: Vec<bool>,
     pub audio_kbps: u32,
     /// Brighter and more colourful than ordinary video, as most new phones record it.
     pub hdr: bool,
@@ -32,6 +37,17 @@ pub struct Info {
     pub surround: bool,
     /// Album art.
     pub cover: bool,
+}
+
+impl Info {
+    /// The audio tracks ffmpeg can read. Some phones add one of their own kind that nothing else understands.
+    fn heard(&self) -> Vec<usize> { (0..self.audio_codecs.len()).filter(|i| !["none", "unknown", ""].contains(&self.audio_codecs[*i].as_str())).collect() }
+    /// The ones that go into a smaller copy. Decant's own recordings start with a mix of all the others, so that's enough.
+    /// Anywhere else, each may hold something the first one doesn't: a microphone, or another language.
+    pub fn needed(&self) -> Vec<usize> {
+        let all = self.heard();
+        if all.len() > 1 && self.tracks.first().is_some_and(|t| t == "Mix") { vec![0] } else { all }
+    }
 }
 
 fn capture(re: &str, text: &str) -> Option<String> {
@@ -51,7 +67,12 @@ pub fn probe(path: &Path) -> Res<Info> {
     for line in text.lines() {
         if line.contains("Stream #") {
             naming = line.contains("Audio:");
-            if naming { info.tracks.push(String::new()); info.mono.push(line.contains(" mono") || line.contains(" 1 channels")); }
+            if naming {
+                info.tracks.push(String::new());
+                info.mono.push(line.contains(" mono") || line.contains(" 1 channels"));
+                info.wide.push(["5.1", "6.1", "7.1", "5.0", "quad"].iter().any(|c| line.contains(c)));
+                info.audio_codecs.push(capture(r"Audio: (\w+)", line).unwrap_or_default());
+            }
         } else if let (true, Some(name), Some(last)) = (naming, capture(r"^\s+(?:handler_name|title)\s+: (.+)$", line), info.tracks.last_mut()) {
             // Most programs leave their own name here, or a word that means nothing.
             if last.is_empty() && !["SoundHandler", "Sound Media Handler", "SoundHandle"].contains(&name.trim()) && !name.contains("Handler") { *last = name.trim().into(); }
@@ -68,8 +89,8 @@ pub fn probe(path: &Path) -> Res<Info> {
             }
             info.fps = capture(r"([\d.]+) fps", line).and_then(|f| f.parse().ok()).unwrap_or(0.0);
         } else if line.contains("Audio:") && info.audio.is_empty() {
-            info.surround = ["5.1", "6.1", "7.1", "5.0", "quad"].iter().any(|c| line.contains(c));
-            info.audio = capture(r"Audio: (\w+)", line).unwrap_or_default();
+            info.surround = info.wide.last() == Some(&true);
+            info.audio = info.audio_codecs.last().cloned().unwrap_or_default();
             info.audio_kbps = capture(r"(\d+) kb/s", line).and_then(|f| f.parse().ok()).unwrap_or(0);
         } else if let Some(turn) = capture(r"rotation of (-?[\d.]+)", line).and_then(|t| t.parse::<f64>().ok()) {
             if (turn.abs().round() as i64) % 180 == 90 {
@@ -137,12 +158,9 @@ pub fn audio_args(target: &str) -> Option<&'static str> {
 /// Everything up to about half of white stays as it was, and only what's brighter is squeezed in.
 pub fn to_sdr(info: &Info) -> String {
     if !info.hdr { return String::new(); }
-    // Windows may have cleared it away since, with the other temporary files.
-    let turn = match table(info.pq).filter(|t| t.exists()) {
+    let turn = match table(info.pq) {
         // zscale rather than scale at both ends: scale is a little quicker, but shifts the colours.
-        // ffmpeg reads the path as part of a filter, where these mean something.
-        Some(t) => format!("zscale=m=gbr:r=pc,format=gbrp10le,lut3d=file='{}',setparams=range=pc:color_primaries=bt709:color_trc=bt709:colorspace=gbr,zscale=m=bt709:r=tv",
-            t.display().to_string().replace('\\', "/").replace(':', "\\:").replace('\'', "'\\\\\\''")),
+        Some(t) => format!("zscale=m=gbr:r=pc,format=gbrp10le,lut3d=file={},setparams=range=pc:color_primaries=bt709:color_trc=bt709:colorspace=gbr,zscale=m=bt709:r=tv", crate::edit::quoted(&t)),
         None => format!("{HDR},zscale=t=bt709:m=bt709:r=tv"),
     };
     format!(",{turn},sidedata=mode=delete,format=yuv420p")
@@ -150,36 +168,47 @@ pub fn to_sdr(info: &Info) -> String {
 const HDR: &str = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:param=0.5:peak=4.93:desat=0";
 
 /// The HDR sum worked out once for 33 steps of each colour, which ffmpeg can look up faster than it can do the sum for every pixel.
+/// It's made once and kept. If somebody clears it away, it's made again.
 fn table(pq: bool) -> Option<PathBuf> {
-    static MADE: [std::sync::OnceLock<Option<PathBuf>>; 2] = [const { std::sync::OnceLock::new() }; 2];
+    static MADE: Mutex<[Option<Option<PathBuf>>; 2]> = Mutex::new([None, None]);
+    let mut made = MADE.lock().unwrap_or_else(|p| p.into_inner());
+    let known = &mut made[usize::from(pq)];
+    if known.as_ref().is_none_or(|k| k.as_ref().is_some_and(|t| !t.exists())) { *known = Some(table_in(&HOME.get().cloned().unwrap_or_else(|| std::env::temp_dir().join("Decant")), pq)); }
+    known.clone().flatten()
+}
+static HOME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+pub fn set_home(dir: PathBuf) { let _ = HOME.set(dir); }
+
+pub fn table_in(dir: &Path, pq: bool) -> Option<PathBuf> {
     const N: usize = 33;
-    MADE[usize::from(pq)].get_or_init(|| {
-        let dir = std::env::temp_dir().join("Decant");
-        std::fs::create_dir_all(&dir).ok()?;
-        let work = tempfile::tempdir_in(&dir).ok()?;
-        let (from, to) = (work.path().join("in"), work.path().join("out.cube"));
-        let step = |i: usize| ((i * 65535 + (N - 1) / 2) / (N - 1)) as u16;
-        let every: Vec<u8> = (0..N * N * N).flat_map(|i| [step(i % N), step(i / N % N), step(i / N / N)]).flat_map(u16::to_le_bytes).collect();
-        std::fs::write(&from, &every).ok()?;
-        let curve = if pq { "smpte2084" } else { "arib-std-b67" };
-        let out = quiet(tool("ffmpeg.exe")).args(["-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", &format!("{}x{N}", N * N), "-i"]).arg(&from)
-            .args(["-vf", &format!("setparams=range=pc:color_primaries=bt2020:color_trc={curve}:colorspace=gbr,{HDR},zscale=t=bt709:r=pc,format=rgb48le"), "-f", "rawvideo", "-pix_fmt", "rgb48le", "-"]).output().ok()?.stdout;
-        if out.len() != every.len() { return None; }
-        let mut text = format!("LUT_3D_SIZE {N}\n");
-        for c in out.chunks_exact(6) {
-            let v = |i: usize| f32::from(u16::from_le_bytes([c[i], c[i + 1]])) / 65535.0;
-            text += &format!("{:.6} {:.6} {:.6}\n", v(0), v(2), v(4));
-        }
-        std::fs::write(&to, text).ok()?;
-        let keep = dir.join(format!("hdr-{curve}-1.cube"));
-        // Another Decant may be using it already, and then it's the same.
-        if std::fs::rename(&to, &keep).is_err() && !keep.exists() { return None; }
-        Some(keep)
-    }).clone()
+    let curve = if pq { "smpte2084" } else { "arib-std-b67" };
+    let keep = dir.join(format!("hdr-{curve}-1.cube"));
+    if keep.exists() { return Some(keep); }
+    std::fs::create_dir_all(dir).ok()?;
+    let work = tempfile::tempdir_in(dir).ok()?;
+    let (from, to) = (work.path().join("in"), work.path().join("out.cube"));
+    let step = |i: usize| ((i * 65535 + (N - 1) / 2) / (N - 1)) as u16;
+    let every: Vec<u8> = (0..N * N * N).flat_map(|i| [step(i % N), step(i / N % N), step(i / N / N)]).flat_map(u16::to_le_bytes).collect();
+    std::fs::write(&from, &every).ok()?;
+    let out = quiet(tool("ffmpeg.exe")).args(["-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", &format!("{}x{N}", N * N), "-i"]).arg(&from)
+        .args(["-vf", &format!("setparams=range=pc:color_primaries=bt2020:color_trc={curve}:colorspace=gbr,{HDR},zscale=t=bt709:r=pc,format=rgb48le"), "-f", "rawvideo", "-pix_fmt", "rgb48le", "-"]).output().ok()?.stdout;
+    if out.len() != every.len() { return None; }
+    let mut text = format!("LUT_3D_SIZE {N}\n");
+    for c in out.chunks_exact(6) {
+        let v = |i: usize| f32::from(u16::from_le_bytes([c[i], c[i + 1]])) / 65535.0;
+        text += &format!("{:.6} {:.6} {:.6}\n", v(0), v(2), v(4));
+    }
+    std::fs::write(&to, text).ok()?;
+    // Another Decant may be using it already, and then it's the same.
+    if std::fs::rename(&to, &keep).is_err() && !keep.exists() { return None; }
+    Some(keep)
 }
 
 /// Most codecs need even dimensions.
 pub const EVEN: &str = "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+
+/// Asks ffmpeg for these audio tracks.
+fn tracks(which: &[usize]) -> String { which.iter().map(|i| format!("-map 0:a:{i}")).collect::<Vec<_>>().join(" ") }
 
 pub fn convert(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     let info = probe(src)?;
@@ -203,14 +232,15 @@ pub fn convert(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf
         ffmpeg(input.s("-an -filter_complex").one(graph).s("-loop 0").one(&out), info.duration, ctx, "Creating GIF", 0.0, 1.0)?;
         return Ok(out);
     }
-    let input = input.s("-map 0:v:0 -map 0:a?");
+    let heard = info.heard();
+    let input = input.s("-map 0:v:0").s(&tracks(&heard));
     let mp4ish = target == "mp4" || target == "mov";
     let faststart = if mp4ish { "-movflags +faststart" } else { "" };
     if (mp4ish || target == "mkv") && ext(src) != "gif" {
         // If the streams already fit the new container, moving them over is instant and lossless.
         let fits = target == "mkv"
             || (["h264", "hevc", "av1"].contains(&info.video.as_str())
-                && ["", "aac", "mp3", "ac3", "eac3", "alac"].contains(&info.audio.as_str()));
+                && heard.iter().all(|i| ["aac", "mp3", "ac3", "eac3", "alac"].contains(&info.audio_codecs[*i].as_str())));
         if fits {
             let tag = if info.video == "hevc" && mp4ish { "-tag:v hvc1" } else { "" };
             match ffmpeg(input.clone().s("-c copy").s(tag).s(faststart).one(&out), info.duration, ctx, "Remuxing, no quality loss", 0.0, 1.0) {
@@ -309,22 +339,22 @@ pub fn card(hevc: bool) -> Option<Card> {
     }))
 }
 
-/// (video, audio) kbit/s that land just under `mb`.
+/// (video, audio) kbit/s that land just under `mb`. The second is for each audio track.
 pub fn plan_bitrate(info: &Info, mb: f64) -> Res<(u32, u32)> {
     if info.duration <= 0.0 {
         return Err("Can't read this video's duration, so Target size won't work. Use Quality instead.".into());
     }
     let total = mb * 1_048_576.0 * 8.0 * 0.97 / info.duration / 1000.0;
-    let mut audio = 0.0;
+    let (mut audio, many) = (0.0, info.needed().len().max(1) as f64);
     if !info.audio.is_empty() {
         let source = if info.audio_kbps > 0 { info.audio_kbps as f64 } else { 128.0 };
-        audio = (total * 0.12).min(128.0).min(source).max(32.0);
+        audio = (total * if many > 1.0 { 0.2 / many } else { 0.12 }).min(128.0).min(source).max(32.0);
     }
-    if total - audio < 60.0 {
-        let floor = (60.0 + audio) * 1000.0 * info.duration / 8.0 / 0.97 / 1_048_576.0;
+    if total - audio * many < 60.0 {
+        let floor = (60.0 + audio * many) * 1000.0 * info.duration / 8.0 / 0.97 / 1_048_576.0;
         return Err(format!("{mb} MB is too small for a video this long. Try at least {} MB.", floor.ceil().max(1.0)));
     }
-    Ok(((total - audio) as u32, audio as u32))
+    Ok(((total - audio * many) as u32, audio as u32))
 }
 
 /// Tries the graphics card first. If it gives up halfway (an old driver, or a game that needs it), the processor does it all again.
@@ -347,7 +377,8 @@ fn compress_on(gpu: Option<Card>, src: &Path, opt: &Compress, st: &Staging, ctx:
         return Ok(kept(format!("Already under {} MB, so nothing was changed", opt.target_mb.unwrap())));
     }
     let encoder = gpu.map_or_else(|| if opt.hevc { "libx265" } else { "libx264" }.into(), |c| c.encoder(opt.hevc));
-    let stereo = if info.surround { " -ac 2" } else { "" };
+    let needed = info.needed();
+    let stereo: String = needed.iter().enumerate().filter(|(_, i)| info.wide[**i]).map(|(at, _)| format!(" -ac:a:{at} 2")).collect();
     let out = st.path(format!("{} (smaller).mp4", stem(src)));
 
     let short = info.width.min(info.height);
@@ -356,14 +387,16 @@ fn compress_on(gpu: Option<Card>, src: &Path, opt: &Compress, st: &Staging, ctx:
         Some(h) if short > h => format!("scale={h}:-2:flags=lanczos"),
         _ => EVEN.into(),
     };
-    let base = Args::default().input(src).s("-map 0:v:0 -map 0:a:0? -vf").one(scale + &to_sdr(&info))
+    let base = Args::default().input(src).s("-map 0:v:0").s(&tracks(&needed)).s("-vf").one(scale + &to_sdr(&info))
         .s("-pix_fmt").s(gpu.map_or("yuv420p", Card::pixels)).s("-c:v").s(&encoder);
-    let finish = |a: Args| a.s(if opt.hevc { "-tag:v hvc1" } else { "" }).s("-movflags +faststart").one(&out);
+    // MP4 has another place for what a track is called than MKV, so the names are written again.
+    let names = |a: Args| needed.iter().enumerate().filter(|(_, i)| needed.len() > 1 && !info.tracks[**i].is_empty()).fold(a, |a, (at, i)| a.s(&format!("-metadata:s:a:{at}")).one(format!("handler_name={}", info.tracks[*i])));
+    let finish = |a: Args| names(a).s(if opt.hevc { "-tag:v hvc1" } else { "" }).s("-movflags +faststart").one(&out);
     let size = || std::fs::metadata(&out).map(|m| m.len()).map_err(|e| e.to_string());
 
     if let Some(limit) = limit {
         let (mut video, audio) = plan_bitrate(&info, opt.target_mb.unwrap())?;
-        let sound = if audio > 0 { format!("-c:a aac -b:a {audio}k{stereo}") } else { "-an".into() };
+        let sound = if audio > 0 && !needed.is_empty() { format!("-c:a aac -b:a {audio}k{stereo}") } else { "-an".into() };
         let mut tries = 0;
         loop {
             if let Some(c) = gpu {
@@ -401,7 +434,7 @@ fn compress_on(gpu: Option<Card>, src: &Path, opt: &Compress, st: &Staging, ctx:
         } else {
             format!("-preset medium -crf {crf}")
         };
-        let sound = if info.audio.is_empty() { String::new() } else { format!("-c:a aac -b:a 128k{stereo}") };
+        let sound = if needed.is_empty() { String::new() } else { format!("-c:a aac -b:a 128k{stereo}") };
         let label = if gpu.is_some() { "Compressing (GPU)" } else { "Compressing" };
         ffmpeg(finish(base.s(&rate).s(&sound)), info.duration, ctx, label, 0.0, 1.0)?;
     }

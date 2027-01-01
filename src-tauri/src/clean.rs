@@ -160,10 +160,22 @@ impl Found {
             }
         }
         let mut own = String::new();
-        if zip.by_name("docProps/custom.xml").is_ok_and(|mut f| f.read_to_string(&mut own).is_err() || own.contains("<property")) { self.add("Custom properties", "Extra fields saved in the document"); }
+        // However short, and whatever its author called things.
+        let empty = regex::Regex::new(r"^\u{feff}?\s*(<\?xml[^>]*\?>)?\s*<(\w+:)?Properties\b[^>]*(/>|>\s*</(\w+:)?Properties>)\s*$").unwrap();
+        if zip.by_name("docProps/custom.xml").is_ok_and(|mut f| f.read_to_string(&mut own).is_err() || !empty.is_match(&own)) { self.add("Custom properties", "Extra fields saved in the document"); }
+        if !pictures(&mut zip).is_empty() { self.add("Hidden preview", "A picture of the first page"); }
         Ok(())
     }
 }
+
+/// The parts of an Office file that are a small picture of its first page. It can be older than the page itself.
+fn pictures(zip: &mut zip::ZipArchive<std::fs::File>) -> Vec<String> {
+    let mut rels = String::new();
+    let _ = zip.by_name("_rels/.rels").map(|mut f| f.read_to_string(&mut rels));
+    let named: Vec<String> = regex::Regex::new(PICTURE).unwrap().find_iter(&rels).filter_map(|m| Some(regex::Regex::new(r#"Target\s*=\s*["']/?([^"']+)"#).unwrap().captures(m.as_str())?[1].to_lowercase())).collect();
+    zip.file_names().flatten().map(Into::into).filter(|n: &String| n.to_lowercase().starts_with("docprops/thumbnail.") || named.contains(&n.to_lowercase())).collect()
+}
+const PICTURE: &str = r#"<(\w+:)?Relationship\s[^>]*metadata/thumbnail["'][^>]*?(/>|>\s*</(\w+:)?Relationship>)"#;
 
 /// Squeezed text in a PNG, or as much of it as can be read.
 fn unpacked(b: &[u8]) -> Vec<u8> {
@@ -345,14 +357,25 @@ fn office(src: &Path, out: &Path) -> Res {
     let bad = |_| "This file is damaged or password-protected.".to_string();
     let mut from = zip::ZipArchive::new(std::fs::File::open(src).map_err(|e| e.to_string())?).map_err(bad)?;
     let mut to = zip::ZipWriter::new(std::fs::File::create(out).map_err(|e| e.to_string())?);
+    let small = pictures(&mut from);
     for n in 0..from.len() {
         let f = from.by_index_raw(n).map_err(bad)?;
         let head = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
         let name = f.name().map_err(bad)?.to_string();
+        if small.contains(&name) { continue; }
         let plain = match name.as_str() {
             "docProps/core.xml" => format!(r#"{head}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"/>"#),
             "docProps/app.xml" => format!(r#"{head}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"/>"#),
             "docProps/custom.xml" => format!(r#"{head}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"/>"#),
+            // Nothing may point to a picture that isn't there.
+            "_rels/.rels" if !small.is_empty() => {
+                drop(f);
+                let mut rels = String::new();
+                from.by_index(n).map_err(bad)?.read_to_string(&mut rels).map_err(|e| e.to_string())?;
+                to.start_file(name, zip::write::SimpleFileOptions::default()).map_err(|e| e.to_string())?;
+                to.write_all(regex::Regex::new(PICTURE).unwrap().replace_all(&rels, "").as_bytes()).map_err(|e| e.to_string())?;
+                continue
+            }
             _ => { to.raw_copy_file(f).map_err(|e| e.to_string())?; continue }
         };
         drop(f);
@@ -377,7 +400,7 @@ pub fn make(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Option<(PathBuf, String)
         ("png", _) => put(&out, png(&read(src)?, |_, _| {})?)?,
         ("webp", _) => put(&out, webp(&read(src)?, |_, _| {})?)?,
         (e, _) if OFFICE.contains(&e) => office(src, &out)?,
-        (_, Some(Kind::Pdf)) => put(&out, pdf::without_details(src)?)?,
+        (_, Some(Kind::Pdf)) => put(&out, pdf::without_details(src, ctx)?)?,
         (_, Some(Kind::Image)) => {
             let p = images::load(src, st, ctx)?;
             // A JPG can't be see-through.

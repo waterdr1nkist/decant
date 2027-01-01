@@ -151,9 +151,9 @@ pub struct Download {
     pub audio: Option<String>,
     pub max_height: Option<u32>,
     pub subtitles: bool,
-    /// Only this part: from and to, in seconds.
+    /// Only this part: from and to, in seconds. Without a `to`, it goes on to the end.
     #[serde(default)]
-    pub part: Option<(f64, f64)>,
+    pub part: Option<(f64, Option<f64>)>,
 }
 
 /// When a site has changed, a newer downloader usually knows about it. So that's fetched and tried once before giving up.
@@ -205,16 +205,18 @@ fn fetch(opt: &Download, known: Option<&Path>, st: &Staging, ctx: &Ctx) -> Res<V
             let res = opt.max_height.map_or("res".into(), |h| format!("res:{h}"));
             cmd.args(["-f", "bv*+ba/b", "--merge-output-format", "mp4", "-S"]).arg(format!("{res},fps,vcodec:h264,acodec:aac"));
             if opt.subtitles {
-                // In the language Decant is in, and English, which far more videos have.
-                cmd.args(["--write-subs", "--embed-subs", "--sub-langs", &format!("{}.*,en.*,-live_chat", crate::words::code())]);
+                let info = known.and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok());
+                let langs = spoken(info.as_ref(), &crate::words::code());
+                // Where a video has both kinds in one language, yt-dlp takes the ones a person wrote.
+                if !langs.is_empty() { cmd.args(["--write-subs", "--write-auto-subs", "--embed-subs", "--sub-langs", &langs.join(",")]); }
             }
             false
         }
     };
     if let Some((from, to)) = opt.part {
-        if !(from >= 0.0 && to > from) { return Err("The end must be after the start.".into()); }
+        if !(from >= 0.0 && to.is_none_or(|to| to > from)) { return Err("The end must be after the start.".into()); }
         // Cutting exactly at these times, not at the nearest easy spot.
-        cmd.args(["--download-sections", &format!("*{from}-{to}"), "--force-keyframes-at-cuts"]);
+        cmd.args(["--download-sections", &format!("*{from}-{}", to.map_or("inf".into(), |t| t.to_string())), "--force-keyframes-at-cuts"]);
         // ffmpeg does the fetching here and doesn't report how far it is.
         ctx.progress(None, "Downloading the selected part");
     }
@@ -244,6 +246,38 @@ fn fetch(opt: &Download, known: Option<&Path>, st: &Staging, ctx: &Ctx) -> Res<V
         return Err("Nothing was downloaded from this link.".into());
     }
     files.iter().map(|f| st.commit(Path::new(f))).collect()
+}
+
+/// Which subtitles to take: in the language Decant is in, and in English, which far more videos have. Those somebody wrote come
+/// first, and only without any in that language, the ones the site made by listening.
+/// `info` is what the site said about the video. Without it, yt-dlp picks by the shape of the name.
+fn spoken(info: Option<&Value>, ours: &str) -> Vec<String> {
+    let mut langs = vec![ours];
+    if ours != "en" { langs.push("en"); }
+    // "en", "en-US" or "zh-Hans-CN", but not "en-orig" or "en-de", which are made ones again under another name.
+    let Some(info) = info else { return langs.iter().map(|l| format!("{l}(-[A-Z][A-Za-z]+)*")).collect() };
+    let mut out: Vec<String> = vec![];
+    for l in langs {
+        let of = |k: &str| k == l || k.strip_prefix(l).is_some_and(|r| r.starts_with('-'));
+        let written: Vec<String> = info["subtitles"].as_object().into_iter().flatten().map(|(k, _)| k.clone()).filter(|k| of(k)).collect();
+        if !written.is_empty() { out.extend(written); continue; }
+        // The first is what was heard, and the other may have been put through a translator.
+        out.extend([format!("{l}-orig"), l.to_string()].into_iter().find(|k| info["automatic_captions"].get(k).is_some()));
+    }
+    out
+}
+#[test]
+fn written_subtitles_come_before_made_ones() {
+    let v = |s: &str| serde_json::from_str::<Value>(s).unwrap();
+    let both = v(r#"{"subtitles":{"en-GB":[],"fr":[],"live_chat":[]},"automatic_captions":{"en":[],"en-orig":[],"de":[],"de-en-GB":[]}}"#);
+    assert_eq!(spoken(Some(&both), "de"), ["de", "en-GB"]);
+    assert_eq!(spoken(Some(&both), "en"), ["en-GB"]);
+    assert_eq!(spoken(Some(&both), "fr"), ["fr", "en-GB"]);
+    assert_eq!(spoken(Some(&v(r#"{"automatic_captions":{"en":[],"en-orig":[]}}"#)), "ja"), ["en-orig"]);
+    assert!(spoken(Some(&v("{}")), "de").is_empty());
+    // Asked for once, not twice.
+    assert_eq!(spoken(None, "en").len(), 1);
+    assert_eq!(spoken(None, "de").len(), 2);
 }
 
 pub fn version() -> Res<String> {

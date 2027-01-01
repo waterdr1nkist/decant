@@ -99,7 +99,7 @@ const defaults = {
   ],
   photo: { longest: 0, marked: false, mark: { text: '', place: 'br', size: 5, strength: 70 }, back: 'keep' as 'keep' | 'clear' | 'colour' | 'blur', colour: '#ffffff', target: 'same' },
   sound: { fadeIn: 0, fadeOut: 0, even: false, target: 'mp3' },
-  rename: { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0 } as Rule,
+  rename: { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0, lowerExt: false } as Rule,
   record: {
     source: { kind: 'screen', id: '' }, area: null, fps: 60, maxHeight: 0, quality: 1, hevc: false, cursor: true, sound: true, gameOnly: false,
     mic: false, micDevice: '', micVolume: 100, separate: true,

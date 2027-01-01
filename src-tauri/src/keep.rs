@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 const NOTHING: u8 = 0;
 const NO_PLACE: u8 = 1;
 const ALL: u8 = 2;
+// For jobs that don't say themselves: ones from History, made before they did.
 static NOTES: AtomicU8 = AtomicU8::new(NO_PLACE);
 static DATES: AtomicBool = AtomicBool::new(false);
 
@@ -23,9 +24,17 @@ pub fn prefer(notes: &str, dates: bool) {
     DATES.store(dates, Ordering::Relaxed);
 }
 
+/// What one job takes over. It's settled when the job is lined up, so changing the setting afterwards doesn't change it.
+#[derive(serde::Deserialize, Clone, Copy, Default, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Keep { pub photo_info: Option<Info>, pub keep_dates: Option<bool> }
+#[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Info { All, NoPlace, None }
+
 /// The notes of a photo, ready to go into a new one.
-pub fn notes(src: &Path) -> Option<Vec<u8>> {
-    let want = NOTES.load(Ordering::Relaxed);
+pub fn notes(src: &Path, keep: Keep) -> Option<Vec<u8>> {
+    let want = match keep.photo_info { Some(Info::All) => ALL, Some(Info::NoPlace) => NO_PLACE, Some(Info::None) => NOTHING, None => NOTES.load(Ordering::Relaxed) };
     if want == NOTHING { return None }
     rewrite(&clean::notes(src)?, want == ALL)
 }
@@ -139,8 +148,8 @@ pub fn into_webp(all: &[u8], w: u32, h: u32, icc: Option<&[u8]>, exif: Option<&[
 }
 
 /// Gives the new files the dates of the old one, if that's switched on. Not worth failing a finished job over.
-pub fn dates(src: &Path, made: &[PathBuf]) {
-    if DATES.load(Ordering::Relaxed) { let _ = copy_dates(src, made); }
+pub fn dates(src: &Path, made: &[PathBuf], keep: Keep) {
+    if keep.keep_dates.unwrap_or_else(|| DATES.load(Ordering::Relaxed)) { let _ = copy_dates(src, made); }
 }
 pub fn copy_dates(src: &Path, made: &[PathBuf]) -> Res {
     let m = std::fs::metadata(src).map_err(|e| e.to_string())?;

@@ -15,6 +15,7 @@
   import { leftAt } from '../pdf/left'
   import { Editor, type Mode } from '../pdf/editor.svelte'
   import Sheet from '../pdf/Sheet.svelte'
+  import { pagesIn } from '../pdf/pages'
   import { letter } from '../lib/keynames'
 
   const ed = new Editor()
@@ -45,7 +46,7 @@
   }
   /** False if the person decided to stay with unsaved work. */
   async function mayLeave() {
-    if (ed.busy) await ed.idle()
+    await ed.idle() // and whatever was being drawn is in
     if (!doc?.dirty && !ed.redactions.length) return true
     const a = await askLeave!.ask()
     if (a === 'ok') return await save()
@@ -82,7 +83,7 @@
     ed.current = 0
   }
   function saveNow() {
-    if (doc!.dirty || ed.typing || ed.busy || ed.redactions.length) save()
+    if (doc!.dirty || ed.typing || ed.busy || ed.drawn || ed.redactions.length) save()
     else say('No changes to save.')
   }
   let askSigned = $state<Ask>()
@@ -156,32 +157,56 @@
   }
 
   // --- printing
-  let printing = $state(0)
+  /** Which of how many pages is being got ready, and whether that should stop. */
+  let printing = $state<{ n: number; of: number; stop: boolean } | null>(null)
+  let askPrint = $state<Ask>()
+  let which = $state<'all' | 'current' | 'picked' | 'some'>('all')
+  let range = $state(''), unclear = $state(false)
+  /** Hundreds of pages are a lot of pictures, so only the ones needed are made. */
+  async function choosePages(): Promise<number[]> {
+    const count = doc!.pages.length, every = doc!.pages.map((_, i) => i)
+    if (count === 1) return every
+    which = ed.picked.length > 1 ? 'picked' : which === 'picked' ? 'all' : which
+    unclear = false
+    for (;;) {
+      if ((await askPrint!.ask()) !== 'ok') return []
+      if (which === 'all') return every
+      if (which === 'current') return [ed.current]
+      if (which === 'picked') return target
+      const some = pagesIn(range, count)
+      if (some) return some
+      unclear = true
+    }
+  }
   async function print() {
     if (printing || !doc) return
-    printing = 1
     await ed.idle()
-    const pages = doc.pages, sheet = document.createElement('div'), sizes = document.createElement('style')
+    const wanted = await choosePages()
+    if (!wanted.length || !doc) return
+    printing = { n: 1, of: wanted.length, stop: false }
+    const pages = wanted.map((i) => doc!.pages[i]), sheet = document.createElement('div'), sizes = document.createElement('style')
     sheet.className = 'printed'
     const all = new Map(pages.map((p) => [`p${Math.round(p.w)}x${Math.round(p.h)}`, p]))
     sizes.textContent = [...all].map(([n, p]) => `@page ${n} { size: ${p.w}pt ${p.h}pt; margin: 0 }`).join('\n')
     const urls: string[] = []
     try {
       for (const [i, p] of pages.entries()) {
-        printing = i + 1
+        if (printing.stop) return
+        printing.n = i + 1
         const img = new Image()
         // Sharp enough for paper, and lighter when there are hundreds of pages.
-        urls.push(img.src = URL.createObjectURL(new Blob([await api.pdf.render(i, Math.round((Math.min(p.w, 1700) / 72) * (pages.length > 60 ? 150 : 220)))], { type: 'image/png' })))
+        urls.push(img.src = URL.createObjectURL(new Blob([await api.pdf.render(wanted[i], Math.round((Math.min(p.w, 1700) / 72) * (pages.length > 60 ? 150 : 220)))], { type: 'image/png' })))
         img.style.cssText = `page: p${Math.round(p.w)}x${Math.round(p.h)}; width: ${p.w}pt; height: ${p.h - 0.5}pt`
         await img.decode()
         sheet.append(img)
       }
+      if (printing.stop) return
       document.head.append(sizes)
       document.body.append(sheet)
       window.print()
     } catch (e) { say(`Couldn’t print. ${e}`, true) } finally {
       sizes.remove(); sheet.remove(); urls.forEach(URL.revokeObjectURL)
-      printing = 0
+      printing = null
     }
   }
   async function close() { if (await mayLeave()) { await api.pdf.close(); ed.show(null) } }
@@ -195,7 +220,7 @@
     else if (pdfs.length) several(pdfs)
     else say('Only PDFs open here. Use Convert to make a PDF from other files.', true)
   })
-  $effect(() => { app.unsaved = !!doc && (doc.dirty || ed.redactions.length > 0) })
+  $effect(() => { app.unsaved = !!doc && (doc.dirty || ed.drawn || ed.redactions.length > 0) })
 
   // --- passwords and scans
   let askLock = $state<Ask>()
@@ -215,16 +240,20 @@
     }
   }
   let reading = $state<[number, number] | null>(null)
+  let stopping = $state(false)
   async function readScans() {
+    if (reading) return
     reading = [0, doc!.pages.length]
-    const ok = await ed.readScans()
+    stopping = false
+    const ok = await ed.readScans('scans')
     reading = null
-    if (ok) say('Text recognised. You can now search it. Save to keep it.')
+    if (ok) { ed.setMode('select'); say('Text recognised. You can now select, copy and search it. Save to keep it.') }
   }
 
   onMount(() => {
     listen<[number, number]>('reading', (e) => { if (reading) reading = e.payload })
     beforeClosing(async () => {
+      await ed.idle()
       if (!doc?.dirty && !ed.redactions.length) return true
       app.view = 'pdf'
       await tick()
@@ -250,7 +279,7 @@
       ed.setMode('select')
       const item = (await ed.items(page)).findLast((i) => i.type === 'image')
       if (item) ed.selection = { page, item: item as never }
-      say('Drag to move. Drag the corner to resize.')
+      say('Drag to move. Drag a corner to resize.')
     }
   }
   const probeRatio = (path: string) => api.pictureSize(path).then(([w, h]) => w / h || 1, () => 1)
@@ -304,16 +333,19 @@
   }
   /** Returns how many pages that added. */
   async function append(path: string, at: number) {
+    await ed.idle()
     const before = doc!.pages.length
     const added = await withPassword(async (password) => { const d = await api.pdf.edit({ op: 'addPdf', at, path, password } as Edit); ed.show(d); return d })
     return added ? added.pages.length - before : 0
   }
   async function extract() {
+    await ed.idle()
     const pages = target
     const path = await saveAs({ defaultPath: doc!.path.replace(/(\.pdf)?$/i, pages.length === 1 ? ` (page ${pages[0] + 1}).pdf` : ' (pages).pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (path) api.pdf.extract(pages, path).then(() => say(pages.length === 1 ? 'Saved the page to a new PDF' : `Saved ${pages.length} pages to a new PDF`), (e) => say(String(e), true))
   }
   async function split() {
+    await ed.idle()
     const dir = await open({ directory: true, title: t('Choose a folder for the pages') })
     if (dir) api.pdf.split(dir).then((f) => { say(`Saved ${f.length} PDFs`); api.reveal(f[0]) }, (e) => say(String(e), true))
   }
@@ -322,7 +354,7 @@
   const remove = () => all ? close() : ed.edit({ op: 'deletePages', pages: target }).then((ok) => { if (ok) ed.picked = [] })
   async function redact() {
     const by = Map.groupBy($state.snapshot(ed.redactions), (r) => r.page)
-    for (const [page, rs] of by) if (!(await ed.edit({ op: 'redact', page, areas: rs.map((r) => r.area) }))) return false
+    if (!(await ed.edit({ op: 'redactMany', pages: [...by].map(([page, rs]) => ({ page, areas: rs.map((r) => r.area) })) }))) return false
     ed.redactions = []
     ed.setMode('select')
     return true
@@ -385,9 +417,17 @@
     if (at) ed.current = Number(at.dataset.page)
   }
   function thumb(node: HTMLElement, i: number) {
-    const o = new IntersectionObserver(([e]) => { if (e.isIntersecting && ed.doc?.pages[i]) ed.pictures.get(ed.doc.pages[i].key, i, 200).then((u) => { (node.firstElementChild as HTMLImageElement).src = u }, () => {}) }, { root: strip, rootMargin: '400px' })
+    const img = node.firstElementChild as HTMLImageElement
+    let held: ReturnType<typeof ed.picture> | undefined
+    const o = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) { held?.done(); held = undefined; img.removeAttribute('src'); return }
+      const p = ed.doc?.pages[i]
+      if (held || !p) return
+      const mine = (held = ed.picture(p.key, i, 200))
+      mine.made.then((u) => { if (held === mine) img.src = u }, () => { if (held === mine) held = undefined })
+    }, { root: strip, rootMargin: '400px' })
     o.observe(node)
-    return () => o.disconnect()
+    return () => { o.disconnect(); held?.done(); held = undefined }
   }
 
   const zoomBy = (k: number) => (ed.zoom = Math.min(4, Math.max(0.25, Math.round(ed.zoom * k * 20) / 20)))
@@ -434,8 +474,8 @@
   <div class="editor arrive">
     <div class="bar top" data-tauri-drag-region="deep">
       <h2 class="clip" title={doc.path}>{doc.name}{#if doc.dirty}<span class="dot" title="Unsaved changes"></span>{/if}</h2>
-      <button class="btn bare icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!doc.canUndo} onclick={() => ed.undo()}><Undo2 size={18} /></button>
-      <button class="btn bare icon" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!doc.canRedo} onclick={() => ed.redo()}><Redo2 size={18} /></button>
+      <button class="btn bare icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!doc.canUndo && !ed.drawn} onclick={() => ed.undo()}><Undo2 size={18} /></button>
+      <button class="btn bare icon" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!doc.canRedo || ed.drawn} onclick={() => ed.redo()}><Redo2 size={18} /></button>
       <button class="btn bare icon" title={doc.locked ? 'Change or remove password' : 'Add password'} aria-label={doc.locked ? 'Change or remove password' : 'Add password'} onclick={lock}>{#if doc.locked}<Lock size={17} />{:else}<LockOpen size={17} />{/if}</button>
       <button class="btn bare icon" title="Find (Ctrl+F)" aria-label="Find" aria-pressed={finding} onclick={() => (finding ? endFind() : find())}><Search size={17} /></button>
       <button class="btn bare icon" title="Print (Ctrl+P)" aria-label="Print" disabled={!!printing} onclick={print}><Printer size={17} /></button>
@@ -461,8 +501,8 @@
         <button class="btn pour" disabled={!ed.redactions.length || ed.busy} onclick={redact}>{ed.redactions.length === 1 ? 'Redact 1 area' : ed.redactions.length ? `Redact ${ed.redactions.length} areas` : 'Redact'}</button>
       </div>
     {/if}
-    {#if reading}<div class="notice" role="status"><span class="num">Recognising text, page {Math.max(1, reading[0])} of {reading[1]}</span></div>{/if}
-    {#if printing}<div class="notice" role="status"><span class="num">Preparing page {printing} of {doc.pages.length} to print</span></div>{/if}
+    {#if reading}<div class="notice" role="status"><span class="num">Recognising text, page {Math.max(1, reading[0])} of {reading[1]}</span><button class="btn" disabled={stopping} onclick={() => { stopping = true; api.cancelJob('scans') }}>Cancel</button></div>{/if}
+    {#if printing}<div class="notice" role="status"><span class="num">Preparing page {printing.n} of {printing.of} to print</span><button class="btn" disabled={printing.stop} onclick={() => (printing!.stop = true)}>Cancel</button></div>{/if}
     <div class="work">
       <div class="side">
         <div class={['strip glide ring', { hop }]} bind:this={strip}>
@@ -509,7 +549,7 @@
           </div>
         </div>
         <div class="view" bind:this={view} bind:clientWidth={room} onscroll={scrolled}>
-          <div class="sheets">{#each doc.pages as _, i}<Sheet {ed} index={i} {width} />{/each}</div>
+          <div class="sheets">{#each doc.pages as p, i (p.id)}<Sheet {ed} index={i} {width} />{/each}</div>
         </div>
         {#if finding}
           <div class="find lg" role="search" {@attach lens}>
@@ -561,6 +601,18 @@
 <Ask bind:this={askPending} title="Redact before saving?" ok="Redact and save">
   <p>You've marked areas that aren't redacted yet. Saved like this, the PDF would still contain what's under them.</p>
   {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('plain')}>Save without redacting</button>{/snippet}
+</Ask>
+<Ask bind:this={askPrint} title="Print" ok="Print" easy>
+  <label class="opt"><span>Pages</span><select bind:value={which}>
+    <option value="all">All {doc?.pages.length} pages</option>
+    <option value="current">Current page ({ed.current + 1})</option>
+    {#if ed.picked.length > 1}<option value="picked">{ed.picked.length} selected pages</option>{/if}
+    <option value="some">Page range</option>
+  </select></label>
+  {#if which === 'some'}
+    <input class="input num" type="text" placeholder="1-5, 8" aria-label="Page range" aria-invalid={unclear} spellcheck="false" bind:value={range} oninput={() => (unclear = false)} />
+    {#if unclear}<p class="bad">Enter page numbers from 1 to {doc?.pages.length}, such as 1-5, 8.</p>{/if}
+  {/if}
 </Ask>
 <Ask bind:this={askMark} title="Add watermark" ok="Add to every page">
   <input class="input" aria-label="Watermark text" bind:value={mark.text} />

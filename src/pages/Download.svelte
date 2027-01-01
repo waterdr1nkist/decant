@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../lang/index.svelte'
-  import { ClipboardPaste, LoaderCircle, Scissors, Search } from '../look/icons'
+  import { ClipboardPaste, LoaderCircle, RefreshCw, Scissors, Search, X } from '../look/icons'
   import { api, clock, parseTime, type Entry } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
   import Scene from '../lib/Scene.svelte'
@@ -16,7 +16,8 @@
   const jobs = $derived(queue.of('download'))
   const ready = $derived(jobs.filter((j) => j.state === 'ready'))
   let links = $state('')
-  let looking = $state(0)
+  /** The links being looked up. */
+  let looking = $state<string[]>([])
   let problems = $state<string[]>([])
   let playlists = $state<string[]>([])
   let n = 0
@@ -28,17 +29,18 @@
     queue.add(new Job('download', e.title, { url: e.url, thumbnail: e.thumbnail, duration: e.duration, badge }))
   }
   async function find(url: string, whole = false) {
-    looking++
+    const id = `link${++n}`
+    looking.push(id)
     try {
-      const f = await api.lookUp(`link${++n}`, url, whole)
+      const f = await api.lookUp(id, url, whole)
       const tall = f.heights[0]
       f.entries.forEach((e) => add(e, f.playlist ? f.title : [f.channel, tall && t(`Up to ${tall >= 2160 ? '4K' : `${tall}p`}`)].filter(Boolean).join(' · ')))
       if (!f.entries.length) problems.push('That playlist is empty or private.')
       // A video opened from a playlist: offer the rest instead of guessing.
       if (!whole && !f.playlist && /[?&]list=(?!RD|WL|LL)/.test(url)) playlists.push(url)
     } catch (e) {
-      problems.push(String(e))
-    } finally { looking-- }
+      if (e !== 'cancelled') problems.push(String(e))
+    } finally { looking = looking.filter((x) => x !== id) }
   }
   function submit() {
     const urls = [...new Set(links.split(/\s+/).filter(Boolean))]
@@ -49,6 +51,7 @@
   }
   async function paste() {
     links = (await navigator.clipboard.readText().catch(() => '')).trim()
+    if (!links) return say('Nothing to paste. Copy a link first.')
     submit()
   }
   $effect(() => {
@@ -57,16 +60,26 @@
     app.link = ''
     submit()
   })
+  const kind = $derived(o.type === 'video' ? 'mp4' : o.type)
   const run = (job: Job) => {
-    let part: [number, number] | null = null
+    let part: [number, number | null] | null = null
     if (job.part) {
-      const from = parseTime(job.part.from), to = parseTime(job.part.to)
+      // Nothing in the second box means to the end.
+      const from = parseTime(job.part.from), to = job.part.to.trim() ? parseTime(job.part.to) : Infinity
       if (from === null || to === null || to <= from) return say('Enter times like 1:30. The end must be after the start.', true)
-      part = [from, to]
+      if (from || to < Infinity) part = [from, to < Infinity ? to : null]
     }
+    // Remembered, so the jar still says what's in it after the choice above changes.
+    job.target = kind
     queue.start(job, { kind: 'download', options: {
       url: job.detail.url!, audio: o.type === 'video' ? null : o.type, maxHeight: o.height || null, subtitles: o.subtitles, part,
     } }, settings.downloadDir ?? app.about?.downloads ?? null)
+  }
+  // Sites change, and a newer downloader is often all it takes.
+  let updating = $state(false)
+  async function renew(job: Job) {
+    updating = true
+    try { await api.updateDownloader(); run(job) } catch (e) { say(String(e), true) } finally { updating = false }
   }
 </script>
 
@@ -88,27 +101,28 @@
       <label class="subs"><input class="switch" type="checkbox" role="switch" bind:checked={o.subtitles} />Subtitles</label>
     {/if}
   </div>
-  {#each problems as p}<p class="problem" role="alert">{t(p)}</p>{/each}
+  {#each problems as p, i}<div class="problem" role="alert"><p>{t(p)}</p><button class="btn bare icon" title="Dismiss" aria-label="Dismiss" onclick={() => (problems = problems.filter((_, x) => x !== i))}><X size={17} /></button></div>{/each}
   {#each playlists as url}
     <p class="offer">This video is in a playlist.
       <button class="btn" onclick={() => { playlists = playlists.filter((x) => x !== url); find(url, true) }}>Add whole playlist</button>
       <button class="btn bare" onclick={() => (playlists = playlists.filter((x) => x !== url))}>Only this video</button></p>
   {/each}
-  {#if looking}<p class="soft looking" role="status"><LoaderCircle size={17} />Getting video info</p>{/if}
+  {#if looking.length}<div class="soft looking"><LoaderCircle size={17} /><span role="status">Getting video info</span><button class="btn bare" onclick={() => looking.forEach(api.cancelJob)}>Cancel</button></div>{/if}
   {#if jobs.length}
     <Rows {jobs}>
       {#snippet row(job)}
-        <Row {job} label={o.type === 'video' ? 'mp4' : o.type} retry={() => run(job)}>
+        <Row {job} label={job.state === 'ready' ? kind : job.target || kind} retry={() => run(job)}>
           {#if job.part}
-            <input class="input num time" aria-label="Start of {job.name}" bind:value={job.part.from} /><span class="soft">–</span><input class="input num time" aria-label="End of {job.name}" bind:value={job.part.to} />
+            <input class="input num time" aria-label="Start of {job.name}" bind:value={job.part.from} /><span class="soft">–</span><input class="input num time" aria-label="End of {job.name}" placeholder="End" bind:value={job.part.to} />
             <button class="btn bare" onclick={() => (job.part = null)}>Full video</button>
           {:else}
-            <button class="btn bare" onclick={() => (job.part = { from: '0:00', to: clock(job.detail.duration ?? 60) })}><Scissors size={15} />Trim</button>
+            <button class="btn bare" onclick={() => (job.part = { from: '0:00', to: clock(job.detail.duration ?? null) })}><Scissors size={15} />Trim</button>
           {/if}
+          {#if job.state === 'failed'}<button class="btn" disabled={updating} onclick={() => renew(job)}><RefreshCw size={15} />{updating ? 'Updating the downloader' : 'Update downloader & retry'}</button>{/if}
         </Row>
       {/snippet}
     </Rows>
-  {:else if !looking}
+  {:else if !looking.length}
     <div class="empty">
       <Scene set="download" />
       <h2>Paste a video link to start</h2>
@@ -127,7 +141,8 @@
   .opts { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8em 1.1em; padding: 0.3em 0 0.5em; }
   .subs { display: flex; align-items: center; gap: 0.6em; }
   .time { width: 5.2em; }
-  .problem { padding: 0.7em 1em; border-radius: var(--round); background: var(--bad-bg); color: var(--bad); user-select: text; }
+  .problem { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; padding: 0.35em 0.5em 0.35em 1em; border-radius: var(--round); background: var(--bad-bg); color: var(--bad); }
+  .problem p { padding: 0.35em 0; user-select: text; } .problem .btn { flex: none; color: inherit; }
   .offer { display: flex; align-items: center; gap: 0.6em; padding: 0.4em 0.5em 0.4em 1em; border-radius: var(--round); background: var(--sunk); }
   .offer .btn:first-of-type { margin-left: auto; }
   .looking { display: flex; align-items: center; gap: 0.6em; }

@@ -2,14 +2,16 @@
   import { t } from '../lang/index.svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import type { Detail } from '../lib/api'
+  import { queue } from '../lib/app.svelte'
   /** What was found in each file, or why it couldn't be looked at. Kept while the list is. */
   const found = new SvelteMap<string, Detail[] | string>()
+  queue.onGone((j) => found.delete(j.id))
 </script>
 
 <script lang="ts">
   import { ChevronDown, Plus } from '../look/icons'
   import { api } from '../lib/api'
-  import { app, Job, loaded, queue, say } from '../lib/app.svelte'
+  import { app, Job, loaded, say } from '../lib/app.svelte'
   import Batch from '../lib/Batch.svelte'
   import Drop from '../lib/Drop.svelte'
   import Page from '../lib/Page.svelte'
@@ -21,7 +23,8 @@
   const jobs = $derived(queue.of('clean'))
   const list = (j: Job) => { const f = found.get(j.id); return Array.isArray(f) ? f : null }
   // Not the ones with nothing to take out, or that couldn't be read.
-  const ready = $derived(jobs.filter((j) => j.state === 'ready' && (!found.has(j.id) || list(j)?.length)))
+  const unread = (j: Job) => typeof found.get(j.id) === 'string'
+  const ready = $derived(jobs.filter((j) => j.state === 'ready' && !unread(j) && (!found.has(j.id) || list(j)?.length)))
   const looking = $derived(jobs.some((j) => j.state === 'ready' && !found.has(j.id)))
   let drop = $state<Drop>()
   let open = $state<string | null>(null)
@@ -40,7 +43,7 @@
       queue.add(...fresh)
       // Three at a time, so a big folder doesn't start hundreds of programs at once.
       const line = fresh.filter((j) => j.state === 'ready')
-      await Promise.all([0, 1, 2].map(async () => { for (let j = line.shift(); j; j = line.shift()) await api.hiddenDetails(j.detail.path!).then((d) => found.set(j!.id, d), (e) => found.set(j!.id, String(e))) }))
+      await Promise.all([0, 1, 2].map(async () => { for (let j = line.shift(); j; j = line.shift()) { const d = await api.hiddenDetails(j.detail.path!).catch(String); if (!j.lapsed) found.set(j.id, d) } }))
     })
   })
   function note(j: Job) {

@@ -27,13 +27,13 @@ pub fn load(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Picture> {
             let png = st.path("decoded.png");
             media::still(src, &png, "-frames:v 1", ctx)?;
             let mut p = read(&png)?;
-            p.about.exif = keep::notes(src);
+            p.about.exif = keep::notes(src, ctx.keep);
             return Ok(p);
         }
         _ => {}
     }
     let mut p = read(src)?;
-    p.about.exif = keep::notes(src);
+    p.about.exif = keep::notes(src, ctx.keep);
     Ok(p)
 }
 

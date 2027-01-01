@@ -37,6 +37,7 @@ fn text_file(path: &Path) -> Res<String> {
     Ok(match bytes.as_slice() {
         [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8_lossy(rest).into_owned(),
         [0xFF, 0xFE, rest @ ..] => String::from_utf16_lossy(&rest.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()),
+        [0xFE, 0xFF, rest @ ..] => String::from_utf16_lossy(&rest.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect::<Vec<_>>()),
         // Not UTF-8: older Excel exports, where each byte is one Western European character.
         b => std::str::from_utf8(b).map(Into::into).unwrap_or_else(|_| b.iter().map(|&c| c as char).collect()),
     })
@@ -57,14 +58,20 @@ fn guess(s: &str) -> Cell {
     }
 }
 
+/// What stands between the columns, going by the first row. What's inside quotes is part of a name, and so is a line break there.
+fn between(text: &str) -> u8 {
+    let mut quoted = false;
+    let first: Vec<u8> = text.bytes().take_while(|b| { quoted ^= *b == b'"'; quoted || *b != b'\n' }).scan(false, |inside, b| { *inside ^= b == b'"'; Some(if *inside { b' ' } else { b }) }).collect();
+    *[b',', b';', b'\t', b'|'].iter().rev().max_by_key(|s| first.iter().filter(|b| b == s).count()).unwrap()
+}
+
 fn read(src: &Path) -> Res<Vec<(String, Rows)>> {
     let e = ext(src);
     match e.as_str() {
         "csv" | "tsv" => {
             let text = text_file(src)?;
-            let first = text.lines().next().unwrap_or("");
             let sep = if e == "tsv" { b'\t' } else {
-                *[b',', b';', b'\t', b'|'].iter().rev().max_by_key(|s| first.bytes().filter(|b| b == *s).count()).unwrap()
+                between(&text)
             };
             let mut rows = vec![];
             for r in csv::ReaderBuilder::new().has_headers(false).flexible(true).delimiter(sep).from_reader(text.as_bytes()).records() {
@@ -226,6 +233,24 @@ pub fn convert(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Res<Vec<Pat
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tables_from_other_programs_are_understood() {
+        assert_eq!(between("\"Name, first\";\"Name, last\";Age\n1,2,3,4,5"), b';');
+        assert_eq!(between("\"Two\nlines, a, b\"\tc\n"), b'\t');
+        assert_eq!(between("\"Say \"\"hi;;;\"\"\",b\n"), b',');
+        assert_eq!((between("one"), between("")), (b',', b','));
+        let d = tempfile::tempdir().unwrap();
+        let words = "Stadt;Größe\nKöln;405";
+        for (name, mark, big) in [("be.csv", [0xFE, 0xFF], true), ("le.csv", [0xFF, 0xFE], false)] {
+            let p = d.path().join(name);
+            std::fs::write(&p, mark.into_iter().chain(words.encode_utf16().flat_map(|u| if big { u.to_be_bytes() } else { u.to_le_bytes() })).collect::<Vec<u8>>()).unwrap();
+            let rows = &read(&p).unwrap()[0].1;
+            assert_eq!(rows[0], [Cell::Text("Stadt".into()), Cell::Text("Größe".into())], "{name}");
+            assert_eq!(rows[1], [Cell::Text("Köln".into()), Cell::Num(405.0)], "{name}");
+        }
+    }
+
     #[test]
     fn numbers_are_only_guessed_when_lossless() {
         assert_eq!(guess("42"), Cell::Num(42.0));

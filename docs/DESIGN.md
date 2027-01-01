@@ -206,6 +206,8 @@ stay still until files are held over them.
 - Taking files off a list can be undone. When files finish while you're on another page, a message takes you back.
 - A finished file isn't a dead end. **Continue with** on its row, and in History, lists the tools that can take it, and the presets that can
   start at once. `src/lib/tools.ts` decides which those are, the likeliest first, and the search box uses the same list.
+- When different kinds of files are in the list, each kind gets its own choice for all of its files, so a batch of photos and videos takes two clicks.
+- History can be narrowed to one tool, and shows every file a job made. The list is a file of its own, `history.json` in Decant's folder, so it never runs out of room.
 - Buttons for the whole list (**Try again**, **Cancel all**, **Clear list**) are only there when they'd do something.
 - Up to three messages can be up at once. A plain remark makes way for the next one, but an Undo or a problem stays. They wait while the mouse is over them.
 
@@ -248,6 +250,7 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
   picture if there is one, and kept, so it's still there when the game isn't. A game without one gets its first letter.
 - The folder is the library. Nothing is moved or kept in a database, so clips deleted or added in File Explorer are simply gone or there.
 - One bar trims, and each audio track has a mute button beside its own wave. What's muted is silent at once. Anything more is Edit video's job.
+- Cards hold their pictures only while they're on screen or nearly, so thousands of clips scroll like ten. A track is only copied out of a clip once one is muted.
 - Cutting only the end, or only muting, copies the picture as it is. Cutting the start makes the picture again, to the frame.
 - Saving always makes a new clip. Deleting asks first, and goes to the Recycle Bin.
 
@@ -263,6 +266,9 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
 - Files can be dropped in two places: "Join at the end" and "Add on its own track".
 - Removing vocals asks once: download an AI model (59 MB), or use the basic method that needs nothing. The choice is remembered, and **Method** beside it is always there to switch. When the basic method can't do it, as with mono audio, Decant uses the model if it's there and offers it if it isn't. One pass makes both the music and the voice, so changing between them is instant. It runs on the graphics card when that's quicker, otherwise on the processor, and lets go of the memory afterwards.
 - Captions show one short line with each word lighting up. They're off until someone finds the voices and switches them on.
+- A PDF is as big as it is, and every change goes through all of it. So strokes that follow one another go in together when the pen rests, as one
+  step to undo, and are on the page the moment they're drawn. Redacting many pages is one step too: all of them or none.
+- Text read from a scan can be selected and copied like any other, but not moved or changed, because what's seen is the picture.
 - Discord's own mark and colour are on the switch that's about Discord, and nowhere else.
 
 ## Opening, first setup and tour
@@ -326,7 +332,7 @@ show, the tool Decant opens with, where each tool saves, and how many jobs run a
 - Originals are never changed or overwritten. Only the PDF editor's Save replaces a file, and Rename changes only names and can be undone.
 - Buttons say what will happen: "Convert 4 files", not "Start".
 - Anything that acts by itself is off until it's switched on, says what it did in the same list as
-  everything else, and never touches the files it was given. The exceptions are the right-click menu
+  everything else, and never touches the files it was given. The exceptions are the right-click menu (one **Decant** entry with everything in it)
   and looking for new versions, which are on and can be switched off.
 - Everything works from the keyboard, with a visible focus ring.
 - Motion only shows progress or a change of state, and it stops when Windows asks for less motion.

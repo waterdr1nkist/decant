@@ -2,6 +2,7 @@
 import { api, fileName, folderOf, type ClipFile, type MediaInfo } from './api'
 import { show } from './app.svelte'
 import { settings } from './settings.svelte'
+import { Shelf, turns } from './shelf'
 import { moved } from '../edit/source.svelte'
 
 export type Clip = ClipFile & { name: string; /** Empty when it isn't known. */ game: string; at: number }
@@ -21,6 +22,7 @@ class Library {
   /** The clip that's open, by its path. */
   open = $state<string | null>(null)
   #notes = $state.raw(read())
+  #stars = $derived(new Set(this.#notes.stars))
   all = $derived(this.files.map((f): Clip => {
     const game = this.#notes.games[id(f)] ?? (f.taken ? gameIn(f.title) : '')
     return { ...f, game, name: gameIn(f.title) || game || f.title, at: f.taken ? +new Date(f.taken) : f.changed }
@@ -37,8 +39,8 @@ class Library {
     try { const files = await api.clips.all(settings.recordDir); if (turn === this.#turn) this.files = files } finally { this.ready = true }
   }
   #keep(n: Partial<Notes>) { this.#notes = { ...this.#notes, ...n }; localStorage.setItem(KEY, JSON.stringify(this.#notes)) }
-  starred(c: ClipFile) { return this.#notes.stars.includes(c.path) }
-  star(c: ClipFile) { const s = this.#notes.stars; this.#keep({ stars: s.includes(c.path) ? s.filter((p) => p !== c.path) : [...s, c.path] }) }
+  starred(c: ClipFile) { return this.#stars.has(c.path) }
+  star(c: ClipFile) { const s = this.#notes.stars; this.#keep({ stars: this.#stars.has(c.path) ? s.filter((p) => p !== c.path) : [...s, c.path] }) }
   setGame(c: ClipFile, game: string) { this.#keep({ games: { ...this.#notes.games, [id(c)]: game.trim() } }) }
   /** Gives the file a new name. Its date stays in it, and its game is still known. */
   async rename(c: Clip, to: string) {
@@ -56,11 +58,11 @@ class Library {
     if (this.open === c.path) this.open = path
   }
   async remove(gone: Clip[]) {
-    const paths = gone.map((c) => c.path)
+    const paths = gone.map((c) => c.path), away = new Set(paths)
     // Windows can take a few seconds over it. They come back if it couldn't.
-    this.files = this.files.filter((f) => !paths.includes(f.path))
+    this.files = this.files.filter((f) => !away.has(f.path))
     try { await api.clips.recycle(paths) } finally { await this.refresh() }
-    this.#keep({ stars: this.#notes.stars.filter((p) => !paths.includes(p)) })
+    this.#keep({ stars: this.#notes.stars.filter((p) => !away.has(p)) })
   }
   /** Opens the page at one clip. */
   async view(path: string) { show('clips'); this.open = path; await this.refresh() }
@@ -69,24 +71,7 @@ export const library = new Library()
 
 // ---- pictures and lengths, found out for what's on screen, three at a time
 export type Look = { url: string; info: MediaInfo }
-const looks = new Map<string, Promise<Look>>()
-const line: (() => Promise<unknown>)[] = []
-let busy = 0
-function pump() { while (busy < 3 && line.length) { busy++; line.pop()!().finally(() => { busy--; pump() }) } }
-export function look(c: ClipFile) {
-  const key = `${c.path} ${c.changed}`
-  let l = looks.get(key)
-  if (!l) {
-    l = new Promise<Look>((ok, no) => line.push(async () => {
-      try {
-        const info = await api.probeMedia(c.path)
-        ok({ info, url: URL.createObjectURL(new Blob([await api.clips.picture(c.path, info.duration / 2)], { type: 'image/jpeg' })) })
-      } catch (e) { no(e) }
-    }))
-    looks.set(key, l)
-    l.catch(() => looks.delete(key)) // it may still have been on its way to the disk
-    if (looks.size > 2000) { const [old, was] = looks.entries().next().value!; looks.delete(old); was.then((w) => URL.revokeObjectURL(w.url), () => {}) }
-    pump()
-  }
-  return l
-}
+const looks = new Shelf<Look>(600, (l) => URL.revokeObjectURL(l.url))
+const turn = turns(3)
+/** What a clip looks like. Say `done` once its card is off the screen. */
+export const look = (c: ClipFile) => looks.take(`${c.path} ${c.changed}`, () => turn(() => api.clips.look(c.path)).then((l) => ({ info: l.info, url: URL.createObjectURL(l.picture) })))

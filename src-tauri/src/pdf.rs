@@ -7,15 +7,13 @@
 use crate::docs::escape;
 use crate::media::{Compress, Shrunk};
 use crate::ocr;
-use crate::proc::{quiet, tool, unique, Ctx, Res, Staging};
+use crate::proc::{quiet, run_with, tool, unique, Ctx, Res, Staging, CANCELLED};
 use image::DynamicImage;
 use pdfium_render::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::{c_int, c_ulong, c_void};
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
@@ -423,7 +421,10 @@ pub struct Session {
     keys: Vec<u64>,
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
-    dirty: bool,
+    /// How many edits deep the saved file is, or None once undoing can't get back to it.
+    clean_depth: Option<usize>,
+    /// The password the saved file has.
+    saved_lock: Option<String>,
     fonts: HashMap<String, PdfFontToken>,
     gone: Gone,
 }
@@ -447,12 +448,17 @@ pub struct State { pub path: PathBuf, pub name: String, pub pages: Vec<PageInfo>
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum Item {
     Text { ids: Vec<usize>, area: Area, text: String, style: Style },
+    /// Text read from a scan, which sits invisibly over the picture. It can be copied, not changed.
+    Scan { area: Area, text: String },
     Image { ids: Vec<usize>, area: Area },
     Shape { ids: Vec<usize>, area: Area },
     Field { id: usize, area: Area, value: String },
     Check { id: usize, area: Area, checked: bool, radio: bool },
     Choice { id: usize, area: Area, value: String, options: Vec<String> },
 }
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct Marked { pub page: u16, pub areas: Vec<Area> }
 
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "op")]
@@ -467,6 +473,8 @@ pub enum Edit {
     Shape { page: u16, shape: String, from: [f32; 2], to: [f32; 2], color: String, width: f32, fill: bool },
     AddImage { page: u16, area: Area, path: Option<PathBuf>, data: Option<String> },
     Redact { page: u16, areas: Vec<Area> },
+    /// Several pages at once. Either all of them are redacted or none are.
+    RedactMany { pages: Vec<Marked> },
     SetField { page: u16, id: usize, value: String },
     /// Flips a tick box, or picks a radio button.
     SetCheck { page: u16, id: usize },
@@ -491,12 +499,15 @@ impl Session {
     pub fn open(path: &Path, password: Option<String>) -> Res<Self> {
         let mut doc = open(path, password.as_deref())?;
         if let Some(p) = &password {
-            let bytes = qpdf(&std::fs::read(path).map_err(|e| e.to_string())?, &["--decrypt".into(), format!("--password={p}")])?;
+            let bytes = qpdf(&std::fs::read(path).map_err(|e| e.to_string())?, &["--decrypt".into(), format!("--password={p}")], &Ctx::quiet())?;
             doc = lib()?.load_pdf_from_byte_vec(bytes, None).map_err(oops)?;
         }
         let keys = doc.pages().as_range().map(|_| fresh()).collect();
-        Ok(Self { doc, path: path.into(), lock: password, keys, undo: vec![], redo: vec![], dirty: false, fonts: HashMap::new(), gone: Gone::default() })
+        Ok(Self { doc, path: path.into(), saved_lock: password.clone(), lock: password, keys, undo: vec![], redo: vec![], clean_depth: Some(0), fonts: HashMap::new(), gone: Gone::default() })
     }
+
+    /// Whether the saved file is any different from what's here. Undoing back to it counts as saved.
+    fn dirty(&self) -> bool { self.clean_depth != Some(self.undo.len()) || self.lock != self.saved_lock }
 
     pub fn state(&self) -> Res<State> {
         let pages = self.doc.pages();
@@ -505,7 +516,7 @@ impl Session {
             Ok(PageInfo { key: *key, w: p.width().value, h: p.height().value })
         }).collect::<Res<_>>()?;
         Ok(State { path: self.path.clone(), name: self.path.file_name().unwrap_or_default().to_string_lossy().into(), pages: info,
-                   can_undo: !self.undo.is_empty(), can_redo: !self.redo.is_empty(), dirty: self.dirty, locked: self.lock.is_some(), signed: self.doc.signatures().iter().any(|s| !s.bytes().is_empty()) })
+                   can_undo: !self.undo.is_empty(), can_redo: !self.redo.is_empty(), dirty: self.dirty(), locked: self.lock.is_some(), signed: self.doc.signatures().iter().any(|s| !s.bytes().is_empty()) })
     }
 
     fn page(&self, i: u16) -> Res<PdfPage<'static>> {
@@ -529,7 +540,6 @@ impl Session {
         self.doc = lib()?.load_pdf_from_byte_vec(s.bytes, None).map_err(oops)?;
         self.keys = s.keys;
         self.gone = s.gone;
-        self.dirty = true;
         Ok(())
     }
 
@@ -550,18 +560,18 @@ impl Session {
 
     fn change(&mut self, f: impl FnOnce(&mut Self) -> Res) -> Res {
         let before = self.snapshot()?;
-        let was_dirty = self.dirty;
         if let Err(problem) = f(self) {
             self.restore(before)?;
-            self.dirty = was_dirty;
             return Err(problem);
         }
+        // Saved further on and then undone: this edit takes the place of what was saved.
+        self.clean_depth = self.clean_depth.filter(|d| *d <= self.undo.len());
         self.undo.push(before);
         while self.undo.len() > 60 || (self.undo.len() > 1 && self.undo.iter().map(|s| s.bytes.len()).sum::<usize>() > UNDO_BYTES) {
             self.undo.remove(0);
+            self.clean_depth = self.clean_depth.and_then(|d| d.checked_sub(1));
         }
         self.redo.clear();
-        self.dirty = true;
         Ok(())
     }
 
@@ -570,28 +580,30 @@ impl Session {
         // If this fails, nothing may be saved: a file that still holds what was hidden is worse than none.
         if self.gone.pages || self.gone.redacted { bytes = scrub(&bytes, &self.gone)?; }
         if let Some(p) = &self.lock {
-            bytes = qpdf(&bytes, &["--encrypt".into(), format!("--user-password={p}"), format!("--owner-password={p}"), "--bits=256".into(), "--".into()])?;
+            bytes = qpdf(&bytes, &["--encrypt".into(), format!("--user-password={p}"), format!("--owner-password={p}"), "--bits=256".into(), "--".into()], &Ctx::quiet())?;
         }
         write_whole(to, &bytes)?;
         self.path = to.into();
-        self.dirty = false;
+        self.clean_depth = Some(self.undo.len());
+        self.saved_lock = self.lock.clone();
         Ok(())
     }
 
     /// The password takes effect when the PDF is saved.
     pub fn set_lock(&mut self, password: Option<String>) -> Res {
         if password.as_ref().is_some_and(|p| p.is_empty() || p.contains(['\n', '\r'])) { return Err("Enter a password first.".into()); }
-        self.dirty |= password != self.lock;
         self.lock = password;
         Ok(())
     }
 
     /// Reads scanned pages and lays invisible text over them, so they can be searched and copied.
-    pub fn read_scans(&mut self, report: impl Fn(usize, usize)) -> Res<usize> {
+    /// Stopped part way, it leaves the PDF as it was.
+    pub fn read_scans(&mut self, ctx: &Ctx, report: impl Fn(usize, usize)) -> Res<usize> {
         let mut read = 0;
         self.change(|s| {
             let n = s.keys.len();
             for i in 0..n as u16 {
+                ctx.check()?;
                 report(i as usize + 1, n);
                 let mut p = s.begin(i)?;
                 if !p.text().map_err(oops)?.all().trim().is_empty() { continue; }
@@ -664,23 +676,21 @@ impl Session {
     pub fn items(&self, page: u16) -> Res<Vec<Item>> {
         let page = self.page(page)?;
         let space = Space::of(&page);
-        struct Run { ids: Vec<usize>, text: String, rect: PdfRect, m: PdfMatrix, style: Style }
+        struct Run { scan: bool, ids: Vec<usize>, text: String, rect: PdfRect, m: PdfMatrix, style: Style }
         let mut runs: Vec<Run> = vec![];
         let mut out = vec![];
         for (i, object) in page.objects().iter().enumerate() {
             let Ok(quad) = object.bounds() else { continue };
             let r = quad.to_rect();
             match &object {
-                // Text read from a scan sits invisibly over the picture. It isn't something to click on.
-                PdfPageObject::Text(t) if t.render_mode() == PdfPageTextRenderMode::Invisible => {}
                 PdfPageObject::Text(t) => {
-                    let text = t.text();
+                    let (text, scan) = (t.text(), t.render_mode() == PdfPageTextRenderMode::Invisible);
                     if text.trim().is_empty() && runs.is_empty() { continue; }
                     let (Ok(m), style) = (t.matrix(), style_of(t)) else { continue };
                     let joined = runs.last_mut().filter(|l| {
                         let gap = r.left().value - l.rect.right().value;
                         let upright = m.b().abs() < 0.01 && m.c().abs() < 0.01 && l.m.b().abs() < 0.01;
-                        upright && (l.m.f() - m.f()).abs() < 0.5 && gap > -style.size * 0.3 && gap < style.size * 0.9
+                        upright && l.scan == scan && (l.m.f() - m.f()).abs() < 0.5 && gap > -style.size * 0.3 && gap < style.size * 0.9
                             && l.style.font == style.font && l.style.bold == style.bold && l.style.color == style.color && (l.style.size - style.size).abs() < 0.3
                     });
                     match joined {
@@ -691,7 +701,7 @@ impl Session {
                             l.ids.push(i);
                             l.rect = rect(l.rect.left().value.min(r.left().value), l.rect.bottom().value.min(r.bottom().value), l.rect.right().value.max(r.right().value), l.rect.top().value.max(r.top().value));
                         }
-                        None if !text.trim().is_empty() => runs.push(Run { ids: vec![i], text, rect: r, m, style }),
+                        None if !text.trim().is_empty() => runs.push(Run { scan, ids: vec![i], text, rect: r, m, style }),
                         None => {}
                     }
                 }
@@ -700,7 +710,10 @@ impl Session {
                 _ => {}
             }
         }
-        out.extend(runs.into_iter().map(|l| Item::Text { ids: l.ids, area: space.area_to_view(&l.rect), text: l.text.trim_end().into(), style: l.style }));
+        out.extend(runs.into_iter().map(|l| {
+            let (area, text) = (space.area_to_view(&l.rect), l.text.trim_end().into());
+            if l.scan { Item::Scan { area, text } } else { Item::Text { ids: l.ids, area, text, style: l.style } }
+        }));
         for (id, a) in page.annotations().iter().enumerate() {
             let (Some(field), Ok(b)) = (a.as_form_field(), a.bounds()) else { continue };
             let area = space.area_to_view(&b);
@@ -788,6 +801,38 @@ impl Session {
         Ok(())
     }
 
+    fn redact(&mut self, i: u16, areas: &[Area]) -> Res {
+        // Covering text leaves it in the file, where it can be copied out. Replacing the
+        // page with a picture of itself is the only way to be sure it's gone.
+        let p = self.page(i)?;
+        let (w, h) = (p.width(), p.height());
+        let (space, text) = (Space::of(&p), p.text().map_err(oops)?);
+        for a in areas {
+            let hidden = text.inside_rect(space.area_to_pdf(*a)).to_lowercase();
+            self.gone.words.extend(hidden.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= 4 || w.len() >= 3 && w.bytes().all(|b| b.is_ascii_digit())).map(String::from));
+        }
+        drop(text);
+        self.gone.redacted = true;
+        let mut img = render(&p, (w.value * 200.0 / 72.0).clamp(200.0, 6000.0) as u32)?.to_rgb8();
+        drop(p);
+        let (iw, ih) = (img.width() as f32, img.height() as f32);
+        for a in areas {
+            let clip = |v: f32, max: f32| v.clamp(0.0, max) as u32;
+            for y in clip((a.y * ih).floor(), ih)..clip(((a.y + a.h) * ih).ceil(), ih) {
+                for x in clip((a.x * iw).floor(), iw)..clip(((a.x + a.w) * iw).ceil(), iw) {
+                    img.put_pixel(x, y, image::Rgb([0, 0, 0]));
+                }
+            }
+        }
+        let o = image_object(&self.doc, &DynamicImage::ImageRgb8(img), w.value, h.value)?;
+        let mut new = self.doc.pages_mut().create_page_at_index(PdfPagePaperSize::Custom(w, h), i as PdfPageIndex).map_err(oops)?;
+        new.objects_mut().add_image_object(o).map_err(oops)?;
+        drop(new);
+        self.page(i + 1)?.delete().map_err(oops)?;
+        self.touch(i);
+        Ok(())
+    }
+
     fn apply(&mut self, e: Edit) -> Res {
         match e {
             Edit::AddText { page: i, x, y, text, style } => {
@@ -854,9 +899,9 @@ impl Session {
             }
             Edit::Highlight { page: i, area, color: c } => {
                 let mut p = self.begin(i)?;
-                let wanted = Space::of(&p).area_to_pdf(area);
-                for r in text_rects(&p, &wanted)? {
-                    let mut o = PdfPagePathObject::new_rect(&self.doc, r, None, None, Some(color(&c, 255))).map_err(oops)?;
+                let space = Space::of(&p);
+                for r in text_rects(&p, &space, area)? {
+                    let mut o = PdfPagePathObject::new_rect(&self.doc, space.area_to_pdf(r), None, None, Some(color(&c, 255))).map_err(oops)?;
                     o.set_blend_mode(PdfPageObjectBlendMode::Multiply).map_err(oops)?;
                     p.objects_mut().add_path_object(o).map_err(oops)?;
                 }
@@ -910,37 +955,8 @@ impl Session {
                 p.objects_mut().add_image_object(o).map_err(oops)?;
                 self.finish(p, i)
             }
-            Edit::Redact { page: i, areas } => {
-                // Covering text leaves it in the file, where it can be copied out. Replacing the
-                // page with a picture of itself is the only way to be sure it's gone.
-                let p = self.page(i)?;
-                let (w, h) = (p.width(), p.height());
-                let (space, text) = (Space::of(&p), p.text().map_err(oops)?);
-                for a in &areas {
-                    let hidden = text.inside_rect(space.area_to_pdf(*a)).to_lowercase();
-                    self.gone.words.extend(hidden.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= 4 || w.len() >= 3 && w.bytes().all(|b| b.is_ascii_digit())).map(String::from));
-                }
-                drop(text);
-                self.gone.redacted = true;
-                let mut img = render(&p, (w.value * 200.0 / 72.0).clamp(200.0, 6000.0) as u32)?.to_rgb8();
-                drop(p);
-                let (iw, ih) = (img.width() as f32, img.height() as f32);
-                for a in &areas {
-                    let clip = |v: f32, max: f32| v.clamp(0.0, max) as u32;
-                    for y in clip((a.y * ih).floor(), ih)..clip(((a.y + a.h) * ih).ceil(), ih) {
-                        for x in clip((a.x * iw).floor(), iw)..clip(((a.x + a.w) * iw).ceil(), iw) {
-                            img.put_pixel(x, y, image::Rgb([0, 0, 0]));
-                        }
-                    }
-                }
-                let o = image_object(&self.doc, &DynamicImage::ImageRgb8(img), w.value, h.value)?;
-                let mut new = self.doc.pages_mut().create_page_at_index(PdfPagePaperSize::Custom(w, h), i as PdfPageIndex).map_err(oops)?;
-                new.objects_mut().add_image_object(o).map_err(oops)?;
-                drop(new);
-                self.page(i + 1)?.delete().map_err(oops)?;
-                self.touch(i);
-                Ok(())
-            }
+            Edit::Redact { page, areas } => self.redact(page, &areas),
+            Edit::RedactMany { pages } => pages.iter().try_for_each(|m| self.redact(m.page, &m.areas)),
             Edit::SetField { page: i, id, value } => self.fill_in(i, id, Fill::Text(&value)),
             Edit::SetCheck { page: i, id } => self.fill_in(i, id, Fill::Click),
             Edit::SetChoice { page: i, id, index } => self.fill_in(i, id, Fill::Choose(index)),
@@ -1047,41 +1063,49 @@ fn style_of(t: &PdfPageTextObject) -> Style {
 }
 
 /// Highlighting snaps to the lines of text it covers; over a picture it's just the box drawn.
-fn text_rects(page: &PdfPage, wanted: &PdfRect) -> Res<Vec<PdfRect>> {
+/// Worked out as the page is seen, so a page that's turned has its lines across too.
+fn text_rects(page: &PdfPage, space: &Space, wanted: Area) -> Res<Vec<Area>> {
     let text = page.text().map_err(oops)?;
-    let mut lines: Vec<PdfRect> = vec![];
+    let mut lines: Vec<Area> = vec![];
     for c in text.chars().iter() {
         let Ok(b) = c.loose_bounds() else { continue };
-        let (cx, cy) = ((b.left().value + b.right().value) / 2.0, (b.top().value + b.bottom().value) / 2.0);
-        if b.width().value <= 0.0 || !wanted.contains(pt(cx), pt(cy)) { continue; }
+        let b = space.area_to_view(&b);
+        let (cx, cy) = (b.x + b.w / 2.0, b.y + b.h / 2.0);
+        if b.w <= 0.0 || cx < wanted.x || cx > wanted.x + wanted.w || cy < wanted.y || cy > wanted.y + wanted.h { continue; }
         match lines.last_mut() {
-            Some(l) if (l.bottom().value - b.bottom().value).abs() < b.height().value * 0.4 => {
-                *l = rect(l.left().value.min(b.left().value), l.bottom().value.min(b.bottom().value), l.right().value.max(b.right().value), l.top().value.max(b.top().value));
+            // Level with the line so far and next to it. Across a wide gap is another column.
+            Some(l) if (l.y + l.h - b.y - b.h).abs() < b.h * 0.4 && (b.x - l.x - l.w).max(l.x - b.x - b.w) * space.w < b.h * space.h * 1.5 => {
+                let (x, y) = (l.x.min(b.x), l.y.min(b.y));
+                *l = Area { x, y, w: (l.x + l.w).max(b.x + b.w) - x, h: (l.y + l.h).max(b.y + b.h) - y };
             }
             _ => lines.push(b),
         }
     }
-    Ok(if lines.is_empty() { vec![*wanted] } else { lines })
+    Ok(if lines.is_empty() { vec![wanted] } else { lines })
 }
 
 /// Runs a PDF through qpdf. The options go in through a pipe, because other programs can see
 /// what's on a command line and these include passwords.
-fn qpdf(pdf: &[u8], options: &[String]) -> Res<Vec<u8>> {
+fn qpdf(pdf: &[u8], options: &[String], ctx: &Ctx) -> Res<Vec<u8>> {
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let (from, to) = (dir.path().join("in.pdf"), dir.path().join("out.pdf"));
+    let from = dir.path().join("in.pdf");
+    std::fs::write(&from, pdf).map_err(|e| e.to_string())?;
+    qpdf_on(&from, options, ctx)
+}
+fn qpdf_on(from: &Path, options: &[String], ctx: &Ctx) -> Res<Vec<u8>> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let to = dir.path().join("out.pdf");
     // Each line is an option of its own, so a password with a line break in it could be one too.
     if options.iter().any(|o| o.contains(['\n', '\r', '\0'])) { return Err("A password can't contain line breaks.".into()) }
-    std::fs::write(&from, pdf).map_err(|e| e.to_string())?;
     let mut lines = vec!["--warning-exit-0".to_string()];
     lines.extend_from_slice(options);
     lines.extend([from.display().to_string(), to.display().to_string()]);
-    let mut child = quiet(tool("qpdf.exe")).arg("@-").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()
-        .map_err(|e| format!("Couldn't start qpdf: {e}"))?;
-    let sent = child.stdin.take().unwrap().write_all(lines.join("\n").as_bytes());
-    let done = child.wait_with_output().map_err(|e| e.to_string())?;
-    match std::fs::read(&to) {
-        Ok(bytes) if done.status.success() && sent.is_ok() => Ok(bytes),
-        _ => Err(format!("This PDF couldn't be processed. {}", String::from_utf8_lossy(&done.stderr).lines().last().unwrap_or(""))),
+    // It ends when the job is cancelled, and never outlives Decant.
+    let done = run_with(quiet(tool("qpdf.exe")).arg("@-"), Some(&lines.join("\n")), ctx, |_| {});
+    match (done, std::fs::read(&to)) {
+        (Ok(()), Ok(bytes)) => Ok(bytes),
+        (Err(e), _) if e == CANCELLED => Err(e),
+        (done, _) => Err(format!("This PDF couldn't be processed. {}", done.err().unwrap_or_default().lines().last().unwrap_or(""))),
     }
 }
 
@@ -1090,7 +1114,7 @@ fn qpdf(pdf: &[u8], options: &[String]) -> Res<Vec<u8>> {
 /// repeat the hidden words goes too: the title, the tags, and bookmarks that name them.
 fn scrub(pdf: &[u8], gone: &Gone) -> Res<Vec<u8>> {
     use serde_json::{json, Map, Value};
-    let all: Value = serde_json::from_slice(&qpdf(pdf, &["--json-output".into(), "--json-stream-data=none".into()])?).map_err(|e| e.to_string())?;
+    let all: Value = serde_json::from_slice(&qpdf(pdf, &["--json-output".into(), "--json-stream-data=none".into()], &Ctx::quiet())?).map_err(|e| e.to_string())?;
     let objects = all["qpdf"][1].as_object().ok_or("This PDF couldn't be read again after editing.")?;
     let object = |r: &str| objects.get(&format!("obj:{r}")).map(|o| if o["value"].is_null() { &o["stream"]["dict"] } else { &o["value"] }).unwrap_or(&Value::Null);
     // Anything can be written in place or as a reference like "12 0 R".
@@ -1171,7 +1195,7 @@ fn scrub(pdf: &[u8], gone: &Gone) -> Res<Vec<u8>> {
     std::fs::write(&file, json!({ "qpdf": [all["qpdf"][0], changes] }).to_string()).map_err(|e| e.to_string())?;
     options.insert(0, format!("--update-from-json={}", file.display()));
     // Writing it again leaves out everything nothing points to any more.
-    qpdf(pdf, &options)
+    qpdf(pdf, &options, &Ctx::quiet())
 }
 
 /// What a PDF says about who made it, when and with what.
@@ -1181,11 +1205,22 @@ pub fn details(src: &Path) -> Res<Vec<(String, String)>> {
     let mut all: Vec<_> = [(T::Author, "Author"), (T::Title, "Title"), (T::Subject, "Subject"), (T::Keywords, "Keywords"), (T::Creator, "Application"), (T::Producer, "PDF producer"), (T::CreationDate, "Date created"), (T::ModificationDate, "Date modified")]
         .into_iter().filter_map(|(tag, name)| Some((name.to_string(), doc.metadata().get(tag)?.value().to_string()))).filter(|(_, v)| !v.trim().is_empty()).collect();
     for (_, v) in all.iter_mut().filter(|(_, v)| v.starts_with("D:") && v.len() >= 10 && v.is_ascii()) { *v = format!("{}-{}-{}", &v[2..6], &v[6..8], &v[8..10]); }
+    // Most programs write all of that a second time, along with what was done to the file and in which order.
+    if has_notes(src) { all.push(("Editing notes".into(), "XMP".into())); }
     Ok(all)
 }
+/// Whether the whole file has notes in Adobe's format. They can be packed away with other things, so only reading the PDF properly finds them.
+fn has_notes(src: &Path) -> bool {
+    let object = |which: &str| -> Option<serde_json::Value> {
+        let b = qpdf_on(src, &["--json-output".into(), "--json-stream-data=none".into(), format!("--json-object={which}")], &Ctx::quiet()).ok()?;
+        serde_json::from_slice::<serde_json::Value>(&b).ok()?["qpdf"][1].as_object()?.values().next().map(|o| o["value"].clone())
+    };
+    let root = object("trailer").and_then(|t| Some(t["/Root"].as_str()?.trim_end_matches(" R").replace(' ', ",")));
+    root.and_then(|r| object(&r)).is_some_and(|c| !c["/Metadata"].is_null())
+}
 
-pub fn without_details(src: &Path) -> Res<Vec<u8>> {
-    let bytes = qpdf(&std::fs::read(src).map_err(|e| e.to_string())?, &["--remove-info".into(), "--remove-metadata".into()])?;
+pub fn without_details(src: &Path, ctx: &Ctx) -> Res<Vec<u8>> {
+    let bytes = qpdf_on(src, &["--remove-info".into(), "--remove-metadata".into()], ctx)?;
     Ok(undated(bytes))
 }
 
@@ -1251,7 +1286,7 @@ fn lighter(pdf: &[u8], dpi: f32, quality: u8, ctx: &Ctx) -> Res<Vec<u8>> {
         result?;
     }
     // Leaves out the old pictures, which nothing points at any more, and packs the rest.
-    qpdf(&out.out, &["--object-streams=generate".into(), "--recompress-flate".into(), "--compression-level=9".into()])
+    qpdf(&out.out, &["--object-streams=generate".into(), "--recompress-flate".into(), "--compression-level=9".into()], ctx)
 }
 
 type Api = dyn PdfiumLibraryBindings;
@@ -1313,7 +1348,8 @@ pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shru
     let pdf = std::fs::read(src).map_err(|e| e.to_string())?;
     let before = pdf.len() as u64;
     let kept = |note: String| Ok(Shrunk { output: None, before, after: before, note });
-    drop(open(src, None).map_err(locked)?);
+    // Only to say so at once if it's damaged or needs a password.
+    drop(lib()?.load_pdf_from_byte_slice(&pdf, None).map_err(|e| locked(oops(e)))?);
     let made = match opt.target_mb {
         None => {
             let q = opt.quality.min(100) as f32 / 100.0;

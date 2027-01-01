@@ -16,6 +16,16 @@
   const ready = $derived(jobs.filter((j) => j.state === 'ready'))
   /** Formats every waiting file can become, for changing them all at once. */
   const shared = $derived(ready.length > 1 ? ready[0].detail.targets!.filter((t) => ready.every((j) => j.detail.targets!.includes(t))) : [])
+  const KINDS = ['image', 'video', 'audio', 'document', 'slides', 'sheet', 'pdf', 'subtitle'] as const
+  /** In a mixed batch, each kind with a few files gets a choice of its own. */
+  const kinds = $derived(new Set(ready.map((j) => j.detail.kind)).size < 2 ? [] : KINDS.flatMap((kind) => {
+    const these = ready.filter((j) => j.detail.kind === kind)
+    const to = these.length > 1 ? these[0].detail.targets!.filter((t) => these.every((j) => j.detail.targets!.includes(t))) : []
+    return to.length ? [{ kind, these, to }] : []
+  }))
+  const every = (kind: Kind, n: number) => ({ image: `All ${n} images to…`, video: `All ${n} videos to…`, audio: `All ${n} audio files to…`, document: `All ${n} documents to…`, slides: `All ${n} presentations to…`, sheet: `All ${n} spreadsheets to…`, pdf: `All ${n} PDFs to…`, subtitle: `All ${n} subtitle files to…` })[kind]
+  /** These are saved at a quality somebody can choose. */
+  const graded = $derived(ready.some((j) => ['jpg', 'webp', 'avif'].includes(j.target)))
   const photos = $derived(ready.filter((j) => j.detail.kind === 'image'))
   const talk = (j: Job) => ['audio', 'video'].includes(j.detail.kind!) && ['srt', 'txt'].includes(j.target)
   let models = $state<SpeechModel[]>([])
@@ -65,7 +75,7 @@
       <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add files</button>
     {/if}
   {/snippet}
-  {#if shared.length || photos.length > 1 || ready.some(talk)}<div class="all">
+  {#if shared.length || kinds.length || graded || photos.length > 1 || ready.some(talk)}<div class="all">
     {#if ready.some(talk)}
       <label><span class="soft">Speech to text</span>
         <select bind:value={settings.speech}>{#each models as m}<option value={m.id}>{m.id === 'fast' ? 'Fast' : 'Accurate'}{wait(m)}</option>{/each}</select>
@@ -79,6 +89,13 @@
         {#each shared as to}<option value={to}>{t(name(to, ready[0]))}</option>{/each}
       </select>
     </label>{/if}
+    {#each kinds as k (k.kind)}
+      <select aria-label={t(every(k.kind, k.these.length))} value="" onchange={(e) => { k.these.forEach((j) => choose(j, e.currentTarget.value)); e.currentTarget.value = '' }}>
+        <option value="" hidden>{t(every(k.kind, k.these.length))}</option>
+        {#each k.to as to}<option value={to}>{t(name(to, k.these[0]))}</option>{/each}
+      </select>
+    {/each}
+    {#if graded}<label class="grade" title="For JPG, WebP and AVIF"><span class="soft">Quality</span><input type="range" min="40" max="100" aria-label="Image quality" bind:value={settings.imageQuality} style="--at:{((settings.imageQuality - 40) / 60) * 100}%" /><b class="num">{settings.imageQuality}</b></label>{/if}
   </div>{/if}
   {#if jobs.length}
     <Rows {jobs}>
@@ -107,6 +124,7 @@
 
 <style>
   .all { display: flex; align-items: center; justify-content: flex-end; gap: 0.6em 1.2em; flex-wrap: wrap; padding-bottom: 0.2em; } .all label { display: flex; align-items: center; gap: 0.6em; }
+  .all .grade { padding: 0 0.9em; min-height: 2.3em; border-radius: calc(var(--round) * 0.8); background: var(--sunk); } .grade input { width: 7em; } .grade b { min-width: 3ch; text-align: right; font-weight: 600; }
   .empty { flex: 1; display: flex; min-height: 0; }
   .hide { display: none; }
 </style>

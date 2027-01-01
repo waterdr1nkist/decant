@@ -1,7 +1,7 @@
 //! Runs every feature on real files: each test makes its own inputs with the bundled tools.
 
 use crate::proc::{ext, quiet, tool, Ctx, Staging, CANCELLED};
-use crate::{edit, clean, clips, download, formats, images, keep, media, ocr, opened, pdf, photos, rename, sound, video, work, Done, Opened, Work};
+use crate::{edit, clean, clips, download, formats, images, keep, media, ocr, opened, pdf, photos, rename, sound, video, work, Done, Opened, Order, Work};
 use crate::proc::Res;
 use pdf::{Area, Edit, Item, Session, Style};
 use std::path::{Path, PathBuf};
@@ -159,6 +159,37 @@ fn quality_works_and_portrait_is_capped_by_its_short_side() {
 fn impossible_sizes_are_explained() {
     let i = media::Info { duration: 3600.0, audio: "aac".into(), ..Default::default() };
     assert!(media::plan_bitrate(&i, 5.0).unwrap_err().contains("Try at least"));
+}
+
+#[test]
+fn no_audio_track_is_lost_when_compressing() {
+    let d = dir();
+    let src = d.path().join("obs.mkv");
+    // As other recorders do it: the game on one track and the microphone on another, and neither has both.
+    ffmpeg("-f lavfi -i testsrc2=s=640x360:r=30:d=4 -f lavfi -i sine=300:d=4 -f lavfi -i sine=2000:d=4 -map 0 -map 1 -map 2 -c:v libx264 -preset ultrafast -crf 8 -pix_fmt yuv420p -c:a:0 aac -c:a:1 flac -metadata:s:a:0 title=Game -metadata:s:a:1 title=Mic", &src);
+    let i = media::probe(&src).unwrap();
+    assert_eq!((i.tracks.clone(), i.audio_codecs.clone(), i.needed()), (vec!["Game".to_string(), "Mic".into()], vec!["aac".to_string(), "flac".into()], vec![0, 1]));
+    let (video, audio) = media::plan_bitrate(&i, 1.0).unwrap();
+    assert!(f64::from(video + audio * 2) * 1000.0 * i.duration / 8.0 <= 1_048_576.0, "both tracks count");
+    for target_mb in [None, Some(0.4)] {
+        let out = compressed(&src, target_mb);
+        let o = media::probe(&out).unwrap();
+        assert_eq!(o.tracks, ["Game", "Mic"]);
+        assert!(target_mb.is_none_or(|mb| std::fs::metadata(&out).unwrap().len() as f64 <= mb * 1_048_576.0));
+        // The second one is still itself.
+        assert!(loud(&out, 1, 1.0, 3.0) > 100);
+    }
+    // FLAC doesn't belong in an MP4, so looking at the first track alone isn't enough to copy them.
+    let o = media::probe(&one(&src, "mp4")).unwrap();
+    assert_eq!(o.audio_codecs, ["aac", "aac"]);
+    // Decant's own start with a mix of the others.
+    let ours = d.path().join("ours.mp4");
+    ffmpeg("-f lavfi -i testsrc2=s=640x360:r=30:d=3 -f lavfi -i sine=300:d=3 -f lavfi -i sine=900:d=3 -map 0 -map 1 -map 2 -c:v libx264 -preset ultrafast -crf 8 -pix_fmt yuv420p -c:a aac -metadata:s:a:0 handler_name=Mix -metadata:s:a:1 handler_name=Microphone", &ours);
+    assert_eq!(media::probe(&compressed(&ours, None)).unwrap().audio_codecs.len(), 1);
+    no_leftovers(d.path());
+}
+fn compressed(src: &Path, target_mb: Option<f64>) -> PathBuf {
+    work(&Work::Compress { src: src.into(), options: media::Compress { target_mb, quality: 40, hevc: false, max_height: None, gpu: false } }, None, &Ctx::silent()).unwrap().outputs[0].clone()
 }
 
 #[test]
@@ -478,7 +509,7 @@ fn youtube_lookup_and_downloads_work() {
     let a = get(Some("mp3"));
     assert_eq!(media::probe(&a).unwrap().audio, "mp3");
     for (audio, name) in [(None, "video"), (Some("mp3"), "audio")] {
-        let o = download::Download { url: VIDEO.into(), audio: audio.map(Into::into), max_height: Some(144), subtitles: false, part: Some((60.5, 68.0)) };
+        let o = download::Download { url: VIDEO.into(), audio: audio.map(Into::into), max_height: Some(144), subtitles: false, part: Some((60.5, Some(68.0))) };
         let part = media::probe(&work(&Work::Download { options: o }, Some(d.path()), &Ctx::silent()).unwrap().outputs[0]).unwrap();
         assert!((part.duration - 7.5).abs() < 0.4, "{name}: {}", part.duration);
     }
@@ -497,6 +528,8 @@ fn right_click_launches_name_their_tool_and_only_real_files() {
     assert_eq!(go(&["--compress", path]), Opened { tool: Some("compress"), paths: vec![f.clone()] });
     assert_eq!(go(&["--video", path]).tool, Some("video"));
     assert_eq!(go(&[path, "nothing.txt", "--unknown"]), Opened { tool: None, paths: vec![f.clone()] });
+    // A folder stands for what's in it.
+    assert_eq!(go(&["--rename", d.path().to_str().unwrap()]), Opened { tool: Some("rename"), paths: vec![d.path().to_path_buf()] });
 }
 
 // ---- photos and PDFs in Compress, and albums
@@ -689,7 +722,10 @@ fn scans_can_be_read_searched_and_converted() {
     let mut s = Session::open(&scan, None).unwrap();
     let all = Area { x: 0.05, y: 0.1, w: 0.9, h: 0.3 };
     let before = look(&s, 0, all);
-    assert_eq!(s.read_scans(|_, _| {}).unwrap(), 1);
+    let stopped = Ctx::new(Arc::new(AtomicBool::new(true)), |_, _| {});
+    assert_eq!(s.read_scans(&stopped, |_, _| {}).unwrap_err(), CANCELLED);
+    assert!(!s.state().unwrap().can_undo, "stopping leaves it as it was");
+    assert_eq!(s.read_scans(&Ctx::silent(), |_, _| {}).unwrap(), 1);
     assert_eq!(look(&s, 0, all), before, "the added text must be invisible");
     let mut back = reopened(&mut s, d.path());
     assert!(pdf::plain_text(&d.path().join("saved.pdf"), &Ctx::silent()).unwrap().contains("invoice total is 482"));
@@ -699,7 +735,105 @@ fn scans_can_be_read_searched_and_converted() {
     let blue = |x: f32| look(&back, 0, Area { x, y: real.y + real.h * 0.3, w: 0.01, h: real.h * 0.3 })[2];
     assert!(blue(real.x + 0.02) < 120.0 && blue(real.x + real.w - 0.03) < 120.0, "not highlighted");
     assert!(blue(real.x - 0.05) > 250.0 && blue(real.x + real.w + 0.04) > 250.0, "highlighted too far");
-    assert!(s.read_scans(|_, _| {}).is_err(), "nothing left to read");
+    assert!(s.read_scans(&Ctx::silent(), |_, _| {}).is_err(), "nothing left to read");
+    // It can be copied, from where the words are.
+    let found: Vec<(Area, String)> = s.items(0).unwrap().into_iter().filter_map(|i| match i { Item::Scan { area, text } => Some((area, text)), _ => None }).collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    let (area, text) = &found[0];
+    assert!(text.contains("invoice total is 482"), "{text}");
+    assert!((area.x - real.x).abs() < 0.02 && (area.y - real.y).abs() < 0.02 && (area.w - real.w).abs() < 0.03, "{area:?} {real:?}");
+}
+
+#[test]
+fn undoing_back_to_the_saved_file_leaves_nothing_to_save() {
+    let d = dir();
+    let mut s = blank(d.path());
+    let add = |s: &mut Session, t: &str| s.edit(Edit::AddText { page: 0, x: 0.1, y: 0.1, text: t.into(), style: style(14.0) }).unwrap();
+    let dirty = |s: &Session| s.state().unwrap().dirty;
+    assert!(!dirty(&s));
+    add(&mut s, "one");
+    assert!(dirty(&s));
+    s.undo().unwrap();
+    assert!(!dirty(&s), "back to how it was opened");
+    s.redo().unwrap();
+    s.save(&d.path().join("saved.pdf")).unwrap();
+    add(&mut s, "two");
+    s.undo().unwrap();
+    assert!(!dirty(&s), "back to how it was saved");
+    s.undo().unwrap();
+    assert!(dirty(&s), "the saved file has something this doesn't");
+    // As deep as what was saved, but not the same.
+    add(&mut s, "three");
+    assert!(dirty(&s));
+    s.undo().unwrap();
+    assert!(dirty(&s));
+    s.save(&d.path().join("saved.pdf")).unwrap();
+    assert!(s.edit(Edit::AddText { page: 0, x: 0.1, y: 0.1, text: " ".into(), style: style(14.0) }).is_err());
+    assert!(!dirty(&s), "an edit that failed changed nothing");
+    // A password isn't part of undo, so it counts for itself.
+    s.set_lock(Some("pw".into())).unwrap();
+    assert!(dirty(&s));
+    s.set_lock(None).unwrap();
+    assert!(!dirty(&s));
+    // Far enough on, and the saved one has dropped off the end.
+    for _ in 0..61 { s.edit(Edit::Rotate { pages: vec![0], degrees: 90 }).unwrap(); }
+    while s.state().unwrap().can_undo { s.undo().unwrap(); }
+    assert!(dirty(&s));
+}
+
+#[test]
+fn redacting_several_pages_is_one_step() {
+    let d = dir();
+    let mut s = blank(d.path());
+    s.edit(Edit::AddBlank { at: 1 }).unwrap();
+    for page in 0..2 { s.edit(Edit::AddText { page, x: 0.1, y: 0.1, text: format!("secret {page}"), style: style(20.0) }).unwrap(); }
+    let all = vec![Area { x: 0.05, y: 0.05, w: 0.6, h: 0.1 }];
+    let on = |pages: &[u16]| Edit::RedactMany { pages: pages.iter().map(|p| pdf::Marked { page: *p, areas: all.clone() }).collect() };
+    // The second page doesn't exist, so the first stays as it was too.
+    let keys = |s: &Session| s.state().unwrap().pages.iter().map(|p| p.key).collect::<Vec<_>>();
+    let before = keys(&s);
+    assert!(s.edit(on(&[0, 9])).is_err());
+    assert_eq!((texts(&s, 0).len(), keys(&s)), (1, before));
+    s.edit(on(&[0, 1])).unwrap();
+    assert!((0..2).all(|p| texts(&s, p).is_empty() && look(&s, p, Area { x: 0.1, y: 0.07, w: 0.4, h: 0.05 })[0] < 5.0));
+    s.undo().unwrap();
+    assert!((0..2).all(|p| texts(&s, p).len() == 1), "one undo brings both back");
+    s.redo().unwrap();
+    let back = reopened(&mut s, d.path());
+    assert!((0..2).all(|p| back.find("secret").unwrap().is_empty() && texts(&back, p).is_empty()));
+}
+
+#[test]
+fn highlights_follow_turned_pages_and_columns() {
+    let d = dir();
+    for turn in [0, 90, 180, 270] {
+        let mut s = blank(d.path());
+        s.edit(Edit::Rotate { pages: vec![0], degrees: turn }).unwrap();
+        // Level with each other, in two columns.
+        for (x, t) in [(0.1, "left words"), (0.6, "right words")] { s.edit(Edit::AddText { page: 0, x, y: 0.2, text: t.into(), style: style(14.0) }).unwrap(); }
+        s.edit(Edit::Highlight { page: 0, area: Area { x: 0.05, y: 0.15, w: 0.9, h: 0.1 }, color: "#00ff00".into() }).unwrap();
+        let marks: Vec<Area> = s.items(0).unwrap().into_iter().filter_map(|i| match i { Item::Shape { area, .. } => Some(area), _ => None }).collect();
+        assert_eq!(marks.len(), 2, "{turn}: {marks:?}");
+        for (m, (t, a, ..)) in marks.iter().zip(texts(&s, 0)) {
+            assert!(m.w < 0.35 && m.h < 0.05 && m.x <= a.x + 0.01 && m.x + m.w >= a.x + a.w - 0.01, "{turn} {t}: {m:?} {a:?}");
+        }
+    }
+}
+
+#[test]
+fn history_survives_a_damaged_file() {
+    let d = dir();
+    let home = d.path().join("new folder");
+    assert_eq!(crate::past_in(&home).unwrap(), None);
+    let list = r#"[{"id":"a","title":"Ünïcode.mp4"}]"#;
+    crate::keep_past(&home, list).unwrap();
+    assert_eq!(crate::past_in(&home).unwrap().as_deref(), Some(list));
+    assert!(crate::keep_past(&home, "not a list").is_err());
+    assert_eq!(crate::past_in(&home).unwrap().as_deref(), Some(list), "nonsense is never written over it");
+    std::fs::write(home.join("history.json"), "[{\"id\":").unwrap();
+    assert_eq!(crate::past_in(&home).unwrap(), None);
+    assert!(home.join("history (damaged).json").exists(), "kept to one side");
+    assert_eq!(std::fs::read_dir(&home).unwrap().count(), 1, "no scraps left behind");
 }
 
 #[test]
@@ -936,6 +1070,33 @@ fn nothing_hidden_passes_as_clean() {
         zip.finish().unwrap();
         assert!(has(&docx, "Custom properties").is_some());
     }
+    // Anyone's own name for it, and a picture of the first page.
+    let bare = r#"<Properties xmlns="x"></Properties>"#;
+    for (n, own, is) in [(1, r#"<op:Properties xmlns:op="x"><op:property name="Client"/></op:Properties>"#, true), (2, "<Properties><!--Sam--></Properties>", true), (3, bare, false)] {
+        let f = p(&format!("own{n}.docx"));
+        std::fs::copy(&docx, &f).unwrap();
+        remade(&f, &[("docProps/custom.xml", own.as_bytes())]);
+        assert_eq!(has(&f, "Custom properties").is_some(), is, "{own}");
+    }
+    let f = p("preview.docx");
+    std::fs::copy(&docx, &f).unwrap();
+    let rels = zip::ZipArchive::new(std::fs::File::open(&f).unwrap()).unwrap().by_name("_rels/.rels").map(|mut r| { let mut s = String::new(); std::io::Read::read_to_string(&mut r, &mut s).unwrap(); s }).unwrap();
+    let rels = rels.replace("</Relationships>", r#"<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail" Target="docProps/thumbnail.jpeg"/></Relationships>"#);
+    remade(&f, &[("docProps/thumbnail.jpeg", b"PREVIEW-BYTES"), ("_rels/.rels", rels.as_bytes())]);
+    assert!(has(&f, "Hidden preview").is_some());
+    let out = gone(&f, b"PREVIEW-BYTES");
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    assert!(zip.by_name("docProps/thumbnail.jpeg").is_err());
+    let mut left = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("_rels/.rels").unwrap(), &mut left).unwrap();
+    assert!(!left.contains("thumbnail") && left.contains("officeDocument"), "{left}");
+    assert!(std::fs::read_to_string(one(&out, "txt")).unwrap().contains("Hello there"));
+    // A PDF whose only notes are in Adobe's format.
+    let notes = "<x:xmpmeta xmlns:x='adobe:ns:meta/'>SAM-WAS-HERE</x:xmpmeta>";
+    let pdf = p("notes.pdf");
+    std::fs::write(&pdf, written(&["<</Type/Catalog/Pages 2 0 R/Metadata 4 0 R>>".into(), "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 200 200]>>".into(), "<</Type/Page/Parent 2 0 R>>".into(), format!("<</Type/Metadata/Subtype/XML/Length {}>>stream\n{notes}\nendstream", notes.len())], "")).unwrap();
+    assert_eq!(clean::find(&pdf).unwrap(), [clean::Detail { name: "Editing notes".into(), value: "XMP".into() }]);
+    gone(&pdf, b"SAM-WAS-HERE");
     // A see-through photo that has to be made anew stays see-through.
     let tif = p("logo.tif");
     image::RgbaImage::from_pixel(30, 30, image::Rgba([200, 10, 10, 90])).save(&tif).unwrap();
@@ -944,6 +1105,19 @@ fn nothing_hidden_passes_as_clean() {
     std::fs::write(&tif, all).unwrap();
     let out = gone(&tif, b"Sam");
     assert_eq!((ext(&out).as_str(), image::open(&out).unwrap().to_rgba8().get_pixel(5, 5)[3]), ("png", 90));
+}
+
+/// Puts these parts into a zipped file, in place of any with the same name.
+fn remade(file: &Path, parts: &[(&str, &[u8])]) {
+    use std::io::Write;
+    let mut from = zip::ZipArchive::new(std::io::Cursor::new(std::fs::read(file).unwrap())).unwrap();
+    let mut to = zip::ZipWriter::new(std::fs::File::create(file).unwrap());
+    for n in 0..from.len() {
+        let f = from.by_index_raw(n).unwrap();
+        if !parts.iter().any(|(name, _)| f.name().unwrap() == *name) { to.raw_copy_file(f).unwrap(); }
+    }
+    for (name, data) in parts { to.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap(); to.write_all(data).unwrap(); }
+    to.finish().unwrap();
 }
 
 #[test]
@@ -1224,6 +1398,28 @@ fn photos_keep_their_notes_but_not_the_private_parts() {
 }
 
 #[test]
+fn a_job_keeps_the_choices_it_was_lined_up_with() {
+    let d = tempfile::tempdir().unwrap();
+    let src = phone_photo(d.path());
+    let then = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_500_000_000);
+    std::fs::File::options().write(true).open(&src).unwrap().set_modified(then).unwrap();
+    let run = |more: &str| {
+        let json = format!(r#"{{"kind":"convert","src":{},"target":"png","quality":80{more}}}"#, serde_json::to_string(&src).unwrap());
+        let Order { work: w, keep } = serde_json::from_str(&json).unwrap();
+        let mut ctx = Ctx::silent();
+        ctx.keep = keep;
+        let out = work(&w, None, &ctx).unwrap().outputs[0].clone();
+        let found = clean::find(&out).unwrap();
+        (found.iter().any(|f| f.name == "Location"), found.iter().any(|f| f.name == "Date taken"), std::fs::metadata(&out).unwrap().modified().unwrap() == then)
+    };
+    assert_eq!(run(r#","model":"","photoInfo":"all","keepDates":true"#), (true, true, true));
+    assert_eq!(run(r#","model":"","photoInfo":"none","keepDates":false"#), (false, false, false));
+    // From History, before jobs said so themselves: the settings decide.
+    assert_eq!(run(""), (false, true, false));
+    for old in [r#"{"kind":"download","options":{"url":"https://a.b","audio":null,"maxHeight":null,"subtitles":false,"part":[1,2.5]}}"#, r#"{"kind":"update","photoInfo":"noPlace","keepDates":false}"#] { serde_json::from_str::<Order>(old).unwrap(); }
+}
+
+#[test]
 fn new_files_can_take_the_old_dates() {
     let d = tempfile::tempdir().unwrap();
     let (a, b) = (d.path().join("a.txt"), d.path().join("b.txt"));
@@ -1297,6 +1493,21 @@ fn the_quick_hdr_table_matches_the_slow_sum() {
 }
 
 #[test]
+fn the_hdr_table_is_kept_anywhere_and_made_again() {
+    let d = dir();
+    // Everything that means something to ffmpeg's filters.
+    let home = d.path().join("it's, [odd]; 100%");
+    let at = media::table_in(&home, true).unwrap();
+    let made = std::fs::metadata(&at).unwrap().modified().unwrap();
+    assert_eq!(media::table_in(&home, true).unwrap(), at);
+    assert_eq!(std::fs::metadata(&at).unwrap().modified().unwrap(), made, "it was there already");
+    let ok = quiet(tool("ffmpeg.exe")).args(["-v", "error", "-f", "lavfi", "-i", "color=red:s=64x64:d=0.1", "-vf", &format!("format=gbrp10le,lut3d=file={}", edit::quoted(&at)), "-f", "null", "-"]).output().unwrap();
+    assert!(ok.status.success(), "{}", String::from_utf8_lossy(&ok.stderr));
+    std::fs::remove_dir_all(&home).unwrap();
+    assert!(media::table_in(&home, true).unwrap().exists());
+}
+
+#[test]
 fn an_instant_cut_copies_the_video() {
     let d = dir();
     let src = d.path().join("long.mp4");
@@ -1358,12 +1569,16 @@ fn secrets() -> Vec<u8> {
         "<</Type/StructElem/S/P/P 13 0 R/Pg 4 0 R/ActualText(Kept tag)>>".into(),
         "<</Title(SECRET-TITLE)>>".into(),
     ];
+    written(&objects, "/Info 16 0 R")
+}
+/// A PDF with these objects, the first of them its contents.
+fn written(objects: &[String], more: &str) -> Vec<u8> {
     let (mut out, mut at) = (b"%PDF-1.7\n".to_vec(), vec![]);
     for (i, o) in objects.iter().enumerate() { at.push(out.len()); out.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).bytes()); }
     let table = out.len();
     out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).bytes());
     for a in at { out.extend(format!("{a:010} 00000 n \n").bytes()); }
-    out.extend(format!("trailer<</Size {}/Root 1 0 R/Info 16 0 R>>\nstartxref\n{table}\n%%EOF", objects.len() + 1).bytes());
+    out.extend(format!("trailer<</Size {}/Root 1 0 R{more}>>\nstartxref\n{table}\n%%EOF", objects.len() + 1).bytes());
     out
 }
 
@@ -1455,6 +1670,7 @@ fn clips_are_cut_quickly_and_keep_their_tracks() {
     // Nothing but the picture, and a mix made again from two of them.
     assert!(cut(0.0, 6.0, Some(vec![])).1.tracks.is_empty());
     assert_eq!(cut(0.0, 2.0, Some(vec![1, 2])).1.tracks, ["Mix", "PC", "Microphone"]);
-    assert!(clips::picture(&src, 3.0).unwrap().len() > 1000);
+    let (about, picture) = clips::look(&src).unwrap();
+    assert!(picture.len() > 1000 && (about.duration - 6.0).abs() < 0.2 && about.tracks.len() == 3, "{about:?}");
     no_leftovers(d.path());
 }

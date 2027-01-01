@@ -48,8 +48,11 @@ fn jpeg(args: Args) -> Res<Vec<u8>> {
 
 /// One frame, for videos the window can't play itself.
 pub fn frame(src: &Path, at: f64) -> Res<Vec<u8>> {
-    let info = media::probe(src).unwrap_or_default();
-    jpeg(Args::default().s(&format!("-ss {:.3}", at.max(0.0))).input(src).s("-vf").one(format!("scale='min(1280,iw)':-2{}", media::to_sdr(&info))))
+    frame_of(src, at, &media::probe(src).unwrap_or_default())
+}
+/// The same, when the file has been looked at already.
+pub fn frame_of(src: &Path, at: f64, info: &media::Info) -> Res<Vec<u8>> {
+    jpeg(Args::default().s(&format!("-ss {:.3}", at.max(0.0))).input(src).s("-vf").one(format!("scale='min(1280,iw)':-2{}", media::to_sdr(info))))
 }
 
 /// Sixteen frames side by side, to show what's where along the timeline.

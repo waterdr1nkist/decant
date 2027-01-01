@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { convertFileSrc } from '@tauri-apps/api/core'
   import { Copy, Star } from '../look/icons'
   import Badge from './Badge.svelte'
@@ -12,11 +13,21 @@
   let wait: ReturnType<typeof setTimeout>
   const starred = $derived(library.starred(clip))
 
+  /** Changes only when the file does, and not each time the folder is read again. */
+  const file = $derived(`${clip.path} ${clip.changed}`)
+  /** Has its picture while it's on screen or nearly, and gives it back after. */
   function seen(el: HTMLElement) {
-    const file = clip
-    const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { o.disconnect(); look(file).then((l) => (about = l), () => {}) } }, { rootMargin: '300px' })
+    void file
+    let held: ReturnType<typeof look> | undefined
+    const o = new IntersectionObserver((all) => {
+      if (!all.at(-1)!.isIntersecting) { held?.done(); held = undefined; about = null; return }
+      if (held) return
+      const mine = (held = look(untrack(() => clip)))
+      // One that failed may still have been on its way to the disk, so it's asked for again next time.
+      mine.made.then((l) => { if (held === mine) about = l }, () => { if (held === mine) held = undefined })
+    }, { rootMargin: '300px' })
     o.observe(el)
-    return () => { o.disconnect(); clearTimeout(wait) }
+    return () => { o.disconnect(); held?.done(); held = undefined; clearTimeout(wait) }
   }
   /** Plays without sound while the mouse rests on it. */
   function over() {

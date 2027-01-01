@@ -259,3 +259,10 @@ Ducky
 Raw profile type
 JFXX\0
 JFIF\0
+Target\s*=\s*[
+{}(-[A-Z][A-Za-z]+)*
+{}-orig
+SubCommands
+Decant.
+Decant.4Clean
+Decant.Rename

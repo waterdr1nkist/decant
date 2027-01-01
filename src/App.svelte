@@ -16,6 +16,7 @@
   import Flood from './lib/Flood.svelte'
   import { beforeClosing, close, dress, frame, follow, fullscreen } from './lib/frame.svelte'
   import { guide } from './lib/guide.svelte'
+  import { past } from './lib/history.svelte'
   import Keys from './lib/Keys.svelte'
   import Logo from './lib/Logo.svelte'
   import Setup from './lib/Setup.svelte'
@@ -242,6 +243,7 @@
       close()
     })
     beforeClosing(() => { drafts.flush(); return true })
+    beforeClosing(async () => { await past.saved(); return true })
     beforeClosing(async () => !running || (await askStop!.ask()) === 'ok')
     getCurrentWindow().onMoved(carried)
     listen<string>('copied-link', (e) => copied(e.payload))

@@ -43,13 +43,14 @@ pub fn library(folder: &Path) -> Vec<Found> {
     }).collect()
 }
 
-/// A picture for its card.
-pub fn picture(src: &Path, at: f64) -> Res<Vec<u8>> {
-    let shot = video::frame(src, at).or_else(|_| video::frame(src, 0.0))?;
+/// What its card shows: what kind of video it is, and a picture from the middle. The file is only looked into once for both.
+pub fn look(src: &Path) -> Res<(media::Info, Vec<u8>)> {
+    let info = media::probe(src)?;
+    let shot = video::frame_of(src, info.duration / 2.0, &info).or_else(|_| video::frame_of(src, 0.0, &info))?;
     let small = image::load_from_memory(&shot).map_err(|e| e.to_string())?.thumbnail(720, 720);
     let mut out = vec![];
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 84).encode_image(&small.to_rgb8()).map_err(|e| e.to_string())?;
-    Ok(out)
+    Ok((info, out))
 }
 
 #[derive(Deserialize, Clone, Debug)]

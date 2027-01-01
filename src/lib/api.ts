@@ -6,7 +6,7 @@ export type FileInfo = { path: string; name: string; size: number; kind: Kind | 
 export type Work =
   | { kind: 'convert'; src: string; target: string; quality: number; model: string }
   | { kind: 'compress'; src: string; options: { targetMb: number | null; quality: number; hevc: boolean; maxHeight: number | null; gpu: boolean } }
-  | { kind: 'download'; options: { url: string; audio: string | null; maxHeight: number | null; subtitles: boolean; part: [number, number] | null } }
+  | { kind: 'download'; options: { url: string; audio: string | null; maxHeight: number | null; subtitles: boolean; /** From and to. null is the end of the video. */ part: [number, number | null] | null } }
   | { kind: 'album'; srcs: string[] }
   | { kind: 'clip'; cut: { src: string; start: number; end: number; /** The audio tracks that stay. null keeps them all. */ tracks: number[] | null; gpu: boolean; fast: boolean }; fit: Extract<Work, { kind: 'compress' }>['options'] | null }
   | { kind: 'edit'; fit: Extract<Work, { kind: 'compress' }>['options'] | null; edit: { from: string;
@@ -16,11 +16,13 @@ export type Work =
   | { kind: 'photo'; src: string; edit: PhotoEdit }
   | { kind: 'clean'; src: string }
   | { kind: 'update' }
+/** What new files take over from the old ones. Jobs made before this was kept with them go by the settings. */
+export type Keep = { photoInfo?: 'all' | 'noPlace' | 'none'; keepDates?: boolean }
 export type Mark = { text: string; place: string; size: number; strength: number }
 export type PhotoEdit = { flip: boolean; turn: number; crop: Area | null; longest: number | null; mark: Mark | null; back: string | null; target: string; quality: number }
 /** Something a file says about you. */
 export type Detail = { name: string; value: string }
-export type Rule = { pattern: string; find: string; replace: string; case: '' | 'lower' | 'upper' | 'title'; start: number; digits: number }
+export type Rule = { pattern: string; find: string; replace: string; case: '' | 'lower' | 'upper' | 'title'; start: number; digits: number; lowerExt: boolean }
 export type NewName = { from: string; to: string; problem: string | null }
 export type Source = { kind: 'screen'; id: string } | { kind: 'window'; id: number }
 export type Sources = { screens: { id: string; name: string; w: number; h: number; main: boolean }[]; windows: { id: number; title: string; app: string; away: boolean }[]; mics: [string, string][]; border: boolean }
@@ -41,6 +43,8 @@ export type Style = { font: string; size: number; color: string; bold: boolean; 
 export type Item =
   | { type: 'text'; ids: number[]; area: Area; text: string; style: Style }
   | { type: 'image' | 'shape'; ids: number[]; area: Area }
+  /** Text read from a scan. It can be copied, not changed. */
+  | { type: 'scan'; area: Area; text: string }
   | { type: 'field'; id: number; area: Area; value: string }
   | { type: 'check'; id: number; area: Area; checked: boolean; radio: boolean }
   | { type: 'choice'; id: number; area: Area; value: string; options: string[] }
@@ -59,10 +63,10 @@ export type Edit = { op: string; [k: string]: unknown }
 export type Face = { back: number[]; panel: { x: number; y: number; w: number; gap: number; round: number; colour: number[] } | null }
 
 /** Files opened from outside, and the tool chosen for them if there was one. */
-export type Opened = { tool: 'convert' | 'compress' | 'video' | 'pdf' | 'photo' | 'sound' | 'clean' | null; paths: string[] }
+export type Opened = { tool: 'convert' | 'compress' | 'video' | 'pdf' | 'photo' | 'sound' | 'clean' | 'rename' | null; paths: string[] }
 
 export const api = {
-  startJob: (id: string, work: Work, outDir: string | null) => invoke('start_job', { id, work, outDir }),
+  startJob: (id: string, work: Work & Keep, outDir: string | null) => invoke('start_job', { id, work, outDir }),
   cancelJob: (id: string) => invoke('cancel_job', { id }),
   keepFromOriginals: (notes: 'all' | 'noPlace' | 'none', dates: boolean) => invoke('keep_from_originals', { notes, dates }),
   inspect: (paths: string[]) => invoke<FileInfo[]>('inspect', { paths }),
@@ -99,6 +103,8 @@ export const api = {
   /** Where the page's maximise button is, in real pixels, so Windows can offer its snap layouts there. */
   coverMaximise: (area: number[] | null) => invoke('cover_maximise', { area }),
   thumbnail: (path: string) => invoke<ArrayBuffer>('thumbnail', { path }),
+  /** The picture a website shows for a video. Only JPG, PNG and WebP, up to 2 MB. */
+  remoteThumbnail: (url: string) => invoke<ArrayBuffer>('remote_thumbnail', { url }),
   openFile: (path: string) => invoke('open_file', { path }),
   photoPreview: (id: string, path: string, cut: boolean) => invoke<ArrayBuffer>('photo_preview', { id, path, cut }),
   removerReady: () => invoke<boolean>('remover_ready'),
@@ -116,11 +122,22 @@ export const api = {
   hiddenDetails: (path: string) => invoke<Detail[]>('hidden_details', { path }),
   planNames: (files: string[], rule: Rule) => invoke<NewName[]>('plan_names', { files, rule }),
   renameFiles: (pairs: [string, string][]) => invoke('rename_files', { pairs }),
+  /** Smallest, oldest or first in the alphabet comes first. */
+  sortFiles: (files: string[], by: 'name' | 'date' | 'size') => invoke<string[]>('sort_files', { files, by }),
   filesIn: (paths: string[]) => invoke<string[]>('files_in', { paths }),
   stillThere: (paths: string[]) => invoke<boolean[]>('still_there', { paths }),
+  /** The list of what Decant has made, as JSON. null if there's no file for it yet. */
+  history: {
+    read: () => invoke<string | null>('read_history'),
+    write: (list: string) => invoke('write_history', { list }),
+  },
   clips: {
     all: (dir: string | null) => invoke<ClipFile[]>('clip_library', { dir }),
-    picture: (path: string, at: number) => invoke<ArrayBuffer>('clip_picture', { path, at }),
+    /** What kind of video it is, and a picture from the middle of it. */
+    look: async (path: string) => {
+      const b = await invoke<ArrayBuffer>('clip_look', { path }), n = new DataView(b).getUint32(0, true)
+      return { info: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as MediaInfo, picture: new Blob([new Uint8Array(b, 4 + n)], { type: 'image/jpeg' }) }
+    },
     /** A PNG, or nothing. */
     icon: (game: string) => invoke<ArrayBuffer>('game_icon', { game }),
     recycle: (paths: string[]) => invoke('recycle', { paths }),
@@ -161,7 +178,8 @@ export const api = {
     redo: () => invoke<Doc>('pdf_redo'),
     save: (path: string) => invoke<Doc>('pdf_save', { path }),
     lock: (password: string | null) => invoke<Doc>('pdf_lock', { password }),
-    readScans: () => invoke<Doc>('pdf_read_scans'),
+    /** `cancelJob` with this id stops it, and leaves the PDF as it was. */
+    readScans: (id: string) => invoke<Doc>('pdf_read_scans', { id }),
     extract: (pages: number[], path: string) => invoke('pdf_extract', { pages, path }),
     split: (dir: string) => invoke<string[]>('pdf_split', { dir }),
   },
