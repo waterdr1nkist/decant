@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowUpCircle, AudioLines, Clapperboard, Download, FileText, History as HistoryIcon, Image, Minimize2, MonitorDot, Repeat, Scissors, Settings2, ShieldCheck, TextCursorInput, X } from './look/icons'
+  import { ArrowUpCircle, Search, Settings2, X } from './look/icons'
   import { listen } from '@tauri-apps/api/event'
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
@@ -7,9 +7,12 @@
   import { api } from './lib/api'
   import { t } from './lang/index.svelte'
   import { app, Job, NAMES, queue, loaded, say } from './lib/app.svelte'
+  import { drafts } from './edit/drafts.svelte'
   import { cut, mix } from './edit/edit.svelte'
   import Ask from './lib/Ask.svelte'
   import { knock, lite, still } from './lib/feel'
+  import Find from './lib/Find.svelte'
+  import { find, search } from './lib/seek.svelte'
   import Flood from './lib/Flood.svelte'
   import { beforeClosing, close, dress, frame, follow, fullscreen } from './lib/frame.svelte'
   import { guide } from './lib/guide.svelte'
@@ -22,6 +25,7 @@
   import { letter, nameOf, readLayout, shared } from './lib/keynames'
   import { applyLook, CAPTURE, compressWith, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
+  import { TOOL } from './lib/tools'
   import WindowKeys from './lib/WindowKeys.svelte'
   import { hush, tune } from './look/sound'
   import Clips from './pages/Clips.svelte'
@@ -38,10 +42,6 @@
   import Settings from './pages/Settings.svelte'
   import Video from './pages/Video.svelte'
 
-  const TOOL = {
-    convert: Repeat, download: Download, compress: Minimize2, video: Scissors, sound: AudioLines, photo: Image, pdf: FileText,
-    record: MonitorDot, clips: Clapperboard, clean: ShieldCheck, rename: TextCursorInput, history: HistoryIcon,
-  }
   const capture = $derived(CAPTURE.filter((t) => !settings.hidden.includes(t)))
   const files = $derived(settings.order.filter((t) => !CAPTURE.includes(t) && !settings.hidden.includes(t)))
   const shown = $derived([...capture, ...files])
@@ -94,6 +94,8 @@
   void readLayout()
   $effect(() => { if (rec.on) return hush() })
   $effect(keepUp)
+  $effect(() => drafts.follow(cut))
+  $effect(() => drafts.follow(mix))
 
   function go(view: Tool | 'settings') {
     // A box left open on a page that's no longer shown is invisible but still blocks every click.
@@ -128,19 +130,24 @@
   const first = settings.start === 'last' ? settings.last : settings.start
   app.view = settings.hidden.includes(first) ? (settings.order.find((t) => !settings.hidden.includes(t)) ?? 'convert') : first
 
-  /** Files dropped on these go to Convert instead. */
+  /** Files dropped on these could be for anything, so Decant asks. */
   const NOFILES = ['settings', 'download', 'record', 'clips', 'history']
-  function take(paths: string[]) {
+  function take(paths: string[], outside = false) {
     if (!paths.length) return
     opening = false
-    if (NOFILES.includes(app.view)) go(paths.every((p) => /\.pdf$/i.test(p)) ? 'pdf' : 'convert')
+    if (outside || NOFILES.includes(app.view)) {
+      // A PDF on its own is there to be read or edited.
+      const alone = paths.length === 1 && !find.files.length && /\.pdf$/i.test(paths[0])
+      if (!alone && !guide.now) return search(paths)
+      go(alone ? 'pdf' : 'convert')
+    }
     // Added to, not replaced: many files opened at once arrive one by one.
     app.incoming = [...app.incoming, ...paths]
   }
   async function takeOpened() {
     for (const { tool, paths } of await api.takeOpened()) {
       if (tool && paths.length) go(tool)
-      take(paths)
+      take(paths, !tool)
     }
   }
 
@@ -175,7 +182,7 @@
   addEventListener('unhandledrejection', (e) => say(typeof e.reason === 'string' ? e.reason : `Unexpected error in Decant: ${e.reason?.message ?? e.reason}`, true))
 
   // --- files held over the window
-  const doing = $derived(({ compress: 'Drop to compress', video: 'Drop to edit', sound: 'Drop to edit', photo: 'Drop to edit', pdf: 'Drop to open', clean: 'Drop to check for metadata', rename: 'Drop to rename' } as Record<string, string>)[app.view] ?? 'Drop to convert')
+  const doing = $derived(({ compress: 'Drop to compress', video: 'Drop to edit', sound: 'Drop to edit', photo: 'Drop to edit', pdf: 'Drop to open', clean: 'Drop to check for metadata', rename: 'Drop to rename', convert: 'Drop to convert' } as Record<string, string>)[app.view] ?? 'Drop to choose a tool')
   let aim = $state<Tool | null>(null)
   let dwell: ReturnType<typeof setTimeout>
   const under = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-tool]')?.dataset.tool as Tool | undefined) ?? null
@@ -225,6 +232,7 @@
       if (running || app.unsaved) await api.showWindow()
       close()
     })
+    beforeClosing(() => { drafts.flush(); return true })
     beforeClosing(async () => !running || (await askStop!.ask()) === 'ok')
     getCurrentWindow().onMoved(carried)
     listen<string>('copied-link', (e) => copied(e.payload))
@@ -276,6 +284,12 @@
     if (!e.ctrlKey || e.altKey) return
     const typing = (e.target as Element).closest('input, textarea, [contenteditable]')
     const k = letter(e)
+    if (k === 'k') {
+      e.preventDefault()
+      if (find.open) find.open = false
+      else if (!guide.now && !document.querySelector('dialog[open]')) search()
+      return
+    }
     // A password is often pasted.
     if (document.querySelector('dialog[open]')) { if (!typing || !['c', 'v', 'x', 'a', 'z', 'y'].includes(k)) e.preventDefault(); return }
     const n = Number(e.key)
@@ -302,7 +316,8 @@
 
 <div class={['frame', { slim, ...trip }]}>
   <nav class="glide fill" aria-label="Tools" data-tauri-drag-region bind:this={nav} onpointermove={shine} onpointerleave={() => nav!.style.removeProperty('--mx')}>
-    <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} working={queue.overall !== null} {slim} /></div>
+    <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} working={queue.overall !== null} {slim} />
+      <button class="seek" data-tauri-drag-region="false" title="Search everything (Ctrl+K)" aria-label="Search everything" onclick={() => search()}><Search size={18} strokeWidth={2.1} /></button></div>
     <section class="studio" aria-label="Clips and recording">
       {#if capture.length}<div class="tray">{#each capture as tool (tool)}{@render key(tool, 23)}{/each}</div>{/if}
       <Keys {slim} part="anywhere" />
@@ -340,6 +355,7 @@
 </div>
 
 <WindowKeys />
+<Find {browse} {paste} />
 {#if opening}<Splash done={() => { opening = false; welcome() }} />{/if}
 {#if guide.now === 'setup'}<Setup icons={TOOL} done={(tour) => { settings.met = true; if (tour) go(files[0] ?? shown[0]); guide.now = tour ? 'tour' : null }} />
 {:else if guide.now === 'tour'}<Tour done={() => (guide.now = null)} />{/if}
@@ -374,6 +390,8 @@
     box-shadow: inset 1px 1px 0.5px -0.2px oklch(0.95 0.04 var(--h) / 0.55), inset -1px -1px 1px -0.3px oklch(0.95 0.04 var(--h) / 0.2), 0 0 0 1px #0003, 0 2px 5px #0002, 0 8px 22px oklch(0.2 0.03 var(--h) / 0.18);
     display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: auto; }
   .brand { flex: none; display: flex; align-items: center; padding: 0.55em 0.7em 1.5em; }
+  nav .seek { --push: 0px; flex: none; margin-left: auto; width: 2.5em; height: 2.5em; min-height: 0; padding: 0; justify-content: center; border-radius: calc(var(--round) + 2px); color: var(--on-glass); }
+  .slim .brand { flex-direction: column; gap: 0.7em; } nav.glide .seek { z-index: 1; }
   /* Light that follows the mouse, as if the glass were turned towards it. */
   nav::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(10em 10em at var(--mx, -20em) var(--my, 0), oklch(0.97 0.05 var(--h2) / 0.13), transparent); }
   :global(:is([data-solid], [data-lite])) nav::after { display: none; }

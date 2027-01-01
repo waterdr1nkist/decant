@@ -27,6 +27,7 @@ export const GLASSES = [...QUIET, ...COLOURED, ...BLENDS] as Glass[]
 /** Made for a black screen, so they only apply in Onyx. */
 export const OLEDS = FOR_OLED as Oled[]
 export type Mode = 'system' | 'light' | 'slate' | 'dark' | 'oled'
+export const MODES: [Mode, string][] = [['light', 'Light'], ['slate', 'Ash'], ['dark', 'Dark'], ['oled', 'Onyx'], ['system', 'Auto']]
 
 const defaults = {
   /** Goes up when saved settings need a one-time change. See load(). */
@@ -113,6 +114,8 @@ const defaults = {
   keys: { save: 'Ctrl+F10', record: 'Ctrl+F9' },
   /** Keeps a list of what Decant has made, on this PC only. */
   remember: true,
+  /** Edits save themselves until they're exported. */
+  drafts: true,
   speech: 'fast' as 'fast' | 'accurate',
   /** How vocals are separated. Empty until somebody chooses. */
   vocals: '' as '' | 'ai' | 'basic',

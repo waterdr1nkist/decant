@@ -6,6 +6,7 @@
   import { app, NAMES, say } from '../lib/app.svelte'
   import { spread } from '../lib/feel'
   import { audition, captured } from '../look/sound'
+  import { drafts } from '../edit/drafts.svelte'
   import Appearance from '../lib/Appearance.svelte'
   import Page from '../lib/Page.svelte'
   import SaveTo from '../lib/SaveTo.svelte'
@@ -14,7 +15,7 @@
   import { check, update as newer } from '../lib/updates.svelte'
   import { CAPTURE, resetLook, settings, type Tool } from '../lib/settings.svelte'
 
-  const SHORTCUTS = [['Ctrl 1–9', 'Switch tool'], ['Ctrl O', 'Choose files'], ['Ctrl V', 'Paste files or a link'], ['Ctrl S', 'Save PDF'], ['Ctrl ,', 'Open settings'], ['F11', 'Full screen']]
+  const SHORTCUTS = [['Ctrl 1–9', 'Switch tool'], ['Ctrl K', 'Search everything'], ['Ctrl O', 'Choose files'], ['Ctrl V', 'Paste files or a link'], ['Ctrl S', 'Save PDF'], ['Ctrl ,', 'Open settings'], ['F11', 'Full screen']]
   const shortcuts = $derived([...SHORTCUTS, [settings.keys.record.replaceAll('+', ' '), 'Stop recording (any app)'], [settings.keys.save.replaceAll('+', ' '), 'Save clip (instant replay on)']])
   const THEN = [['jpg', 'Convert to JPG'], ['png', 'Convert to PNG'], ['webp', 'Convert to WebP'], ['pdf', 'Convert to PDF'], ['docx', 'Convert to Word (DOCX)'], ['mp4', 'Convert to MP4'], ['mp3', 'Convert to MP3'], ['srt', 'Create subtitles (SRT)']]
   let updating = $state(false)
@@ -141,6 +142,7 @@
         <label class="line"><span>Keep original dates<small class="soft">Converted, compressed and edited files keep the original’s created and modified dates.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.keepDates} /></label>
         <label class="line"><span>Right-click menu<small class="soft">Adds Convert, Compress and Edit to File Explorer. On Windows 11, they’re under Show more options.</small></span><input class="switch" type="checkbox" role="switch" checked={menu} onchange={(e) => setMenu(e.currentTarget.checked)} /></label>
         <label class="line"><span>Save history<small class="soft">Keeps a list of finished files on the History page. The list stays on this PC.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.remember} /></label>
+        <label class="line"><span>Save unfinished edits<small class="soft">Keeps your last five video and audio edits until you export them. They stay on this PC.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.drafts, (on) => { settings.drafts = on; if (!on) drafts.clear() }} /></label>
         <label class="line"><span>Files at once</span><select bind:value={settings.parallel}>{#each [1, 2, 3, 4, 6] as n}<option value={n}>{n}</option>{/each}</select></label>
         {#each models.filter((m) => m.ready) as m}
           <div class="line"><span>{m.id === 'fast' ? 'Speech model (fast)' : 'Speech model (accurate)'}<small class="soft num">{m.mb} MB. Downloads again when needed.</small></span><button class="btn" onclick={() => api.forgetSpeechModel(m.id).then(readModels, (e) => say(String(e), true))}>Remove</button></div>

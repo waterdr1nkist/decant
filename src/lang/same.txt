@@ -147,6 +147,7 @@ Decant {} setup.exe
 {}{}hstack=inputs={}
 {} .drop button
 (edited).pdf
+(joined).pdf
 (page {}).pdf
 (pages).pdf
 Trip {}

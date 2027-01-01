@@ -1,11 +1,12 @@
 <script lang="ts">
   import { t, lang } from '../lang/index.svelte'
-  import { ExternalLink, FolderOpen, RotateCcw, Undo2, X } from '../look/icons'
+  import { Copy, ExternalLink, FolderOpen, RotateCcw, Undo2, X } from '../look/icons'
   import { api } from '../lib/api'
   import { app, Job, NAMES, queue, say } from '../lib/app.svelte'
   import Ask from '../lib/Ask.svelte'
   import { past, type Past } from '../lib/history.svelte'
   import Jar from '../lib/Jar.svelte'
+  import Onward from '../lib/Onward.svelte'
   import Page from '../lib/Page.svelte'
   import Scene from '../lib/Scene.svelte'
   import { settings } from '../lib/settings.svelte'
@@ -46,6 +47,12 @@
     queue.start(job, p.work!, p.dir ?? null)
     app.view = settings.last = p.tool
   }
+  /** Files can be dragged from here straight into a chat, an email or a folder. */
+  function carry(e: DragEvent, p: Past) {
+    e.preventDefault()
+    app.carrying = true
+    api.dragOut(p.outputs).catch(fail).finally(() => (app.carrying = false))
+  }
   async function undo(p: Past) {
     try { await api.renameFiles(p.back!); past.remove(p); say('Original names restored.') } catch (e) { fail(e) }
   }
@@ -63,7 +70,7 @@
       <h2>{t(when(d))}</h2>
       <ul>
         {#each items as p (p.id)}
-          <li class={{ gone: gone.has(p.id) }}>
+          <li class={{ gone: gone.has(p.id) }} draggable={!gone.has(p.id) && p.outputs.length > 0} ondragstart={(e) => carry(e, p)}>
             <Jar size={36} level={gone.has(p.id) ? 0 : 0.85} state={gone.has(p.id) ? 'ready' : 'done'} label={ending(p)} />
             {#if settings.previews && pictured(p) && !gone.has(p.id)}<Thumb path={p.outputs[0]} />{/if}
             <div class="what">
@@ -73,7 +80,9 @@
             {#if p.back}<button class="btn" onclick={() => undo(p)}><Undo2 size={15} />Undo</button>
             {:else if p.work}<button class="btn" title="Repeat with the same settings" onclick={() => again(p)}><RotateCcw size={15} /><span>Repeat</span></button>{/if}
             {#if !gone.has(p.id)}
-              {#if p.tool !== 'rename'}<button class="btn" title="Open" aria-label="Open {p.name}" onclick={() => api.openFile(p.outputs[0]).catch(fail)}><ExternalLink size={15} /><span>Open</span></button>{/if}
+              {#if p.tool !== 'rename'}<Onward paths={p.outputs} from={p.tool} name={p.name} />
+              <button class="btn" title="Open" aria-label="Open {p.name}" onclick={() => api.openFile(p.outputs[0]).catch(fail)}><ExternalLink size={15} /><span>Open</span></button>
+              <button class="btn bare icon" title="Copy" aria-label="Copy {p.name}" onclick={() => api.copyFiles(p.outputs).then(() => say('Copied. Paste it anywhere with Ctrl+V.'), fail)}><Copy size={16} /></button>{/if}
               <button class="btn" title="Show in folder" aria-label="Show {p.name} in folder" onclick={() => api.reveal(p.outputs[0]).catch(fail)}><FolderOpen size={16} /><span>Show</span></button>
             {/if}
             <button class="btn bare icon" aria-label="Remove {p.name} from history" title="Remove from history. The file isn’t deleted." onclick={() => past.remove(p)}><X size={16} /></button>
@@ -96,5 +105,7 @@
   .what { flex: 1; min-width: 6em; } .name { font-weight: 600; } .gone .name { color: var(--soft); text-decoration: line-through; } .what .soft { font-size: 0.93em; }
   .input { width: 14em; }
   .none { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; } .none h2 { font-size: 1.7em; padding-top: 0.8em; } .none p { max-width: 44ch; text-wrap: balance; }
-  @container past (max-width: 40em) { .btn > span { display: none; } }
+  li[draggable='true'] { cursor: grab; } li :global(.btn) { cursor: default; }
+  @container past (max-width: 62em) { li :global(.onward > span) { display: none; } }
+  @container past (max-width: 46em) { li :global(.btn > span) { display: none; } }
 </style>

@@ -4,7 +4,7 @@
   import { onDestroy, onMount } from 'svelte'
   import { t } from '../lang/index.svelte'
   import { api, precise } from '../lib/api'
-  import { app, Job, queue, say, show } from '../lib/app.svelte'
+  import { app, Job, queue, say } from '../lib/app.svelte'
   import Ask from '../lib/Ask.svelte'
   import CropBox from '../lib/CropBox.svelte'
   import Drop from '../lib/Drop.svelte'
@@ -15,12 +15,13 @@
   import { compressWith, discord, settings } from '../lib/settings.svelte'
   import Discord from '../lib/Discord.svelte'
   import TimeBox from '../lib/TimeBox.svelte'
-  import { Captions, LoaderCircle, Minimize2, Music, Pause, Play, Plus, Redo2, Scissors, SquareSplitHorizontal, Trash2, Undo2, ZoomIn, ZoomOut } from '../look/icons'
+  import { Captions, LoaderCircle, Music, Pause, Play, Plus, Redo2, Scissors, SquareSplitHorizontal, Trash2, Undo2, ZoomIn, ZoomOut } from '../look/icons'
   import Bars from './Bars.svelte'
   import { boxFor, gap, ratioOf, SHAPES, type Edit, type Shape } from './edit.svelte'
   import { Player } from './player.svelte'
   import type { Keep } from './source.svelte'
   import Timeline from './Timeline.svelte'
+  import Unfinished from './Unfinished.svelte'
   import Voices from './Voices.svelte'
   import { letter } from '../lib/keynames'
   let { edit }: { edit: Edit } = $props()
@@ -113,6 +114,7 @@
     const job = new Job(edit.kind, more ? `${first} (+${more})` : first, { duration: edit.length, badge: small ? 'Discord' : undefined })
     job.target = video ? 'mp4' : o.target
     queue.add(job)
+    edit.made = { mark: edit.mark(), job }
     queue.start(job, edit.work(small ? compressWith(discord(), settings.compress.gpu) : null), video ? settings.videoDir : settings.soundDir)
   }
   function setShape(s: Shape) {
@@ -280,15 +282,14 @@
   {#if jobs.length}
     <Rows {jobs}>
       {#snippet row(job)}
-        <Row {job} label={job.target} retry={() => queue.again(job)}>
-          {#snippet more()}{#if video}<button class="btn" onclick={() => show('compress', job.outputs)}><Minimize2 size={15} /><span>Compress</span></button>{/if}{/snippet}
-        </Row>
+        <Row {job} label={job.target} retry={() => queue.again(job)} />
       {/snippet}
     </Rows>
   {/if}
   <div class={['empty', { hide: !edit.empty }]}>
     {#if video}<Drop bind:this={drop} set="video" title="Drop a video to edit" hint="Cut parts out, join clips, add music and captions. The original is kept." button="Choose videos" extensions={app.about?.videos ?? ['mp4']} />
     {:else}<Drop bind:this={drop} set="sound" title="Drop audio to edit" hint="Cut, fade, join and mix several files. Drop a video to use its audio." button="Choose files" extensions={SOUNDS} />{/if}
+    {#if edit.empty}<Unfinished {edit} />{/if}
   </div>
   {#snippet foot()}
     {#if video}<SaveTo bind:dir={settings.videoDir} />{:else}<SaveTo bind:dir={settings.soundDir} />{/if}
@@ -342,7 +343,7 @@
   .busy { display: flex; align-items: center; gap: 0.5em; } .busy :global(.spin) { animation: turn 1s linear infinite; } @keyframes turn { to { rotate: 360deg; } }
   .turn { flex-basis: 100%; height: 0; margin-top: -0.7em; }
   .clear { margin-left: auto; color: var(--soft); }
-  .empty { flex: 1; display: flex; min-height: 0; }
+  .empty { flex: 1; display: flex; flex-direction: column; gap: 0.9em; min-height: 0; }
   .zones { position: absolute; z-index: 22; inset: calc(var(--top) + 0.4em) 1.9em 1.6em 1.2em; display: grid; grid-template-columns: 1fr 1fr; gap: 0.8em; pointer-events: none; animation: say 0.15s ease-out; }
   .zones div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35em; text-align: center; border-radius: calc(var(--round) * 1.6); border: 2px dashed color-mix(in oklch, var(--pour) 70%, var(--ink)); background: color-mix(in oklch, var(--bg) 88%, transparent); transition: background 0.15s, scale 0.2s var(--spring), color 0.1s; }
   .zones .on { background: var(--pour); color: var(--on-pour); border-style: solid; border-color: transparent; scale: 1.01; } .zones b { font: 600 1.35em/1.2 var(--display); }

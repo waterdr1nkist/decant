@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  import { AppWindow, Circle, Crop, FolderOpen, Minimize2, Monitor, Save, Scissors, Slash, Square, Pause, Play } from '../look/icons'
+  import { AppWindow, Circle, Crop, FolderOpen, Monitor, Save, Scissors, Slash, Square, Pause, Play } from '../look/icons'
   import { onMount, untrack } from 'svelte'
   import { api, clock, type Source, type Sources } from '../lib/api'
   import { app, queue, say, show } from '../lib/app.svelte'
@@ -152,7 +152,6 @@
         <Rows {jobs}>{#snippet row(job)}
           <Row {job} label="mp4">{#snippet more()}
             <button class="btn" title="Trim or crop" aria-label="Edit {job.name}" onclick={() => show('video', job.outputs)}><Scissors size={15} /><span>Edit</span></button>
-            <button class="btn" title="Compress" aria-label="Compress {job.name}" onclick={() => show('compress', job.outputs)}><Minimize2 size={15} /><span>Compress</span></button>
           {/snippet}</Row>
         {/snippet}</Rows>
       {/if}

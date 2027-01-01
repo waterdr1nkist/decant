@@ -1,9 +1,10 @@
 // What's being edited. Clips sit back to back on the main row, and everything else has a place in time.
 // Nothing here touches a file: the engine gets a list of pieces at the end (src-tauri/src/edit.rs).
 import { listen } from '@tauri-apps/api/event'
-import { api, type Area, type JobUpdate, type Word, type Work } from '../lib/api'
-import { say } from '../lib/app.svelte'
+import { api, fileName, type Area, type JobUpdate, type Word, type Work } from '../lib/api'
+import { say, type Job } from '../lib/app.svelte'
 import { settings } from '../lib/settings.svelte'
+import type { Draft } from './drafts.svelte'
 import { open, type Keep, type Source } from './source.svelte'
 
 /** Who wants to know how each slow step is going. */
@@ -19,7 +20,7 @@ export type Extra = { id: number; path: string; track: number; start: number; en
 export type Lane = { id: number; name: string; gain: number; mute: boolean; duck: boolean; keep: Keep; items: Extra[] }
 /** One of the audio tracks that belong to the clips. */
 export type Row = { gain: number; mute: boolean; keep: Keep }
-type Data = { clips: Clip[]; rows: Row[]; lanes: Lane[]; captions: boolean }
+export type Data = { clips: Clip[]; rows: Row[]; lanes: Lane[]; captions: boolean }
 /** A piece of sound, worked out: what to play, from when to when, where and how loud. */
 export type Piece = { key: string; source: Source; track: number; keep: Keep; start: number; end: number; at: number; gain: number }
 /** A row of them, as shown, heard and exported. */
@@ -60,6 +61,10 @@ export class Edit {
   #past = $state.raw<string[]>([])
   #future = $state.raw<string[]>([])
   #held = false
+  /** Which unfinished edit this is saved as. 0 until there's something to save. See drafts.svelte.ts. */
+  draft = 0
+  /** What was last exported, and the job doing it. */
+  made = $state.raw<{ mark: string; job: Job } | null>(null)
   constructor(kind: 'video' | 'sound') { this.kind = kind }
 
   get clips() { return this.#data.clips }
@@ -332,6 +337,51 @@ export class Edit {
     } else p.end = Math.max(Math.min(long, t), p.start + 0.1)
   }
   clear() { this.playing = false; this.do(() => (this.#data = { clips: [], rows: [], lanes: [], captions: false })); this.now = 0; this.chosen = null }
+
+  // ---------------------------------------------------------------- keeping it
+
+  /** Everything about it as text. Two edits that read the same are the same. */
+  mark() { return this.#keep() }
+  pack() { return $state.snapshot(this.#data) as Data }
+  /** Something has been done to it that would be a shame to lose. A file that was only opened isn't that. */
+  get worth() {
+    const d = this.#data, [c] = d.clips
+    return !!c && (d.clips.length > 1 || d.lanes.length > 0 || !!c.crop || !!c.gain || c.start > 0.01 || c.end < (this.sources[c.path]?.info.duration ?? 0) - 0.05
+      || d.rows.some((r) => r.gain || r.mute || r.keep !== 'all') || d.clips.some((c) => this.sources[c.path]?.words))
+  }
+  /** Carries on with an unfinished edit. Returns what couldn't be found, or nothing if it's all there. */
+  async resume(d: Draft): Promise<{ names: string[]; all: boolean } | null> {
+    const data = structuredClone($state.snapshot(d.data)) as Data
+    const paths = [...new Set([...data.clips, ...data.lanes.flatMap((l) => l.items)].map((p) => p.path))], got: Record<string, Source> = {}
+    const there = await api.stillThere(paths)
+    for (const [i, p] of paths.entries()) if (there[i]) try { got[p] = await open(p, d.names[p] ?? fileName(p)) } catch { /* it can't be read any more */ }
+    const names = paths.filter((p) => !got[p]).map((p) => d.names[p] ?? fileName(p))
+    data.clips = data.clips.filter((c) => got[c.path])
+    for (const l of data.lanes) l.items = l.items.filter((i) => got[i.path])
+    data.lanes = data.lanes.filter((l) => l.items.length)
+    if (!data.clips.length) return { names, all: true }
+    for (const [p, s] of Object.entries(got)) {
+      s.words ??= d.words[p] ?? null
+      // Separated vocals are only kept for a few days.
+      const split = Object.entries(d.split[p] ?? {}), left = await api.stillThere(split.map(([, f]) => f))
+      const good = split.filter((_, i) => left[i])
+      await Promise.all(good.map(([, f]) => api.allowPreview(f).catch(() => {})))
+      s.split = { ...Object.fromEntries(good), ...s.split }
+    }
+    next = Math.max(next, ...[...data.clips, ...data.lanes, ...data.lanes.flatMap((l) => l.items)].map((x) => x.id + 1))
+    this.playing = false
+    this.sources = { ...this.sources, ...got }
+    this.#data = data
+    this.#past = []; this.#future = []; this.made = null
+    this.now = 0
+    this.chosen = null
+    this.draft = names.length ? 0 : d.id
+    for (const x of this.tracks) if (x.row.keep !== 'all' && x.pieces.some((p) => !p.source.split[`${p.track} ${x.row.keep}`])) {
+      this.#own(x).keep = 'all'
+      say('The separated vocals have been cleared. Separate them again under Vocals.')
+    }
+    return names.length ? { names, all: false } : null
+  }
 
   // ---------------------------------------------------------------- making it
 

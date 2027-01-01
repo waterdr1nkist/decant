@@ -5,6 +5,7 @@
   import { api, clock, size } from './api'
   import { app, queue, say, type Job } from './app.svelte'
   import Jar from './Jar.svelte'
+  import Onward from './Onward.svelte'
   import { settings } from './settings.svelte'
   import Thumb from './Thumb.svelte'
   let { job, label, children, more, retry, note = '' }: { job: Job; label: string; children?: Snippet; more?: Snippet; retry?: () => void; /** Shown while it waits to be started. */ note?: string } = $props()
@@ -41,6 +42,7 @@
   <div class="act">
     {#if job.outputs.length}
       {@render more?.()}
+      <Onward paths={job.outputs} from={job.tool} name={job.name} />
       <button class="btn" title="Open" aria-label="Open {job.name}" onclick={() => api.openFile(job.outputs[0]).catch(fail)}><ExternalLink size={15} /><span>Open</span></button>
       <button class="btn bare icon" title="Copy" aria-label="Copy {job.name}" onclick={() => api.copyFiles($state.snapshot(job.outputs)).then(() => say('Copied. Paste it anywhere with Ctrl+V.'), fail)}><Copy size={16} /></button>
       <button class="btn" title="Show in folder" aria-label="Show {job.name} in folder" onclick={() => api.reveal(job.outputs[0]).catch(fail)}><FolderOpen size={16} /><span>Show</span></button>
@@ -74,7 +76,7 @@
   b { color: var(--good); font-weight: 600; }
   /* Buttons keep only their pictures once there's no room for words. */
   @container row (max-width: 34em) { .act :global(.btn > span) { display: none; } }
-  @container row (max-width: 50em) { .more .act :global(.btn > span) { display: none; } }
+  @container row (max-width: 50em) { .more .act :global(.btn > span), .act :global(.onward > span) { display: none; } }
   @container row (max-width: 27em) { .row :global(.thumb) { display: none; } }
   .extra, .act { display: flex; align-items: center; gap: 0.5em; }
 </style>

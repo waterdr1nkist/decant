@@ -50,15 +50,30 @@
     if (a === 'ok') return await save()
     return a === 'discard'
   }
-  async function load(path: string) {
-    if (!(await mayLeave())) return
+  async function load(path: string): Promise<boolean> {
+    if (!(await mayLeave())) return false
     const d = await withPassword((p) => api.pdf.open(path, p))
-    if (!d) return
+    if (!d) return false
+    joined = ''
     ed.show(null)
     ed.show(d)
     ed.zoom = 1
     ed.setMode('select')
     view?.scrollTo(0, 0)
+    return true
+  }
+  let askJoin = $state<Ask>()
+  let many = $state(0)
+  /** A PDF made of several. It's saved as a new file, so the first one isn't written over. */
+  let joined = ''
+  async function several(paths: string[]) {
+    const [first, ...rest] = paths
+    let a = ''
+    if (rest.length) { many = paths.length; a = await askJoin!.ask(); if (!a) return }
+    if (!(await load(first)) || a !== 'ok') return
+    for (const path of rest) await append(path, doc!.pages.length)
+    joined = first
+    ed.current = 0
   }
   function saveNow() {
     if (doc!.dirty || ed.typing || ed.busy || ed.redactions.length) save()
@@ -82,12 +97,12 @@
       if (a !== 'over') return false
       unsign = doc.path
     }
-    return write()
+    return joined === doc?.path ? copy(' (joined).pdf') : write()
   }
   async function write(): Promise<boolean> { return doc ? ed.save(doc.path).then((ok) => { if (ok) say('Saved'); return ok }) : false }
   const saveCopy = async () => (await settled()) && copy()
-  async function copy() {
-    const path = await saveAs({ defaultPath: doc!.path.replace(/(\.pdf)?$/i, ' (edited).pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+  async function copy(ending = ' (edited).pdf') {
+    const path = await saveAs({ defaultPath: doc!.path.replace(/(\.pdf)?$/i, ending), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (!path || !(await ed.save(path))) return false
     say('Saved')
     return true
@@ -171,7 +186,7 @@
     app.incoming = []
     const pdfs = paths.filter((p) => /\.pdf$/i.test(p)), pics = paths.filter((p) => /\.(png|jpe?g|webp|bmp|gif)$/i.test(p))
     if (doc && pics.length && !pdfs.length) place(pics[0])
-    else if (pdfs.length) load(pdfs[0])
+    else if (pdfs.length) several(pdfs)
     else say('Only PDFs open here. Use Convert to make a PDF from other files.', true)
   })
   $effect(() => { app.unsaved = !!doc && (doc.dirty || ed.redactions.length > 0) })
@@ -279,11 +294,13 @@
   async function addPdf() {
     const picked = await open({ multiple: true, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     let at = Math.max(...target) + 1
-    for (const path of picked ?? []) {
-      const before = doc!.pages.length
-      const added = await withPassword(async (password) => { const d = await api.pdf.edit({ op: 'addPdf', at, path, password } as Edit); ed.show(d); return d })
-      if (added) at += added.pages.length - before
-    }
+    for (const path of picked ?? []) at += await append(path, at)
+  }
+  /** Returns how many pages that added. */
+  async function append(path: string, at: number) {
+    const before = doc!.pages.length
+    const added = await withPassword(async (password) => { const d = await api.pdf.edit({ op: 'addPdf', at, path, password } as Edit); ed.show(d); return d })
+    return added ? added.pages.length - before : 0
   }
   async function extract() {
     const pages = target
@@ -512,6 +529,10 @@
 <Ask bind:this={askPassword} title="This PDF is password-protected" ok="Open">
   <input class="input" type="password" aria-label="Password" bind:value={password} />
   {#if wrong}<p class="bad">Wrong password. Try again.</p>{/if}
+</Ask>
+<Ask bind:this={askJoin} title="Join {many} PDFs?" ok="Join">
+  <p>Their pages go into one PDF, in this order. You choose where to save it, and the originals are kept.</p>
+  {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('first')}>Open only the first</button>{/snippet}
 </Ask>
 <Ask bind:this={askLock} title={doc?.locked ? 'Change password' : 'Add password'} ok={doc?.locked ? 'Change password' : 'Add password'}>
   <p class="soft">Anyone opening this PDF will need it. Keep it somewhere safe, because a forgotten password can't be recovered.</p>

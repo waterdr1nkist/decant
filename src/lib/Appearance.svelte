@@ -7,11 +7,10 @@
   import { TILE_IDS, TILES } from '../look/tiles'
   import { spread } from './feel'
   import Jar from './Jar.svelte'
-  import { autoTone, GLASSES, look, modeColours, OLEDS, paint, settings, theme, tone, type Mode } from './settings.svelte'
+  import { autoTone, GLASSES, look, modeColours, MODES, OLEDS, paint, settings, theme, tone, type Mode } from './settings.svelte'
   let { few = false }: { few?: boolean } = $props()
 
   const POURS = [['#f0a81e', 'Amber'], ['#ff8f66', 'Coral'], ['#e8638c', 'Rose'], ['#a98bf5', 'Violet'], ['#5b9dff', 'Blue'], ['#3fbfa3', 'Sea green'], ['#a3c94a', 'Lime']]
-  const MODES: [Mode, string][] = [['light', 'Light'], ['slate', 'Ash'], ['dark', 'Dark'], ['oled', 'Onyx'], ['system', 'Auto']]
   const ABOUT_MODE: Record<Mode, string> = { light: 'Bright and clear', slate: 'A soft grey, easy on the eyes', dark: 'Dark, with a little depth', oled: 'True black, for OLED screens', system: 'Follows Windows' }
   type Theme = ReturnType<typeof look>
   /** The theme's own pour first, then the rest. */
