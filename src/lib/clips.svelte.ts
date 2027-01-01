@@ -53,6 +53,8 @@ class Library {
   }
   async remove(gone: Clip[]) {
     const paths = gone.map((c) => c.path)
+    // Windows can take a few seconds over it. They come back if it couldn't.
+    this.files = this.files.filter((f) => !paths.includes(f.path))
     try { await api.clips.recycle(paths) } finally { await this.refresh() }
     this.#keep({ stars: this.#notes.stars.filter((p) => !paths.includes(p)) })
   }

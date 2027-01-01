@@ -36,10 +36,11 @@ so it always stands out. Each glass has a second hue for the light coming throug
 
 | Theme | Glass | Pour |
 |---|---|---|
-| Clear | almost no colour | blue |
+| Clear (default) | almost no colour | blue |
+| Original | navy | amber |
 | Smoke | cool grey-blue | pale blue, deeper in Light |
 | Porcelain | warm grey | terracotta |
-| Bottle (default) | bottle green, lit yellow-green | amber |
+| Bottle | bottle green, lit yellow-green | amber |
 | Sea glass | worn green-blue | sand |
 | Cobalt | apothecary blue | apricot |
 | Amethyst | violet, lit blue | lime |
@@ -48,25 +49,33 @@ so it always stands out. Each glass has a second hue for the light coming throug
 | Copper | burnt orange | sky blue |
 | Tonic | brown medicine glass | sea green |
 | Olive | olive oil bottle | lavender, deeper in Light |
-| Noir (OLED only) | black, no colour | white |
-| Neon (OLED only) | black with a cyan edge | hot pink |
+| Aurora, Sunset, Tide, Orchid | one colour running into another | mint, orange, yellow, pink |
+| Noir (Onyx only) | black, no colour | white |
+| Neon (Onyx only) | black with a cyan edge | hot pink |
 
-Three quiet themes come first, because that's what most people keep. Only hue and strength are chosen by hand, in `src/look/themes.ts`.
+Four quiet themes come first, because that's what most people keep. Clear is the one Decant starts with: with almost no colour of its own,
+it lets photos, videos and the one blue button stand out. Only hue and strength are chosen by hand, in `src/look/themes.ts`.
 `src/look/palette.ts` works out how light each colour has to be, so text and edges can always be seen, and moves a custom accent only as
 far as its label needs. `node --test tests/colour.test.ts` checks the sums.
 
-Any theme works in any mode, except the two made for OLED. Those only apply in OLED mode, and the theme
+Any theme works in any mode, except the two made for OLED screens. Those only apply in Onyx, and the theme
 you had before comes back when you leave it.
 
 | Mode | What it is |
 |---|---|
 | Light | Near-white, faintly tinted by the theme |
-| Slate | A real blue-grey between light and dark. The theme only leans on it |
+| Ash | A real grey between light and dark. The theme only leans on it |
 | Dark | Near-black, faintly tinted by the theme |
-| OLED | A black window with the pixels off. Shadows can't show on black, so edges are drawn with light |
+| Onyx | A black window with the pixels off. Shadows can't show on black, so edges are drawn with light |
 
 There's no title bar, so the page reaches every edge of the window. The hairline round it follows the theme on
-Windows 11, and so does the bottle in the sidebar and on the taskbar.
+Windows 11, and so does the D in the sidebar and on the taskbar.
+
+### The logo
+
+The mark is a D that's also a glass, half full. Its outline is as thick and as bright as the letters after it, and the liquid stays inside.
+Without the outline, the empty half faded into the sidebar and the name read as "ecant". The D has to be a letter first and a glass second.
+`scripts/app-icon.mjs` writes the logo's files from the drawing the app uses, in the colours of Clear.
 
 Greys are defined in OKLCH, which keeps contrast the same when the hue changes. Text on the pour
 colour switches between dark and light by measured contrast. The pour is never used for body text.
@@ -203,6 +212,18 @@ stay still until files are held over them.
 - The microphone is kept on a track of its own beside the PC's sound. Track 1 is the mix, so any player plays the whole thing.
 - Closing the window asks whether to stop or carry on out of sight. It never just throws a recording away.
 
+## Clips
+
+- Clips and recording have an area of their own at the top of the sidebar: two large keys in the accent colour's light, with the two shortcuts
+  that work in any app under them. People come back to these every time they play, and to the file tools only when there's a file to deal with.
+- The page is a wall of pictures, because that's how people recognise a clip. Resting on one plays it without sound.
+- Each clip is filed under its game. The name comes from the game's shop (Steam, Epic or Xbox), then a short list of well-known games, then the
+  window's title. It can be put right by hand, and it's remembered by the moment the clip was taken, so renamed clips and copies keep it.
+- The folder is the library. Nothing is moved or kept in a database, so clips deleted or added in File Explorer are simply gone or there.
+- One bar trims, and each audio track has a mute button beside its own wave. What's muted is silent at once. Anything more is Edit video's job.
+- Cutting only the end, or only muting, copies the picture as it is. Cutting the start makes the picture again, to the frame.
+- Saving always makes a new clip. Deleting asks first, and goes to the Recycle Bin.
+
 ## The editors
 
 Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound sit on top, and every added sound gets a lane of its own.
@@ -220,7 +241,7 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
   Any click or key ends it. It's skipped for files opened from Windows, for reduced motion, in Performance mode, and when it's switched off.
 - The first setup has four steps and can be skipped from every one. Choices take effect at once, so the window itself is the preview.
 - The tour points at four things. Both can be started again from Settings.
-- The shortcuts people use most are always at the foot of the sidebar. The first two work in other apps, the rest follow the tool that's open.
+- The shortcuts people use most are always in the sidebar. The two that work in other apps are under Clips and Record, and the rest follow the tool that's open.
 
 ## Window sizes
 

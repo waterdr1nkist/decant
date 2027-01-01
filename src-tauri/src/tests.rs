@@ -1284,6 +1284,16 @@ fn what_is_hidden_leaves_no_second_copy() {
 // ---- clips
 
 #[test]
+fn a_file_in_use_for_a_moment_is_waited_for() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = tempfile::tempdir().unwrap(); let (a, b) = (d.path().join("a.mp4"), d.path().join("b.mp4"));
+    std::fs::write(&a, "x").unwrap();
+    let busy = std::fs::OpenOptions::new().read(true).share_mode(1).open(&a).unwrap();
+    let t = std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(500)); drop(busy); });
+    crate::rename::apply(&[(a.clone(), b.clone())]).unwrap(); t.join().unwrap();
+    assert!(b.exists() && !a.exists());
+}
+#[test]
 fn clips_are_cut_quickly_and_keep_their_tracks() {
     let d = dir();
     let src = d.path().join("My Game 2027-01-01 18-22-11.mp4");

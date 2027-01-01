@@ -110,10 +110,12 @@ fn write(c: &Cut, info: &media::Info, start: f64, end: f64, again: Option<&str>,
 
 /// To the Recycle Bin, where they can be got back from. Windows asks first about any that wouldn't fit in it.
 pub fn recycle(paths: &[PathBuf]) -> Res {
-    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::{ffi::OsStrExt, fs::OpenOptionsExt};
     use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING, FO_DELETE, SHFILEOPSTRUCTW};
     if paths.is_empty() { return Ok(()); }
     if paths.iter().any(|p| !p.is_absolute()) { return Err("Couldn't delete this file.".into()); }
+    // Windows says no straight away to a file that's being read, so it's only asked once nothing is reading it.
+    for p in paths { let _ = crate::rename::patient(|| std::fs::OpenOptions::new().read(true).share_mode(0).open(p)); }
     let list: Vec<u16> = paths.iter().flat_map(|p| p.as_os_str().encode_wide().chain([0])).chain([0]).collect();
     let mut op = SHFILEOPSTRUCTW {
         wFunc: FO_DELETE, pFrom: windows::core::PCWSTR(list.as_ptr()),

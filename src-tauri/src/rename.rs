@@ -95,6 +95,18 @@ pub fn plan(files: &[PathBuf], r: &Rule) -> Vec<Row> {
     rows
 }
 
+/// Tries again for a moment while something else is reading the file: often that's Decant itself, drawing its picture or its wave.
+pub fn patient<T>(mut f: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let from = std::time::Instant::now();
+    loop {
+        match f() {
+            // 32 and 33: in use by another process.
+            Err(e) if matches!(e.raw_os_error(), Some(32 | 33)) && from.elapsed().as_secs() < 4 => std::thread::sleep(std::time::Duration::from_millis(120)),
+            r => return r,
+        }
+    }
+}
+
 /// Renames every pair, or none. They step aside first, so files can swap names with each other.
 pub fn apply(pairs: &[(PathBuf, PathBuf)]) -> Res {
     let pairs: Vec<_> = pairs.iter().filter(|(a, b)| a != b).collect();
@@ -107,7 +119,7 @@ pub fn apply(pairs: &[(PathBuf, PathBuf)]) -> Res {
     let aside: Vec<PathBuf> = pairs.iter().enumerate().map(|(n, (a, _))| a.with_file_name(format!(".decant-{}-{n}.renaming", std::process::id()))).collect();
     let steps: Vec<(&Path, &Path)> = pairs.iter().zip(&aside).map(|((a, _), t)| (a.as_path(), t.as_path())).chain(pairs.iter().zip(&aside).map(|((_, b), t)| (t.as_path(), b.as_path()))).collect();
     for (n, (a, b)) in steps.iter().enumerate() {
-        if let Err(e) = std::fs::rename(a, b) {
+        if let Err(e) = patient(|| std::fs::rename(a, b)) {
             for (a, b) in steps[..n].iter().rev() { let _ = std::fs::rename(b, a); }
             let who = pairs[n % pairs.len()].0.file_name().unwrap_or_default().to_string_lossy();
             return Err(format!("{who} couldn't be renamed, so all original names were restored. It may be open in another app. ({e})"));
