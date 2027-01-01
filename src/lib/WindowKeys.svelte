@@ -116,5 +116,5 @@
   button:hover .mark, .over .mark, .down .mark { color: var(--on-pour); }
   button:hover .level, .over .level, .down .level { stroke: var(--on-pour); translate: 0 -2.5px; }
   button:active span, .down span { scale: 0.9; transition-duration: 0.04s; box-shadow: inset 0 3px 5px oklch(0.1 0.02 var(--h) / 0.45); }
-  .away .mark { opacity: 0.5; } .away button:hover .mark { opacity: 1; }
+  .away button:not(:hover) .mark { color: var(--soft); }
 </style>

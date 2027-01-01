@@ -1,13 +1,17 @@
 // Other words people might type for the same thing. Only ever matched, never shown, so they aren't translated.
 
-/** Settings that can be jumped to, by the words beside each one. */
-export const SETTINGS: [string, string][] = [
-  ['Language', 'translate english'], ['Style', 'look design skin'], ['Mode', 'dark light night'], ['Theme', 'colour color'], ['Accent colour', 'color pour highlight'], ['App icon', 'logo taskbar'],
-  ['Corner rounding', 'radius square'], ['Text size', 'font bigger zoom scale'], ['Spacing', 'compact density'], ['Icon-only sidebar', 'slim narrow'], ['Animation effects', 'motion'], ['Transparency effects', 'glass blur'],
-  ['Start-up animation', 'splash intro'], ['Performance mode', 'slow fast lag gpu'], ['Thumbnails', 'previews'], ['Sound effects', 'typing click volume'], ['Clip sound', 'capture noise'], ['Keyboard shortcuts', 'keys hotkeys keybinds'],
-  ['Tools', 'hide reorder sidebar'], ['Start with', 'open first'], ['Converted', 'folder save'], ['Downloaded', 'folder save'], ['Compressed', 'folder save'], ['Edited videos', 'folder save'], ['Edited audio', 'folder save'], ['Edited photos', 'folder save'], ['Recordings', 'folder save clips'],
-  ['Photo metadata', 'location gps exif'], ['Keep original dates', 'time created modified'], ['Right-click menu', 'explorer context'], ['Save history', 'privacy list'], ['Save unfinished edits', 'draft restore'], ['Files at once', 'parallel cpu'],
-  ['Watch folder', 'automatic'], ['Detect copied links', 'clipboard'], ['Check for updates automatically', 'new version'], ['Updates', 'check new version'], ['Video downloader (yt-dlp)', 'update youtube'],
+/** The settings, by the words beside each one: which tab it's on, other words for it, and the one to go to while it isn't there. */
+export type Tab = 'look' | 'tools' | 'files' | 'auto' | 'about'
+export const SETTINGS: [name: string, tab: Tab, also: string, near?: string][] = [
+  ['Language', 'look', 'translate english'], ['Style', 'look', 'look design skin'], ['Mode', 'look', 'dark light night'], ['Contrast', 'look', 'readable stronger text edges accessibility'], ['Theme', 'look', 'colour color'], ['Accent colour', 'look', 'color pour highlight'], ['App icon', 'look', 'logo taskbar'],
+  ['Corner rounding', 'look', 'radius square'], ['Text size', 'look', 'font bigger zoom scale'], ['Spacing', 'look', 'compact density'], ['Icon-only sidebar', 'look', 'slim narrow'], ['Thumbnails', 'look', 'previews'], ['Open on the other display', 'look', 'monitor screen game'],
+  ['Animation effects', 'look', 'motion'], ['Transparency effects', 'look', 'glass blur'], ['Start-up animation', 'look', 'splash intro'], ['Performance mode', 'look', 'slow fast lag gpu'],
+  ['Sound effects', 'look', 'click volume'], ['Typing sounds', 'look', 'keyboard clicks', 'Sound effects'], ['Clip sound', 'look', 'capture noise'], ['Volume', 'look', 'loud quiet', 'Sound effects'], ['Reset appearance', 'look', 'default restore'],
+  ['Tools', 'tools', 'hide show reorder order sidebar drag'], ['Start with', 'tools', 'open first'], ['Keyboard shortcuts', 'tools', 'keys hotkeys keybinds'], ['Start or stop recording', 'tools', 'shortcut key hotkey record'], ['Save clip', 'tools', 'shortcut key hotkey instant replay'],
+  ['Converted', 'files', 'folder save'], ['Downloaded', 'files', 'folder save'], ['Compressed', 'files', 'folder save'], ['Edited videos', 'files', 'folder save'], ['Edited audio', 'files', 'folder save'], ['Edited photos', 'files', 'folder save'], ['Copies without metadata', 'files', 'folder save'], ['Recordings', 'files', 'folder save clips'],
+  ['Image quality', 'files', 'jpg webp size'], ['Photo metadata', 'files', 'location gps exif'], ['Keep original dates', 'files', 'time created modified'], ['Right-click menu', 'files', 'explorer context'], ['Save history', 'files', 'privacy list'], ['Save unfinished edits', 'files', 'draft restore'], ['Files at once', 'files', 'parallel cpu'],
+  ['Watch folder', 'auto', 'automatic'], ['Detect copied links', 'auto', 'clipboard'], ['Check for updates automatically', 'auto', 'new version'],
+  ['Updates', 'about', 'check new version'], ['Video downloader (yt-dlp)', 'about', 'update youtube'], ['Setup and tour', 'about', 'help tutorial guide'],
 ]
 export const ALSO = {
   draft: 'continue draft', record: 'start recording screen capture', clip: 'save clip instant replay', choose: 'choose files open browse', paste: 'paste files link', folder: 'open recordings folder clips', full: 'full screen', tour: 'setup tour help tutorial guide',

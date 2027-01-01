@@ -65,7 +65,9 @@ else {
     for (const [k, v] of Object.entries(words)) {
       if (!found.has(k)) wrong.push(`no longer used: ${k}`)
       const gaps = (s) => (s.match(/\{\d*\}/g) ?? []).length
-      for (const [form, s] of typeof v === 'string' ? [['', v]] : Object.entries(v)) {
+      // Which of its gaps is the one that's counted.
+      if (typeof v !== 'string' && 'by' in v && !(v.by >= 1 && v.by <= gaps(k))) wrong.push(`no gap ${v.by}: ${k}`)
+      for (const [form, s] of typeof v === 'string' ? [['', v]] : Object.entries(v).filter(([form]) => form !== 'by')) {
         if (!s) wrong.push(`empty: ${k}`)
         if (gaps(s) !== gaps(k) && !(form === 'one' && gaps(s) === gaps(k) - 1)) wrong.push(`gaps differ: ${k} → ${s}`)
         if ((s.match(/<\/?b>/g) ?? []).length !== (k.match(/<\/?b>/g) ?? []).length) wrong.push(`bold differs: ${k} → ${s}`)

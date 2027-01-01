@@ -125,7 +125,7 @@
   .empty { flex: 1; display: flex; min-height: 0; } .hide { display: none; }
   aside { display: flex; flex-direction: column; gap: 1.25em; overflow: auto; padding: 1.2em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); align-self: start; max-height: calc(100% - var(--under)); }
   .target { display: flex; align-items: baseline; gap: 0.35em; font: 600 1.25em/1 var(--display); white-space: nowrap; }
-  .target input { width: 3.1ch; field-sizing: content; min-width: 1.4ch; max-width: 6ch; border: 0; border-bottom: 2px solid var(--pour); background: none; padding: 0; font: 700 2.6em/1.05 var(--display); letter-spacing: -0.03em; user-select: text; }
+  .target input { width: 3.1ch; field-sizing: content; min-width: 1.4ch; max-width: 6ch; border: 0; border-bottom: 2px solid var(--pour-line); background: none; padding: 0; font: 700 2.6em/1.05 var(--display); letter-spacing: -0.03em; user-select: text; }
   .target input::-webkit-inner-spin-button { appearance: none; }
   .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7em 0.45em; }
   .presets > .btn { flex-direction: column; gap: 0; padding: 0.4em; min-width: 0; } .presets > .btn span { max-width: 100%; }

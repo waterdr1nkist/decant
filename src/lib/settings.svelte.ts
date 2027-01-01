@@ -1,16 +1,15 @@
 import type { Language } from '../lang/index.svelte'
+import { fonts } from '../look/fonts'
 import { LOOKS, type LookId } from '../look/looks'
 import { fit, hex } from '../look/colour'
 import type { Paint } from '../look/logo'
-import { palette, type Palette, type Tone } from '../look/palette'
+import { palette, WORN, type Palette, type Tone } from '../look/palette'
 import { BLENDS, COLOURED, FOR_OLED, QUIET, RETIRED, THEMES, type ThemeId } from '../look/themes'
 import { TILE_IDS, type TileId } from '../look/tiles'
 import type { Capture, Rule } from './api'
+import { CAPTURE, ordered, TOOLS, type Tool } from './order'
 
-export type Tool = 'convert' | 'download' | 'compress' | 'video' | 'sound' | 'photo' | 'pdf' | 'record' | 'clips' | 'clean' | 'rename' | 'history'
-export const TOOLS: Tool[] = ['convert', 'download', 'compress', 'video', 'sound', 'photo', 'pdf', 'record', 'clips', 'clean', 'rename', 'history']
-/** These have an area of their own at the top of the sidebar. The rest are for files. */
-export const CAPTURE: Tool[] = ['clips', 'record']
+export { CAPTURE, TOOLS, type Tool }
 
 export type Preset = { name: string; mode: 'size' | 'quality'; mb: number; quality: number; maxHeight: number; hevc: boolean }
 const preset = (name: string, p: Partial<Preset>): Preset => ({ name, mode: 'size', mb: 25, quality: 50, maxHeight: 0, hevc: false, ...p })
@@ -31,10 +30,12 @@ export const MODES: [Mode, string][] = [['light', 'Light'], ['slate', 'Ash'], ['
 
 const defaults = {
   /** Goes up when saved settings need a one-time change. See load(). */
-  rev: 2,
+  rev: 3,
   /** null follows Windows. */
   language: null as Language | null,
   mode: 'system' as Mode,
+  /** Stronger text and edges. Auto follows Windows. */
+  contrast: 'auto' as 'auto' | 'high' | 'normal',
   glass: 'clear' as Glass,
   /** Replaces the glass while the mode is Onyx. The glass is kept for when it isn't. */
   oled: null as Oled | null,
@@ -152,15 +153,14 @@ function load(): Settings {
     if (!TOOLS.includes(s.last)) s.last = 'convert'
     if (s.start !== 'last' && !TOOLS.includes(s.start)) s.start = 'last'
     if (!['system', 'light', 'slate', 'dark', 'oled'].includes(s.mode)) s.mode = 'system'
+    if (!['auto', 'high', 'normal'].includes(s.contrast)) s.contrast = 'auto'
     if (!['new', 'old', 'game', 'big'].includes(s.clipSort)) s.clipSort = 'new'
     s.clipVolume = Math.max(0, Math.min(1, s.clipVolume))
     if (typeof s.pour !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.pour)) s.pour = null
     // A window from last time is long gone, and so is what an area was drawn on.
     if (s.record.source.kind === 'window') Object.assign(s.record, { source: fresh.record.source, area: null })
-    // Tools added in a later version still have to show up for people with saved settings.
-    const kept = s.order.filter((t) => TOOLS.includes(t))
-    const moved = kept.some((t, i) => i > 0 && TOOLS.indexOf(t) < TOOLS.indexOf(kept[i - 1]))
-    s.order = moved ? [...kept, ...TOOLS.filter((t) => !kept.includes(t))] : [...TOOLS]
+    // Tools added in a later version still have to show up for people with saved settings, and file tools got groups in rev 3.
+    s.order = ordered(s.order, Number(saved.rev) || 0)
     // Discord raised its free limit from 10 to 20 MB in August 2026.
     if (!saved.rev) {
       const old = s.presets.find((p) => p.name === 'Discord clip' && p.mode === 'size' && p.mb === 10)
@@ -172,8 +172,8 @@ function load(): Settings {
     // WhatsApp takes 64 MB, and mail grows attachments by a third on the way, so 18 MB is what fits under 25.
     if (!(saved.rev >= 2)) {
       for (const p of s.presets) if (p.name === 'WhatsApp' && p.mb === 16) p.mb = 64; else if (p.name === 'Email' && p.mb === 25) p.mb = 18
-      s.rev = 2
     }
+    s.rev = Math.max(s.rev, 3)
     if (!Object.hasOwn(LOOKS, s.look)) s.look = 'glass'
     if (Object.hasOwn(RETIRED, s.glass)) { const gone = RETIRED[s.glass]; s.glass = gone.theme as Glass; s.pour ??= gone.accent ?? null }
     if (!GLASSES.includes(s.glass)) s.glass = 'clear'
@@ -189,8 +189,8 @@ export const settings = $state<Settings>(load())
 export const save = () => localStorage.setItem(KEY, JSON.stringify(settings))
 
 export function resetLook() {
-  const { look, mode, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews } = structuredClone(defaults)
-  Object.assign(settings, { look, mode, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews })
+  const { look, mode, contrast, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews } = structuredClone(defaults)
+  Object.assign(settings, { look, mode, contrast, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews })
 }
 
 /** What "Fit for Discord" means: the person's own Discord preset, if they've kept one. */
@@ -203,8 +203,9 @@ let dark = $state(night.matches)
 night.onchange = () => (dark = night.matches)
 // Windows has a setting for people who need stronger edges and text.
 const stronger = matchMedia('(prefers-contrast: more)')
-let more = $state(stronger.matches)
-stronger.onchange = () => (more = stronger.matches)
+let asked = $state(stronger.matches)
+stronger.onchange = () => (asked = stronger.matches)
+const more = $derived(settings.contrast === 'high' || (settings.contrast === 'auto' && asked))
 /** What Auto means at the moment. */
 export const autoTone = (): Tone => (dark ? 'dark' : 'light')
 /** Which set of colours is on screen now. */
@@ -217,7 +218,8 @@ export function look(id: ThemeId) {
 const worn = (): ThemeId => (settings.mode === 'oled' && settings.oled) || settings.glass
 export const theme = () => look(worn())
 /** Every colour in use. Text and edges in it can always be seen, whatever the theme or accent. */
-const colours = $derived(palette(THEMES[worn()], tone(), { accent: settings.pour, more }))
+const dyed = (t: Tone) => palette(THEMES[worn()], t, { frame: 'deep', accent: settings.pour, more })
+const colours = $derived(dyed(tone()))
 export const pourColour = () => colours.pour
 /** The app icon in the theme's colours. It's drawn as for a dark room even in Light: the taskbar isn't the page. */
 export function paint(): Paint {
@@ -234,14 +236,14 @@ function wear(tone: Tone, p: Palette) {
   // Ash and Onyx are both dark, with their own greys on top.
   root.dataset.mode = tone === 'light' ? 'light' : 'dark'
   root.dataset.tone = tone
-  for (const k of ['bg', 'sunk', 'surface', 'line', 'edge', 'ink', 'soft', 'pour', 'on-pour', 'bad', 'bad-bg', 'good'] as const) root.style.setProperty(`--${k}`, p[k])
+  for (const k of WORN) root.style.setProperty(`--${k}`, p[k])
   // The sheen always moves away from the text colour, so it can only add contrast.
   root.style.setProperty('--gloss', darkText ? 'linear-gradient(oklch(1 0 0 / 0.3), transparent 60%)' : 'linear-gradient(transparent 40%, oklch(0 0 0 / 0.16))')
 }
 /** What `read` finds on the page in light if it's dark now, and the other way round. It's back as it was before anything is drawn. */
 export function inOtherTone<T>(read: () => T): T {
   const other: Tone = tone() === 'light' ? 'dark' : 'light'
-  wear(other, palette(THEMES[worn()], other, { accent: settings.pour, more }))
+  wear(other, dyed(other))
   try { return read() } finally { wear(tone(), colours) }
 }
 
@@ -250,10 +252,11 @@ export function applyLook(systemSolid: boolean, systemStill: boolean, slow: bool
   const glass = theme()
   wear(tone(), colours)
   root.dataset.look = settings.look
+  void fonts(settings.look)
   root.toggleAttribute('data-still', systemStill || !settings.motion)
   const lite = settings.lite === 'on' || (settings.lite === 'auto' && slow)
   root.toggleAttribute('data-lite', lite)
-  root.toggleAttribute('data-solid', systemSolid || !settings.effects || lite)
+  root.toggleAttribute('data-solid', systemSolid || !settings.effects || lite || settings.contrast === 'high')
   const vars = {
     '--h': glass.h, '--h2': glass.h2, '--c': glass.c,
     '--round': `${settings.round}px`, '--gap': settings.spacing === 'compact' ? 0.65 : 1, '--text': `${settings.text}px`,

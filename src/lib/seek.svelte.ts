@@ -1,7 +1,10 @@
 // The box that finds everything (Ctrl+K). See Find.svelte.
 import { tick } from 'svelte'
 import { t } from '../lang/index.svelte'
+import { SETTINGS } from './also'
 import { app } from './app.svelte'
+import { need } from './pages.svelte'
+import { sift } from './sift.svelte'
 
 export const find = $state({
   open: false,
@@ -14,15 +17,17 @@ export function search(files: string[] = []) {
   find.open = true
 }
 
-/** Opens Settings at one of them, by the words beside it. */
+/** Opens Settings at one of them, by the words beside it: its tab first, then the setting itself, lit up and with the keyboard on it. */
 export async function go(name: string) {
+  const [, tab, , near] = SETTINGS.find(([n]) => n === name) ?? []
   app.view = 'settings'
   if (!name) return
+  sift.typed = ''
+  if (tab) sift.tab = tab
+  await need('settings')
   await tick()
-  const words = t(name)
-  const is = (e: Element) => e.firstChild?.textContent?.trim() === words
-  const label = [...document.querySelectorAll('main :is(.line > span:first-child, legend, h2)')].find(is)
-  const line = label?.closest<HTMLElement>('.line, fieldset') ?? label?.closest<HTMLElement>('section')
+  const at = (n: string) => document.querySelector<HTMLElement>(`main [data-find="${CSS.escape(t(n))}"]`)
+  const line = at(name) ?? (near ? at(near) : null)
   if (!line) return
   line.scrollIntoView({ block: line.offsetHeight > innerHeight * 0.6 ? 'start' : 'center' })
   line.querySelector<HTMLElement>('input, select, button')?.focus({ preventScroll: true })

@@ -111,7 +111,7 @@
         <ol class="glide ring">
           {#each bench.all as x, i (x.id)}
             <li class={{ here: x === p }}>
-              <button class="pick" title={x.name} aria-label={x.name} aria-current={x === p} onclick={() => (bench.at = i)}><Thumb path={x.path} />{#if x.touched}<i title="Edited"></i>{/if}</button>
+              <button class="pick" title={x.name} aria-label={x.name} aria-current={x === p ? 'true' : undefined} onclick={() => (bench.at = i)}><Thumb path={x.path} />{#if x.touched}<i title="Edited"></i>{/if}</button>
               <button class="gone" aria-label="Close {x.name}" title="Close" onclick={() => bench.remove(x)}><X size={12} strokeWidth={2.6} /></button>
             </li>
           {/each}
@@ -166,7 +166,7 @@
   .clear { background: repeating-conic-gradient(#fff 0 25%, #d4d4d4 0 50%) 0 0 / 18px 18px; }
   .wait { position: absolute; display: flex; align-items: center; gap: 0.8em; max-width: 90%; padding: 0.6em 1.2em; border-radius: calc(var(--round) + 4px); font-weight: 500; }
   ol { list-style: none; margin: 0; padding: 4px; display: flex; flex-wrap: wrap; gap: 0.6em; flex: none; max-height: 8.6em; overflow: auto; }
-  ol::before { border-radius: calc(var(--round) * 0.7 + 2px); outline-color: var(--pour); outline-offset: 0; }
+  ol::before { border-radius: calc(var(--round) * 0.7 + 2px); outline-color: var(--pour-line); outline-offset: 0; }
   li { position: relative; } .pick { display: block; padding: 0; border: 0; background: none; border-radius: calc(var(--round) * 0.7); } .pick :global(.thumb) { display: block; width: 52px; height: 52px; }
   .pick i { position: absolute; left: 4px; bottom: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--pour); box-shadow: 0 0 0 1.5px var(--on-pour); }
   .gone { position: absolute; z-index: 3; top: -4px; right: -4px; display: grid; place-items: center; width: 19px; height: 19px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); opacity: 0; }

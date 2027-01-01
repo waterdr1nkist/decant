@@ -52,7 +52,7 @@
       ...GLASSES.map((g): Hit => { const x = look(g); return { name: x.name, also: ALSO.theme, kind: 'Theme', dots: [`oklch(0.42 ${0.085 * x.c} ${x.h})`, x.pour], lead: 5, go: () => spread(() => { settings.glass = g; settings.oled = null; settings.pour = null }) } }),
       ...OLEDS.map((g): Hit => { const x = look(g); return { name: x.name, also: ALSO.black, kind: 'Theme', dots: ['#000', x.pour], lead: 5, go: () => spread(() => { settings.mode = 'oled'; settings.oled = g; settings.pour = null }) } }),
       { name: t('Settings'), also: ALSO.settings, kind: 'Tool', icon: Settings2, lead: 20, hint: 'Ctrl+,', go: () => spot('') },
-      ...SETTINGS.map(([name, also]): Hit => ({ name: t(name), also: both(name, also, ALSO.setting), kind: 'Setting', icon: Settings2, lead: 4, go: () => spot(name) })),
+      ...SETTINGS.map(([name, , also]): Hit => ({ name: t(name), also: both(name, also, ALSO.setting), kind: 'Setting', icon: Settings2, lead: 4, go: () => spot(name) })),
       ...library.all.map((c): Hit => ({ name: c.name, also: both(c.game, ALSO.file), kind: 'Clip', icon: Clapperboard, hint: day.format(c.at), go: () => library.view(c.path) })),
       // Recordings are in the list above already.
       ...past.all.filter((p) => p.outputs.length && p.tool !== 'record' && p.tool !== 'rename').map((p): Hit => ({ name: p.name, also: both(fileName(p.outputs[0]), t(NAMES[p.tool])!), kind: 'History', icon: History, hint: day.format(p.at), go: () => api.openFile(p.outputs[0]) })),

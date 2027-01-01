@@ -63,7 +63,7 @@
 <style>
   li { position: relative; min-width: 0; border-radius: calc(var(--round) * 1.1); background: var(--surface); box-shadow: 0 0 0 1px var(--line); overflow: clip; content-visibility: auto; contain-intrinsic-height: auto 15em; transition: box-shadow 0.15s, translate 0.22s var(--spring); }
   li:hover { box-shadow: 0 0 0 1px color-mix(in oklch, var(--line), var(--ink) 35%), 0 6px 18px #0003; translate: 0 -2px; }
-  li.chosen { box-shadow: 0 0 0 2px var(--pour); }
+  li.chosen { box-shadow: 0 0 0 2px var(--pour-line); }
   li:has(.shot:active) { translate: 0 1px; transition-duration: 0.04s; }
   .shot { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; background: #0b0c0e; overflow: hidden; }
   .shot:focus-visible { outline-offset: -3px; }

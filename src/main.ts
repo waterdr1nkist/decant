@@ -1,16 +1,13 @@
 import '@fontsource-variable/familjen-grotesk/index.css'
-import '@fontsource-variable/nunito/index.css'
-import '@fontsource/jersey-15/index.css'
-import '@fontsource-variable/literata/index.css'
-import '@fontsource-variable/exo-2/index.css'
-import '@fontsource-variable/pixelify-sans/index.css'
 import './app.css'
 import './look/looks.css'
 import { mount } from 'svelte'
 import App from './App.svelte'
 import { speak } from './lang/index.svelte'
+import { begin } from './lib/pages.svelte'
 import { settings } from './lib/settings.svelte'
+import { fonts } from './look/fonts'
 
-// The words first, so nothing is seen in English and then changes.
-await speak(settings.language).catch(() => {})
+// The words, the letters and the page first, so nothing is seen in English, in another font or empty and then changes.
+await Promise.all([speak(settings.language).catch(() => {}), fonts(settings.look), begin().catch(() => {})])
 mount(App, { target: document.getElementById('app')! })

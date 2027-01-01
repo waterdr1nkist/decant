@@ -16,6 +16,7 @@ Change only the right side, and open a pull request.
 - `{}` is where a name, number or size goes. Keep every one. If your language needs them in another order, write `{1}` and `{2}`.
 - Keep `<b>` and `</b>` around the same words.
 - Some entries have several forms, one for each way your language counts: `{ "one": "{} Datei", "other": "{} Dateien" }`.
+  With two numbers, as in "Saving 1 of 5 photos", add `"by": 2` if the form goes by the second one.
 - Short is good. Names of tools in the sidebar have room for about 18 letters.
 - Use the word Windows uses, where there is one.
 

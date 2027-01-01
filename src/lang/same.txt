@@ -266,3 +266,11 @@ SubCommands
 Decant.
 Decant.4Clean
 Decant.Rename
+Tab
+Esc
+Shift+← Shift+→
+PgUp PgDn
+Home End
+Plus -
+nav > .files
+:scope > section [data-find]

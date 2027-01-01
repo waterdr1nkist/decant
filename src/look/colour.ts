@@ -7,7 +7,8 @@ const RAD = Math.PI / 180
 const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
 const toGamma = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)
 
-function linear([l, c, h]: Lch): Rgb {
+/** In light itself, where 0 to 1 is what a screen can show. */
+export function linear([l, c, h]: Lch): Rgb {
   const a = c * Math.cos(h * RAD), b = c * Math.sin(h * RAD)
   const L = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3
   const M = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3

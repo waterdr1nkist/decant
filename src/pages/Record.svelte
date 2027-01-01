@@ -164,8 +164,8 @@
         <label class="row"><span>Game audio only<small class="soft">Leaves out music, calls and other apps. Silent while no game is open.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.gameSound} /></label>
         <div class="copy" role="radiogroup" aria-label="Also save a compressed copy"><span>Also save a compressed copy</span>
           <div class="marks">
-            <button role="radio" aria-checked={!copy} class={{ here: !copy }} onclick={() => (c.then = '')}><Slash size={17} /><small>Off</small></button>
-            {#each settings.presets.filter((p) => p.name !== 'Website photo') as p (p.name)}<button role="radio" aria-checked={copy === p} class={{ here: copy === p }} title={t(p.name)} onclick={() => (c.then = p.name)}><Brand of={p.name} size={17} /><small class="clip num">{p.name === 'Discord clip' ? 'Discord' : t(p.name)}</small></button>{/each}
+            <label class={{ here: !copy }}><input type="radio" name="small-copy" checked={!copy} onchange={() => (c.then = '')} /><Slash size={17} /><small>Off</small></label>
+            {#each settings.presets.filter((p) => p.name !== 'Website photo') as p (p.name)}<label class={{ here: copy === p }} title={t(p.name)}><input type="radio" name="small-copy" checked={copy === p} onchange={() => (c.then = p.name)} /><Brand of={p.name} size={17} /><small class="clip num">{p.name === 'Discord clip' ? 'Discord' : t(p.name)}</small></label>{/each}
           </div>
           {#if copy}<small class="soft num">{copy.mode === 'size' ? `Every clip also gets a copy under ${copy.mb} MB.` : 'Every clip also gets a smaller copy.'}</small>{/if}
         </div>
@@ -186,7 +186,7 @@
       <label><span>Quality</span><select bind:value={o.quality}><option value={0}>Small file</option><option value={1}>Balanced</option><option value={2}>High quality</option></select></label>
       <label><span>Video codec</span><select bind:value={o.hevc}><option value={false}>H.264 (most compatible)</option><option value={true}>H.265 / HEVC (smaller file)</option></select></label>
       {#if tab.now === 'record'}<label class="row"><span>Minimise while recording</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.recordHide} /></label>{/if}
-      <div class="row"><span>Start or stop recording<small class="soft">Stops a recording from any app. Also starts one while instant replay is on.</small>{#if shared(settings.keys.record)}<small class="soft">This key still works as usual in other apps, so typing it starts or stops a recording too.</small>{/if}</span><KeyBox label="Start and stop recording" bind:value={settings.keys.record} other={settings.keys.save} /></div>
+      <div class="row"><span>Start or stop recording<small class="soft">Stops a recording from any app. Also starts one while instant replay is on.</small>{#if shared(settings.keys.record)}<small class="soft">This key still works as usual in other apps, so typing it starts or stops a recording too.</small>{/if}</span><KeyBox label="Start or stop recording" bind:value={settings.keys.record} other={settings.keys.save} /></div>
     </aside>
   </div>
   {#snippet foot()}
@@ -216,8 +216,9 @@
   small { display: block; font-weight: 400; } @container page (width < 40em) { .wide { display: none; } }
   .copy { display: flex; flex-direction: column; gap: 0.5em; font-weight: 500; }
   .marks { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-  .marks button { display: flex; align-items: center; gap: 0.45em; min-width: 0; height: 2.7em; padding: 0 0.6em; border: 0; border-radius: calc(var(--round) * 0.9); background: var(--sunk); color: var(--soft); transition: color 0.1s, background 0.12s, scale 0.2s var(--spring); }
-  .marks button:hover { color: var(--ink); background: color-mix(in oklch, var(--sunk), var(--ink) 7%); } .marks button:active { scale: 0.94; transition-duration: 0.04s; }
+  .marks label { position: relative; display: flex; flex-direction: row; align-items: center; gap: 0.45em; min-width: 0; height: 2.7em; padding: 0 0.6em; border: 0; border-radius: calc(var(--round) * 0.9); background: var(--sunk); color: var(--soft); transition: color 0.1s, background 0.12s, scale 0.2s var(--spring); }
+  .marks label:hover { color: var(--ink); background: color-mix(in oklch, var(--sunk), var(--ink) 7%); } .marks label:active { scale: 0.94; transition-duration: 0.04s; }
   .marks .here { color: var(--on-pour); background: var(--pour); box-shadow: var(--latched); } .marks .here:hover { color: var(--on-pour); background: var(--pour); }
+  .marks input { position: absolute; inset: 0; margin: 0; opacity: 0; } .marks label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
   .marks small { min-width: 0; font-size: 0.88em; }
 </style>

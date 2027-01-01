@@ -81,6 +81,7 @@
   {#snippet actions()}
     {#if past.all.length}
       <input class="input" type="search" placeholder="Search history" aria-label="Search history" bind:value={find} />
+      {#if !settings.remember}<button class="btn" onclick={() => (settings.remember = true)}>Turn on history</button>{/if}
       <button class="btn bare" onclick={async () => { if ((await ask!.ask()) === 'ok') past.clear() }}>Clear history</button>
     {/if}
   {/snippet}
@@ -127,7 +128,8 @@
     </section>
   {:else}
     <div class="none"><Scene set="history" /><h2>{find || filter ? 'No results' : settings.remember ? 'No history yet' : 'History is off'}</h2>
-      <p class="soft">{find ? 'Try part of the name, or the name of a tool.' : settings.remember ? 'Finished files appear here, so you can find and open them, or repeat what you did. The list never leaves this PC.' : 'Turn it on in Settings to list the files Decant makes.'}</p></div>
+      <p class="soft">{find ? 'Try part of the name, or the name of a tool.' : settings.remember ? 'Finished files appear here, so you can find and open them, or repeat what you did. The list never leaves this PC.' : 'Turn it on to list the files Decant makes, so you can find and open them again. The list never leaves this PC.'}</p>
+      {#if !settings.remember && !find && !filter}<button class="btn pour big" onclick={() => (settings.remember = true)}>Turn on history</button>{/if}</div>
   {/each}
 </Page>
 

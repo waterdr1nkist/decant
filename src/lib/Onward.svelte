@@ -3,6 +3,7 @@
   import { t } from '../lang/index.svelte'
   import { ArrowRight, ChevronDown, Minimize2 } from '../look/icons'
   import { NAMES, show } from './app.svelte'
+  import { arrows } from './menu'
   import type { Tool } from './settings.svelte'
   import { fits, shrink, sizes, TOOL } from './tools'
   let { paths, from, name }: { paths: string[]; /** The tool that made it. */ from: Tool; name: string } = $props()
@@ -11,19 +12,12 @@
   let menu = $state<HTMLElement>()
   let open = $state(false)
   function pick(go: () => void) { menu!.hidePopover(); go() }
-  function keys(e: KeyboardEvent) {
-    const all = [...menu!.querySelectorAll('button')], i = all.indexOf(document.activeElement as HTMLButtonElement)
-    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key]
-    if (to === undefined) return
-    e.preventDefault()
-    all.at(to % all.length)?.focus()
-  }
 </script>
 
 {#if can.length}
   <button class="btn onward" popovertarget={id} aria-haspopup="menu" aria-expanded={open} aria-label="Continue with {name}" title="Continue with"><ArrowRight size={15} /><span>Continue with</span><ChevronDown size={14} /></button>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
-  <div {id} class="menu lg-thick" popover role="menu" bind:this={menu} onkeydown={keys} ontoggle={(e) => { open = e.newState === 'open'; if (open) menu!.querySelector('button')?.focus({ preventScroll: true }) }}>
+  <div {id} class="menu lg-thick" popover role="menu" bind:this={menu} onkeydown={arrows} ontoggle={(e) => { open = e.newState === 'open'; if (open) menu!.querySelector('button')?.focus({ preventScroll: true }) }}>
     {#if open}
       {#each can as tool (tool)}
         {const Icon = $derived(TOOL[tool])}

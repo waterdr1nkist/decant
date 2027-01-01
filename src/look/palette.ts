@@ -47,6 +47,8 @@ const FRAME: Record<Tone, Record<Frame, readonly [l: number, k: number]>> = {
 }
 /** A pale panel the size of a sidebar turns sugary long before a dark one does, pinks first. */
 const MOST = { light: 0.036, other: 0.05 }
+/** The ring round whatever the keyboard is on: the sidebar's hue, far from the page. */
+const RING: Record<Tone, readonly [l: number, k: number]> = { light: [0.45, 1.36], slate: [0.87, 1.21], dark: [0.82, 1.36], oled: [0.82, 1.36] }
 
 // Greys that lean warm look dirty sooner than greys that lean cool, so they get less.
 const WARMTH = [[0, 0.85], [40, 0.65], [75, 0.6], [115, 0.6], [150, 0.75], [200, 1], [330, 1], [360, 0.85]]
@@ -77,8 +79,11 @@ export type Palette = Record<
   | 'bg' | 'sunk' | 'surface' | 'raised' | 'hover' | 'held' | 'line' | 'edge' | 'soft' | 'ink'
   | 'pour' | 'on-pour' | 'pour-hover' | 'pour-held' | 'pour-line' | 'pour-ink' | 'pour-tint' | 'pour-deep' | 'pour-pale'
   | 'nav' | 'nav-light' | 'nav-hover' | 'nav-held' | 'nav-line' | 'nav-ink' | 'nav-soft'
-  | 'bad' | 'bad-bg' | 'bad-fill' | 'on-bad' | 'good' | 'good-bg' | 'warn' | 'warn-bg' | 'warn-fill' | 'on-warn' | 'live'
+  | 'bad' | 'bad-bg' | 'bad-fill' | 'on-bad' | 'good' | 'good-bg' | 'warn' | 'warn-bg' | 'warn-fill' | 'on-warn' | 'live' | 'focus'
   | 'shade-1' | 'shade-2' | 'shade-3', string>
+
+/** What the stylesheets use, each as --its-name. */
+export const WORN = ['bg', 'sunk', 'surface', 'line', 'edge', 'ink', 'soft', 'focus', 'pour', 'on-pour', 'pour-line', 'pour-ink', 'nav', 'nav-light', 'nav-hover', 'nav-held', 'nav-line', 'nav-ink', 'nav-soft', 'bad', 'bad-bg', 'good', 'warn', 'warn-bg'] as const satisfies (keyof Palette)[]
 
 export type Options = { frame?: Frame; /** More contrast than most people need. */ more?: boolean; /** Someone's own accent, instead of the theme's. */ accent?: string | null }
 
@@ -156,7 +161,7 @@ export function palette(theme: Theme, tone: Tone, { frame = 'tinted', more = fal
     bad: hex(solve(bad, aim.word, 4.5, [badBg])), 'bad-bg': badBg, 'bad-fill': badFill, 'on-bad': '#ffffff',
     good: hex(solve(good, aim.word, 4.5, [goodBg])), 'good-bg': goodBg,
     warn: hex(solve(warn, aim.word, 4.5, [warnBg])), 'warn-bg': warnBg, 'warn-fill': warnFill, 'on-warn': '#231a04',
-    live: '#ff4438',
+    live: '#ff4438', focus: hex(against(fit([RING[tone][0], fc * RING[tone][1] + 0.02, fh]), [...all, pourTint], least(3))),
     ...(tone === 'light'
       ? { 'shade-1': veil(hex([0.3, Math.min(0.03, strength * 1.5), hue]), 0.07), 'shade-2': veil(hex([0.3, Math.min(0.03, strength * 1.5), hue]), 0.12), 'shade-3': veil(hex([0.3, Math.min(0.03, strength * 1.5), hue]), 0.2) }
       : { 'shade-1': veil('#000000', tone === 'slate' ? 0.16 : 0.28), 'shade-2': veil('#000000', tone === 'slate' ? 0.24 : 0.4), 'shade-3': veil('#000000', tone === 'slate' ? 0.36 : 0.56) }),
@@ -176,6 +181,7 @@ export function faults(p: Palette, more = false): string[] {
   want('ink', 7, 'pour-tint', 'bad-bg', 'good-bg', 'warn-bg')
   want('bad', 4.5 * k, ...all, 'bad-bg'); want('good', 4.5 * k, ...all, 'good-bg'); want('warn', 4.5 * k, ...all, 'warn-bg')
   want('on-bad', 4.5, 'bad-fill'); want('on-warn', 4.5, 'warn-fill')
+  want('focus', 3, ...all, 'pour-tint')
   want('nav-ink', 7, 'nav', 'nav-light', 'nav-hover', 'nav-held'); want('nav-soft', 4.5, 'nav', 'nav-light', 'nav-hover', 'nav-held')
   return wrong
 }

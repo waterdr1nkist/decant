@@ -1,11 +1,12 @@
 <script lang="ts">
   import { t } from '../lang/index.svelte'
-  import { Bold, Circle, ArrowDown, ArrowUp, Copy, EyeOff, FilePlus2, Highlighter, ImagePlus, Italic, Lock, LockOpen, Minus, MousePointer2, Pencil, Plus, Printer, Redo2, RotateCw, Save, Search, Signature, Square, Trash2, Type, Undo2, Slash, FileX, X } from '../look/icons'
+  import { Bold, ChevronDown, Circle, ArrowDown, ArrowUp, Copy, EyeOff, FilePlus2, Highlighter, ImagePlus, Images, Italic, Lock, LockOpen, Minus, MousePointer2, Pencil, Plus, Printer, Redo2, RotateCw, Save, Search, Signature, Square, Trash2, Type, Undo2, Slash, FileX, X } from '../look/icons'
   import { listen } from '@tauri-apps/api/event'
   import { open, save as saveAs } from '@tauri-apps/plugin-dialog'
   import { onMount, tick } from 'svelte'
   import { api, type Edit } from '../lib/api'
   import { lens } from '../lib/glass'
+  import { arrows, ready } from '../lib/menu'
   import { app, say } from '../lib/app.svelte'
   import { beforeClosing } from '../lib/frame.svelte'
   import Ask from '../lib/Ask.svelte'
@@ -22,6 +23,17 @@
   const doc = $derived(ed.doc)
   let view = $state<HTMLDivElement>()
   let room = $state(700)
+  /** How wide the page is. The small pages at the side, and the buttons people need less, make way as it narrows. */
+  let span = $state(1200)
+  /** Width of the PDF's name, and the narrowest the bar fits beside it. Words are longer in some languages, so that's found out by looking. */
+  let name = $state(Infinity), least = $state(0)
+  const tight = $derived(span < Math.max(62 * settings.text, least))
+  $effect(() => { if (doc && !tight && name < 7 * settings.text) least = span + 1 })
+  $effect(() => { void settings.language; void settings.text; void settings.look; least = 0 })
+  /** Null goes by the room there is, until someone says. */
+  let pinned = $state<boolean | null>(null)
+  const strips = $derived(pinned ?? span >= 46 * settings.text)
+  const lockName = $derived(doc?.locked ? 'Change or remove password' : 'Add password')
   /** Height of the floating tools, which take two rows in a narrow window. */
   let bar = $state(42)
   const width = $derived(Math.max(200, Math.min(room - 56, 900)) * ed.zoom)
@@ -322,10 +334,10 @@
 
   // --- pages
   const target = $derived(ed.picked.length ? [...ed.picked].sort((a, b) => a - b) : [ed.current])
-  let menu = $state<HTMLElement>()
+  let menu = $state<HTMLElement>(), others = $state<HTMLElement>()
   let mark = $state({ text: 'DRAFT', color: '#808080', opacity: 25 })
   let numbers = $state({ start: 1, position: 'center' })
-  const act = (f: () => unknown) => () => { menu?.hidePopover(); f() }
+  const act = (f: () => unknown) => () => { menu?.hidePopover(); others?.hidePopover(); f() }
   async function addPdf() {
     const picked = await open({ multiple: true, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     let at = Math.max(...target) + 1
@@ -352,6 +364,7 @@
   /** A PDF can't have no pages, so removing the last ones means taking the whole PDF out. */
   const all = $derived(!!doc && target.length >= doc.pages.length)
   const remove = () => all ? close() : ed.edit({ op: 'deletePages', pages: target }).then((ok) => { if (ok) ed.picked = [] })
+  const turn = () => ed.edit({ op: 'rotate', pages: target, degrees: 90 })
   async function redact() {
     const by = Map.groupBy($state.snapshot(ed.redactions), (r) => r.page)
     if (!(await ed.edit({ op: 'redactMany', pages: [...by].map(([page, rs]) => ({ page, areas: rs.map((r) => r.area) })) }))) return false
@@ -471,31 +484,43 @@
     <Drop set="pdf" title="Drop a PDF to edit" hint="Edit text, add images and signatures, highlight, fill in forms, redact, and reorder pages." button="Choose PDF" extensions={['pdf']} multiple={false} />
   </Page>
 {:else}
-  <div class="editor arrive">
+  <div class="editor arrive" bind:clientWidth={span}>
     <div class="bar top" data-tauri-drag-region="deep">
-      <h2 class="clip" title={doc.path}>{doc.name}{#if doc.dirty}<span class="dot" title="Unsaved changes"></span>{/if}</h2>
+      <button class="btn bare icon" title="Page thumbnails" aria-label="Page thumbnails" aria-expanded={strips} aria-controls="pdf-pages" onclick={() => (pinned = !strips)}><Images size={18} /></button>
+      <h2 class="clip" title={doc.path} bind:clientWidth={name}>{doc.name}{#if doc.dirty}<span class="dot" title="Unsaved changes"></span>{/if}</h2>
       <button class="btn bare icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!doc.canUndo && !ed.drawn} onclick={() => ed.undo()}><Undo2 size={18} /></button>
       <button class="btn bare icon" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!doc.canRedo || ed.drawn} onclick={() => ed.redo()}><Redo2 size={18} /></button>
-      <button class="btn bare icon" title={doc.locked ? 'Change or remove password' : 'Add password'} aria-label={doc.locked ? 'Change or remove password' : 'Add password'} onclick={lock}>{#if doc.locked}<Lock size={17} />{:else}<LockOpen size={17} />{/if}</button>
+      {#if !tight}<button class="btn bare icon" title={lockName} aria-label={lockName} onclick={lock}>{#if doc.locked}<Lock size={17} />{:else}<LockOpen size={17} />{/if}</button>{/if}
       <button class="btn bare icon" title="Find (Ctrl+F)" aria-label="Find" aria-pressed={finding} onclick={() => (finding ? endFind() : find())}><Search size={17} /></button>
-      <button class="btn bare icon" title="Print (Ctrl+P)" aria-label="Print" disabled={!!printing} onclick={print}><Printer size={17} /></button>
-      <button class="btn" popovertarget="pages-menu">Pages</button>
-      <div id="pages-menu" class="lg-thick" popover data-tauri-drag-region="false" bind:this={menu}>
-        <button onclick={act(addPdf)}>Add pages from another PDF…</button>
-        <button onclick={act(() => ed.edit({ op: 'addBlank', at: Math.max(...target) + 1 }))}>Add blank page</button>
-        <button onclick={act(() => askNumbers!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'pageNumbers', ...$state.snapshot(numbers) }) }))}>Add page numbers…</button>
-        <button onclick={act(() => askMark!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'watermark', text: mark.text, color: mark.color, opacity: mark.opacity / 100 }) }))}>Add watermark…</button>
-        <button onclick={act(readScans)}>Make scans searchable (OCR)</button>
+      {#if !tight}<button class="btn bare icon" title="Print (Ctrl+P)" aria-label="Print" disabled={!!printing} onclick={print}><Printer size={17} /></button>{/if}
+      <button class="btn" popovertarget="pages-menu" aria-haspopup="menu">Pages</button>
+      <div id="pages-menu" class="menu lg-thick" popover role="menu" tabindex="-1" aria-label="Pages" data-tauri-drag-region="false" bind:this={menu} onkeydown={arrows} ontoggle={ready}>
+        <button role="menuitem" onclick={act(addPdf)}>Add pages from another PDF…</button>
+        <button role="menuitem" onclick={act(() => ed.edit({ op: 'addBlank', at: Math.max(...target) + 1 }))}>Add blank page</button>
+        <button role="menuitem" onclick={act(() => askNumbers!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'pageNumbers', ...$state.snapshot(numbers) }) }))}>Add page numbers…</button>
+        <button role="menuitem" onclick={act(() => askMark!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'watermark', text: mark.text, color: mark.color, opacity: mark.opacity / 100 }) }))}>Add watermark…</button>
+        <button role="menuitem" onclick={act(readScans)}>Make scans searchable (OCR)</button>
         <hr />
-        <button onclick={act(extract)}>{target.length > 1 ? `Extract ${target.length} pages…` : 'Extract page…'}</button>
-        <button disabled={doc.pages.length < 2} onclick={act(split)}>Split into single pages…</button>
+        {#if !strips}<button role="menuitem" onclick={act(turn)}>{target.length > 1 ? `Rotate ${target.length} pages` : 'Rotate page'}</button>
+        <button role="menuitem" disabled={all} onclick={act(remove)}>{target.length > 1 ? `Delete ${target.length} pages` : 'Delete page'}</button>{/if}
+        <button role="menuitem" onclick={act(extract)}>{target.length > 1 ? `Extract ${target.length} pages…` : 'Extract page…'}</button>
+        <button role="menuitem" disabled={doc.pages.length < 2} onclick={act(split)}>Split into single pages…</button>
       </div>
-      <button class="btn" title="Save a copy (Ctrl+Shift+S)" aria-label="Save a copy" onclick={saveCopy}><Copy size={15} /><span>Save a copy</span></button>
+      {#if tight}
+        <button class="btn" popovertarget="more-menu" aria-haspopup="menu" aria-label="More">More<ChevronDown size={14} /></button>
+        <div id="more-menu" class="menu lg-thick" popover role="menu" tabindex="-1" aria-label="More" data-tauri-drag-region="false" bind:this={others} onkeydown={arrows} ontoggle={ready}>
+          <button role="menuitem" title="Save a copy (Ctrl+Shift+S)" onclick={act(saveCopy)}><Copy size={16} />Save a copy</button>
+          <button role="menuitem" title="Print (Ctrl+P)" disabled={!!printing} onclick={act(print)}><Printer size={16} />Print</button>
+          <button role="menuitem" onclick={act(lock)}>{#if doc.locked}<Lock size={16} />{:else}<LockOpen size={16} />{/if}{lockName}</button>
+          <hr />
+          <button role="menuitem" title="Close PDF. The file isn’t deleted." onclick={act(close)}><FileX size={16} />Close PDF</button>
+        </div>
+      {:else}<button class="btn" title="Save a copy (Ctrl+Shift+S)" aria-label="Save a copy" onclick={saveCopy}><Copy size={15} /><span>Save a copy</span></button>{/if}
       <button class="btn pour" title="Save (Ctrl+S)" aria-label="Save" onclick={saveNow}><Save size={16} /><b>Save</b></button>
-      <button class="btn" title="Close PDF. The file isn’t deleted." aria-label="Close PDF" onclick={close}><FileX size={16} /><span>Close PDF</span></button>
+      {#if !tight}<button class="btn" title="Close PDF. The file isn’t deleted." aria-label="Close PDF" onclick={close}><FileX size={16} /><span>Close PDF</span></button>{/if}
     </div>
     {#if ed.mode === 'redact' || ed.redactions.length}
-      <div class="notice" role="status">
+      <div class="notice care" role="status">
         <span>Draw a box over anything you want to redact. Those pages are turned into images, so the hidden text can’t be copied or recovered.</span>
         <button class="btn" onclick={() => { ed.redactions = []; ed.setMode('select') }}>Cancel</button>
         <button class="btn pour" disabled={!ed.redactions.length || ed.busy} onclick={redact}>{ed.redactions.length === 1 ? 'Redact 1 area' : ed.redactions.length ? `Redact ${ed.redactions.length} areas` : 'Redact'}</button>
@@ -504,7 +529,7 @@
     {#if reading}<div class="notice" role="status"><span class="num">Recognising text, page {Math.max(1, reading[0])} of {reading[1]}</span><button class="btn" disabled={stopping} onclick={() => { stopping = true; api.cancelJob('scans') }}>Cancel</button></div>{/if}
     {#if printing}<div class="notice" role="status"><span class="num">Preparing page {printing.n} of {printing.of} to print</span><button class="btn" disabled={printing.stop} onclick={() => (printing!.stop = true)}>Cancel</button></div>{/if}
     <div class="work">
-      <div class="side">
+      {#if strips}<div class="side" id="pdf-pages">
         <div class={['strip glide ring', { hop }]} bind:this={strip}>
           {#each doc.pages as p, i (p.key)}
             {#if carry?.on && carry.to === i}<div class="gap"></div>{/if}
@@ -517,11 +542,11 @@
           {#if carry?.on && carry.to === doc.pages.length}<div class="gap"></div>{/if}
         </div>
         <div class="pageacts">
-          <button class="btn bare icon" title={target.length > 1 ? `Rotate ${target.length} pages` : 'Rotate page'} aria-label="Rotate page" onclick={() => ed.edit({ op: 'rotate', pages: target, degrees: 90 })}><RotateCw size={17} /></button>
+          <button class="btn bare icon" title={target.length > 1 ? `Rotate ${target.length} pages` : 'Rotate page'} aria-label="Rotate page" onclick={turn}><RotateCw size={17} /></button>
           <button class="btn bare icon" title="Add pages from another PDF" aria-label="Add pages from another PDF" onclick={addPdf}><FilePlus2 size={17} /></button>
           <button class="btn bare icon" title={all ? 'Close PDF' : target.length > 1 ? `Delete ${target.length} pages` : 'Delete page'} aria-label={all ? 'Close PDF' : 'Delete page'} onclick={remove}><Trash2 size={17} /></button>
         </div>
-      </div>
+      </div>{/if}
       <div class="desk" style:--bars="{bar + 26}px">
         <div class="tools lg glide fill" role="toolbar" aria-label="Editing tools" bind:offsetHeight={bar} {@attach lens}>
           {#each MODES as [m, name, Icon, key]}
@@ -639,7 +664,7 @@
   .desk { flex: 1; min-width: 0; position: relative; container-type: inline-size; }
   .tools, .zoom, .find { --in: 4px; position: absolute; z-index: 5; display: flex; align-items: center; padding: var(--in); border-radius: calc(var(--round) * 0.8 + var(--in)); }
   .tools { top: 12px; left: 14px; max-width: calc(100% - 40px); flex-wrap: wrap; gap: 2px; }
-  .top h2 { flex: 1; } .top .btn:not(.icon) { margin-left: 0.2em; }
+  .top { padding-left: 0.7em; } .top h2 { flex: 1; } .top .btn:not(.icon) { margin-left: 0.2em; }
   /* Next to the window's own buttons there's less room, so the words go first. */
   @container bar (max-width: 50em) { .top .btn > span { display: none; } .top .btn:has(> span) { padding: 0 0.7em; } }
   .top b { font: inherit; } @container bar (max-width: 36em) { .top b { display: none; } .top .btn.pour { padding: 0 0.7em; } }
@@ -649,17 +674,17 @@
   .styles { display: flex; align-items: center; gap: 0.4em; margin-left: 0.4em; padding: 0 0.5em 0 0.8em; border-left: 1px solid color-mix(in oklch, var(--ink) 22%, transparent); min-width: 0; min-height: 2.4em; } .styles:empty { display: none; }
   @container (max-width: 46em) { .styles { margin-left: 0; padding-left: 0.4em; border: 0; } }
   .size { width: 4.6em; } .thick { width: 9em; } .fill { display: flex; align-items: center; gap: 0.5em; margin-left: 0.5em; }
-  input[type='color'] { appearance: none; width: 2em; height: 2em; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; overflow: hidden; }
+  input[type='color'] { appearance: none; width: 2em; height: 2em; flex: none; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: none; overflow: hidden; }
   input[type='color']::-webkit-color-swatch-wrapper { padding: 0; } input[type='color']::-webkit-color-swatch { border: 0; }
   .swatch { width: 1.9em; height: 1.9em; border-radius: 50%; border: 1px solid #0003; padding: 0; } .inks { display: flex; gap: 0.5em; } .inks::before { border-radius: 50%; }
-  .notice { display: flex; align-items: center; gap: 0.6em; padding: 0.6em 1em 0.6em 1.3em; background: var(--sunk); } .notice span { flex: 1; }
+  .notice { display: flex; align-items: center; gap: 0.6em; padding: 0.6em 1em 0.6em 1.3em; background: var(--sunk); } .notice span { flex: 1; } .care { background: var(--warn-bg); box-shadow: inset 3px 0 0 var(--warn); }
   .work { flex: 1; min-height: 0; display: flex; position: relative; }
   .side { width: 9.5em; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--surface); }
   .strip { flex: 1; min-height: 0; overflow: auto; padding: 0.9em 0.6em; display: flex; flex-direction: column; gap: 0.5em; }
   .thumb { display: grid; justify-items: center; gap: 0.3em; padding: 0.5em; border: 0; border-radius: var(--round); background: none; font-size: 0.9em; color: var(--soft); touch-action: none; }
   .thumb:hover { background: var(--sunk); } .thumb.picked { background: var(--sunk); color: var(--ink); }
   .thumb.on .num { font-weight: 700; color: var(--ink); }
-  .mini { width: 6.2em; background: #fff; box-shadow: 0 0 0 1px #0002; } .strip:not(.hop)::before { transition: none; } .strip::before { transition-duration: 0.09s; border-radius: 1px; outline: 2.5px solid var(--pour); outline-offset: 0; }
+  .mini { width: 6.2em; background: #fff; box-shadow: 0 0 0 1px #0002; } .strip:not(.hop)::before { transition: none; } .strip::before { transition-duration: 0.09s; border-radius: 1px; outline: 2.5px solid var(--pour-line); outline-offset: 0; }
   .mini img { width: 100%; height: 100%; display: block; } .mini img:not([src]) { visibility: hidden; }
   .carried { opacity: 0.35; } .gap { flex: none; height: 3px; border-radius: 3px; background: var(--pour); }
   .pageacts { display: flex; justify-content: center; gap: 0.2em; padding: 0.4em; border-top: 1px solid var(--line); }
@@ -669,9 +694,6 @@
   @container (max-width: 46em) { .find { bottom: 4.2em; max-width: calc(100% - 28px); } }
   .at { display: flex; align-items: center; gap: 0.45em; padding: 0 0.9em 0 0.7em; margin-right: 4px; border-right: 1px solid var(--line); font-weight: 500; } .at .input { min-height: 1.9em; padding: 0 0.3em; text-align: center; }
   .zoom { right: 1.6em; bottom: 1.1em; } .zoom .num { min-width: 4.2em; padding: 0; }
-  [popover] { margin: 0; inset: auto; position-area: bottom span-left; margin-top: 5px; padding: 5px; border-radius: calc(var(--round) * 0.6 + 5px); }
-  [popover] button { display: block; width: 100%; padding: 0.5em 0.9em; border: 0; border-radius: calc(var(--round) * 0.6); background: none; text-align: left; }
-  [popover] button:hover:not(:disabled) { background: color-mix(in oklch, var(--ink) 9%, transparent); } [popover] button:disabled { opacity: 0.45; } hr { border: 0; border-top: 1px solid var(--line); margin: 4px; }
   .opt { display: flex; align-items: center; justify-content: space-between; gap: 1.5em; font-weight: 500; } .opt input[type='range'] { max-width: 65%; }
   .bad { color: var(--bad); }
   canvas { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: var(--round); touch-action: none; cursor: crosshair; }

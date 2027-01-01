@@ -42,7 +42,7 @@
   button:focus-visible { outline-color: var(--on-glass); }
   .live { color: var(--on-glass); }
   .caps { flex: none; display: flex; gap: 3px; }
-  kbd { min-width: 1.75em; padding: 0 0.42em; border-radius: calc(var(--round) * 0.4 + 1px); background: oklch(from var(--glass) calc(l + 0.07) c h); box-shadow: inset 0 1px 0 oklch(0.95 0.04 var(--h) / 0.2), 0 1.5px 0 oklch(0.08 0.03 var(--h) / 0.6); color: var(--on-glass); font: 500 0.88em/1.62 'Segoe UI Variable Text', 'Segoe UI', sans-serif; text-align: center; }
+  kbd { min-width: 1.75em; padding: 0 0.42em; border-radius: calc(var(--round) * 0.4 + 1px); background: var(--cap); box-shadow: inset 0 1px 0 oklch(0.95 0.04 var(--h) / 0.2), 0 1.5px 0 oklch(0.08 0.03 var(--h) / 0.6); color: var(--on-glass); font: 500 0.88em/1.62 'Segoe UI Variable Text', 'Segoe UI', sans-serif; text-align: center; }
   .sign { font-size: 1.2em; font-weight: 800; line-height: 1.188; min-width: 1.28em; padding: 0 0.28em; }
   .off kbd { background: none; box-shadow: inset 0 0 0 1px currentColor; }
   :global([data-tone='oled']) kbd { background: #17181b; }

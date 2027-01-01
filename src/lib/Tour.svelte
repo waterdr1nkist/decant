@@ -1,18 +1,20 @@
 <script lang="ts">
   // Points at five things worth knowing and gets out of the way. Escape, Skip or a click outside ends it.
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { t } from '../lang/index.svelte'
   import { still } from './feel'
   let { done: over }: { done: () => void } = $props()
   let ended = false
   const done = () => { if (!ended) { ended = true; over() } }
-  const STOPS = [
-    ['.studio', 'Clips and recording', 'Turn on instant replay, then save the last moments of a game with one shortcut. Your clips are kept here, sorted by game.'],
-    ['nav > .tray', 'Every tool is here', 'Pick one to open it. You can also drag files onto a tool, and it opens with them.'],
+  const EVERY = [
+    ['.studio:has(.tray)', 'Clips and recording', 'Turn on instant replay, then save the last moments of a game with one shortcut. Your clips are kept here, sorted by game.'],
+    ['nav > .files', 'Every tool is here', 'Pick one to open it. You can also drag files onto a tool, and it opens with them.'],
     ['.seek', 'Find anything', 'Press Ctrl+K and type a few letters to reach any tool, setting, clip or finished file.'],
     ['main .drop', 'Add files any way you like', 'Drop them anywhere in the window, choose them here, or copy them and press Ctrl+V. Your originals are never changed.'],
     ['.tray.end', 'Make it yours', 'Change the style, colours, sounds and tools in Settings. You can also start this tour again from there.'],
   ] as const
+  // Only what's on screen. Clips and Record may both be hidden, or there may be no file tools. The page itself is always there for the files.
+  const STOPS = EVERY.filter(([where]) => where.startsWith('main') || document.querySelector<HTMLElement>(where)?.checkVisibility())
   let at = $state(0)
   let box = $state({ x: 0, y: 0, w: 0, h: 0 })
   let card = $state<HTMLDialogElement>()
@@ -25,7 +27,17 @@
     if (!r?.width) r = document.querySelector('main')?.getBoundingClientRect()
     if (r) box = { x: r.x - 5, y: r.y - 5, w: r.width + 10, h: r.height + 10 }
   }
-  function step(by: number) { const n = at + by; if (n < 0) return; if (n >= STOPS.length) return done(); at = n; measure() }
+  const end = () => card!.close()
+  async function step(by: number) {
+    const n = at + by
+    if (n < 0) return
+    if (n >= STOPS.length) return end()
+    at = n
+    measure()
+    await tick()
+    // Back goes on the first stop, and would take the keyboard with it.
+    if (!card!.contains(document.activeElement) || document.activeElement === card) card!.querySelector<HTMLElement>('.pour')?.focus()
+  }
   // Beside what it's about, and always inside the window.
   const spot = $derived.by(() => {
     const beside = box.x + box.w + 16 + size.w < view.w
@@ -33,18 +45,18 @@
     return { x: Math.max(12, Math.min(view.w - size.w - 12, x)), y: Math.max(12, Math.min(view.h - size.h - 12, y)) }
   })
   // Closing it puts the keyboard back where it was.
-  onMount(() => { measure(); card!.showModal(); const again = setTimeout(measure, 300); return () => { clearTimeout(again); card?.close() } })
+  onMount(() => { measure(); card!.showModal(); card!.querySelector<HTMLElement>('.pour')?.focus(); const again = setTimeout(measure, 300); return () => clearTimeout(again) })
   function keys(e: KeyboardEvent) { if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1) }
 </script>
 
 <svelte:window onresize={measure} />
 <div class={['hole', { calm: still() }]} style="left:{box.x}px;top:{box.y}px;width:{box.w}px;height:{box.h}px"></div>
-<dialog class="lg-thick" bind:this={card} bind:offsetWidth={size.w} bind:offsetHeight={size.h} style="left:{spot.x}px;top:{spot.y}px" aria-labelledby="tour" onclose={done} onkeydown={keys} onclick={(e) => { if (e.target === card) { const r = card!.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) done() } }}>
+<dialog class="lg-thick" bind:this={card} bind:offsetWidth={size.w} bind:offsetHeight={size.h} style="left:{spot.x}px;top:{spot.y}px" aria-labelledby="tour" onclose={done} onkeydown={keys} onclick={(e) => { if (e.target === card) { const r = card!.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) end() } }}>
   <h2 id="tour">{t(STOPS[at][1])}</h2>
   <p>{t(STOPS[at][2])}</p>
   <div class="row">
     <span class="dots" aria-label="{at + 1} of {STOPS.length}">{#each STOPS as _, i}<i class={{ on: i === at }}></i>{/each}</span>
-    {#if at < STOPS.length - 1}<button class="btn bare" onclick={done}>Skip</button>{/if}
+    {#if at < STOPS.length - 1}<button class="btn bare" onclick={end}>Skip</button>{/if}
     {#if at}<button class="btn" onclick={() => step(-1)}>Back</button>{/if}
     <button class="btn pour" onclick={() => step(1)}>{at < STOPS.length - 1 ? 'Next' : 'Done'}</button>
   </div>

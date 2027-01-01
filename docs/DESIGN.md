@@ -58,6 +58,9 @@ it lets photos, videos and the one blue button stand out. Only hue and strength 
 `src/look/palette.ts` works out how light each colour has to be, so text and edges can always be seen, and moves a custom accent only as
 far as its label needs. `node --test tests/colour.test.ts` checks the sums.
 
+Two greys draw lines. `--edge` goes round anything that can be pressed or typed in and is at least 3:1, and `--line` only divides things up.
+**Contrast** in Settings makes text and edges stronger. Auto follows Windows, and High also makes the bars solid.
+
 Any theme works in any mode, except the two made for OLED screens. Those only apply in Onyx, and the theme
 you had before comes back when you leave it.
 
@@ -178,6 +181,7 @@ The model is an old tape deck: keys in a slot, one of them held down.
 ## Buttons that can't do anything yet
 
 - Leave them pressable and say what's missing, unless the reason is obvious on screen. A grey button looks broken.
+- Where one is off, it's a flat key with a label that can still be read, at 4.5:1. It's never just faded.
 - An error always shows a message. Nothing fails silently.
 - A dialog closes when its page is left, because a hidden dialog still blocks every click.
 
@@ -216,11 +220,22 @@ stay still until files are held over them.
 One box finds everything: tools, settings, themes, presets, clips and finished files. It opens with Ctrl+K or the button beside the logo.
 
 - It's there for what people can't see: hidden tools, a setting whose section they don't know, a clip from last week.
-- Choosing a setting opens Settings at it, lights it up and puts the keyboard on its control. Choosing a mode, style or theme applies it.
+- Choosing a setting opens Settings at the right tab, lights it up and puts the keyboard on its control. Choosing a mode, style or theme applies it.
 - Matching is in `src/lib/match.ts`: every word has to fit, the start of a name beats the middle, and accents don't matter. Tools come before
   files that fit as well. Other words for the same thing ("gps" for Photo metadata) are in `src/lib/also.ts`. They're English, but names are matched in every language.
+- Settings has five tabs, and a box of its own that looks through all of them at once. It knows the same other words.
 - Files dropped on a page that doesn't take files, or opened from Windows without saying what for, open the same box with what can be done with
   them. The likeliest is chosen already, so Enter is enough. A PDF on its own skips the question and opens.
+
+## The sidebar
+
+- File tools come in three groups: **Process** makes files into other files, **Edit** opens one and changes it, **Organise** keeps track of them.
+  Process is first, so Convert, Download and Compress keep their numbers. The names are small and quiet, and turn into hairlines in the slim sidebar.
+- Anyone who has put the tools in an order of their own keeps it. Names only show while each group is together, and Settings can group them again.
+- When there are more tools than room, the list fades at the edge that has more, so the last ones never just vanish.
+- Ctrl+1 to 9 and Ctrl+0 pick a tool by its place, and Ctrl+Tab goes round them. In an open PDF, Ctrl+0 is still the normal zoom.
+- The **?** beside Settings lists every shortcut that works where you are. In a tall window the ones for the open tool are in the sidebar too.
+- Tools are put in order by dragging, or with the buttons beside them.
 
 ## Recording
 
@@ -269,23 +284,27 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
 - A PDF is as big as it is, and every change goes through all of it. So strokes that follow one another go in together when the pen rests, as one
   step to undo, and are on the page the moment they're drawn. Redacting many pages is one step too: all of them or none.
 - Text read from a scan can be selected and copied like any other, but not moved or changed, because what's seen is the picture.
-- Discord's own mark and colour are on the switch that's about Discord, and nowhere else.
+- Discord's own mark and colour are on the switch that's about Discord, and nowhere else. They're its mark, its edge and the switch itself, never a solid
+  block, so Export is the one button that stands out.
+- In the PDF editor, what's used less goes under **More** when the name of the file would have to make way for it, and the small pages at the side
+  fold away in a narrow window. The button at the left brings them back.
 
 ## Opening, first setup and tour
 
 - The window opens as one sheet of the sidebar's glass. The D fills, the name arrives, and the sheet draws in to become the sidebar: about 1.4 seconds.
-  Any click or key ends it. It's skipped for files opened from Windows, for reduced motion, in Performance mode, and when it's switched off.
+  Any click or key takes it away at once. It's skipped for files opened from Windows, for reduced motion, in Performance mode, and when it's switched off.
 - The first setup has four steps and can be skipped from every one. Choices take effect at once, so the window itself is the preview.
-- The tour points at five things. Both can be started again from Settings.
-- The shortcuts people use most are always in the sidebar. The two that work in other apps are under Clips and Record, and the rest follow the tool that's open.
+  Tools can be picked one by one, or with one press: Gamer and clips, File toolkit or All tools.
+- The tour points at up to five things, and leaves out what's been hidden. Both can be started again from Settings.
+- The two shortcuts that work in other apps are always in the sidebar, under Clips and Record.
 - A shortcut can be almost any key. Keys that do something elsewhere, such as ` or Insert, are listened for and never taken from other apps, and the
   settings say that typing one saves a clip too. Keys that are pressed all the time need Ctrl or Alt. A key that can't be used says so.
 
 ## Window sizes
 
-Down to 520 by 440. Pages are measured by their own width, not the window's, so text size and the sidebar count too. Under 66 em the sidebar
-shows icons only, under 50 em options move from beside the work to underneath it, and under 36 em a page's buttons go below its title.
-Lists, settings and history stop at 104 em and sit in the middle, because a row that crosses a whole big display is hard to follow. Editors, Clips and Record use all the room.
+Down to 520 by 440. Pages are measured by their own width, not the window's, so text size and the sidebar count too. Under 58 em, and never
+above 920 px, the sidebar shows icons only, under 50 em options move from beside the work to underneath it, and under 36 em a page's buttons go below its title.
+Lists and history stop at 104 em and sit in the middle, because a row that crosses a whole big display is hard to follow. Settings is one column of at most 60 em. Editors, Clips and Record use all the room.
 With a game filling one display, Decant opens on another.
 
 ## Type
@@ -318,9 +337,12 @@ Performance mode removes live blur, wide shadows, moving light and endless anima
 cores, under 5 GB of memory or no graphics chip, in remote sessions, and while battery saver is on. Outside it, liquid and highlights
 move at the screen's own rate, by sliding finished layers rather than redrawing them. Nothing moves when nothing is happening.
 
+Only the page Decant opens on is loaded at the start. The others follow as soon as it's quiet, or when the mouse reaches their tool, so switching is
+still instant. A look's font is loaded when the look is chosen.
+
 ## What can be customised
 
-Light, Ash, Dark, Onyx, or matching Windows. Theme and pour, including any custom pour colour. Glass effects,
+Light, Ash, Dark, Onyx, or matching Windows. Theme and pour, including any custom pour colour. Contrast, glass effects,
 corner roundness, spacing, text size, motion, sounds, file previews, the app icon, the opening animation, a slim or full sidebar, performance mode, language, the order of the tools and which ones
 show, the tool Decant opens with, where each tool saves, and how many jobs run at once.
 
@@ -384,4 +406,4 @@ learn the app again after switching. Any look goes with any theme and any mode, 
 - **Where they live:** `src/look/looks.ts` lists them, `looks.css` has one block for each, `voices/` has their sounds, and `icons.json` is made by `scripts/icons.mjs` from open families.
 - **Adding an icon:** put it in `src/look/icons.ts` and in the table in `scripts/icons.mjs`, then run the script. It stops if any family lacks a match.
 - **Sounds** are recipes, not files. `node --test tests/sounds.test.ts` checks every one for loudness, length and clicks, so no look is louder than another. They're off until switched on.
-- **Contrast** of the sidebar, titles, hints and buttons was measured in all 336 combinations of look, mode and theme, and is at least 4.5:1.
+- **Contrast** is checked by `node --test tests/themes.test.ts`, which reads the real style sheets in every look, mode and theme, with and without more contrast. Text is at least 4.5:1, and edges and marks that say something are at least 3:1.

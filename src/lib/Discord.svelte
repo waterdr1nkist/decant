@@ -9,10 +9,12 @@
 </label>
 
 <style>
-  .discord { display: flex; align-items: center; gap: 0.65em; flex: none; padding: 0.3em 0.7em 0.3em 0.75em; border-radius: calc(var(--round) * 0.8); transition: background 0.15s, color 0.15s; }
-  .discord span { display: grid; line-height: 1.2; } .discord b { font-weight: 600; } .discord small { opacity: 0.85; }
-  .discord:hover { background: color-mix(in oklch, #5865f2 18%, transparent); } .discord.on { background: #4752c4; color: #fff; }
-  .discord .switch:checked { background: #fff; box-shadow: none; } .discord .switch:checked::after { background: #4752c4; }
+  /* Its mark, its edge and its switch are in Discord's colour. The rest is the page's own, so Export stays the one button that stands out. */
+  .discord { --blurple: #4752c4; display: flex; align-items: center; gap: 0.65em; flex: none; padding: 0.3em 0.7em 0.3em 0.75em; border: 1px solid color-mix(in oklch, var(--blurple) 45%, transparent); border-radius: calc(var(--round) * 0.8); transition: background 0.15s, border-color 0.15s; }
+  :global([data-mode='dark']) .discord { --blurple: #98a1ff; }
+  .discord > :global(svg) { color: var(--blurple); } .discord span { display: grid; line-height: 1.2; } .discord b { font-weight: 600; } .discord small { color: var(--soft); }
+  .discord:hover { background: color-mix(in oklch, var(--blurple) 9%, transparent); } .discord.on { border-color: var(--blurple); background: color-mix(in oklch, var(--blurple) 13%, transparent); }
+  .discord .switch:checked { background: #5865f2; box-shadow: none; } .discord .switch:checked::after { background: #fff; }
   @container page (width < 40em) { .discord span { display: none; } }
   @container page (width < 58em) { .discord small { display: none; } }
 </style>

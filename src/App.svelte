@@ -3,7 +3,7 @@
   import { listen } from '@tauri-apps/api/event'
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { api, type Face } from './lib/api'
   import { t } from './lang/index.svelte'
   import { app, Job, NAMES, queue, loaded, say } from './lib/app.svelte'
@@ -12,6 +12,7 @@
   import Ask from './lib/Ask.svelte'
   import { knock, lite, still } from './lib/feel'
   import Find from './lib/Find.svelte'
+  import { fades } from './lib/fades'
   import { find, search } from './lib/seek.svelte'
   import Flood from './lib/Flood.svelte'
   import { beforeClosing, close, dress, frame, follow, fullscreen } from './lib/frame.svelte'
@@ -19,10 +20,11 @@
   import { past } from './lib/history.svelte'
   import Keys from './lib/Keys.svelte'
   import Logo from './lib/Logo.svelte'
-  import Setup from './lib/Setup.svelte'
+  import { grouped } from './lib/order'
+  import { need, page, rest, type View } from './lib/pages.svelte'
+  import Shortcuts from './lib/Shortcuts.svelte'
   import Splash from './lib/Splash.svelte'
   import Toasts from './lib/Toasts.svelte'
-  import Tour from './lib/Tour.svelte'
   import { clipsTab, keepUp, rec, start as tape } from './lib/recorder.svelte'
   import { letter, nameOf, readLayout, shared } from './lib/keynames'
   import { applyLook, CAPTURE, compressWith, inOtherTone, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
@@ -30,23 +32,11 @@
   import { TOOL } from './lib/tools'
   import WindowKeys from './lib/WindowKeys.svelte'
   import { hush, tune } from './look/sound'
-  import Clips from './pages/Clips.svelte'
-  import Compress from './pages/Compress.svelte'
-  import Convert from './pages/Convert.svelte'
-  import DownloadPage from './pages/Download.svelte'
-  import Clean from './pages/Clean.svelte'
-  import History from './pages/History.svelte'
-  import Pdf from './pages/Pdf.svelte'
-  import Photo from './pages/Photo.svelte'
-  import RecordPage from './pages/Record.svelte'
-  import Rename from './pages/Rename.svelte'
-  import Sound from './pages/Sound.svelte'
-  import Settings from './pages/Settings.svelte'
-  import Video from './pages/Video.svelte'
 
   const capture = $derived(CAPTURE.filter((t) => !settings.hidden.includes(t)))
   const files = $derived(settings.order.filter((t) => !CAPTURE.includes(t) && !settings.hidden.includes(t)))
   const shown = $derived([...capture, ...files])
+  const groups = $derived(grouped(files))
   // Windows' transparency effects switched off, or a contrast theme in use.
   const plain = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)')
   let systemSolid = $state(plain.matches)
@@ -65,9 +55,9 @@
   let systemStill = $state(calm.matches)
   calm.onchange = () => (systemStill = calm.matches)
 
-  // Narrow windows get the slim sidebar by themselves.
+  // Narrow windows get the slim sidebar by themselves. Larger text needs a wider one, but never more than Decant opens with.
   let wide = $state(innerWidth)
-  const slim = $derived(settings.slim || wide < 66 * settings.text)
+  const slim = $derived(settings.slim || wide < Math.min(920, 58 * settings.text))
   // Short, skippable, and never in the way of someone who opened a file, wants less motion, or has a slow PC.
   const opens = settings.splash && settings.motion && !calm.matches && settings.lite !== 'on' && !document.hidden
   let opening = $state(opens)
@@ -107,7 +97,15 @@
   $effect(() => drafts.follow(cut))
   $effect(() => drafts.follow(mix))
 
-  function go(view: Tool | 'settings') {
+  // A page's code is fetched before it's needed, or at worst as it is.
+  $effect.pre(() => { void need(app.view) })
+  const Page = $derived(app.view === 'pdf' ? undefined : page(app.view))
+  // From its first visit on, it stays alive so an open document isn't lost when switching tools.
+  let read = $state(false)
+  $effect.pre(() => { if (app.view === 'pdf') read = true })
+  const Pdf = $derived(read ? page('pdf') : undefined)
+
+  function go(view: View) {
     // A box left open on a page that's no longer shown is invisible but still blocks every click.
     if (view !== app.view) document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close(''))
     app.view = view
@@ -136,9 +134,6 @@
     clearTimeout(sizing)
     sizing = setTimeout(() => document.documentElement.removeAttribute('data-sizing'), 150)
   }
-
-  const first = settings.start === 'last' ? settings.last : settings.start
-  app.view = settings.hidden.includes(first) ? (settings.order.find((t) => !settings.hidden.includes(t)) ?? 'convert') : first
 
   /** Files dropped on these could be for anything, so Decant asks. */
   const NOFILES = ['settings', 'download', 'record', 'clips', 'history']
@@ -229,6 +224,7 @@
 
   onMount(() => {
     follow()
+    setTimeout(rest, 800)
     // Closing would stop the recorder, which may not be what's wanted.
     beforeClosing(async () => {
       if (quitting || (!rec.on && rec.clips === null)) { quitting = false; return true }
@@ -276,8 +272,10 @@
     if (/^https?:\/\/\S+$/.test(text)) { go('download'); app.link = text }
     else say('Nothing to paste. Copy files or a link first.')
   }
-  function browse() {
+  async function browse() {
     if (NOFILES.includes(app.view)) go('convert')
+    await need(app.view)
+    await tick()
     setTimeout(() => document.querySelector<HTMLButtonElement>(`${app.view === 'pdf' ? '.keep' : 'main > section'} .drop button`)?.click())
   }
   /** The two shortcuts that can be changed. Once something is running, the engine hears them in any app, this one included. */
@@ -303,8 +301,15 @@
     }
     // A password is often pasted.
     if (document.querySelector('dialog[open]')) { if (!typing || !['c', 'v', 'x', 'a', 'z', 'y'].includes(k)) e.preventDefault(); return }
-    const n = Number(e.key)
-    if (n >= 1 && n <= shown.length) { go(shown[n - 1]); e.preventDefault() }
+    if (e.key === 'Tab') {
+      // From Settings, which comes last, forwards is the first tool and back is the last one.
+      const at = shown.indexOf(app.view as Tool), by = e.shiftKey ? -1 : 1
+      go(shown.at(at < 0 ? (by > 0 ? 0 : -1) : (at + by) % shown.length)!)
+      e.preventDefault()
+    }
+    // 0 is the tenth key. In an open PDF it puts the zoom back, as it does everywhere else.
+    const n = e.key === '0' && !(app.view === 'pdf' && document.querySelector('.editor')) ? 10 : Number(e.key)
+    if (/^\d$/.test(e.key) && n >= 1 && n <= shown.length) { go(shown[n - 1]); e.preventDefault() }
     if (e.key === ',') { go('settings'); e.preventDefault() }
     if (k === 'o') { browse(); e.preventDefault() }
     if (k === 'v' && !typing && (app.view !== 'pdf' || !document.querySelector('.editor'))) { paste(); e.preventDefault() }
@@ -318,7 +323,7 @@
 {#snippet key(tool: Tool, size: number)}
   {const Icon = $derived(TOOL[tool])}
   {const busy = $derived(queue.of(tool).filter((j) => j.busy).length)}
-  <button data-tool={tool} class={{ here: app.view === tool, aim: aim === tool && app.view !== tool }} aria-current={app.view === tool ? 'page' : undefined} title={slim ? t(NAMES[tool]) : undefined} aria-label={t(NAMES[tool])} onclick={() => go(tool)}>
+  <button data-tool={tool} class={{ here: app.view === tool, aim: aim === tool && app.view !== tool }} aria-current={app.view === tool ? 'page' : undefined} title={slim ? t(NAMES[tool]) : undefined} aria-label={t(NAMES[tool])} onpointerenter={() => need(tool)} onfocus={() => need(tool)} onclick={() => go(tool)}>
     <Icon {size} strokeWidth={1.9} /><span>{t(NAMES[tool])}</span>
     {#if tool === 'record' && (rec.on || rec.clips !== null)}<b class={{ live: rec.on }} title={rec.on ? 'Recording' : 'Instant replay is on'}></b>{/if}
     {#if busy}<i class="num" aria-label="{busy} in progress">{busy}</i>{/if}
@@ -333,7 +338,9 @@
       {#if capture.length}<div class="tray">{#each capture as tool (tool)}{@render key(tool, 23)}{/each}</div>{/if}
       <Keys {slim} part="anywhere" />
     </section>
-    <div class="tray files" role="group" aria-label="Files">{#each files as tool (tool)}{@render key(tool, 19)}{/each}</div>
+    {#if files.length}<div class="tray files" role="group" aria-label="Files"><div class="scroll" {@attach (el) => { void [groups, slim, settings.text]; return fades(el) }}>
+      {#each groups as g (g.name)}<div class="group" role="group" aria-label={g.name ? t(g.name) : undefined}>{#if g.name}<small class="head" aria-hidden="true">{t(g.name)}</small>{/if}{#each g.tools as tool (tool)}{@render key(tool, 19)}{/each}</div>{/each}
+    </div></div>{/if}
     <Keys {slim} part="here" />
     <div class="tray end">
     {#if update.version}
@@ -341,36 +348,29 @@
         <ArrowUpCircle size={19} strokeWidth={1.9} /><span class="num">{update.state === 'found' ? `Update to ${update.version}` : update.state === 'getting' ? `Downloading ${Math.round(update.progress * 100)}%` : 'Restart to update'}</span>
       </button>
     {/if}
-    <button class={[{ here: app.view === 'settings' }]} aria-current={app.view === 'settings' ? 'page' : undefined} title={slim ? 'Settings' : undefined} aria-label="Settings" onclick={() => go('settings')}>
-      <Settings2 size={19} strokeWidth={1.9} /><span>Settings</span>
-    </button>
+    <div class="last">
+      <button class={{ here: app.view === 'settings' }} aria-current={app.view === 'settings' ? 'page' : undefined} title={slim ? 'Settings' : undefined} aria-label="Settings" onpointerenter={() => need('settings')} onfocus={() => need('settings')} onclick={() => go('settings')}>
+        <Settings2 size={19} strokeWidth={1.9} /><span>Settings</span>
+      </button>
+      <button class="help" popovertarget="shortcuts" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><strong>?</strong></button>
+    </div>
     </div>
   </nav>
   <main>
-    {#if app.view === 'convert'}<Convert />
-    {:else if app.view === 'download'}<DownloadPage />
-    {:else if app.view === 'compress'}<Compress />
-    {:else if app.view === 'video'}<Video />
-    {:else if app.view === 'sound'}<Sound />
-    {:else if app.view === 'photo'}<Photo />
-    {:else if app.view === 'record'}<RecordPage />
-    {:else if app.view === 'clips'}<Clips />
-    {:else if app.view === 'clean'}<Clean />
-    {:else if app.view === 'rename'}<Rename />
-    {:else if app.view === 'history'}<History />
-    {:else if app.view === 'settings'}<Settings />{/if}
-    <!-- Stays alive so an open document isn't lost when switching tools. -->
-    <div class="keep" hidden={app.view !== 'pdf'}><Pdf /></div>
+    {#if Page}<Page />{/if}
+    {#if Pdf}<div class="keep" hidden={app.view !== 'pdf'}><Pdf /></div>{/if}
     {#if app.dragging && !(app.view === 'video' && !cut.empty) && !(app.view === 'sound' && !mix.empty)}<Flood text={t(doing)!} />{/if}
     <Toasts />
   </main>
 </div>
 
+<p class="heard" role="status">{app.news}</p>
+<Shortcuts id="shortcuts" />
 <WindowKeys hidden={opening} />
 <Find {browse} {paste} />
 {#if opening}<Splash done={() => { opening = false; welcome() }} />{/if}
-{#if guide.now === 'setup'}<Setup icons={TOOL} done={(tour) => { settings.met = true; if (tour) go(files[0] ?? shown[0]); guide.now = tour ? 'tour' : null }} />
-{:else if guide.now === 'tour'}<Tour done={() => (guide.now = null)} />{/if}
+{#if guide.now === 'setup'}{#await import('./lib/Setup.svelte') then { default: Setup }}<Setup icons={TOOL} done={(tour) => { settings.met = true; if (tour || (app.view !== 'settings' && !shown.includes(app.view))) go(tour ? (files[0] ?? shown[0]) : shown[0]); guide.now = tour ? 'tour' : null }} />{/await}
+{:else if guide.now === 'tour'}{#await import('./lib/Tour.svelte') then { default: Tour }}<Tour done={() => (guide.now = null)} />{/await}{/if}
 
 <Ask bind:this={askStop} title="Close Decant?" ok="Close anyway" danger>
   <p>{running === 1 ? '1 file isn’t finished. If you close now, it won’t be saved. Your original files aren’t affected.' : `${running} files aren’t finished. If you close now, they won’t be saved. Your original files aren’t affected.`}</p>
@@ -386,8 +386,6 @@
   .slim { grid-template-columns: calc(4.6em + 20px) 1fr; }
   /* A solid vessel of coloured glass, lit from the top left. Nothing scrolls behind it, so there's nothing to blur. */
   nav {
-    /* The light coming through, in the theme's second hue. */
-    --lit: oklch(from var(--glass) calc(l + 0.15) calc(c * 1.35) var(--h2));
     --lip: oklch(0.95 0.04 var(--h) / 0.17); --deep: oklch(0.08 0.03 var(--h) / 0.65);
     margin: 10px; border-radius: calc(var(--round) + 0.75em); color: var(--on-glass); padding: 1em 0.75em;
     background: radial-gradient(22em 15em at 10% -5%, var(--lit), transparent 75%), radial-gradient(16em 12em at 95% 105%, oklch(from var(--lit) calc(l - 0.05) c h), transparent 75%), var(--glass);
@@ -403,7 +401,7 @@
   .tray { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; margin: 0 -5px; padding: 4px 4px 6px; border-radius: calc(var(--round) + 4px); background: oklch(0.08 0.03 var(--h) / 0.3); box-shadow: inset 0 2px 5px oklch(0.08 0.03 var(--h) / 0.55), 0 1px 0 var(--lip); }
   nav button {
     display: flex; align-items: center; gap: 0.75em; flex: 0 1 2.75em; min-height: 1.6em; padding: 0 0.85em; border: 0; border-radius: var(--round);
-    background: oklch(from var(--glass) calc(l + 0.035) c h); color: var(--on-glass-soft); font-weight: 500; text-align: left;
+    background: var(--key); color: var(--on-glass-soft); font-weight: 500; text-align: left;
     box-shadow: inset 0 1px 0 var(--lip), 0 2px 0 var(--deep); transition: background-color 0.14s, color 0.1s, box-shadow 0.14s;
   }
   /* Clips and recording: used the most, so they're first, larger, and lit in the accent colour. */
@@ -434,8 +432,8 @@
   .leap nav::before { transition: none; }
   .frame { --from: 1; } .up { --from: -1; }
   :global([data-tone='oled']) nav { background: #000; box-shadow: inset 0 0 0 1px oklch(from var(--glass) 0.42 calc(c * 2) h); }
-  :global([data-solid]) nav { background: var(--glass); box-shadow: none; }
-  :global([data-solid][data-tone='oled']) nav { background: #000; box-shadow: inset 0 0 0 1px var(--line); }
+  :global([data-solid]) nav { background: var(--glass); box-shadow: inset 0 0 0 1px var(--nav-line); }
+  :global([data-solid][data-tone='oled']) nav { background: #000; }
   nav button:focus-visible { outline-color: var(--on-glass); }
   nav .new { outline: 1px solid var(--pour); outline-offset: -1px; color: var(--on-glass); }
   nav i { margin-left: auto; min-width: 1.6em; padding: 0 0.4em; border-radius: 1em; background: color-mix(in oklch, currentColor 18%, transparent); font-style: normal; font-size: 0.86em; text-align: center; }
@@ -445,13 +443,25 @@
   /* A dozen tools have to fit in the smallest window. */
   @media (max-height: 760px) { .studio { margin-bottom: 0.5em; } .studio .tray button { flex-direction: row; gap: 0.35em; min-height: 2.7em; padding: 0 0.2em; font-size: 0.93em; } .studio .tray button :global(svg) { width: 16px; height: 16px; } nav { padding-block: 0.6em; } .brand { padding-block: 0.3em 0.9em; } }
   /* A short window can't fit every tool, so these scroll rather than slide under Settings. */
-  .files { overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; }
-  .tray.end { flex: none; } .tray.end button { flex-basis: auto; min-height: 2.3em; }
+  .scroll { min-height: 0; display: flex; flex-direction: column; gap: inherit; margin: -4px -4px -6px; padding: 4px 4px 6px; overflow: hidden auto; overscroll-behavior: contain; scroll-padding-block: 1.8em; }
+  /* Where there's more, that end fades out. The bar to scroll with is there once the mouse or the keyboard is, in the room beside the keys.
+     It's only what's in the slot that fades: a fade on the slot itself would put it in front of the highlight. */
+  .scroll:global(.long) { --up: 0px; --down: 0px; padding-right: 0; mask-image: linear-gradient(#0000, #000 var(--up) calc(100% - var(--down)), #0000); } .scroll:global(.above) { --up: 2em; } .scroll:global(.below) { --down: 2em; }
+  .scroll::-webkit-scrollbar { width: 4px; } .scroll::-webkit-scrollbar-thumb { border: 0; border-radius: 4px; background: transparent; }
+  .scroll:is(:hover, :focus-within)::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--on-glass) 42%, transparent); }
+  .group { display: contents; }
+  .head { flex: none; padding: 0.35em 0.95em 0; font-size: 0.79em; font-weight: 600; line-height: 1.35; color: var(--on-glass-soft); } .group + .group .head { padding-top: 0.55em; }
+  .tray.end { flex: none; } .tray.end button { flex: none; min-height: 2.3em; }
+  .last { display: flex; gap: 4px; } .last button:first-child { flex: 1; min-width: 0; } .last .help { width: 2.6em; padding: 0; justify-content: center; } .help strong { font-weight: 700; font-size: 1.08em; }
+  .heard { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .slim nav { align-items: center; overflow-x: hidden; } .slim .tray { padding-inline: 4px; }
   .slim .brand { padding-inline: 0; } .slim .studio { margin-inline: 0; } .slim .studio .tray { flex-direction: column; } .slim .studio .tray button { flex: none; min-height: 2.9em; padding: 0; }
   .slim nav button { position: relative; justify-content: center; width: 3.1em; padding: 0; }
   .slim nav span, .slim .studio .tray span { display: none; }
   .slim nav i { position: absolute; top: 2px; right: 0; }
+  .slim .group .head { align-self: center; width: 1.7em; height: 1px; margin: 3px 0 2px; padding: 0; background: color-mix(in oklch, var(--on-glass-soft) 45%, transparent); font-size: 1em; text-indent: -99em; overflow: hidden; } .slim .group:first-child .head.head { display: none; }
+  .slim .last { flex-direction: column; } .slim .last button:first-child { flex: none; } .slim .last .help { width: 3.1em; min-height: 1.9em; }
+  @media (height < 560px) { .slim .last .help { display: none; } }
   main { min-width: 0; min-height: 0; position: relative; overflow: clip; container: page / inline-size; }
   .keep { height: 100%; }
 </style>

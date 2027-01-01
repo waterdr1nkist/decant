@@ -2,6 +2,11 @@
    looks like. Layout, wording, sizes and shortcuts are never changed, so switching a look can't move anything from under the mouse.
    [data-mode] is repeated only to outrank the parts that components style for themselves. Icons, jars and sounds: src/look/looks.ts. */
 
+/* Each mixes its own --glass below, so what goes with it is mixed from that. */
+:root:not([data-look='glass'])[data-mode] {
+  --lit: oklch(from var(--glass) calc(l + 0.085) calc(c * 1.35) var(--h2)); --key: oklch(from var(--glass) calc(l + 0.035) c h); --cap: oklch(from var(--glass) calc(l + 0.07) c h);
+}
+
 /* ---- Plain: Windows' own manners. Flat, quiet, and nothing moves that doesn't have to. */
 :root[data-look='plain'][data-mode][data-mode][data-mode] {
   --display: 'Segoe UI Variable Display', 'Segoe UI', var(--cjk), sans-serif;
@@ -17,7 +22,7 @@
   nav .tray button:active, nav .tray button.aim { --push: 0px; background: color-mix(in oklch, var(--ink) 10%, transparent); box-shadow: none; }
   nav .tray button.here { --push: 0px; background: none; color: var(--ink); }
   nav::before { background: linear-gradient(var(--pour), var(--pour)) 0 50% / 3px 1.1em no-repeat, color-mix(in oklch, var(--ink) 9%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
-  .btn, select { box-shadow: none; font-weight: 400; border-color: color-mix(in oklch, var(--line), var(--ink) 14%); } .btn.pour { font-weight: 600; border-color: transparent; } .btn.bare { border-color: transparent; }
+  .btn, select { box-shadow: none; font-weight: 400; } .btn.pour { font-weight: 600; border-color: transparent; } .btn.bare { border-color: transparent; }
   .btn:active:not(:disabled), select:active, select:open { translate: none; box-shadow: none; background: var(--sunk); color: var(--soft); }
   .btn.pour:active:not(:disabled) { background: color-mix(in oklch, var(--pour), var(--surface) 18%); color: var(--on-pour); }
   .arrive { animation: arrive-fade 0.08s linear, arrive-slide 0.16s var(--settle); }
@@ -45,7 +50,7 @@
   .btn.pour { border-color: var(--pen); } .btn.bare { border-color: transparent; box-shadow: none; }
   .btn:active:not(:disabled), select:active, select:open { translate: 2px 2px; box-shadow: 0 0 0 transparent; }
   .btn[aria-pressed='true'] { box-shadow: none; }
-  .switch { background: none; box-shadow: inset 0 0 0 1.2px var(--pen); } .switch::after { background: var(--ink); box-shadow: none; } .switch:checked { background: var(--pour); }
+  .switch { background: none; box-shadow: inset 0 0 0 1.2px var(--pen); } .switch::after { background: var(--ink); box-shadow: none; } .switch:checked { background: var(--pour); } .switch:checked::after { background: var(--on-pour); }
   .arrive { animation: arrive-fade 0.07s linear, paper-in 0.17s var(--settle); }
 }
 @keyframes paper-in { from { translate: 16px 0; } }
@@ -95,7 +100,7 @@
   nav .tray button:active, nav .tray button.aim { --push: 1px; background: color-mix(in oklch, var(--glass), #000 27%); box-shadow: inset 0 3px 6px oklch(0.1 0.03 var(--h) / 0.4); }
   nav .tray button.here { --push: 0px; background: none; box-shadow: none; }
   nav::before, .glide.fill::before { box-shadow: var(--puff); }
-  .btn, select { border-color: transparent; background: var(--surface); box-shadow: var(--puff), 0 2px 6px oklch(0.2 0.03 var(--h) / 0.16); transition: background-color 0.12s, box-shadow 0.15s, scale 0.19s var(--spring); }
+  .btn, select { background: var(--surface); box-shadow: var(--puff), 0 2px 6px oklch(0.2 0.03 var(--h) / 0.16); transition: background-color 0.12s, box-shadow 0.15s, scale 0.19s var(--spring); }
   .btn.pour { background: var(--pour); } .btn.pour:hover:not(:disabled) { background: color-mix(in oklch, var(--pour), #fff 10%); box-shadow: var(--puff), 0 4px 12px color-mix(in oklch, var(--pour) 35%, transparent); }
   .btn.bare { background: transparent; box-shadow: none; }
   .btn:active:not(:disabled), select:active, select:open { translate: none; scale: 0.96; transition-duration: 0.06s; box-shadow: inset 0 3px 6px oklch(0.15 0.03 var(--h) / 0.25); }
@@ -137,7 +142,7 @@
 /* ---- Glow: lit tubes in the dark. Outlines instead of surfaces, and only what matters glows. */
 :root[data-look='glow'][data-mode][data-mode][data-mode] {
   --display: 'Exo 2 Variable', 'Segoe UI Variable Display', var(--cjk), sans-serif; --ui: 'Exo 2 Variable', 'Segoe UI', var(--cjk), sans-serif; --fit: 0.51;
-  --lit: oklch(from var(--pour) max(l, 0.72) c h); --tube: color-mix(in oklch, var(--focus) 55%, transparent);
+  --tube: color-mix(in oklch, var(--focus) 55%, transparent);
   --spring: cubic-bezier(0.2, 0.7, 0.2, 1); --settle: cubic-bezier(0.2, 0.7, 0.2, 1);
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
   --glow: 0 0 10px color-mix(in oklch, var(--pour) 42%, transparent);
@@ -151,8 +156,8 @@
   nav .tray button:hover { --push: 0px; background: color-mix(in oklch, var(--focus) 9%, transparent); box-shadow: inset 0 0 0 1px var(--tube); }
   nav .tray button:active, nav .tray button.aim { --push: 1px; background: color-mix(in oklch, var(--focus) 18%, transparent); box-shadow: inset 0 0 0 1px var(--focus); }
   nav .tray button.here { --push: 0px; background: none; color: var(--ink); }
-  nav::before { background: color-mix(in oklch, var(--pour) 13%, transparent); box-shadow: inset 0 0 0 1.5px var(--pour), var(--glow); }
-  .btn, select { background: transparent; border: 1.5px solid var(--tube); box-shadow: none; } .btn:hover:not(:disabled), select:hover { background: color-mix(in oklch, var(--focus) 10%, transparent); }
+  nav::before { background: color-mix(in oklch, var(--pour) 13%, transparent); box-shadow: inset 0 0 0 1.5px var(--pour-line), var(--glow); }
+  .btn, select { background: transparent; border: 1.5px solid color-mix(in oklch, var(--focus) 75%, transparent); box-shadow: none; } .btn:hover:not(:disabled), select:hover { background: color-mix(in oklch, var(--focus) 10%, transparent); }
   .btn.bare { border-color: transparent; }
   .btn.pour { background: var(--pour); border-color: transparent; box-shadow: var(--glow); } .btn.pour:hover:not(:disabled) { background: var(--pour); box-shadow: 0 0 18px color-mix(in oklch, var(--pour) 62%, transparent); }
   .btn:active:not(:disabled), select:active, select:open { translate: 0 1px; box-shadow: inset 0 0 10px color-mix(in oklch, var(--focus) 35%, transparent); }
@@ -161,6 +166,14 @@
   .arrive { animation: arrive-fade 0.12s linear; }
 }
 :root[data-look='glow'][data-mode='light'][data-mode][data-mode][data-mode] { --glow: 0 0 0 transparent; --glass: var(--surface); }
+
+/* ---- in every look: what can't be used is flat and quiet, and can still be read */
+:root[data-mode][data-mode][data-mode][data-mode] {
+  .btn:disabled, select:disabled { background: var(--sunk); border-color: var(--line); box-shadow: none; color: var(--mute); }
+  .btn.bare:disabled { background: none; border-color: transparent; }
+  .btn.icon:disabled { color: color-mix(in oklch, var(--mute) 80%, transparent); }
+  .switch:disabled { opacity: 0.6; }
+}
 
 /* ---- what the looks do to the page behind, and to the window's own buttons */
 :root[data-look='paper'][data-mode]:not([data-tone='oled']) body { background: radial-gradient(circle, color-mix(in oklch, var(--ink) 13%, transparent) 0.8px, transparent 1.1px) 0 0 / 18px 18px, var(--bg); }
@@ -199,8 +212,9 @@
 
 /* Glow: bare tubes, dim until you come near. */
 :root[data-look='glow'] .keys.keys .mark { width: 1.3em; height: 1.3em; stroke-width: 1.5; color: color-mix(in oklch, var(--focus) 72%, var(--ink)); overflow: visible; transition: color 0.12s, filter 0.16s; }
-:root[data-look='glow'] .keys.keys :is(button:hover, .over, .down) .mark { color: oklch(from var(--pour) max(l, 0.72) c h); filter: drop-shadow(0 0 3px var(--pour)) drop-shadow(0 0 7px var(--pour)); }
-:root[data-look='glow'] .keys.keys :is(button:active, .down) span { scale: 0.92; } :root[data-look='glow'][data-mode='light'] .keys.keys :is(button:hover, .over, .down) .mark { color: oklch(from var(--pour) min(l, 0.5) c h); filter: none; }
+:root[data-look='glow'] .keys.keys :is(button:hover, .over, .down) .mark { color: var(--pour-ink); filter: drop-shadow(0 0 3px var(--pour)) drop-shadow(0 0 7px var(--pour)); }
+:root[data-look='glow'] .keys.keys :is(button:active, .down) span { scale: 0.92; } :root[data-look='glow'][data-mode='light'] .keys.keys :is(button:hover, .over, .down) .mark { filter: none; }
+:root[data-look='glow'] .keys.keys.away button:not(:hover) .mark { color: var(--soft); }
 
 /* Languages the looks' own fonts can't write. Each is drawn in one font from Windows, never two in one word. */
 :root:lang(ja) { --cjk: 'Yu Gothic UI', 'Meiryo UI'; }

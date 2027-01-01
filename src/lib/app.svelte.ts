@@ -1,6 +1,7 @@
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow, ProgressBarStatus, UserAttentionType } from '@tauri-apps/api/window'
 import { api, type About, type JobUpdate, type Keep, type Work } from './api'
+import { t } from '../lang/index.svelte'
 import { sound } from '../look/sound'
 import { past } from './history.svelte'
 import { settings, type Tool } from './settings.svelte'
@@ -21,6 +22,8 @@ export const app = $state({
   link: '',
   /** The screen is being recorded. */
   taping: false,
+  /** The last thing that finished or went wrong, for people who listen to the page. One voice for every list, so a long one doesn't talk over itself. */
+  news: '',
   /** The open PDF has changes that aren't saved. */
   unsaved: false,
 })
@@ -184,7 +187,7 @@ class Queue {
       const plan = this.#plans.get(job.id)
       if (u.outputs.length) past.add({ tool: job.tool, name: job.name, outputs: u.outputs, note: u.note, work: plan?.work, dir: plan?.dir })
     }
-    if (u.state === 'failed') job.text = u.message
+    if (u.state === 'failed') { job.text = u.message; app.news = `${job.name}: ${t(u.message)}` }
     if (u.state === 'cancelled') job.text = ''
     this.#pump()
     if (u.state !== 'cancelled') sound(u.state === 'done' ? 'done' : 'error')
@@ -192,7 +195,9 @@ class Queue {
     if (!this.of(job.tool).some((j) => j.busy)) {
       const made = this.#made.get(job.tool) ?? 0
       this.#made.delete(job.tool)
-      if (made && app.view !== job.tool) say(made > 1 ? `${NAMES[job.tool]}: ${made} files are ready.` : `${NAMES[job.tool]}: ${job.name} is ready.`, false, { label: 'Show', go: () => (app.view = job.tool) }, 8000)
+      const text = made > 1 ? `${NAMES[job.tool]}: ${made} files are ready.` : `${NAMES[job.tool]}: ${job.name} is ready.`
+      if (made && app.view !== job.tool) say(text, false, { label: 'Show', go: () => (app.view = job.tool) }, 8000)
+      else if (made) app.news = t(text)
     }
     if (!this.jobs.some((j) => j.busy)) {
       const w = getCurrentWindow()

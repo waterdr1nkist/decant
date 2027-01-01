@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../lang/index.svelte'
-  import { Images, Plus } from '../look/icons'
+  import { ArrowRight, Images, Plus } from '../look/icons'
   import { api, type Kind, type SpeechModel } from '../lib/api'
   import { app, Job, queue, say } from '../lib/app.svelte'
   import Batch from '../lib/Batch.svelte'
@@ -102,7 +102,7 @@
       {#snippet row(job)}
         <Row {job} label={job.state === 'done' ? job.target : ext(job.name)} retry={job.target ? () => (job.detail.path ? run(job) : queue.again(job)) : undefined}>
           {#if job.target}
-            <span class="soft">to</span>
+            <ArrowRight size={15} color="var(--soft)" />
             <select aria-label="Format for {job.name}" value={job.target} onchange={(e) => choose(job, e.currentTarget.value)}>
               {#each job.detail.targets! as to}<option value={to}>{t(name(to, job))}</option>{/each}
             </select>

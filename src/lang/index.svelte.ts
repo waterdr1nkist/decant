@@ -1,6 +1,7 @@
 // The language Decant is in. English is written in the pages themselves and needs no file. Each other language is one file here,
 // from the English to what's shown instead: see docs/TRANSLATING.md.
 import { invoke } from '@tauri-apps/api/core'
+import { fill, finder, form, type Words } from './phrase'
 
 /** Each in its own words, so people can find theirs even when the app is in one they can't read. */
 export const LANGUAGES = {
@@ -8,8 +9,6 @@ export const LANGUAGES = {
   tr: 'Türkçe', ru: 'Русский', uk: 'Українська', ja: '日本語', ko: '한국어', 'zh-CN': '简体中文', 'zh-TW': '繁體中文',
 } as const
 export type Language = keyof typeof LANGUAGES
-/** What's shown instead: one sentence, or one for each way the language counts (see Intl.PluralRules). */
-type Words = Record<string, string | Partial<Record<Intl.LDMLPluralRule, string>>>
 
 const files = import.meta.glob<Words>('./*.json', { import: 'default' })
 
@@ -29,7 +28,7 @@ export function nearest(wanted: readonly string[]): Language {
 
 let code = $state<Language>('en-GB')
 let words = $state.raw<Words | null>(null)
-let sentences: { is: RegExp; say: Words[string] }[] = []
+let sentence = finder({})
 const known = new Map<string, string>()
 
 /** Numbers are written the way Windows is set up, when that's for the same language. */
@@ -45,9 +44,7 @@ export async function speak(choice: Language | null) {
   const next = (await files[`./${to}.json`]?.()) ?? null
   if (mine !== asked) return // a later choice is already on its way
   known.clear()
-  // The longest first, so a sentence is never taken for a shorter one it happens to contain.
-  sentences = Object.entries(next ?? {}).filter(([k]) => k.includes('{}')).sort(([a], [b]) => b.length - a.length)
-    .map(([k, say]) => ({ is: new RegExp(`^${k.split('{}').map((s) => s.replace(/[.*+?^$()|[\]\\]/g, '\\$&')).join('([^]*?)')}$`), say }))
+  sentence = finder(next ?? {})
   code = to
   words = next
   document.documentElement.lang = to
@@ -69,18 +66,8 @@ export function t(text: string | null | undefined): string | undefined {
   if (typeof exact === 'string') return exact
   const before = known.get(key)
   if (before !== undefined) return before
-  let out = text
-  for (const { is, say } of sentences) {
-    const hit = is.exec(key)
-    if (!hit) continue
-    const parts = hit.slice(1)
-    const n = parts.find((p) => /^\d+$/.test(p))
-    const phrase = typeof say === 'string' ? say : (say[count.select(Number(n ?? 0))] ?? say.other ?? text)
-    let i = 0
-    // {} takes them in order. {1}, {2} say which, for languages that need them the other way round.
-    out = phrase.replace(/\{(\d*)\}/g, (_, at) => inside(parts[at ? Number(at) - 1 : i++] ?? ''))
-    break
-  }
+  const hit = sentence(key)
+  const out = hit ? fill(form(hit.say, hit.parts, count) ?? text, hit.parts, inside) : text
   if (known.size > 500) known.clear() // progress makes a new sentence every moment
   known.set(key, out)
   return out
