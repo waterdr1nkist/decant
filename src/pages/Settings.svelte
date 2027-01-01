@@ -184,7 +184,7 @@
   dl, dd { margin: 0; } dt { font-weight: 500; } dd { display: flex; gap: 0.3em; } dl .line { min-height: 2em; }
   kbd { min-width: 1.9em; padding: 0.1em 0.5em; border-radius: calc(var(--round) * 0.5); border: 1px solid var(--line); background: var(--surface); box-shadow: 0 2px 0 -0.5px var(--side); font: 500 0.88em/1.6 'Segoe UI Variable Text', 'Segoe UI', sans-serif; text-align: center; }
   .line small { display: block; font-weight: 400; }
-  ul { list-style: none; margin: 0; padding: 0; } li { display: flex; align-items: center; padding: calc(0.15em * var(--gap)) 0; }
+  ul { list-style: none; margin: 0; padding: 0; } li { min-height: 2.7em; display: flex; align-items: center; padding: calc(0.15em * var(--gap)) 0; }
   li label { display: flex; align-items: center; gap: 0.8em; flex: 1; }
   @container page (width < 56em) { .cols { grid-template-columns: minmax(0, 1fr); } }
 </style>
