@@ -196,8 +196,11 @@ mod tests {
 
     fn made(names: &[&str]) -> (tempfile::TempDir, Vec<PathBuf>) {
         let d = tempfile::tempdir().unwrap();
+        // Windows answers with long names, and the temporary folder's can be a short one, such as RUNNER~1.
+        let long = d.path().canonicalize().unwrap();
+        let long = PathBuf::from(long.to_str().unwrap().trim_start_matches(r"\\?\"));
         let paths = names.iter().map(|n| {
-            let p = d.path().join(n);
+            let p = long.join(n);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(&p, "x").unwrap();
             p

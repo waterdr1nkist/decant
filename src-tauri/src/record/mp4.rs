@@ -381,12 +381,8 @@ mod tests {
         let paused = AtomicBool::new(false);
         let (send, get) = mpsc::sync_channel(0);
         let files = std::thread::scope(|s| {
-            let w = s.spawn(|| { begin(); let (tx, rx) = mpsc::channel(); std::thread::scope(|s| {
-                let r = s.spawn(|| { begin(); record(d.path(), "Recording", rx, &paused) });
-                for e in get { tx.send(e).unwrap(); }
-                drop(tx);
-                r.join().unwrap()
-            }) });
+            // Each event waits until the one before it was taken, so however slow the PC is, a pause lands where it should.
+            let w = s.spawn(|| { begin(); record(d.path(), "Recording", get, &paused) });
             for (n, e) in events().into_iter().enumerate() {
                 // Paused from 3 seconds to 6.5, so it goes on at the next whole picture, at 7.
                 if n == 1 + 90 * 2 || n == 1 + 195 * 2 { std::thread::sleep(std::time::Duration::from_millis(300)); paused.fetch_xor(true, Ordering::Relaxed); }

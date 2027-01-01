@@ -967,7 +967,9 @@ fn captions_are_drawn_and_a_limit_is_kept() {
     let fit = media::Compress { target_mb: Some(1.0), quality: 50, hevc: false, max_height: None, gpu: false };
     let r = work(&Work::Edit { edit: Box::new(editing(vec![cutting(&noisy, 0.0, 4.0, None)], false, false)), fit: Some(fit) }, None, &Ctx::silent()).unwrap();
     let long = std::fs::metadata(&r.outputs[0]).unwrap().len();
-    assert!(r.outputs.len() == 1 && long <= 1_000_000 && r.after == Some(long) && r.before.is_none());
+    // A megabyte is 1,048,576 bytes, as Windows counts them.
+    assert!(long <= 1_048_576, "{long}");
+    assert_eq!((r.outputs.len(), r.before, r.after), (1, None, Some(long)));
     assert_eq!(r.outputs[0].file_name().unwrap(), "made.mp4");
     no_leftovers(d.path());
 }
