@@ -99,4 +99,6 @@
   @keyframes slosh { to { translate: 20px 0; } }
   @keyframes slosh-back { to { translate: -20px 0; } }
   @keyframes rise { from { translate: 0 34px; opacity: 0; } 25% { opacity: 0.6; } 85% { opacity: 0.5; } to { translate: 1.500px 3px; opacity: 0; } }
+  /* These two are only there for the animation. Without it, they'd stay on screen. */
+  :global([data-still]) :is(.stream, .drop) { display: none; }
 </style>

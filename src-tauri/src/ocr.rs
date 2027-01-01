@@ -35,11 +35,11 @@ pub fn read(img: &DynamicImage) -> Res<Vec<Line>> {
         }
         Ok(out)
     };
-    go().map_err(|e| format!("Windows couldn't read this picture: {}", e.message()))
+    go().map_err(|e| format!("Windows couldn't read text in this image: {}", e.message()))
 }
 
 pub fn text(img: &DynamicImage) -> Res<String> {
     let lines = read(img)?;
-    if lines.is_empty() { return Err("No text was found in this picture.".into()); }
+    if lines.is_empty() { return Err("No text found in this image.".into()); }
     Ok(lines.into_iter().map(|l| l.text + "\r\n").collect())
 }

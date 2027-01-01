@@ -45,14 +45,14 @@
     app.view = settings.last = p.tool
   }
   async function undo(p: Past) {
-    try { await api.renameFiles(p.back!); past.remove(p); say('The old names are back.') } catch (e) { fail(e) }
+    try { await api.renameFiles(p.back!); past.remove(p); say('Original names restored.') } catch (e) { fail(e) }
   }
 </script>
 
 <Page title="History">
   {#snippet actions()}
     {#if past.all.length}
-      <input class="input" type="search" placeholder="Find a file" aria-label="Find a file" bind:value={find} />
+      <input class="input" type="search" placeholder="Search history" aria-label="Search history" bind:value={find} />
       <button class="btn bare" onclick={async () => { if ((await ask!.ask()) === 'ok') past.clear() }}>Clear history</button>
     {/if}
   {/snippet}
@@ -69,23 +69,23 @@
               <div class="soft num clip">{NAMES[p.tool]} · {hour.format(p.at)}{gone.has(p.id) ? ' · Moved or deleted' : p.note ? ` · ${p.note}` : p.outputs.length > 1 ? ` · ${p.outputs.length} files` : ''}</div>
             </div>
             {#if p.back}<button class="btn" onclick={() => undo(p)}><Undo2 size={15} />Undo</button>
-            {:else if p.work}<button class="btn" title="Do the same thing again" onclick={() => again(p)}><RotateCcw size={15} /><span>Do again</span></button>{/if}
+            {:else if p.work}<button class="btn" title="Repeat with the same settings" onclick={() => again(p)}><RotateCcw size={15} /><span>Repeat</span></button>{/if}
             {#if !gone.has(p.id)}
-              {#if p.tool !== 'rename'}<button class="btn" title="Open it" aria-label="Open {p.name}" onclick={() => api.openFile(p.outputs[0]).catch(fail)}><ExternalLink size={15} /><span>Open</span></button>{/if}
-              <button class="btn" title="Show it in its folder" aria-label="Show {p.name} in its folder" onclick={() => api.reveal(p.outputs[0]).catch(fail)}><FolderOpen size={16} /><span>Show</span></button>
+              {#if p.tool !== 'rename'}<button class="btn" title="Open" aria-label="Open {p.name}" onclick={() => api.openFile(p.outputs[0]).catch(fail)}><ExternalLink size={15} /><span>Open</span></button>{/if}
+              <button class="btn" title="Show in folder" aria-label="Show {p.name} in folder" onclick={() => api.reveal(p.outputs[0]).catch(fail)}><FolderOpen size={16} /><span>Show</span></button>
             {/if}
-            <button class="btn bare icon" aria-label="Forget {p.name}" title="Forget this. The file stays." onclick={() => past.remove(p)}><X size={16} /></button>
+            <button class="btn bare icon" aria-label="Remove {p.name} from history" title="Remove from history. The file isn’t deleted." onclick={() => past.remove(p)}><X size={16} /></button>
           </li>
         {/each}
       </ul>
     </section>
   {:else}
-    <div class="none"><Scene set="history" /><h2>{find ? 'Nothing by that name' : settings.remember ? 'Nothing here yet' : 'History is off'}</h2>
-      <p class="soft">{find ? 'Try part of the name, or the name of a tool.' : settings.remember ? 'Everything Decant makes is listed here, so you can open it, find it or do it again. The list never leaves this PC.' : 'Switch it on in Settings to keep a list of what Decant makes.'}</p></div>
+    <div class="none"><Scene set="history" /><h2>{find ? 'No results' : settings.remember ? 'No history yet' : 'History is off'}</h2>
+      <p class="soft">{find ? 'Try part of the name, or the name of a tool.' : settings.remember ? 'Finished files appear here, so you can find and open them, or repeat what you did. The list never leaves this PC.' : 'Turn it on in Settings to list the files Decant makes.'}</p></div>
   {/each}
 </Page>
 
-<Ask bind:this={ask} title="Clear the history?" ok="Clear history"><p>The list is emptied. Your files stay where they are.</p></Ask>
+<Ask bind:this={ask} title="Clear history?" ok="Clear history"><p>This empties the list. Your files aren’t deleted.</p></Ask>
 
 <style>
   section { container: past / inline-size; } h2 { padding: 0.5em 0 0.6em; }

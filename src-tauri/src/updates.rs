@@ -37,7 +37,7 @@ fn newer(release: &Value, current: &str) -> Option<Update> {
 }
 
 pub fn check(current: &str) -> Res<Option<Update>> {
-    let release = serde_json::from_str(&net::text(LATEST)?).map_err(|_| "GitHub sent back something unexpected.".to_string())?;
+    let release = serde_json::from_str(&net::text(LATEST)?).map_err(|_| "GitHub sent an unexpected response. Try again later.".to_string())?;
     let found = newer(&release, current);
     *FOUND.lock().unwrap() = found.clone();
     Ok(found)
@@ -46,7 +46,7 @@ pub fn check(current: &str) -> Res<Option<Update>> {
 pub fn fetch(ctx: &Ctx) -> Res {
     let u = FOUND.lock().unwrap().clone().ok_or("There's no update to install.")?;
     let to = std::env::temp_dir().join("Decant update").join(format!("Decant {} setup.exe", u.version));
-    net::file(&u.url, u.size, &u.sha256, &to, ctx, "Getting the new version")?;
+    net::file(&u.url, u.size, &u.sha256, &to, ctx, "Downloading the update")?;
     *READY.lock().unwrap() = Some(to);
     Ok(())
 }

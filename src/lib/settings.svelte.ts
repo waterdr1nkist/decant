@@ -31,7 +31,7 @@ export type Mode = 'system' | 'light' | 'slate' | 'dark' | 'oled'
 
 const defaults = {
   /** Goes up when saved settings need a one-time change. See load(). */
-  rev: 1,
+  rev: 2,
   mode: 'system' as Mode,
   glass: 'bottle' as Glass,
   /** Replaces the glass while the mode is OLED. The glass is kept for when it isn't. */
@@ -67,7 +67,7 @@ const defaults = {
   download: { type: 'video' as 'video' | 'mp3' | 'm4a', height: 1080, subtitles: false },
   compress: { mode: 'size' as 'size' | 'quality', mb: 25, quality: 50, hevc: false, maxHeight: 0, gpu: true },
   presets: [
-    preset('Discord clip', { mb: 20 }), preset('WhatsApp', { mb: 16 }), preset('Email', { mb: 25 }),
+    preset('Discord clip', { mb: 20 }), preset('WhatsApp', { mb: 64 }), preset('Email', { mb: 18 }),
     preset('Website photo', { mode: 'quality', quality: 60, maxHeight: 1080 }),
   ],
   photo: { longest: 0, marked: false, mark: { text: '', place: 'br', size: 5, strength: 70 }, back: 'keep' as 'keep' | 'clear' | 'colour' | 'blur', colour: '#ffffff', target: 'same' },
@@ -94,12 +94,29 @@ const defaults = {
 export type Settings = typeof defaults
 const KEY = 'decant.settings'
 
+/** Saved values, as long as they're the same kind of thing as the default. One bad value costs that one setting, not all of them. */
+function sane<T extends object>(fresh: T, saved: unknown): T {
+  if (saved === null || typeof saved !== 'object' || Array.isArray(saved)) return fresh
+  const out = { ...fresh } as Record<string, unknown>
+  for (const [k, v] of Object.entries(saved)) {
+    const d = (fresh as Record<string, unknown>)[k]
+    if (d === undefined || d === null) out[k] = v
+    else if (v === null || typeof v !== typeof d || Array.isArray(v) !== Array.isArray(d)) continue
+    else out[k] = typeof d === 'object' && !Array.isArray(d) ? sane(d, v) : v
+  }
+  return out as T
+}
 function load(): Settings {
   const fresh = structuredClone(defaults)
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    const s: Settings = { ...fresh, ...saved }
-    for (const k of ['download', 'compress', 'watch', 'photo', 'sound', 'rename', 'record', 'clips', 'keys'] as const) Object.assign(s, { [k]: { ...fresh[k], ...saved[k] } })
+    const s = sane(fresh, saved)
+    s.hidden = s.hidden.filter((t) => TOOLS.includes(t))
+    s.presets = s.presets.filter((p) => p && typeof p.name === 'string' && typeof p.mb === 'number')
+    if (!TOOLS.includes(s.last)) s.last = 'convert'
+    if (s.start !== 'last' && !TOOLS.includes(s.start)) s.start = 'last'
+    if (!['system', 'light', 'slate', 'dark', 'oled'].includes(s.mode)) s.mode = 'system'
+    if (typeof s.pour !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.pour)) s.pour = null
     // A window from last time is long gone, and so is what an area was drawn on.
     if (s.record.source.kind === 'window') Object.assign(s.record, { source: fresh.record.source, area: null })
     // Tools added in a later version still have to show up for people with saved settings.
@@ -113,7 +130,11 @@ function load(): Settings {
         old.mb = 20
         if (s.compress.mode === 'size' && s.compress.mb === 10) s.compress.mb = 20
       }
-      s.rev = 1
+    }
+    // WhatsApp takes 64 MB, and mail grows attachments by a third on the way, so 18 MB is what fits under 25.
+    if (!(saved.rev >= 2)) {
+      for (const p of s.presets) if (p.name === 'WhatsApp' && p.mb === 16) p.mb = 64; else if (p.name === 'Email' && p.mb === 25) p.mb = 18
+      s.rev = 2
     }
     if (!(s.glass in GLASS)) s.glass = 'bottle'
     if (s.oled && !(s.oled in OLED)) s.oled = null

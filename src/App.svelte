@@ -121,7 +121,7 @@
   $effect(() => { api.watchClipboard(settings.clipboard) })
   function copied(link: string) {
     if (app.view === 'download' && document.hasFocus()) return // they're already here to paste it
-    say('You copied a video link.', false, { label: 'Download it', go: () => { go('download'); app.link = link } })
+    say('Video link found on the clipboard.', false, { label: 'Download', go: () => { go('download'); app.link = link } })
     getCurrentWindow().requestUserAttention(UserAttentionType.Informational).catch(() => {})
   }
   async function arrived(path: string) {
@@ -143,10 +143,10 @@
   }
 
   // Nothing may fail silently: a button that seems to do nothing is worse than a message.
-  addEventListener('unhandledrejection', (e) => say(`That didn't work. ${e.reason?.message ?? e.reason}`, true))
+  addEventListener('unhandledrejection', (e) => say(typeof e.reason === 'string' ? e.reason : `Unexpected error in Decant: ${e.reason?.message ?? e.reason}`, true))
 
   // --- files held over the window
-  const doing = $derived(({ compress: 'compress', video: 'edit', sound: 'edit', photo: 'edit', pdf: 'open', clean: 'look inside', rename: 'rename' } as Record<string, string>)[app.view] ?? 'convert')
+  const doing = $derived(({ compress: 'compress', video: 'edit', sound: 'edit', photo: 'edit', pdf: 'open', clean: 'check for metadata', rename: 'rename' } as Record<string, string>)[app.view] ?? 'convert')
   let aim = $state<Tool | null>(null)
   let dwell: ReturnType<typeof setTimeout>
   const under = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-tool]')?.dataset.tool as Tool | undefined) ?? null
@@ -225,7 +225,7 @@
     if (files.length) return take(files)
     const text = (await navigator.clipboard.readText().catch(() => '')).trim()
     if (/^https?:\/\/\S+$/.test(text)) { go('download'); app.link = text }
-    else say('There are no files or links to paste. Copy some first.')
+    else say('Nothing to paste. Copy files or a link first.')
   }
   function browse() {
     if (NOFILES.includes(app.view)) go('convert')
@@ -233,6 +233,7 @@
   }
   function keys(e: KeyboardEvent) {
     if (e.key === 'F11') { e.preventDefault(); if (!e.repeat) fullscreen(); return }
+    if (['F3', 'F5', 'F7'].includes(e.key)) { e.preventDefault(); return } // the browser's own: F5 would reload the page and lose the list
     if (!e.ctrlKey || e.altKey) return
     if (document.querySelector('dialog[open]')) { e.preventDefault(); return }
     const n = Number(e.key)
@@ -257,15 +258,15 @@
       {const busy = $derived(queue.of(t).filter((j) => j.busy).length)}
       <button data-tool={t} class={{ here: app.view === t, aim: aim === t && app.view !== t }} aria-current={app.view === t ? 'page' : undefined} title={settings.slim ? NAMES[t] : undefined} aria-label={NAMES[t]} onclick={() => go(t)}>
         <Icon size={19} strokeWidth={1.9} /><span>{NAMES[t]}</span>
-        {#if t === 'record' && (rec.on || rec.clips !== null)}<b class={{ live: rec.on }} title={rec.on ? 'Recording' : 'Clips are on'}></b>{/if}
-        {#if busy}<i class="num" aria-label="{busy} running">{busy}</i>{/if}
+        {#if t === 'record' && (rec.on || rec.clips !== null)}<b class={{ live: rec.on }} title={rec.on ? 'Recording' : 'Instant replay is on'}></b>{/if}
+        {#if busy}<i class="num" aria-label="{busy} in progress">{busy}</i>{/if}
       </button>
     {/each}
     </div>
     <div class="tray end">
     {#if update.version}
-      <button class="new" disabled={update.state === 'getting'} title="Decant {update.version} is out" aria-label={update.state === 'ready' ? 'Restart to update' : `Update to ${update.version}`} onclick={next}>
-        <ArrowUpCircle size={19} strokeWidth={1.9} /><span class="num">{update.state === 'found' ? `Update to ${update.version}` : update.state === 'getting' ? `Getting it, ${Math.round(update.progress * 100)}%` : 'Restart to update'}</span>
+      <button class="new" disabled={update.state === 'getting'} title="Decant {update.version} is available" aria-label={update.state === 'ready' ? 'Restart to update' : `Update to ${update.version}`} onclick={next}>
+        <ArrowUpCircle size={19} strokeWidth={1.9} /><span class="num">{update.state === 'found' ? `Update to ${update.version}` : update.state === 'getting' ? `Downloading ${Math.round(update.progress * 100)}%` : 'Restart to update'}</span>
       </button>
     {/if}
     <button class={[{ here: app.view === 'settings' }]} title={settings.slim ? 'Settings' : undefined} aria-label="Settings" onclick={() => go('settings')}>
@@ -287,19 +288,19 @@
     {:else if app.view === 'settings'}<Settings />{/if}
     <!-- Stays alive so an open document isn't lost when switching tools. -->
     <div class="keep" hidden={app.view !== 'pdf'}><Pdf /></div>
-    {#if app.dragging}<Flood text={`Let go to ${doing}`} />{/if}
+    {#if app.dragging}<Flood text={`Drop to ${doing}`} />{/if}
   </main>
 </div>
 
 <WindowKeys />
 
-<Ask bind:this={askStop} title="Stop what’s running?" ok="Stop and close">
-  <p>{running === 1 ? 'A file is' : `${running} files are`} still being worked on. Closing Decant stops that. Your originals are safe.</p>
+<Ask bind:this={askStop} title="Close Decant?" ok="Close anyway">
+  <p>{running === 1 ? '1 file isn’t finished. If you close now, it won’t be saved.' : `${running} files aren’t finished. If you close now, they won’t be saved.`} Your original files aren’t affected.</p>
 </Ask>
 
-<Ask bind:this={askTray} title={rec.on ? 'Decant is recording' : 'Clips are on'} ok="Stop and close">
-  <p>{rec.on ? 'Closing Decant ends the recording. What you have so far is saved.' : 'Closing Decant stops keeping the last moments ready.'} It can also carry on out of sight, with an icon by the clock.</p>
-  {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('keep')}>Carry on out of sight</button>{/snippet}
+<Ask bind:this={askTray} title={rec.on ? 'Decant is still recording' : 'Instant replay is on'} ok="Close anyway">
+  <p>{rec.on ? 'Closing stops the recording and saves it.' : 'Closing turns off instant replay.'} Or keep Decant running in the system tray.</p>
+  {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('keep')}>Keep running</button>{/snippet}
 </Ask>
 
 {#if app.toast}
@@ -311,7 +312,7 @@
 {/if}
 
 <style>
-  .frame { height: 100%; display: grid; grid-template-columns: calc(15em + 20px) 1fr; }
+  .frame { height: 100%; display: grid; grid-template-columns: calc(16em + 20px) 1fr; }
   .slim { grid-template-columns: calc(4.6em + 20px) 1fr; }
   /* A solid vessel of coloured glass, lit from the top left. Nothing scrolls behind it, so there's nothing to blur. */
   nav {

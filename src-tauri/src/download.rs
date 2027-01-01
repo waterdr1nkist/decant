@@ -65,8 +65,8 @@ fn explain(e: String) -> String {
     let l = last.to_lowercase();
     let has = |s: &str| l.contains(s);
     if has("private video") { "This video is private.".into() }
-    else if has("confirm your age") || has("age-restricted") { "This video is age-restricted and needs a signed-in account.".into() }
-    else if has("not a bot") { "YouTube is asking for a sign-in to prove you're not a bot. Wait a while and try again.".into() }
+    else if has("confirm your age") || has("age-restricted") { "This video is age-restricted. Decant can't sign in, so it can't download it.".into() }
+    else if has("not a bot") { "YouTube wants proof that you're not a bot. Wait a while, then try again.".into() }
     else if has("members-only") || has("join this channel") { "This video is for channel members only.".into() }
     else if has("unavailable") || has("removed") { "This video is unavailable. It may have been removed or blocked in your country.".into() }
     else if has("unsupported url") { "No downloadable video was found at this link.".into() }
@@ -84,7 +84,7 @@ pub fn lookup(url: &str, whole_playlist: bool, ctx: &Ctx) -> Res<Found> {
     let mut cmd = command()?;
     cmd.args(["--dump-single-json", "--flat-playlist", if whole_playlist { "--yes-playlist" } else { "--no-playlist" }, "--", url]);
     run(&mut cmd, ctx, |l| json.push_str(l)).map_err(explain)?;
-    let v: Value = serde_json::from_str(&json).map_err(|_| "The site sent back something unexpected.".to_string())?;
+    let v: Value = serde_json::from_str(&json).map_err(|_| "The site sent an unexpected response. Try again later.".to_string())?;
     Ok(parse(&v, url))
 }
 
@@ -135,7 +135,7 @@ pub struct Download {
 
 pub fn download(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
     let url = check_url(&opt.url)?;
-    ctx.progress(None, "Getting the video's details");
+    ctx.progress(None, "Getting video info");
     let mut cmd = command()?;
     cmd.args(["--no-playlist", "--newline", "--progress", "--no-simulate", "--windows-filenames", "--embed-metadata",
               "--retries", "5", "--concurrent-fragments", "4", "-o", if opt.part.is_some() { "%(title).150B (part).%(ext)s" } else { "%(title).150B.%(ext)s" },
@@ -158,11 +158,11 @@ pub fn download(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
         }
     };
     if let Some((from, to)) = opt.part {
-        if !(from >= 0.0 && to > from) { return Err("The end has to come after the start.".into()); }
+        if !(from >= 0.0 && to > from) { return Err("The end must be after the start.".into()); }
         // Cutting exactly at these times, not at the nearest easy spot.
         cmd.args(["--download-sections", &format!("*{from}-{to}"), "--force-keyframes-at-cuts"]);
         // ffmpeg does the fetching here and doesn't report how far it is.
-        ctx.progress(None, "Downloading the part you chose");
+        ctx.progress(None, "Downloading the selected part");
     }
     cmd.args(["--", url]);
 
@@ -178,12 +178,10 @@ pub fn download(opt: &Download, st: &Staging, ctx: &Ctx) -> Res<Vec<PathBuf>> {
             if done + 0.2 < last { part += 1; } // the picture finished and the sound started
             last = done;
             let overall = match (sound_only, part) { (true, _) => done * 0.92, (_, 0) => done * 0.85, _ => 0.85 + done * 0.1 };
-            let detail = [f.get(2), f.get(3).filter(|e| **e != "Unknown" && **e != "NA")];
-            let speed = detail[0].map(|s| format!(" · {s}")).unwrap_or_default();
-            let eta = detail[1].map(|s| format!(" · {s} left")).unwrap_or_default();
-            ctx.progress(overall, &format!("Downloading{speed}{eta}"));
+            let speed = f.get(2).and_then(|s| speed(s)).map(|s| format!(" · {s}")).unwrap_or_default();
+            ctx.progress(overall, &format!("Downloading{speed}"));
         } else if line.starts_with("PP|") {
-            ctx.progress(0.97, "Finishing the file");
+            ctx.progress(0.97, "Finishing");
         } else if let Some(p) = line.strip_prefix("FILE|") {
             files.push(PathBuf::from(p));
         }
@@ -203,4 +201,18 @@ pub fn update(ctx: &Ctx) -> Res<String> {
     let mut cmd = quiet(ytdlp()?);
     run(cmd.arg("-U"), ctx, |_| {}).map_err(|e| format!("Couldn't update the downloader.\n{e}"))?;
     version()
+}
+
+/// yt-dlp's "5.23MiB/s", the way people are used to seeing it: "5.5 MB/s".
+fn speed(s: &str) -> Option<String> {
+    let at = s.find(|c: char| c.is_ascii_alphabetic())?;
+    let (n, unit) = (s[..at].trim().parse::<f64>().ok()?, &s[at..]);
+    let bytes = n * match unit { "B/s" => 1.0, "KiB/s" => 1024.0, "MiB/s" => 1048576.0, "GiB/s" => 1073741824.0, _ => return None };
+    Some(if bytes >= 1e6 { format!("{:.1} MB/s", bytes / 1e6) } else { format!("{:.0} KB/s", bytes / 1e3) })
+}
+#[test]
+fn speeds_are_written_the_usual_way() {
+    assert_eq!(speed("5.23MiB/s").as_deref(), Some("5.5 MB/s"));
+    assert_eq!(speed("830.10KiB/s").as_deref(), Some("850 KB/s"));
+    assert_eq!(speed("Unknown B/s"), None);
 }

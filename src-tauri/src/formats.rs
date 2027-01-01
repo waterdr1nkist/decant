@@ -75,10 +75,10 @@ pub fn targets(path: &Path) -> Vec<&'static str> {
 pub fn why_not(path: &Path) -> String {
     match ext(path).as_str() {
         "doc" | "ppt" => "Old Office format. Save it as .docx or .pptx first.".into(),
-        "pages" | "numbers" | "key" => "Apple iWork files can't be opened here. Export it from iCloud first.".into(),
-        "zip" | "rar" | "7z" => "Unpack the archive first, then drop the files in.".into(),
+        "pages" | "numbers" | "key" => "Apple iWork files aren't supported. Export as PDF, Word or Excel first.".into(),
+        "zip" | "rar" | "7z" => "Extract the archive first, then add the files.".into(),
         "" => "This file has no extension, so its type is unclear.".into(),
-        e => format!(".{e} files aren't supported yet."),
+        e => format!(".{e} files aren't supported."),
     }
 }
 

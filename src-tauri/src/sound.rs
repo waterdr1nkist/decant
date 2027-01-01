@@ -28,14 +28,14 @@ pub struct Mix {
 }
 
 pub fn make(m: &Mix, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
-    let first = m.pieces.first().ok_or("Add a sound first.")?;
+    let first = m.pieces.first().ok_or("Add an audio file first.")?;
     let codec = media::audio_args(&m.target).ok_or_else(|| format!("Can't save sound as {}.", m.target))?;
     let mut args = Args::default();
     let (mut graph, mut pads, mut total) = (String::new(), String::new(), 0.0);
     for (n, p) in m.pieces.iter().enumerate() {
-        if media::probe(&p.src)?.audio.is_empty() { return Err(format!("{} has no sound in it.", stem(&p.src))); }
+        if media::probe(&p.src)?.audio.is_empty() { return Err(format!("{} has no audio track.", stem(&p.src))); }
         let long = p.end - p.start;
-        if long < 0.05 { return Err("There's nothing left between the start and the end.".into()); }
+        if long < 0.05 { return Err("Nothing is left after trimming. Move the start or the end.".into()); }
         args = args.s(&format!("-ss {:.3} -t {long:.3}", p.start)).input(&p.src);
         graph += &format!("[{n}:a:0]aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={:.2}dB,apad,atrim=duration={long:.3},asetpts=PTS-STARTPTS[a{n}];", p.gain.clamp(-40.0, 20.0) + if m.even { level(p) } else { 0.0 });
         pads += &format!("[a{n}]");
@@ -52,7 +52,7 @@ pub fn make(m: &Mix, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     let what = if m.pieces.len() > 1 { "joined" } else { "edited" };
     let out = st.path(format!("{} ({what}).{}", stem(&first.src), m.target));
     let args = args.s("-filter_complex").one(graph).s("-map [out] -vn").s(codec).one(&out);
-    media::ffmpeg(args, total, ctx, "Making the sound", 0.0, 1.0)?;
+    media::ffmpeg(args, total, ctx, "Exporting audio", 0.0, 1.0)?;
     Ok(out)
 }
 
@@ -86,7 +86,7 @@ pub fn wave(src: &Path, seconds: f64) -> Res<Vec<u8>> {
         if odd == 1 { buf[0] = buf[have - 1]; }
     }
     let _ = child.wait();
-    if at == 0 { return Err("This file has no sound in it.".into()); }
+    if at == 0 { return Err("This file has no audio track.".into()); }
     let top = loud.iter().copied().max().unwrap().max(300) as f32;
     // Quiet parts are lifted a little, the way ears hear them.
     Ok(loud.iter().map(|v| ((*v as f32 / top).powf(0.7) * 255.0) as u8).collect())

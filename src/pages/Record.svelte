@@ -65,25 +65,25 @@
 
 <Page title="Record">
   {#snippet actions()}
-    <Seg label="What to do" bind:value={tab.now} options={[['record', 'Record screen'], ['clips', 'Clips']]} />
+    <Seg label="Recording mode" bind:value={tab.now} options={[['record', 'Screen recording'], ['clips', 'Instant replay']]} />
   {/snippet}
   <div class="split">
     <div class="left">
       {#if tab.now === 'record'}
         {#if rec.on}
           <div class="stage taping" role="status"><Jar size={118} level={0.35 + 0.55 * ((time % 60) / 60)} state="running" />
-            <div><h2 class="num"><i></i>{clock(Math.max(1, time)) }</h2><p>Recording. Press <b>{settings.keys.record}</b> in any program to stop.</p></div></div>
+            <div><h2 class="num"><i></i>{clock(Math.max(1, time)) }</h2><p>Recording. Press <b>{settings.keys.record}</b> in any app to stop.</p></div></div>
         {:else}
           <div class="pick">
             <select aria-label="What to record" value={picked} onchange={(e) => choose(e.currentTarget.value)}>
               {#each all.screens as s}<option value="screen:{s.id}"><Monitor size={15} />{s.name}</option>{/each}
               {#each all.windows as w}<option value="window:{w.id}"><AppWindow size={15} /><span class="clip">{w.title}</span></option>{/each}
             </select>
-            <button class="btn" aria-pressed={!!o.area} disabled={!shot} onclick={() => (o.area = o.area ? null : { x: 0.2, y: 0.2, w: 0.6, h: 0.6 })}><Crop size={16} />Just an area</button>
-            <button class="btn bare icon" title="Look again" aria-label="Look again" onclick={look}><RefreshCw size={16} /></button>
+            <button class="btn" aria-pressed={!!o.area} disabled={!shot} onclick={() => (o.area = o.area ? null : { x: 0.2, y: 0.2, w: 0.6, h: 0.6 })}><Crop size={16} />Select area</button>
+            <button class="btn bare icon" title="Refresh" aria-label="Refresh" onclick={look}><RefreshCw size={16} /></button>
           </div>
           <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
-            {#if shot}<div class="picture" style="width:{fit.w}px;height:{fit.h}px"><img src={shot.url} alt="What will be recorded" draggable="false" />{#if o.area}<CropBox bind:area={o.area} w={fit.w} h={fit.h} label="Part to record" />{/if}</div>
+            {#if shot}<div class="picture" style="width:{fit.w}px;height:{fit.h}px"><img src={shot.url} alt="Preview of the recording" draggable="false" />{#if o.area}<CropBox bind:area={o.area} w={fit.w} h={fit.h} label="Recording area" />{/if}</div>
             {:else if trouble}<p class="soft">{trouble}</p>{/if}
           </div>
         {/if}
@@ -91,57 +91,57 @@
         <div class={['clips', { on: rec.clips !== null }]}>
           <Jar size={104} level={rec.clips !== null ? 0.9 : 0.25} state={rec.clips !== null ? 'running' : 'ready'} label={rec.clips !== null ? 'ON' : 'OFF'} />
           <div>
-            <h2>{rec.clips !== null ? 'Clips are on' : 'Save what just happened'}</h2>
-            <p class="soft">{#if rec.clips !== null}Press <b>{settings.keys.save}</b> in any game or program to save the last {long}.{c.gamesOnly ? ' It starts by itself once a game is open.' : ''} There's a drop by the clock in the taskbar while this is on.
-              {:else}Decant quietly keeps the last {long} of your screen ready. When something good happens, press a key and it's saved. Nothing else is kept, and nothing is sent anywhere.{/if}</p>
+            <h2>{rec.clips !== null ? 'Instant replay is on' : 'Save what just happened'}</h2>
+            <p class="soft">{#if rec.clips !== null}Press <b>{settings.keys.save}</b> in any game or app to save the last {long} as a clip.{c.gamesOnly ? ' Instant replay starts when a game is running.' : ''} An icon in the system tray shows that it’s on.
+              {:else}Decant keeps the last {long} of your screen ready. Press <b>{settings.keys.save}</b> to save it as a clip. Nothing else is kept, and nothing is sent anywhere.{/if}</p>
             <div class="do">
-              <button class={['btn big', { pour: !c.on }]} onclick={() => (c.on = !c.on)}>{c.on ? 'Switch clips off' : 'Switch clips on'}</button>
-              {#if rec.clips !== null}<button class="btn pour big" onclick={() => api.record.saveClip()}><Save size={17} />Save a clip now</button>{/if}
+              <button class={['btn big', { pour: !c.on }]} onclick={() => (c.on = !c.on)}>{c.on ? 'Turn off instant replay' : 'Turn on instant replay'}</button>
+              {#if rec.clips !== null}<button class="btn pour big" onclick={() => api.record.saveClip()}><Save size={17} />Save clip</button>{/if}
             </div>
           </div>
         </div>
       {/if}
       {#if jobs.length}
-        <div class="made"><h2>Just recorded</h2><button class="btn bare" onclick={() => queue.clear('record')}>Clear list</button></div>
+        <div class="made"><h2>Recent recordings</h2><button class="btn bare" onclick={() => queue.clear('record')}>Clear list</button></div>
         <Rows {jobs}>{#snippet row(job)}
           <Row {job} label="mp4">{#snippet more()}
-            <button class="btn" title="Trim or crop it" aria-label="Edit {job.name}" onclick={() => show('video', job.outputs)}><Scissors size={15} /><span>Edit</span></button>
-            <button class="btn" title="Make it smaller" aria-label="Compress {job.name}" onclick={() => show('compress', job.outputs)}><Minimize2 size={15} /><span>Compress</span></button>
+            <button class="btn" title="Trim or crop" aria-label="Edit {job.name}" onclick={() => show('video', job.outputs)}><Scissors size={15} /><span>Edit</span></button>
+            <button class="btn" title="Compress" aria-label="Compress {job.name}" onclick={() => show('compress', job.outputs)}><Minimize2 size={15} /><span>Compress</span></button>
           {/snippet}</Row>
         {/snippet}</Rows>
       {/if}
     </div>
     <aside>
       {#if tab.now === 'clips'}
-        <label><span>Keep the last</span><select bind:value={c.seconds}>{#each LONG as [n, t]}<option value={n}>{t}</option>{/each}</select></label>
-        {#if all.screens.length > 1}<label><span>Screen</span><select value={all.screens.some((s) => s.id === c.screen) ? c.screen : all.screens[0].id} onchange={(e) => (c.screen = e.currentTarget.value)}>{#each all.screens as s}<option value={s.id}>{s.name}</option>{/each}</select></label>{/if}
-        <label class="row"><span>Only while a game is open<small class="soft">Anything that fills the whole screen.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.gamesOnly} /></label>
-        <label class="row"><span>Only the game's sound<small class="soft">Leaves out music and calls while you play.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.gameSound} /></label>
-        <label><span>Also make a small copy</span><select bind:value={c.then}><option value="">No</option>{#each settings.presets as p}<option value={p.name}>{p.name}</option>{/each}</select></label>
-        <label class="row"><span>Keep it on the drive<small class="soft">Uses less memory for long clips.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.onDisk} /></label>
-        <div class="row"><span>Save a clip</span><KeyBox label="Save a clip" bind:value={settings.keys.save} /></div>
+        <label><span>Replay length</span><select bind:value={c.seconds}>{#each LONG as [n, t]}<option value={n}>{t}</option>{/each}</select></label>
+        {#if all.screens.length > 1}<label><span>Display</span><select value={all.screens.some((s) => s.id === c.screen) ? c.screen : all.screens[0].id} onchange={(e) => (c.screen = e.currentTarget.value)}>{#each all.screens as s}<option value={s.id}>{s.name}</option>{/each}</select></label>{/if}
+        <label class="row"><span>Only during games<small class="soft">Any full-screen app counts, except known ones such as browsers and video players.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.gamesOnly} /></label>
+        <label class="row"><span>Game audio only<small class="soft">Leaves out music, calls and other apps.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.gameSound} /></label>
+        <label><span>Also save a compressed copy</span><select bind:value={c.then}><option value="">Off</option>{#each settings.presets as p}<option value={p.name}>{p.name}</option>{/each}</select></label>
+        <label class="row"><span>Store replay on disk<small class="soft">Uses less RAM. Best for long replays.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.onDisk} /></label>
+        <div class="row"><span>Save clip</span><KeyBox label="Save clip" bind:value={settings.keys.save} /></div>
         <hr />
       {/if}
       <label class="row"><span>Microphone<small class="soft">Records your voice too.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={o.mic} /></label>
       {#if o.mic}
-        <label><span>Which one</span><select bind:value={o.micDevice}><option value="">The one Windows uses</option>{#each all.mics as [id, name]}<option value={id}>{name}</option>{/each}</select></label>
-        <label><span>Its volume <b class="num">{o.micVolume}%</b></span><input type="range" min="0" max="200" step="10" bind:value={o.micVolume} style="--at:{o.micVolume / 2}%" /></label>
+        <label><span>Input device</span><select bind:value={o.micDevice}><option value="">Windows default</option>{#each all.mics as [id, name]}<option value={id}>{name}</option>{/each}</select></label>
+        <label><span>Microphone volume <b class="num">{o.micVolume}%</b></span><input type="range" min="0" max="200" step="10" bind:value={o.micVolume} style="--at:{o.micVolume / 2}%" /></label>
       {/if}
-      <label class="row"><span>Sound of the PC</span><input class="switch" type="checkbox" role="switch" bind:checked={o.sound} /></label>
+      <label class="row"><span>System audio</span><input class="switch" type="checkbox" role="switch" bind:checked={o.sound} /></label>
       <label class="row"><span>Mouse pointer</span><input class="switch" type="checkbox" role="switch" bind:checked={o.cursor} /></label>
-      <label><span>Smoothness</span><select bind:value={o.fps}>{#each [30, 60, 120] as n}<option value={n}>{n} pictures a second</option>{/each}</select></label>
-      <label><span>Resolution</span><select bind:value={o.maxHeight}><option value={0}>Same as the screen</option>{#each [1440, 1080, 720] as n}<option value={n}>{n}p at most</option>{/each}</select></label>
-      <label><span>Quality</span><select bind:value={o.quality}><option value={0}>Small file</option><option value={1}>Good</option><option value={2}>Best</option></select></label>
-      <label><span>Plays on</span><select bind:value={o.hevc}><option value={false}>Everything</option><option value={true}>Newer devices, smaller file</option></select></label>
-      {#if tab.now === 'record'}<label class="row"><span>Tuck Decant away<small class="soft">Minimises it while recording.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.recordHide} /></label>{/if}
-      <div class="row"><span>Start and stop<small class="soft">Stops a recording from any program. With clips on, it starts one too.</small></span><KeyBox label="Start and stop recording" bind:value={settings.keys.record} /></div>
+      <label><span>Frame rate</span><select bind:value={o.fps}>{#each [30, 60, 120] as n}<option value={n}>{n} fps</option>{/each}</select></label>
+      <label><span>Resolution</span><select bind:value={o.maxHeight}><option value={0}>Native</option>{#each [1440, 1080, 720] as n}<option value={n}>Up to {n}p</option>{/each}</select></label>
+      <label><span>Quality</span><select bind:value={o.quality}><option value={0}>Small file</option><option value={1}>Balanced</option><option value={2}>High quality</option></select></label>
+      <label><span>Video codec</span><select bind:value={o.hevc}><option value={false}>H.264 (most compatible)</option><option value={true}>H.265 / HEVC (smaller file)</option></select></label>
+      {#if tab.now === 'record'}<label class="row"><span>Minimise while recording</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.recordHide} /></label>{/if}
+      <div class="row"><span>Start or stop recording<small class="soft">Stops a recording from any app. Also starts one while instant replay is on.</small></span><KeyBox label="Start and stop recording" bind:value={settings.keys.record} /></div>
     </aside>
   </div>
   {#snippet foot()}
-    <SaveTo bind:dir={settings.recordDir} fallback="Videos, in Decant" />
-    <button class="btn bare" onclick={() => api.record.folder(settings.recordDir).then(api.openFolder).catch((e) => say(String(e), true))}><FolderOpen size={16} />Open it</button>
+    <SaveTo bind:dir={settings.recordDir} fallback="Videos\Decant" />
+    <button class="btn bare" onclick={() => api.record.folder(settings.recordDir).then(api.openFolder).catch((e) => say(String(e), true))}><FolderOpen size={16} />Open folder</button>
     {#if rec.on}<button class="btn big halt" disabled={rec.stopping} onclick={stop}><Square size={14} fill="currentColor" />{rec.stopping ? 'Saving' : 'Stop recording'}</button>
-    {:else if tab.now === 'record'}<button class="btn pour big" disabled={rec.starting} onclick={start}><Circle size={14} fill="currentColor" />Record {o.area ? 'the area' : o.source.kind === 'window' ? 'the window' : 'the screen'}</button>{/if}
+    {:else if tab.now === 'record'}<button class="btn pour big" disabled={rec.starting} onclick={start}><Circle size={14} fill="currentColor" />Record {o.area ? 'area' : o.source.kind === 'window' ? 'window' : 'screen'}</button>{/if}
   {/snippet}
 </Page>
 

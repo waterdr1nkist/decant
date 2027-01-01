@@ -13,7 +13,7 @@
   import Page from '../lib/Page.svelte'
   import { settings } from '../lib/settings.svelte'
 
-  const TOKENS = [['{name}', 'Old name'], ['{number}', 'Number'], ['{date}', 'Date'], ['{time}', 'Time'], ['{folder}', 'Folder']]
+  const TOKENS = [['{name}', 'Original name'], ['{number}', 'Number'], ['{date}', 'Date'], ['{time}', 'Time'], ['{folder}', 'Folder']]
   const r = $derived(settings.rename)
   let plan = $state.raw<NewName[]>([])
   let drop = $state<Drop>()
@@ -45,10 +45,10 @@
     r.pattern = r.pattern.slice(0, at) + token + r.pattern.slice(to)
     setTimeout(() => { box?.focus(); box?.setSelectionRange(at + token.length, at + token.length) })
   }
-  async function folder() { const d = await open({ directory: true, title: 'Choose a folder' }); if (d) app.incoming = [d] }
+  async function folder() { const d = await open({ directory: true, title: 'Choose folder' }); if (d) app.incoming = [d] }
   async function go() {
-    if (!changed.length) return say('The names are already like that. Change the pattern first.')
-    if (wrong) return say(`${wrong === 1 ? 'One name has' : `${wrong} names have`} a problem, shown in red. Nothing is renamed until it's fixed.`, true)
+    if (!changed.length) return say('No names would change. Edit the pattern first.')
+    if (wrong) return say(`${wrong === 1 ? '1 name has' : `${wrong} names have`} a problem, marked in the list. Nothing is renamed until it's fixed.`, true)
     const pairs = changed.map((n): [string, string] => [n.from, `${folderOf(n.from)}\\${n.to}`])
     busy = true
     try {
@@ -58,7 +58,7 @@
       const was = [...bench.files]
       bench.files = []
       say(pairs.length === 1 ? 'Renamed.' : `${pairs.length} files renamed.`, false, { label: 'Undo', go: async () => {
-        try { await api.renameFiles(back); bench.files = was; if (item) past.remove(item); say('The old names are back.') } catch (e) { say(String(e), true) }
+        try { await api.renameFiles(back); bench.files = was; if (item) past.remove(item); say('Original names restored.') } catch (e) { say(String(e), true) }
       } }, 20000)
     } catch (e) { say(String(e), true) } finally { busy = false }
   }
@@ -68,7 +68,7 @@
   {#snippet actions()}
     {#if bench.files.length}
       <button class="btn bare" onclick={() => (bench.files = [])}>Clear list</button>
-      <button class="btn" title="Add a folder" aria-label="Add a folder" onclick={folder}><FolderPlus size={17} /><span class="wide">Add a folder</span></button>
+      <button class="btn" title="Add folder" aria-label="Add folder" onclick={folder}><FolderPlus size={17} /><span class="wide">Add folder</span></button>
       <button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add files</button>
     {/if}
   {/snippet}
@@ -79,34 +79,34 @@
           <li class={{ bad: n.problem, same: n.to === fileName(n.from) }}>
             <span class="clip" title={n.from}>{fileName(n.from)}</span><ArrowRight size={15} />
             <span class="to"><b class="clip" title={n.to}>{n.to}</b>{#if n.problem}<small>{n.problem}</small>{/if}</span>
-            <button class="btn bare icon" aria-label="Take {fileName(n.from)} off the list" title="Take off the list" onclick={() => bench.files.splice(i, 1)}><X size={15} /></button>
+            <button class="btn bare icon" aria-label="Remove {fileName(n.from)} from the list" title="Remove from list" onclick={() => bench.files.splice(i, 1)}><X size={15} /></button>
           </li>
         {/each}
       </ul>
       <aside>
         <label><span>New name</span><input class="input" bind:this={box} bind:value={r.pattern} placeholder="Trip {'{number}'}" spellcheck="false" /></label>
-        <div class="tokens">{#each TOKENS as [t, name]}<button class="btn" title="Puts {t} where you're typing" onclick={() => put(t)}>{name}</button>{/each}</div>
+        <div class="tokens">{#each TOKENS as [t, name]}<button class="btn" title="Insert {t}" onclick={() => put(t)}>{name}</button>{/each}</div>
         {#if r.pattern.includes('{number}')}
           <div class="two">
             <label><span>Start at</span><input class="input num" type="number" min="0" max="999999" bind:value={() => r.start, (v) => (r.start = Math.max(0, Math.floor(Number(v) || 0)))} /></label>
-            <label><span>Digits</span><select bind:value={r.digits}><option value={0}>As needed</option><option value={2}>01</option><option value={3}>001</option><option value={4}>0001</option></select></label>
+            <label><span>Digits</span><select bind:value={r.digits}><option value={0}>Auto</option><option value={2}>01</option><option value={3}>001</option><option value={4}>0001</option></select></label>
           </div>
         {/if}
-        {#if r.pattern.includes('{date}') || r.pattern.includes('{time}')}<p class="soft">When a photo was taken, or when the file was last changed.</p>{/if}
-        <label><span>Find in the old name</span><input class="input" bind:value={r.find} placeholder="IMG_" spellcheck="false" /></label>
-        <label><span>Replace it with</span><input class="input" bind:value={r.replace} placeholder="Nothing" spellcheck="false" /></label>
-        <label><span>Letters</span><select bind:value={r.case}><option value="">As they are</option><option value="lower">small letters</option><option value="upper">CAPITALS</option><option value="title">First Letter Big</option></select></label>
-        <button class="link soft" onclick={() => Object.assign(r, { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0 })}>Start over</button>
+        {#if r.pattern.includes('{date}') || r.pattern.includes('{time}')}<p class="soft">Uses the date taken if a photo has one, otherwise the date modified.</p>{/if}
+        <label><span>Find</span><input class="input" bind:value={r.find} placeholder="IMG_" spellcheck="false" /></label>
+        <label><span>Replace with</span><input class="input" bind:value={r.replace} placeholder="Leave empty to delete" spellcheck="false" /></label>
+        <label><span>Letter case</span><select bind:value={r.case}><option value="">Unchanged</option><option value="lower">lowercase</option><option value="upper">UPPERCASE</option><option value="title">Capitalise Each Word</option></select></label>
+        <button class="link soft" onclick={() => Object.assign(r, { pattern: '{name}', find: '', replace: '', case: '', start: 1, digits: 0 })}>Reset</button>
       </aside>
     </div>
   {/if}
   <div class={['empty', { hide: bench.files.length > 0 }]}>
-    <Drop bind:this={drop} set="rename" title="Drop files or a folder to rename" hint="Number them, date them or swap a word in every name. You see each new name first, and it can be undone." extensions={['*']}>
-      <button class="btn big" onclick={folder}><FolderPlus size={17} />Choose a folder</button>
+    <Drop bind:this={drop} set="rename" title="Drop files or a folder to rename" hint="Add numbers or dates, or find and replace text. You see every new name first, and you can undo it." extensions={['*']}>
+      <button class="btn big" onclick={folder}><FolderPlus size={17} />Choose folder</button>
     </Drop>
   </div>
   {#snippet foot()}
-    <span class="soft what">{bench.files.length ? (wrong ? `${wrong} with a problem` : 'The files stay where they are. Only their names change.') : 'Any kind of file works here.'}</span>
+    <span class="soft what">{bench.files.length ? (wrong ? `${wrong} with a problem` : 'The files stay where they are. Only their names change.') : 'Works with any file type.'}</span>
     <button class="btn pour big" disabled={!plan.length || busy} onclick={go}>{changed.length > 1 ? `Rename ${changed.length} files` : 'Rename'}</button>
   {/snippet}
 </Page>

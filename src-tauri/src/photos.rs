@@ -58,7 +58,7 @@ fn target(src: &Path, e: &Edit) -> &'static str {
 }
 
 pub fn make(src: &Path, e: &Edit, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
-    ctx.progress(None, "Reading the photo");
+    ctx.progress(None, "Reading photo");
     let Picture { image, icc } = images::load(src, st, ctx)?;
     ctx.check()?;
     let image = apply(image, e, ctx)?;
@@ -124,7 +124,7 @@ fn stamp(on: &mut RgbaImage, m: &Mark) -> Res {
     let fonts = usvg::FontdbResolver::system();
     let resolvers = usvg::Resolvers { font: &fonts, ..Default::default() };
     let tree = usvg::Tree::from_str(&svg, &usvg::Options::default(), &resolvers).map_err(|e| e.to_string())?;
-    let mut map = tiny_skia::Pixmap::new(w, tall).ok_or("This photo is too large to put a mark on.")?;
+    let mut map = tiny_skia::Pixmap::new(w, tall).ok_or("This photo is too large to watermark.")?;
     resvg::render(&tree, tiny_skia::Transform::identity(), &mut map.as_mut());
     let strength = m.strength.clamp(0.0, 100.0) / 100.0;
     let top = if tiled { 0.0 } else if m.place.starts_with('t') { edge * 0.6 } else if m.place.starts_with('b') { h as f32 - tall as f32 - edge * 0.4 } else { (h as f32 - tall as f32) / 2.0 }.round() as i64;
@@ -145,7 +145,7 @@ static HOME: OnceLock<PathBuf> = OnceLock::new();
 pub fn set_home(dir: PathBuf) { let _ = HOME.set(plain(&dir)); }
 fn model() -> PathBuf { HOME.get().cloned().unwrap_or_else(|| std::env::temp_dir().join("decant-photos")).join(MODEL.0) }
 pub fn model_ready() -> bool { model().exists() }
-pub fn forget_model() -> Res { std::fs::remove_file(model()).map_err(|e| format!("Couldn't remove it: {e}")) }
+pub fn forget_model() -> Res { std::fs::remove_file(model()).map_err(|e| format!("Couldn't delete the background remover: {e}")) }
 
 fn session(ctx: &Ctx) -> Res<LearningModelSession> {
     // Kept, because loading it takes longer than using it.
@@ -153,7 +153,7 @@ fn session(ctx: &Ctx) -> Res<LearningModelSession> {
     let mut kept = KEPT.lock().unwrap_or_else(|p| p.into_inner());
     if let Some(s) = &*kept { return Ok(s.clone()); }
     let file = model();
-    if !file.exists() { net::file(&format!("{SOURCE}{}", MODEL.0), MODEL.1, MODEL.2, &file, ctx, "Getting the background remover, just this once")?; }
+    if !file.exists() { net::file(&format!("{SOURCE}{}", MODEL.0), MODEL.1, MODEL.2, &file, ctx, "Downloading the background remover (one time)")?; }
     ctx.progress(None, "Finding the subject");
     let open = || LearningModelSession::CreateFromModel(&LearningModel::LoadFromFilePath(&HSTRING::from(file.as_os_str()))?);
     let s = open().map_err(|e| format!("Windows couldn't run the background remover: {}", e.message()))?;

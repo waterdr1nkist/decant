@@ -47,10 +47,10 @@ fn title(s: &str) -> String {
 
 fn wrong(name: &str, full: &str) -> Option<String> {
     if name.trim().is_empty() { return Some("The name would be empty".into()); }
-    if let Some(c) = name.chars().find(|c| r#"\/:*?"<>|"#.contains(*c) || c.is_control()) { return Some(format!("Windows doesn't allow {c} in a name")); }
+    if let Some(c) = name.chars().find(|c| r#"\/:*?"<>|"#.contains(*c) || c.is_control()) { return Some(format!("File names can't contain {c}")); }
     let first = name.split('.').next().unwrap_or("").trim().to_uppercase();
     if ["CON", "PRN", "AUX", "NUL"].contains(&first.as_str()) || (first.len() == 4 && (first.starts_with("COM") || first.starts_with("LPT")) && first.ends_with(|c: char| c.is_ascii_digit())) {
-        return Some("Windows keeps this name for itself".into());
+        return Some("Windows reserves this name".into());
     }
     (full.encode_utf16().count() > 250).then(|| "The name is too long".into())
 }
@@ -89,8 +89,8 @@ pub fn plan(files: &[PathBuf], r: &Rule) -> Vec<Row> {
     for r in &rows { *seen.entry(key(&r.from.with_file_name(&r.to))).or_default() += 1; }
     for r in rows.iter_mut().filter(|r| r.problem.is_none()) {
         let to = r.from.with_file_name(&r.to);
-        if seen[&key(&to)] > 1 { r.problem = Some("Two files would get this name".into()); }
-        else if to.exists() && !leaving.contains(&key(&to)) { r.problem = Some("There's already a file with this name".into()); }
+        if seen[&key(&to)] > 1 { r.problem = Some("Another file would get the same name".into()); }
+        else if to.exists() && !leaving.contains(&key(&to)) { r.problem = Some("A file with this name already exists".into()); }
     }
     rows
 }
@@ -102,7 +102,7 @@ pub fn apply(pairs: &[(PathBuf, PathBuf)]) -> Res {
     for (a, b) in &pairs {
         if a.parent() != b.parent() { return Err("Rename only gives files new names. It doesn't move them.".into()); }
         if !a.exists() { return Err(format!("{} was moved or deleted. Nothing was renamed.", a.display())); }
-        if b.exists() && !going.contains(&b.to_string_lossy().to_lowercase()) { return Err(format!("There's already a file called {}. Nothing was renamed.", b.file_name().unwrap_or_default().to_string_lossy())); }
+        if b.exists() && !going.contains(&b.to_string_lossy().to_lowercase()) { return Err(format!("{} already exists. Nothing was renamed.", b.file_name().unwrap_or_default().to_string_lossy())); }
     }
     let aside: Vec<PathBuf> = pairs.iter().enumerate().map(|(n, (a, _))| a.with_file_name(format!(".decant-{}-{n}.renaming", std::process::id()))).collect();
     let steps: Vec<(&Path, &Path)> = pairs.iter().zip(&aside).map(|((a, _), t)| (a.as_path(), t.as_path())).chain(pairs.iter().zip(&aside).map(|((_, b), t)| (t.as_path(), b.as_path()))).collect();
@@ -110,7 +110,7 @@ pub fn apply(pairs: &[(PathBuf, PathBuf)]) -> Res {
         if let Err(e) = std::fs::rename(a, b) {
             for (a, b) in steps[..n].iter().rev() { let _ = std::fs::rename(b, a); }
             let who = pairs[n % pairs.len()].0.file_name().unwrap_or_default().to_string_lossy();
-            return Err(format!("{who} couldn't be renamed, so every name was put back. It may be open in another program. ({e})"));
+            return Err(format!("{who} couldn't be renamed, so all original names were restored. It may be open in another app. ({e})"));
         }
     }
     Ok(())

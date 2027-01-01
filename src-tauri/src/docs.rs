@@ -30,7 +30,7 @@ fn edge() -> Res<PathBuf> {
         .filter_map(|v| std::env::var_os(v))
         .map(|d| Path::new(&d).join(r"Microsoft\Edge\Application\msedge.exe"))
         .find(|p| p.exists())
-        .ok_or_else(|| "Making PDFs from documents needs Microsoft Edge, and it isn't installed.".into())
+        .ok_or_else(|| "Converting documents to PDF needs Microsoft Edge, which isn't installed.".into())
 }
 
 fn file_url(p: &Path) -> String {
@@ -65,7 +65,7 @@ fn print_foreign(src: &Path, out: &Path, st: &Staging, ctx: &Ctx) -> Res {
 }
 
 fn print_file(html: &Path, out: &Path, ctx: &Ctx) -> Res {
-    ctx.progress(None, "Laying out the PDF");
+    ctx.progress(None, "Creating PDF");
     let profile = tempfile::tempdir().map_err(|e| e.to_string())?;
     let arg = |k: &str, v: &Path| { let mut a = std::ffi::OsString::from(k); a.push(v); a };
     let mut cmd = quiet(edge()?);
@@ -76,8 +76,8 @@ fn print_file(html: &Path, out: &Path, ctx: &Ctx) -> Res {
         Err(e) if e == CANCELLED => Err(e),
         // Edge prints harmless warnings, so the file itself is the real test.
         _ if std::fs::metadata(out).is_ok_and(|m| m.len() > 0) => Ok(()),
-        Err(e) => Err(format!("Couldn't make the PDF.\n{e}")),
-        Ok(()) => Err("Couldn't make the PDF.".into()),
+        Err(e) => Err(format!("Couldn't create the PDF.\n{e}")),
+        Ok(()) => Err("Couldn't create the PDF.".into()),
     }
 }
 
@@ -140,7 +140,7 @@ pub fn convert(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Res<Vec<Pat
         input = write_html(&paragraphs(&String::from_utf8_lossy(&bytes)))?;
         from = "html".into();
     } else if e == "pdf" {
-        ctx.progress(None, "Reading the PDF's text");
+        ctx.progress(None, "Reading PDF text");
         if target == "txt" {
             std::fs::write(&out, pdf::plain_text(src, ctx)?).map_err(|e| e.to_string())?;
             return Ok(vec![out]);

@@ -218,7 +218,7 @@ pub fn convert(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Res<Vec<Pat
         }
         "html" => std::fs::write(&out, docs::page(&name, &to_html(&sheets))).map_err(io)?,
         "pdf" => docs::print(&docs::page(&name, &to_html(&sheets)), &out, st, ctx)?,
-        _ => return Err(format!("Can't turn a spreadsheet into {target}.")),
+        _ => return Err(format!("Can't convert a spreadsheet to {}.", target.to_uppercase())),
     }
     Ok(vec![out])
 }

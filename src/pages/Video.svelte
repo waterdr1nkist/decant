@@ -18,7 +18,7 @@
   const clip = $derived(cut.now)
   const jobs = $derived(queue.of('video'))
   const total = $derived(cut.all.reduce((a, c) => a + c.length, 0))
-  const label = $derived(cut.all.length > 1 ? `Join ${cut.all.length} clips` : 'Save video')
+  const label = $derived(cut.all.length > 1 ? `Join ${cut.all.length} clips` : 'Export video')
   const untouched = $derived(cut.all.length === 1 && !clip!.crop && clip!.length > clip!.info.duration - 0.05)
   let drop = $state<Drop>()
   let video = $state<HTMLVideoElement>()
@@ -38,12 +38,12 @@
     if (!app.incoming.length) return
     const paths = app.incoming
     app.incoming = []
-    const slow = setTimeout(() => say('Opening it…'), 500)
+    const slow = setTimeout(() => say('Opening video'), 500)
     api.inspect(paths).then((files) => {
       const videos = files.filter((f) => f.kind === 'video')
       if (videos.length < files.length || !files.length) say('Only videos can be edited here.', true)
       return cut.add(videos)
-    }).then(() => { if (app.toast?.text === 'Opening it…') app.toast = null }).finally(() => clearTimeout(slow))
+    }).then(() => { if (app.toast?.text === 'Opening video') app.toast = null }).finally(() => clearTimeout(slow))
   })
   // Load a clip when it's chosen. The window may only play files it has been handed.
   $effect(() => {
@@ -87,7 +87,7 @@
   }
 
   function make() {
-    if (untouched) return say('Drag the ends of the strip to trim it, or choose a crop, then save.')
+    if (untouched) return say('Nothing to export yet. Trim the video or choose a crop first.')
     video?.pause()
     const first = cut.all[0].name.replace(/\.[^.]+$/, '')
     const job = new Job('video', cut.all.length > 1 ? `${first} and ${cut.all.length - 1} more` : first, { duration: total })
@@ -107,7 +107,7 @@
 
 <Page title="Edit video">
   {#snippet actions()}
-    {#if cut.all.length}<button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add a clip</button>{/if}
+    {#if cut.all.length}<button class="btn" onclick={() => drop?.browse()}><Plus size={17} />Add clips</button>{/if}
   {/snippet}
   {#if clip}
     <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
@@ -123,10 +123,10 @@
       </div>
     </div>
     <div class="controls">
-      <button class="btn icon" aria-label={playing ? 'Pause' : 'Play'} title={clip.plays ? 'Play (Space)' : "This kind of video can't play here, but it can be cut"} disabled={!clip.plays} onclick={toggle}>{#if playing}<Pause size={17} />{:else}<Play size={17} />{/if}</button>
+      <button class="btn icon" aria-label={playing ? 'Pause' : 'Play'} title={clip.plays ? 'Play (Space)' : "This format can’t be previewed here, but you can still trim it"} disabled={!clip.plays} onclick={toggle}>{#if playing}<Pause size={17} />{:else}<Play size={17} />{/if}</button>
       <span class="num at">{precise(now)}</span>
-      <TimeBox label="Start" value={clip.start} title="Press I to start at the marker" set={(t) => { clip.setStart(t); seek(clip.start) }} />
-      <TimeBox label="End" value={clip.end} title="Press O to end at the marker" set={(t) => { clip.setEnd(t); seek(clip.end) }} />
+      <TimeBox label="Start" value={clip.start} title="Start at current position (I)" set={(t) => { clip.setStart(t); seek(clip.start) }} />
+      <TimeBox label="End" value={clip.end} title="End at current position (O)" set={(t) => { clip.setEnd(t); seek(clip.end) }} />
       <label class="shape">Crop<select value={clip.shape} onchange={(e) => clip!.setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{name}</option>{/each}</select></label>
     </div>
     <Trim piece={clip} duration={clip.info.duration} {now} {seek} pause={() => video?.pause()}>
@@ -144,11 +144,11 @@
     </Rows>
   {/if}
   <div class={['empty', { hide: cut.all.length > 0 }]}>
-    <Drop bind:this={drop} set="video" title="Drop a video to trim or crop" hint="Keep just the part you want, or add more clips to join them together. The original is always kept." button="Choose videos" extensions={app.about?.videos ?? ['mp4']} />
+    <Drop bind:this={drop} set="video" title="Drop a video to trim or crop" hint="Trim, crop, or join several clips into one video. The original is kept." button="Choose videos" extensions={app.about?.videos ?? ['mp4']} />
   </div>
   {#snippet foot()}
     <SaveTo bind:dir={settings.videoDir} />
-    {#if clip}<span class="soft num">{precise(total)} long</span>{/if}
+    {#if clip}<span class="soft num">Duration {precise(total)}</span>{/if}
     <button class="btn pour big" disabled={!clip} onclick={make}>{label}</button>
   {/snippet}
 </Page>

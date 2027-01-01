@@ -31,8 +31,8 @@ pub fn make(clips: &[Clip], gpu: bool, st: &Staging, ctx: &Ctx) -> Res<PathBuf> 
     let first = clips.first().ok_or("Add a video first.")?;
     let infos = clips.iter().map(|c| {
         let i = media::probe(&c.src)?;
-        if i.video.is_empty() { return Err(format!("{} has no picture in it.", stem(&c.src))); }
-        if c.end - c.start < 0.05 { return Err("There's nothing left between the start and the end.".into()); }
+        if i.video.is_empty() { return Err(format!("{} has no video track.", stem(&c.src))); }
+        if c.end - c.start < 0.05 { return Err("Nothing is left after trimming. Move the start or the end.".into()); }
         Ok(i)
     }).collect::<Res<Vec<_>>>()?;
     // Everything is fitted to the first clip's shape and speed, with black bars where needed.
@@ -62,14 +62,14 @@ pub fn make(clips: &[Clip], gpu: bool, st: &Staging, ctx: &Ctx) -> Res<PathBuf> 
     let gpu = gpu && media::encoder_works("h264_nvenc");
     let codec = if gpu { "-c:v h264_nvenc -preset p6 -rc vbr -cq 19 -b:v 0" } else { "-c:v libx264 -preset medium -crf 18" };
     let args = args.s("-filter_complex").one(graph).s("-map [v]").s(if sound { "-map [a] -c:a aac -b:a 192k" } else { "" }).s(codec).s("-movflags +faststart").one(&out);
-    media::ffmpeg(args, clips.iter().map(|c| c.end - c.start).sum(), ctx, "Making the video", 0.0, 1.0)?;
+    media::ffmpeg(args, clips.iter().map(|c| c.end - c.start).sum(), ctx, "Exporting video", 0.0, 1.0)?;
     Ok(out)
 }
 
 fn jpeg(args: Args) -> Res<Vec<u8>> {
     let out = quiet(tool("ffmpeg.exe")).args(["-hide_banner", "-nostdin", "-loglevel", "error"]).args(args.0)
         .args("-frames:v 1 -q:v 4 -f image2pipe -c:v mjpeg pipe:1".split(' ')).output().map_err(|e| e.to_string())?;
-    if out.stdout.is_empty() { Err("No picture could be read from this video.".into()) } else { Ok(out.stdout) }
+    if out.stdout.is_empty() { Err("Couldn't read a frame from this video.".into()) } else { Ok(out.stdout) }
 }
 
 /// One frame, for videos the window can't play itself.

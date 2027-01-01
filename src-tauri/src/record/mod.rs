@@ -105,7 +105,7 @@ pub fn screens() -> Vec<Screen> {
     unsafe { let _ = EnumDisplayMonitors(None, None, Some(each), LPARAM(&raw mut list as isize)); }
     list.sort_by_key(|s| !s.main);
     let n = list.len();
-    for (i, s) in list.iter_mut().enumerate() { s.name = if n == 1 { "Whole screen".into() } else if s.main { "Main screen".into() } else { format!("Screen {}", i + 1) }; }
+    for (i, s) in list.iter_mut().enumerate() { s.name = if n == 1 { "Entire screen".into() } else if s.main { "Main display".into() } else { format!("Display {}", i + 1) }; }
     list
 }
 
@@ -184,7 +184,7 @@ pub fn shot(source: &Source) -> Res<Vec<u8>> {
             Ok((d.Width, d.Height, picture))
         }
     };
-    let (w, h, picture) = take().map_err(|_| "This can't be shown right now. The window may be minimised or closed.".to_string())?;
+    let (w, h, picture) = take().map_err(|_| "No preview. The window may be minimised or closed.".to_string())?;
     let small = image::DynamicImage::from(picture).thumbnail(1280, 1280).to_rgb8();
     let mut out = [w.to_le_bytes(), h.to_le_bytes()].concat();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82).encode_image(&small).map_err(|e| e.to_string())?;
@@ -240,7 +240,7 @@ pub fn recording() -> Option<f64> { lock(&TAPE).as_ref().map(|t| t.since.elapsed
 
 pub fn start(o: Options, folder: &Path, report: impl Fn(&str, &str) + Send + Sync + Clone + 'static) -> Res {
     let mut tape = lock(&TAPE);
-    if tape.is_some() { return Err("Something is already being recorded.".into()); }
+    if tape.is_some() { return Err("A recording is already running.".into()); }
     if !o.source.is_there() { return Err("That window has been closed. Choose another one.".into()); }
     std::fs::create_dir_all(folder).map_err(|e| format!("Can't save to {}: {e}", folder.display()))?;
     // Recording goes straight to the file. Only a moment is held in memory.
@@ -264,8 +264,8 @@ pub fn start(o: Options, folder: &Path, report: impl Fn(&str, &str) + Send + Syn
 pub fn stop() -> Res<Vec<PathBuf>> {
     let Some(t) = lock(&TAPE).take() else { return Ok(vec![]) };
     t.engine.end();
-    let files = t.writer.join().map_err(|_| "The recording couldn't be finished.")??;
-    if files.is_empty() { return Err("Nothing was recorded. Windows didn't hand over any picture.".into()); }
+    let files = t.writer.join().map_err(|_| "Couldn't finish saving the recording.")??;
+    if files.is_empty() { return Err("Nothing was recorded. Windows didn't provide any video.".into()); }
     Ok(files)
 }
 
@@ -310,10 +310,10 @@ pub fn stop_clips() {
 pub fn save_clip() -> Res<PathBuf> {
     let (shot, folder) = {
         let clips = lock(&CLIPS);
-        let c = clips.as_ref().ok_or("Clips are switched off.")?;
+        let c = clips.as_ref().ok_or("Instant replay is off.")?;
         let engine = lock(&c.engine);
-        let shot = engine.as_ref().ok_or("Clips start by themselves once a game is open.")?.shared.lock().unwrap().snapshot();
-        (shot.ok_or("There's nothing to save yet. Give it a few seconds."), c.folder.clone())
+        let shot = engine.as_ref().ok_or("No game is running, so there's no replay to save.")?.shared.lock().unwrap().snapshot();
+        (shot.ok_or("Nothing to save yet. Try again in a few seconds."), c.folder.clone())
     };
     let name = game::current().and_then(|g| g.name()).unwrap_or_else(|| "Clip".into());
     let made = shot.map_err(String::from).and_then(|s| {
@@ -322,8 +322,8 @@ pub fn save_clip() -> Res<PathBuf> {
         mp4::save_replay(&folder, &name, s).map(|p| (p, long))
     });
     match made {
-        Ok((path, long)) => { tell(&format!("Clip saved|The last {long} seconds"), Some(path.clone())); Ok(path) }
-        Err(e) => { tell(&format!("No clip saved|{e}"), None); Err(e) }
+        Ok((path, long)) => { tell(&format!("Clip saved|Last {long} seconds"), Some(path.clone())); Ok(path) }
+        Err(e) => { tell(&format!("Clip not saved|{e}"), None); Err(e) }
     }
 }
 

@@ -89,7 +89,7 @@ pub fn ffmpeg(args: Args, seconds: f64, ctx: &Ctx, label: &str, from: f32, to: f
         }
         _ => {}
     })
-    .map_err(|e| if e == CANCELLED { e } else { format!("ffmpeg couldn't process this file.\n{e}") })
+    .map_err(|e| if e == CANCELLED { e } else { format!("This file couldn't be processed.\nFFmpeg: {e}") })
 }
 
 pub fn audio_args(target: &str) -> Option<&'static str> {
@@ -115,17 +115,17 @@ pub fn convert(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf
     let input = Args::default().input(src);
     if let Some(codec) = audio_args(target) {
         if info.audio.is_empty() {
-            return Err("This file has no sound to extract.".into());
+            return Err("This file has no audio track.".into());
         }
         ffmpeg(input.s("-map 0:a:0 -vn -map_metadata 0").s(codec).one(&out), info.duration, ctx, "Converting audio", 0.0, 1.0)?;
         return Ok(out);
     }
     if info.video.is_empty() {
-        return Err("This file has no picture, so it can't become a video.".into());
+        return Err("This file has no video track, so it can't be converted to video.".into());
     }
     if target == "gif" {
         let graph = "fps=15,scale='min(640,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4";
-        ffmpeg(input.s("-an -filter_complex").one(graph).s("-loop 0").one(&out), info.duration, ctx, "Making GIF", 0.0, 1.0)?;
+        ffmpeg(input.s("-an -filter_complex").one(graph).s("-loop 0").one(&out), info.duration, ctx, "Creating GIF", 0.0, 1.0)?;
         return Ok(out);
     }
     let input = input.s("-map 0:v:0 -map 0:a?");
@@ -138,7 +138,7 @@ pub fn convert(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf
                 && ["", "aac", "mp3", "ac3", "eac3", "alac"].contains(&info.audio.as_str()));
         if fits {
             let tag = if info.video == "hevc" && mp4ish { "-tag:v hvc1" } else { "" };
-            match ffmpeg(input.clone().s("-c copy").s(tag).s(faststart).one(&out), info.duration, ctx, "Repackaging, no quality loss", 0.0, 1.0) {
+            match ffmpeg(input.clone().s("-c copy").s(tag).s(faststart).one(&out), info.duration, ctx, "Remuxing, no quality loss", 0.0, 1.0) {
                 Err(e) if e != CANCELLED => {} // e.g. broken timestamps; the full encode copes
                 done => return done.map(|_| out),
             }
@@ -174,7 +174,7 @@ pub fn convert_subtitle(src: &Path, target: &str, st: &Staging, ctx: &Ctx) -> Re
 
 /// The plain mono sound that speech recognition expects.
 pub fn voice(src: &Path, out: &Path, seconds: f64, ctx: &Ctx) -> Res {
-    ffmpeg(Args::default().input(src).s("-map 0:a:0 -vn -ac 1 -ar 16000 -c:a pcm_s16le").one(out), seconds, ctx, "Reading the sound", 0.0, 0.05)
+    ffmpeg(Args::default().input(src).s("-map 0:a:0 -vn -ac 1 -ar 16000 -c:a pcm_s16le").one(out), seconds, ctx, "Reading audio", 0.0, 0.05)
 }
 
 /// Stills that the Rust image library can't read or write go through ffmpeg.
@@ -216,7 +216,7 @@ pub fn encoder_works(name: &str) -> bool {
 /// (video, audio) kbit/s that land just under `mb`.
 pub fn plan_bitrate(info: &Info, mb: f64) -> Res<(u32, u32)> {
     if info.duration <= 0.0 {
-        return Err("Can't tell how long this video is, so a target size won't work. Use quality instead.".into());
+        return Err("Can't read this video's duration, so Target size won't work. Use Quality instead.".into());
     }
     let total = mb * 1_048_576.0 * 8.0 * 0.97 / info.duration / 1000.0;
     let mut audio = 0.0;
@@ -235,7 +235,7 @@ pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shru
     let before = std::fs::metadata(src).map_err(|e| e.to_string())?.len();
     let info = probe(src)?;
     if info.video.is_empty() {
-        return Err("This file has no video in it.".into());
+        return Err("This file has no video track.".into());
     }
     let kept = |note: String| Shrunk { output: None, before, after: before, note };
     let limit = opt.target_mb.map(|mb| (mb * 1_048_576.0) as u64);
@@ -264,7 +264,7 @@ pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shru
         loop {
             if gpu {
                 let a = base.clone().s(&format!("-preset p6 -rc vbr -multipass fullres -b:v {video}k -maxrate {}k -bufsize {}k {sound}", video * 13 / 10, video * 2));
-                ffmpeg(finish(a), info.duration, ctx, "Compressing on your graphics card", 0.0, 1.0)?;
+                ffmpeg(finish(a), info.duration, ctx, "Compressing (GPU)", 0.0, 1.0)?;
             } else {
                 let log = st.path("pass");
                 let pass = |n: u8| {
@@ -299,12 +299,12 @@ pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shru
             format!("-preset medium -crf {crf}")
         };
         let sound = if info.audio.is_empty() { "" } else { "-c:a aac -b:a 128k" };
-        let label = if gpu { "Compressing on your graphics card" } else { "Compressing" };
+        let label = if gpu { "Compressing (GPU)" } else { "Compressing" };
         ffmpeg(finish(base.s(&rate).s(sound)), info.duration, ctx, label, 0.0, 1.0)?;
     }
     let after = size()?;
     if after >= before {
-        return Ok(kept("Already compact. Compressing made it bigger, so the original stays".into()));
+        return Ok(kept("Already well compressed. The new copy was bigger, so it wasn't kept".into()));
     }
     let note = format!("{}% smaller", (100.0 * (1.0 - after as f64 / before as f64)).round());
     Ok(Shrunk { output: Some(st.commit(&out)?), before, after, note })

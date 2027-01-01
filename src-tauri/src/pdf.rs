@@ -29,7 +29,7 @@ fn oops(e: PdfiumError) -> String {
     match e {
         PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => NEEDS_PASSWORD.into(),
         PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::FormatError) => "This file is damaged or isn't a PDF.".into(),
-        PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::SecurityError) => "This PDF uses a kind of protection that can't be opened here.".into(),
+        PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::SecurityError) => "This PDF uses a type of encryption Decant can't open.".into(),
         e => format!("The PDF engine reported a problem: {e:?}"),
     }
 }
@@ -111,10 +111,10 @@ pub fn to_images(src: &Path, target: &str, quality: u8, dir: &Path, name: &str, 
 }
 
 fn locked(e: String) -> String {
-    if e == NEEDS_PASSWORD { "This PDF has a password. Open it in the PDF editor first.".into() } else { e }
+    if e == NEEDS_PASSWORD { "This PDF is password-protected. Remove the password in Edit PDF first.".into() } else { e }
 }
 
-const NO_TEXT: &str = "No text was found in this PDF, not even by reading its pictures.";
+const NO_TEXT: &str = "No text found in this PDF, even with OCR.";
 
 pub fn plain_text(src: &Path, ctx: &Ctx) -> Res<String> {
     let doc = open(src, None).map_err(locked)?;
@@ -123,7 +123,7 @@ pub fn plain_text(src: &Path, ctx: &Ctx) -> Res<String> {
         ctx.check()?;
         let text = page.text().map_err(oops)?.all();
         if text.trim().is_empty() {
-            ctx.progress(None, "Reading the text in the pictures");
+            ctx.progress(None, "Recognising text (OCR)");
             for l in ocr::read(&scan(&page)?)? { all += &l.text; all += "\r\n"; }
         } else {
             all += text.trim_end();
@@ -190,10 +190,10 @@ pub fn to_html(src: &Path, ctx: &Ctx) -> Res<String> {
     let mut pages = vec![];
     for (i, page) in doc.pages().iter().enumerate() {
         ctx.check()?;
-        ctx.progress(i as f32 / n as f32, "Reading the PDF's text");
+        ctx.progress(i as f32 / n as f32, "Reading PDF text");
         let mut lines = lines_of(&page)?;
         if lines.is_empty() {
-            ctx.progress(i as f32 / n as f32, "Reading the text in the pictures");
+            ctx.progress(i as f32 / n as f32, "Recognising text (OCR)");
             lines = scanned_lines(&page)?;
         }
         pages.push(lines);
@@ -371,7 +371,7 @@ fn use_form(pdf: &[u8], page: u16, at: (f64, f64), fill: Fill) -> Res<Vec<u8>> {
     // and `out` outlive the calls that use them.
     unsafe {
         let doc = api.FPDF_LoadMemDocument64(pdf, None);
-        if doc.is_null() { return Err("The form couldn't be opened for filling in.".into()); }
+        if doc.is_null() { return Err("Couldn't open this form.".into()); }
         let form = api.FPDFDOC_InitFormFillEnvironment(doc, info.as_mut_ptr().cast());
         let page = api.FPDF_LoadPage(doc, page as c_int);
         let ready = !form.is_null() && !page.is_null();
@@ -403,7 +403,7 @@ fn use_form(pdf: &[u8], page: u16, at: (f64, f64), fill: Fill) -> Res<Vec<u8>> {
         if !form.is_null() { api.FPDFDOC_ExitFormFillEnvironment(form); }
         api.FPDF_CloseDocument(doc);
     }
-    if out.out.is_empty() { Err("That box couldn't be filled in.".into()) } else { Ok(out.out) }
+    if out.out.is_empty() { Err("Couldn't fill in that field.".into()) } else { Ok(out.out) }
 }
 
 // ------------------------------------------------------------- the open document
@@ -569,7 +569,7 @@ impl Session {
 
     /// The password takes effect when the PDF is saved.
     pub fn set_lock(&mut self, password: Option<String>) -> Res {
-        if password.as_ref().is_some_and(|p| p.is_empty() || p.contains(['\n', '\r'])) { return Err("Type a password first.".into()); }
+        if password.as_ref().is_some_and(|p| p.is_empty() || p.contains(['\n', '\r'])) { return Err("Enter a password first.".into()); }
         self.dirty |= password != self.lock;
         self.lock = password;
         Ok(())
@@ -602,7 +602,7 @@ impl Session {
                 s.finish(p, i)?;
                 read += 1;
             }
-            if read == 0 { Err("There are no scanned pages with text here. Text that's already in the PDF can be searched as it is.".into()) } else { Ok(()) }
+            if read == 0 { Err("No scanned text found. Any other text in this PDF is already searchable.".into()) } else { Ok(()) }
         })?;
         Ok(read)
     }
@@ -763,7 +763,7 @@ impl Session {
     fn apply(&mut self, e: Edit) -> Res {
         match e {
             Edit::AddText { page: i, x, y, text, style } => {
-                if text.trim().is_empty() { return Err("Type some text first.".into()); }
+                if text.trim().is_empty() { return Err("Enter some text first.".into()); }
                 let mut p = self.begin(i)?;
                 let s = Space::of(&p);
                 // The point is the top left of the text; the baseline sits about 0.9 em lower.
@@ -776,7 +776,7 @@ impl Session {
                 let mut p = self.begin(i)?;
                 let (m, old_style, unscaled, scaled, font_name) = {
                     let object = p.objects().get(first).map_err(oops)?;
-                    let old = object.as_text_object().ok_or("That isn't text.")?;
+                    let old = object.as_text_object().ok_or("The selected item isn't text.")?;
                     let read = (old.matrix().map_err(oops)?, style_of(old), old.unscaled_font_size().value, old.scaled_font_size().value, old.font().name());
                     read
                 };
@@ -868,10 +868,10 @@ impl Session {
                     (Some(f), _) => image::ImageReader::open(&f).and_then(|r| r.with_guessed_format()).map_err(|e| e.to_string())?.decode(),
                     (None, Some(d)) => {
                         use base64::Engine;
-                        let raw = base64::engine::general_purpose::STANDARD.decode(d.rsplit(',').next().unwrap_or("")).map_err(|_| "That picture couldn't be read.")?;
+                        let raw = base64::engine::general_purpose::STANDARD.decode(d.rsplit(',').next().unwrap_or("")).map_err(|_| "Couldn't read that image.")?;
                         image::load_from_memory(&raw)
                     }
-                    _ => return Err("No picture was given.".into()),
+                    _ => return Err("No image selected.".into()),
                 }.map_err(|e| format!("Couldn't read that picture: {e}"))?;
                 let mut p = self.begin(i)?;
                 let s = Space::of(&p);
@@ -968,7 +968,7 @@ impl Session {
             }
             Edit::Watermark { text, color: c, opacity } => {
                 let text = text.trim().replace('\n', " ");
-                if text.is_empty() { return Err("Type the watermark's text first.".into()); }
+                if text.is_empty() { return Err("Enter the watermark text first.".into()); }
                 let style = Style { font: "Arial".into(), size: 100.0, color: c, bold: true, italic: false };
                 for i in 0..self.keys.len() as u16 {
                     let mut p = self.begin(i)?;
@@ -1050,7 +1050,7 @@ fn qpdf(pdf: &[u8], options: &[String]) -> Res<Vec<u8>> {
 pub fn details(src: &Path) -> Res<Vec<(String, String)>> {
     let doc = open(src, None).map_err(locked)?;
     use PdfDocumentMetadataTagType as T;
-    let mut all: Vec<_> = [(T::Author, "Author"), (T::Title, "Title"), (T::Subject, "Subject"), (T::Keywords, "Keywords"), (T::Creator, "Made in"), (T::Producer, "Made with"), (T::CreationDate, "Made"), (T::ModificationDate, "Changed")]
+    let mut all: Vec<_> = [(T::Author, "Author"), (T::Title, "Title"), (T::Subject, "Subject"), (T::Keywords, "Keywords"), (T::Creator, "Application"), (T::Producer, "PDF producer"), (T::CreationDate, "Date created"), (T::ModificationDate, "Date modified")]
         .into_iter().filter_map(|(tag, name)| Some((name.to_string(), doc.metadata().get(tag)?.value().to_string()))).filter(|(_, v)| !v.trim().is_empty()).collect();
     for (_, v) in all.iter_mut().filter(|(_, v)| v.starts_with("D:") && v.len() >= 10 && v.is_ascii()) { *v = format!("{}-{}-{}", &v[2..6], &v[6..8], &v[8..10]); }
     Ok(all)
@@ -1193,7 +1193,7 @@ pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shru
         }
     };
     let after = made.len() as u64;
-    if after * 100 >= before * 98 { return kept("Already compact, so the original stays".into()); }
+    if after * 100 >= before * 98 { return kept("Already well compressed, so the original was kept".into()); }
     let out = st.path(format!("{} (smaller).pdf", crate::proc::stem(src)));
     std::fs::write(&out, made).map_err(|e| e.to_string())?;
     let note = format!("{}% smaller", (100.0 * (1.0 - after as f64 / before as f64)).round());
@@ -1207,7 +1207,7 @@ fn write_whole(to: &Path, bytes: &[u8]) -> Res {
     let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(blocked)?;
     std::io::Write::write_all(&mut tmp, bytes).map_err(blocked)?;
     tmp.persist(to).map_err(|e| {
-        if e.error.kind() == std::io::ErrorKind::PermissionDenied { format!("{} is open in another program. Close it there, or save a copy.", to.display()) } else { blocked(e.error) }
+        if e.error.kind() == std::io::ErrorKind::PermissionDenied { format!("{} is open in another app. Close it there, or save a copy.", to.display()) } else { blocked(e.error) }
     })?;
     Ok(())
 }

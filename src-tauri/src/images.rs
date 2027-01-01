@@ -48,7 +48,7 @@ fn load_svg(src: &Path) -> Res<DynamicImage> {
     // SVGs have no real pixel size; small icons get enlarged so they stay crisp.
     let zoom = (1024.0 / w.max(h)).max(1.0);
     let (pw, ph) = ((w * zoom).ceil() as u32, (h * zoom).ceil() as u32);
-    let mut map = tiny_skia::Pixmap::new(pw, ph).ok_or("This SVG is too large to draw.")?;
+    let mut map = tiny_skia::Pixmap::new(pw, ph).ok_or("This SVG is too large to convert.")?;
     resvg::render(&tree, tiny_skia::Transform::from_scale(zoom, zoom), &mut map.as_mut());
     let pixels: Vec<u8> = map.pixels().iter().flat_map(|p| { let c = p.demultiply(); [c.red(), c.green(), c.blue(), c.alpha()] }).collect();
     Ok(DynamicImage::ImageRgba8(image::RgbaImage::from_raw(pw, ph, pixels).unwrap()))
@@ -62,7 +62,7 @@ pub fn thumb(src: &Path) -> Res<Vec<u8>> {
         // A second in, because many videos start black. Shorter ones have nothing there.
         Some(Kind::Video) => image::load_from_memory(&video::frame(src, 1.0).or_else(|_| video::frame(src, 0.0))?).map_err(|e| e.to_string())?,
         Some(Kind::Audio) => image::load_from_memory(&video::frame(src, 0.0)?).map_err(|e| e.to_string())?,
-        _ => return Err("There's no picture of this kind of file.".into()),
+        _ => return Err("No preview for this file type.".into()),
     }.thumbnail(180, 180);
     let mut out = vec![];
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82).encode_image(&on_white(&small)).map_err(|e| e.to_string())?;
@@ -151,7 +151,7 @@ pub fn write(img: &DynamicImage, icc: Option<Vec<u8>>, target: &str, quality: u8
         }
         "pdf" => pdf::from_images([Ok(img.clone())], out)?,
         "txt" => {
-            ctx.progress(None, "Reading the text");
+            ctx.progress(None, "Recognising text (OCR)");
             std::fs::write(out, ocr::text(img)?).map_err(|e| e.to_string())?;
         }
         "bmp" | "tga" | "gif" | "tiff" | "qoi" => {
@@ -159,7 +159,7 @@ pub fn write(img: &DynamicImage, icc: Option<Vec<u8>>, target: &str, quality: u8
             let eight_bit = if see_through(img) && target != "bmp" { DynamicImage::ImageRgba8(img.to_rgba8()) } else { DynamicImage::ImageRgb8(on_white(img)) };
             eight_bit.save_with_format(out, format).map_err(fail)?;
         }
-        _ => return Err(format!("Can't turn an image into {target}.")),
+        _ => return Err(format!("Can't convert an image to {}.", target.to_uppercase())),
     }
     Ok(())
 }
@@ -230,7 +230,7 @@ pub fn compress(src: &Path, opt: &Compress, st: &Staging, ctx: &Ctx) -> Res<Shru
             img = img.resize((img.width() as f64 * k) as u32, (img.height() as f64 * k) as u32, image::imageops::FilterType::Lanczos3);
         },
     };
-    if after >= before { return kept("Already compact. Compressing made it bigger, so the original stays".into()); }
+    if after >= before { return kept("Already well compressed. The new copy was bigger, so it wasn't kept".into()); }
     let note = format!("{}% smaller", (100.0 * (1.0 - after as f64 / before as f64)).round());
     Ok(Shrunk { output: Some(st.commit(&out)?), before, after, note })
 }

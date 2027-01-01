@@ -29,7 +29,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 ![Trimming and cropping a video](docs/screenshots/video.png)
 
-**Edit sound.** Trim it on its wave, fade it in and out, make it louder or quieter, even out the volume, or join several sounds into one.
+**Edit audio.** Trim it on its wave, fade it in and out, make it louder or quieter, even out the volume, or join several sounds into one.
 
 **Edit photos.** Crop, turn, mirror and resize, add a watermark, or take the background away. One photo or a whole batch.
 
@@ -43,7 +43,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 ![Clips, ready to save the last 30 seconds](docs/screenshots/record.png)
 
-**Clean files.** See what a photo, video or document says about you, such as where it was taken or who wrote it. Then make a copy without it.
+**Remove metadata.** See what a photo, video or document says about you, such as where it was taken or who wrote it. Then make a copy without it.
 
 **Rename files.** Number, date or fix a whole folder of names. You see every new name first, and it can be undone.
 

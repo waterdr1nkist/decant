@@ -36,10 +36,10 @@
     const paths = app.incoming
     app.incoming = []
     Promise.all([api.inspect(paths), loaded]).then(([files]) => {
-      if (!files.length) return say('There was nothing to compress in that folder.', true)
+      if (!files.length) return say('No supported files in that folder.', true)
       queue.add(...files.filter((f) => !jobs.some((j) => j.detail.path === f.path && j.state === 'ready')).map((f) => {
         const job = new Job('compress', f.name, { path: f.path, size: f.size, kind: f.kind ?? '' })
-        if (!app.about?.shrinkable.includes(f.name.split('.').pop()!.toLowerCase())) { job.state = 'failed'; job.text = "This can't be compressed. Try a video, a photo or a PDF." }
+        if (!app.about?.shrinkable.includes(f.name.split('.').pop()!.toLowerCase())) { job.state = 'failed'; job.detail.unfit = true; job.text = "Can’t compress this file type. Use a video, photo or PDF." }
         return job
       }))
     })
@@ -60,12 +60,12 @@
       {#if jobs.length}
         <Rows {jobs}>
           {#snippet row(job)}
-            <Row {job} label={job.name.split('.').pop() ?? ''} retry={job.detail.size !== undefined && !job.text.startsWith("This can't") ? () => run(job) : undefined} />
+            <Row {job} label={job.name.split('.').pop() ?? ''} retry={job.detail.size !== undefined && !job.detail.unfit ? () => run(job) : undefined} />
           {/snippet}
         </Rows>
       {/if}
       <div class={['empty', { hide: jobs.length > 0 }]}>
-        <Drop bind:this={drop} set="compress" title="Drop videos, photos or PDFs to shrink" hint="The original is always kept. You get a smaller copy next to it." extensions={app.about?.shrinkable ?? ['mp4']} />
+        <Drop bind:this={drop} set="compress" title="Drop videos, photos or PDFs to compress" hint="Saves a smaller copy and keeps the original." extensions={app.about?.shrinkable ?? ['mp4']} />
       </div>
     </div>
     <aside>
@@ -76,33 +76,33 @@
         {#if naming !== null}
           <form onsubmit={(e) => { e.preventDefault(); keep() }}>
             <!-- svelte-ignore a11y_autofocus -->
-            <input class="input" autofocus maxlength="24" placeholder="Name this preset" aria-label="Preset name" bind:value={naming} onkeydown={(e) => { if (e.key === 'Escape') naming = null }} />
+            <input class="input" autofocus maxlength="24" placeholder="Preset name" aria-label="Preset name" bind:value={naming} onkeydown={(e) => { if (e.key === 'Escape') naming = null }} />
             <button class="btn">Save</button>
           </form>
-        {:else if chosen}<button class="link soft" onclick={() => (settings.presets = settings.presets.filter((p) => p !== chosen))}>Remove this preset</button>
-        {:else}<button class="link" onclick={() => (naming = '')}>Save these as a preset</button>{/if}
+        {:else if chosen}<button class="link soft" onclick={() => (settings.presets = settings.presets.filter((p) => p !== chosen))}>Delete preset</button>
+        {:else}<button class="link" onclick={() => (naming = '')}>Save as preset</button>{/if}
       </div>
-      <Seg label="Compress by" bind:value={o.mode} options={[['size', 'To a size'], ['quality', 'By quality']]} />
+      <Seg label="Compress by" bind:value={o.mode} options={[['size', 'Target size'], ['quality', 'Quality']]} />
       {#if o.mode === 'size'}
-        <div class="target num"><input class="num" type="number" min="1" max="20000" aria-label="Largest size in megabytes" value={o.mb}
+        <div class="target num"><input class="num" type="number" min="1" max="20000" aria-label="Target size in megabytes" value={o.mb}
           onchange={(e) => { o.mb = Math.min(20000, Math.max(1, Number(e.currentTarget.value) || 25)); e.currentTarget.value = String(o.mb) }} /> MB or less</div>
       {:else}
         <div>
           <input type="range" min="0" max="100" step="5" aria-label="Quality" bind:value={o.quality} style="--at:{o.quality}%" />
-          <div class="ends soft"><span>Smallest file</span><span>Best picture</span></div>
+          <div class="ends soft"><span>Smaller file</span><span>Better quality</span></div>
         </div>
       {/if}
       <label><span>Resolution</span>
         <select bind:value={o.maxHeight}>
-          <option value={0}>Keep original</option>
-          {#each [2160, 1440, 1080, 720, 480] as h}<option value={h}>{h === 2160 ? '4K' : `${h}p`} at most</option>{/each}
+          <option value={0}>Original</option>
+          {#each [2160, 1440, 1080, 720, 480] as h}<option value={h}>Up to {h === 2160 ? '4K' : `${h}p`}</option>{/each}
         </select>
       </label>
-      {#if videos}<label><span>Plays on</span>
-        <select bind:value={o.hevc}><option value={false}>Everything</option><option value={true}>Newer devices, better quality</option></select>
+      {#if videos}<label><span>Video codec</span>
+        <select bind:value={o.hevc}><option value={false}>H.264 (most compatible)</option><option value={true}>H.265 / HEVC (more efficient)</option></select>
       </label>{/if}
       {#if videos && app.gpu}
-        <label class="row"><span>Use graphics card<small class="soft">Much faster, slightly lower quality</small></span><input class="switch" type="checkbox" role="switch" bind:checked={o.gpu} /></label>
+        <label class="row"><span>Hardware encoding (GPU)<small class="soft">Much faster, slightly lower quality</small></span><input class="switch" type="checkbox" role="switch" bind:checked={o.gpu} /></label>
       {/if}
     </aside>
   </div>

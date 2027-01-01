@@ -167,9 +167,9 @@
   {#if ed.mode === 'select'}
     {#each items as i}
       {#if i.type === 'field' && field?.id !== i.id}
-        <button class="form" style={css(i.area)} aria-label="Fill in: {i.value || 'empty box'}" onpointerdown={(e) => e.stopPropagation()} onclick={() => (field = { id: i.id, area: i.area, value: i.value })}></button>
+        <button class="form" style={css(i.area)} aria-label="Form field: {i.value || 'empty'}" onpointerdown={(e) => e.stopPropagation()} onclick={() => (field = { id: i.id, area: i.area, value: i.value })}></button>
       {:else if i.type === 'check'}
-        <button class="form" style={css(i.area)} role="checkbox" aria-checked={i.checked} aria-label="Tick box" onpointerdown={(e) => e.stopPropagation()} onclick={() => ed.edit({ op: 'setCheck', page: index, id: i.id })}></button>
+        <button class="form" style={css(i.area)} role="checkbox" aria-checked={i.checked} aria-label="Checkbox" onpointerdown={(e) => e.stopPropagation()} onclick={() => ed.edit({ op: 'setCheck', page: index, id: i.id })}></button>
       {:else if i.type === 'choice'}
         <select class="form pick" style={css(i.area)} aria-label="Choose an option" value={String(i.options.indexOf(i.value))} onpointerdown={(e) => e.stopPropagation()} onchange={(e) => ed.edit({ op: 'setChoice', page: index, id: i.id, index: Number(e.currentTarget.value) })}>
           {#each i.options as o, n}<option value={String(n)}>{o}</option>{/each}

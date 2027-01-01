@@ -14,7 +14,7 @@ fn curl() -> Command {
 }
 
 fn explain(e: String) -> String {
-    if e == CANCELLED { e } else { "The download didn't work. Check your internet connection and try again.".into() }
+    if e == CANCELLED { e } else { "Couldn't download it. Check your internet connection, then try again.".into() }
 }
 
 pub fn text(url: &str) -> Res<String> {

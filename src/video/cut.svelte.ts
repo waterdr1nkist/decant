@@ -2,7 +2,7 @@ import { api, type Area, type MediaInfo } from '../lib/api'
 import { say } from '../lib/app.svelte'
 import { Reel } from '../lib/reel.svelte'
 
-export const SHAPES = { whole: 'Whole picture', free: 'Any shape', '16:9': 'Wide 16:9', '9:16': 'Tall 9:16', '1:1': 'Square', '4:5': 'Portrait 4:5' } as const
+export const SHAPES = { whole: 'None', free: 'Free', '16:9': '16:9 (landscape)', '9:16': '9:16 (vertical)', '1:1': '1:1 (square)', '4:5': '4:5 (portrait)' } as const
 export type Shape = keyof typeof SHAPES
 let next = 1
 

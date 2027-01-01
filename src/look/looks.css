@@ -1,0 +1,160 @@
+/* The looks. Glass is app.css itself; each of the others is one block here: what things are made of, how they move and what's pressed
+   looks like. Layout, wording, sizes and shortcuts are never changed, so switching a look can't move anything from under the mouse.
+   [data-mode] is repeated only to outrank the parts that components style for themselves. Icons, jars and sounds: src/look/looks.ts. */
+
+/* ---- Plain: Windows' own manners. Flat, quiet, and nothing moves that doesn't have to. */
+:root[data-look='plain'][data-mode][data-mode][data-mode] {
+  --display: 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+  --glass: var(--sunk); --on-glass: var(--ink); --on-glass-soft: var(--soft);
+  --spring: cubic-bezier(0, 0, 0, 1); --settle: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
+  --latched: inset 0 0 0 1px oklch(from var(--pour) calc(l * 0.6) c h / 0.5);
+  nav { background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); --lip: transparent; --deep: transparent; }
+  nav::after { display: none; } .brand { text-shadow: none; }
+  .tray { background: none; box-shadow: none; }
+  nav button { background: none; box-shadow: none; }
+  nav button:hover { --push: 0px; background: color-mix(in oklch, var(--ink) 6%, transparent); box-shadow: none; }
+  nav button:active, nav button.aim { --push: 0px; background: color-mix(in oklch, var(--ink) 10%, transparent); box-shadow: none; }
+  nav button.here { --push: 0px; background: none; color: var(--ink); }
+  nav::before { background: linear-gradient(var(--pour), var(--pour)) 0 50% / 3px 1.1em no-repeat, color-mix(in oklch, var(--ink) 9%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+  .btn, select { box-shadow: none; font-weight: 400; border-color: color-mix(in oklch, var(--line), var(--ink) 14%); } .btn.pour { font-weight: 600; border-color: transparent; }
+  .btn:active:not(:disabled), select:active, select:open { translate: none; box-shadow: none; background: var(--sunk); color: var(--soft); }
+  .btn.pour:active:not(:disabled) { background: color-mix(in oklch, var(--pour), var(--surface) 18%); color: var(--on-pour); }
+  .arrive { animation: arrive-fade 0.08s linear, arrive-slide 0.16s var(--settle); }
+}
+
+/* ---- Paper: ink on a page. Thin drawn lines, a serif for titles, and a marker pen for whatever's chosen. */
+:root[data-look='paper'][data-mode][data-mode][data-mode] {
+  --display: 'Sitka Heading', 'Sitka', Georgia, serif;
+  --glass: var(--surface); --on-glass: var(--ink); --on-glass-soft: var(--soft);
+  --spring: cubic-bezier(0.2, 0.6, 0.2, 1); --settle: cubic-bezier(0.2, 0.6, 0.2, 1);
+  --pen: color-mix(in oklch, var(--ink) 72%, transparent);
+  --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
+  --latched: inset 0 0 0 1px var(--pen); --shadow: 3px 4px 0 color-mix(in oklch, var(--ink) 13%, transparent);
+  --lg: var(--surface); --lg-thick: var(--surface); --lg-light: 0 0 0 1.2px var(--pen); --lg-frost: none;
+  h1, h2 { letter-spacing: -0.01em; font-weight: 600; }
+  nav { background: var(--surface); box-shadow: inset 0 0 0 1.2px var(--pen), 3px 4px 0 color-mix(in oklch, var(--ink) 11%, transparent); --lip: transparent; --deep: transparent; }
+  nav::after { display: none; } .brand { text-shadow: none; }
+  .tray { background: none; box-shadow: none; gap: 2px; }
+  nav button { background: none; box-shadow: none; }
+  nav button:hover { --push: 0px; background: none; box-shadow: inset 0 -1.2px 0 var(--pen); }
+  nav button:active, nav button.aim { --push: 1px; background: color-mix(in oklch, var(--ink) 7%, transparent); box-shadow: inset 0 -1.2px 0 var(--pen); }
+  nav button.here { --push: 0px; background: none; box-shadow: none; }
+  nav::before, .glide.fill::before { border-radius: 3px 9px 4px 11px / 9px 3px 10px 4px; background: var(--pour); box-shadow: none; }
+  .btn, select, .input { border: 1.2px solid var(--pen); } .btn, select { box-shadow: 2px 2px 0 color-mix(in oklch, var(--ink) 22%, transparent); }
+  .btn.pour { border-color: var(--pen); } .btn.bare { border-color: transparent; box-shadow: none; }
+  .btn:active:not(:disabled), select:active, select:open { translate: 2px 2px; box-shadow: 0 0 0 transparent; }
+  .btn[aria-pressed='true'] { box-shadow: none; }
+  .switch { background: none; box-shadow: inset 0 0 0 1.2px var(--pen); } .switch::after { background: var(--ink); box-shadow: none; } .switch:checked { background: var(--pour); }
+  .arrive { animation: arrive-fade 0.07s linear, paper-in 0.17s var(--settle); }
+}
+@keyframes paper-in { from { translate: 16px 0; } }
+
+/* ---- Deck: a hi-fi with real keys. Deep square buttons, a metal face, and a lamp beside the one that's on. */
+:root[data-look='deck'][data-mode][data-mode][data-mode] {
+  --display: Bahnschrift, 'Segoe UI Variable Display', sans-serif;
+  --spring: linear(0, 0.19, 0.56, 0.89, 1.09, 1.16, 1.14, 1.08, 1.03, 1); --settle: cubic-bezier(0.3, 0.9, 0.3, 1);
+  --glass: color-mix(in oklch, oklch(0.27 0.006 var(--h)), var(--line) 12%); --on-glass: #f4f2ec; --on-glass-soft: #c4c1b8;
+  --side: color-mix(in oklch, var(--line), #000 42%); --gloss: linear-gradient(oklch(1 0 0 / 0.16), transparent 45%) !important;
+  h1, h2 { letter-spacing: 0; font-weight: 600; font-stretch: 88%; }
+  nav { --lip: #fff2; --deep: #000b; background: repeating-linear-gradient(90deg, #fff0 0 2px, #ffffff07 2px 3px), linear-gradient(#ffffff14, #0003), var(--glass); box-shadow: inset 0 1px 0 #fff4, inset 0 0 0 1px #0008, 0 3px 10px #0004; }
+  nav::after { display: none; }
+  .tray { background: #0009; box-shadow: inset 0 2px 6px #000c, 0 1px 0 #fff2; gap: 3px; }
+  nav button { background: linear-gradient(#ffffff17, #ffffff08), color-mix(in oklch, var(--glass), #fff 4%); box-shadow: inset 0 1px 0 #fff3, 0 3px 0 #000a; }
+  nav button:hover { --push: 0px; background: linear-gradient(#ffffff24, #ffffff10), color-mix(in oklch, var(--glass), #fff 6%); box-shadow: inset 0 1px 0 #fff4, 0 3px 0 #000a; }
+  nav button:active, nav button.aim { --push: 3px; background: color-mix(in oklch, var(--glass), #000 20%); box-shadow: inset 0 3px 6px #000a; }
+  nav button.here { --push: 2px; background: none; box-shadow: none; color: #fff; }
+  nav::before { transition: none; background: radial-gradient(circle at calc(100% - 1.1em) 50%, #fff 0 1.5px, var(--pour) 2.5px 4.5px, color-mix(in oklch, var(--pour) 45%, transparent) 5px, transparent 1.3em), color-mix(in oklch, var(--glass), #000 38%); box-shadow: inset 0 3px 6px #000b, inset 0 0 0 1px #0009; }
+  nav button.here i, nav button.here b { margin-right: 1.3em; }
+  .btn, select { box-shadow: inset 0 1px 0 #ffffff2e, 0 4px 0 -0.5px var(--side); } .btn.pour { box-shadow: var(--shine), 0 4px 0 -0.5px var(--pour-side); }
+  .btn.bare { box-shadow: none; }
+  .btn:active:not(:disabled), select:active, select:open { translate: 0 3px; box-shadow: 0 1px 0 -0.5px var(--side), inset 0 3px 5px #0005; }
+  .btn.pour:active:not(:disabled) { translate: 0 3px; box-shadow: var(--latched), 0 1px 0 -0.5px var(--pour-side); }
+  .btn.bare:active:not(:disabled) { translate: 0 1px; }
+  .switch, .switch::after { border-radius: 4px; }
+  .arrive { animation: arrive-fade 0.08s linear; }
+}
+
+/* ---- Clay: soft, round and squashable. */
+:root[data-look='clay'][data-mode][data-mode][data-mode] {
+  --display: 'Nunito Variable', 'Segoe UI Variable Display', sans-serif;
+  --spring: linear(0, 0.04, 0.13, 0.27, 0.42, 0.57, 0.72, 0.85, 0.96, 1.04, 1.1, 1.14, 1.16, 1.15, 1.13, 1.1, 1.06, 1.02, 1);
+  --puff: inset 0 2px 3px oklch(1 0 0 / 0.38), inset 0 -4px 6px oklch(0.2 0.03 var(--h) / 0.16);
+  --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
+  --glass: oklch(0.43 calc(0.085 * var(--c)) var(--h)); --on-glass: #fff; --on-glass-soft: oklch(0.94 calc(0.025 * var(--c)) var(--h));
+  --latched: inset 0 3px 5px oklch(from var(--pour) calc(l * 0.5) c h / 0.5), inset 0 -2px 3px oklch(1 0 0 / 0.25);
+  h1, h2 { font-weight: 850; letter-spacing: -0.02em; }
+  nav { background: var(--glass); box-shadow: inset 0 3px 5px oklch(1 0 0 / 0.22), inset 0 -6px 12px oklch(0.15 0.03 var(--h) / 0.3), 0 6px 18px oklch(0.2 0.03 var(--h) / 0.22); --lip: transparent; --deep: oklch(0.15 0.03 var(--h) / 0.3); }
+  nav::after { display: none; } .brand { text-shadow: none; }
+  .tray { background: none; box-shadow: none; gap: 5px; }
+  nav button { background: color-mix(in oklch, var(--glass), #000 12%); box-shadow: inset 0 1px 2px oklch(1 0 0 / 0.16), inset 0 -2px 3px oklch(0.1 0.03 var(--h) / 0.18); }
+  nav button:hover { --push: 0px; background: color-mix(in oklch, var(--glass), #000 20%); box-shadow: inset 0 2px 4px oklch(0.1 0.03 var(--h) / 0.25); }
+  nav button:active, nav button.aim { --push: 1px; background: color-mix(in oklch, var(--glass), #000 27%); box-shadow: inset 0 3px 6px oklch(0.1 0.03 var(--h) / 0.4); }
+  nav button.here { --push: 0px; background: none; box-shadow: none; }
+  nav::before, .glide.fill::before { box-shadow: var(--puff); }
+  .btn, select { border-color: transparent; background: var(--surface); box-shadow: var(--puff), 0 2px 6px oklch(0.2 0.03 var(--h) / 0.16); transition: background-color 0.12s, box-shadow 0.15s, scale 0.19s var(--spring); }
+  .btn.pour { background: var(--pour); } .btn.pour:hover:not(:disabled) { background: color-mix(in oklch, var(--pour), #fff 10%); box-shadow: var(--puff), 0 4px 12px color-mix(in oklch, var(--pour) 35%, transparent); }
+  .btn.bare { background: transparent; box-shadow: none; }
+  .btn:active:not(:disabled), select:active, select:open { translate: none; scale: 0.96; transition-duration: 0.06s; box-shadow: inset 0 3px 6px oklch(0.15 0.03 var(--h) / 0.25); }
+  .btn[aria-pressed='true'] { background: var(--pour); box-shadow: var(--latched); }
+  .switch { width: 42px; height: 24px; border-radius: 24px; } .switch::after { width: 18px; box-shadow: inset 0 -2px 3px #0002, 0 1px 3px #0004; }
+  .arrive { animation: arrive-fade 0.09s linear, clay-in 0.19s var(--spring); }
+}
+@keyframes clay-in { from { scale: 0.985; } }
+
+/* ---- Pixel: an old console. Square corners, two-pixel lines, and everything moves in whole steps. */
+:root[data-look='pixel'][data-mode][data-mode][data-mode] {
+  --display: 'Pixelify Sans Variable', 'Segoe UI Variable Display', sans-serif;
+  --spring: steps(2, start); --settle: steps(3, start);
+  --px: color-mix(in oklch, var(--ink) 80%, var(--bg));
+  --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
+  --glass: oklch(0.3 calc(0.08 * var(--c)) var(--h)); --on-glass: #fff; --on-glass-soft: oklch(0.88 calc(0.04 * var(--c)) var(--h));
+  --latched: inset 0 2px 0 #0004; --shadow: 4px 4px 0 #0005;
+  --lg: var(--surface); --lg-thick: var(--surface); --lg-light: 0 0 0 2px var(--px); --lg-frost: none;
+  h1, h2 { letter-spacing: 0; font-weight: 500; } .lg, .lg-thick, .lg-thick * { border-radius: 0; }
+  nav { background: var(--glass); box-shadow: inset 0 0 0 2px var(--px), inset 4px 4px 0 #ffffff2b, inset -4px -4px 0 #0003; --lip: transparent; --deep: #0005; }
+  nav::after { display: none; } .brand { text-shadow: 2px 2px 0 #0006; }
+  .tray { background: none; box-shadow: none; gap: 2px; margin: 0; padding: 0; }
+  nav button { background: none; box-shadow: none; transition: none; }
+  nav button:hover { --push: 0px; background: none; box-shadow: inset 0 0 0 2px #ffffff59; }
+  nav button:active, nav button.aim { --push: 2px; background: #0004; box-shadow: inset 0 0 0 2px #ffffff59; }
+  nav button.here { --push: 0px; background: none; box-shadow: none; }
+  nav::before, .glide.fill::before { transition: none; background: var(--pour); box-shadow: inset 2px 2px 0 #ffffff73, inset -2px -2px 0 #0003; }
+  .btn, select, .input { border: 2px solid var(--px); } .btn, select { transition: none; box-shadow: inset -2px -2px 0 color-mix(in oklch, var(--ink) 16%, transparent), 2px 2px 0 #0004; }
+  .btn.pour { border-color: var(--px); box-shadow: inset 2px 2px 0 #ffffff73, inset -2px -2px 0 #0003, 2px 2px 0 #0004; }
+  .btn.bare { border-color: transparent; box-shadow: none; }
+  .btn:active:not(:disabled), select:active, select:open { translate: 2px 2px; box-shadow: inset 2px 2px 0 #0003; }
+  .btn[aria-pressed='true'] { box-shadow: inset 2px 2px 0 #0003; }
+  .switch, .switch::after { border-radius: 0; transition: none; } .switch { box-shadow: inset 0 0 0 2px var(--px); } .switch::after { inset: 5px auto 5px 5px; width: 12px; box-shadow: none; }
+  input[type='range']::-webkit-slider-runnable-track, input[type='range']::-webkit-slider-thumb { border-radius: 0; }
+  ::-webkit-scrollbar-thumb { border-radius: 0; }
+  .arrive { animation: arrive-slide 0.15s steps(3, start); }
+}
+
+/* ---- Neon: lit tubes in the dark. Outlines instead of surfaces, and only what matters glows. */
+:root[data-look='neon'][data-mode][data-mode][data-mode] {
+  --display: 'Segoe UI Variable Display Light', 'Segoe UI Light', 'Segoe UI Variable Display', sans-serif;
+  --lit: oklch(from var(--pour) max(l, 0.72) c h); --tube: color-mix(in oklch, var(--h2-line, var(--focus)) 55%, transparent);
+  --spring: cubic-bezier(0.2, 0.7, 0.2, 1); --settle: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
+  --glow: 0 0 10px color-mix(in oklch, var(--pour) 42%, transparent);
+  --glass: color-mix(in oklch, var(--bg), #000 30%); --on-glass: var(--ink); --on-glass-soft: var(--soft);
+  --latched: 0 0 0 1.5px var(--pour), var(--glow);
+  h1, h2 { font-weight: 350; letter-spacing: 0; }
+  nav { background: var(--glass); box-shadow: inset 0 0 0 1.5px var(--tube), inset 0 0 22px color-mix(in oklch, var(--focus) 12%, transparent); --lip: transparent; --deep: transparent; }
+  .brand { text-shadow: 0 0 12px color-mix(in oklch, var(--pour) 60%, transparent); }
+  .tray { background: none; box-shadow: none; }
+  nav button { background: none; box-shadow: none; }
+  nav button:hover { --push: 0px; background: color-mix(in oklch, var(--focus) 9%, transparent); box-shadow: inset 0 0 0 1px var(--tube); }
+  nav button:active, nav button.aim { --push: 1px; background: color-mix(in oklch, var(--focus) 18%, transparent); box-shadow: inset 0 0 0 1px var(--focus); }
+  nav button.here { --push: 0px; background: none; color: var(--ink); }
+  nav::before { background: color-mix(in oklch, var(--pour) 13%, transparent); box-shadow: inset 0 0 0 1.5px var(--pour), var(--glow); }
+  .btn, select { background: transparent; border: 1.5px solid var(--tube); box-shadow: none; } .btn:hover:not(:disabled), select:hover { background: color-mix(in oklch, var(--focus) 10%, transparent); }
+  .btn.bare { border-color: transparent; }
+  .btn.pour { background: var(--pour); border-color: transparent; box-shadow: var(--glow); } .btn.pour:hover:not(:disabled) { background: var(--pour); box-shadow: 0 0 18px color-mix(in oklch, var(--pour) 62%, transparent); }
+  .btn:active:not(:disabled), select:active, select:open { translate: 0 1px; box-shadow: inset 0 0 10px color-mix(in oklch, var(--focus) 35%, transparent); }
+  .btn.pour:active:not(:disabled) { background: color-mix(in oklch, var(--pour), #000 14%); box-shadow: none; }
+  .btn[aria-pressed='true'] { background: var(--pour); box-shadow: var(--glow); }
+  .arrive { animation: arrive-fade 0.12s linear; }
+}
+:root[data-look='neon'][data-mode='light'] { --glow: 0 0 0 transparent; }

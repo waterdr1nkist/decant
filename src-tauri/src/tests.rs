@@ -799,10 +799,10 @@ fn photos_lose_their_notes_but_not_a_single_pixel() {
     let src = phone_photo(d.path());
     let found = clean::find(&src).unwrap();
     let value = |n: &str| found.iter().find(|f| f.name == n).map(|f| f.value.as_str());
-    assert_eq!((value("Location"), value("Camera"), value("Taken"), value("Comment")), (Some("51.50000, -0.12500"), Some("Canon"), Some("2026:08:14 09:30:05"), Some("my home")), "{found:?}");
+    assert_eq!((value("Location"), value("Camera"), value("Date taken"), value("Comment")), (Some("51.50000, -0.12500"), Some("Canon"), Some("2026:08:14 09:30:05"), Some("my home")), "{found:?}");
     assert!(value("Extra data after the photo").is_some());
     let done = cleaned(&src);
-    assert!(done.note.starts_with("Took out location, camera, taken and 2 more"), "{}", done.note);
+    assert!(done.note.starts_with("Removed location, camera, date taken and 2 more"), "{}", done.note);
     let clean = std::fs::read(&done.outputs[0]).unwrap();
     for gone in [&b"Canon"[..], b"my home", b"hidden video", b"2026:08"] { assert!(!clean.windows(gone.len()).any(|w| w == gone)); }
     // Read by the app itself, which turns photos the way their one remaining note says.
@@ -892,11 +892,11 @@ fn names_follow_the_pattern_and_clashes_are_caught() {
     assert_eq!(to(&files, rule("Trip {number}")), ["Trip 1.txt", "Trip 2.TXT", "Trip 3.txt"]);
     assert_eq!(to(&files, rename::Rule { digits: 3, start: 9, find: "IMG ".into(), case: "upper".into(), ..rule("{name}-{number}") }), ["B-009.txt", "{DATE}-010.TXT", "A-011.txt"]);
     assert_eq!(to(&[photo], rule("{date} {time}")), ["2026-08-14 09-30-05.jpg"]);
-    assert_eq!(to(&files[..2], rule("same"))[0], "Two files would get this name");
-    assert_eq!(to(&files[..1], rule("a")), ["There's already a file with this name"]);
-    assert_eq!(to(&files[..1], rule("what?")), ["Windows doesn't allow ? in a name"]);
+    assert_eq!(to(&files[..2], rule("same"))[0], "Another file would get the same name");
+    assert_eq!(to(&files[..1], rule("a")), ["A file with this name already exists"]);
+    assert_eq!(to(&files[..1], rule("what?")), ["File names can't contain ?"]);
     assert_eq!(to(&files[..1], rule("  ")), ["The name would be empty"]);
-    assert_eq!(to(&files[..1], rule("con")), ["Windows keeps this name for itself"]);
+    assert_eq!(to(&files[..1], rule("con")), ["Windows reserves this name"]);
     // Two files swap names, and it can all be taken back.
     let swap = vec![(files[0].clone(), files[2].clone()), (files[2].clone(), files[0].clone())];
     rename::apply(&swap).unwrap();

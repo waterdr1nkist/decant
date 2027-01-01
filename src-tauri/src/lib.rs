@@ -65,7 +65,7 @@ fn work(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             if !src.exists() { return Err("This file was moved or deleted.".into()); }
             let kind = formats::kind_of(src).ok_or_else(|| formats::why_not(src))?;
             if !formats::targets(src).contains(&target.as_str()) {
-                return Err(format!("Can't turn this file into {target}."));
+                return Err(format!("Can't convert this file to {}.", target.to_uppercase()));
             }
             let st = Staging::new(&beside(src)?)?;
             let made = match kind {
@@ -114,7 +114,7 @@ fn work(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
         }
         Work::Sound { mix } => {
-            let st = Staging::new(&beside(&mix.pieces.first().ok_or("Add a sound first.")?.src)?)?;
+            let st = Staging::new(&beside(&mix.pieces.first().ok_or("Add an audio file first.")?.src)?)?;
             let made = sound::make(mix, &st, ctx)?;
             Ok(Done { outputs: vec![st.commit(&made)?], ..Default::default() })
         }
@@ -123,7 +123,7 @@ fn work(w: &Work, out_dir: Option<&Path>, ctx: &Ctx) -> Res<Done> {
             let st = Staging::new(&beside(src)?)?;
             Ok(match clean::make(src, &st, ctx)? {
                 Some((made, note)) => Done { outputs: vec![st.commit(&made)?], note, ..Default::default() },
-                None => Done { note: "Nothing hidden was found, so this file is fine as it is".into(), ..Default::default() },
+                None => Done { note: "No metadata found, so no copy was needed".into(), ..Default::default() },
             })
         }
         Work::Update => updates::fetch(ctx).map(|()| Done::default()),
@@ -375,7 +375,7 @@ fn thumbnail(path: PathBuf) -> Res<tauri::ipc::Response> { images::thumb(&path).
 #[tauri::command(async)]
 fn open_file(app: AppHandle, path: PathBuf) -> Res {
     if !path.exists() { return Err("This file was moved or deleted.".into()); }
-    if formats::kind_of(&path).is_none() { return Err("Decant can't open this kind of file.".into()); }
+    if formats::kind_of(&path).is_none() { return Err("Decant can't open this file type.".into()); }
     app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 

@@ -24,7 +24,7 @@ export class Photo {
   get touched() { return this.flip || this.turn !== 0 || this.crop !== null }
   async load() {
     if (this.pic || this.wait) return
-    this.wait = 'Opening it'
+    this.wait = 'Opening photo'
     try { const p = picture(await api.photoPreview(`look${this.id}`, this.path, false)); this.pic = { w: p.w, h: p.h, img: await createImageBitmap(p.blob) } }
     catch (e) { this.trouble = String(e) } finally { this.wait = '' }
   }

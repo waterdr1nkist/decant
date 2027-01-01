@@ -1,7 +1,7 @@
 <script lang="ts">
   // The box around the part to keep, drawn over a picture that is `w` by `h` pixels on screen.
   import type { Area } from './api'
-  let { area = $bindable(), w, h, ratio = null, label = 'Part to keep' }: { area: Area; w: number; h: number; ratio?: number | null; label?: string } = $props()
+  let { area = $bindable(), w, h, ratio = null, label = 'Crop area' }: { area: Area; w: number; h: number; ratio?: number | null; label?: string } = $props()
   let grab: { x: number; y: number; dx: number; dy: number; from: Area } | null = null
   const hold = (v: number, a: number, b: number) => Math.min(Math.max(v, a), Math.max(a, b))
   function take(e: PointerEvent, dx: number, dy: number) {
@@ -36,7 +36,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div class="crop" style="left:{area.x * 100}%;top:{area.y * 100}%;width:{area.w * 100}%;height:{area.h * 100}%" role="group" aria-label="{label}. Move it with the arrow keys." tabindex="0"
+<div class="crop" style="left:{area.x * 100}%;top:{area.y * 100}%;width:{area.w * 100}%;height:{area.h * 100}%" role="group" aria-label="{label}. Use the arrow keys to move it." tabindex="0"
   onpointerdown={(e) => take(e, 0, 0)} onpointermove={pull} onpointerup={() => (grab = null)} onkeydown={shift}>
   {#each CORNERS as [dx, dy, cursor]}
     <i role="presentation" style="{dx < 0 ? 'left' : 'right'}:-2px;{dy < 0 ? 'top' : 'bottom'}:-2px;cursor:{cursor}-resize" onpointerdown={(e) => take(e, dx, dy)} onpointermove={pull} onpointerup={() => (grab = null)}></i>

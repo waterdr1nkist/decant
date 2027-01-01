@@ -60,7 +60,7 @@
   }
   function saveNow() {
     if (doc!.dirty || ed.typing || ed.busy) save()
-    else say('Nothing has changed yet, so there’s nothing to save.')
+    else say('No changes to save.')
   }
   async function save(): Promise<boolean> { return doc ? ed.save(doc.path).then((ok) => { if (ok) say('Saved'); return ok }) : false }
   async function saveCopy() {
@@ -76,7 +76,7 @@
     const pdfs = paths.filter((p) => /\.pdf$/i.test(p)), pics = paths.filter((p) => /\.(png|jpe?g|webp|bmp|gif)$/i.test(p))
     if (doc && pics.length && !pdfs.length) place(pics[0])
     else if (pdfs.length) load(pdfs[0])
-    else say('Only PDFs open here. Use Convert to turn other files into a PDF first.', true)
+    else say('Only PDFs open here. Use Convert to make a PDF from other files.', true)
   })
   $effect(() => { app.unsaved = !!doc?.dirty })
 
@@ -89,11 +89,11 @@
     for (;;) {
       secret = { first: '', again: '' }
       const a = await askLock!.ask()
-      if (a === 'off') { if (await ed.lock(null)) say('The password comes off when you save.'); return }
+      if (a === 'off') { if (await ed.lock(null)) say('The password will be removed when you save.'); return }
       if (a !== 'ok') return
       mismatch = secret.first !== secret.again
       if (mismatch) continue
-      if (await ed.lock(secret.first)) say('The password starts working when you save.')
+      if (await ed.lock(secret.first)) say('The password will be added when you save.')
       return
     }
   }
@@ -102,7 +102,7 @@
     reading = [0, doc!.pages.length]
     const ok = await ed.readScans()
     reading = null
-    if (ok) say('Done. The scanned text can now be searched and copied. Save to keep it.')
+    if (ok) say('Text recognised. You can now search and copy it. Save to keep it.')
   }
 
   onMount(() => {
@@ -133,12 +133,12 @@
       ed.setMode('select')
       const item = (await ed.items(page)).findLast((i) => i.type === 'image')
       if (item) ed.selection = { page, item: item as never }
-      say('Drag it into place. Use the corner to resize.')
+      say('Drag to move. Drag the corner to resize.')
     }
   }
   const probeRatio = (path: string) => import('@tauri-apps/api/core').then(({ invoke }) => invoke<{ width: number; height: number }>('probe_media', { path })).then((i) => i.width / i.height || 1).catch(() => 1)
   async function pickImage() {
-    const p = await open({ filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }] })
+    const p = await open({ filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }] })
     if (p) place(p)
   }
 
@@ -195,7 +195,7 @@
     if (path) api.pdf.extract(pages, path).then(() => say(`Saved ${pages.length === 1 ? 'the page' : `${pages.length} pages`} to a new PDF`), (e) => say(String(e), true))
   }
   async function split() {
-    const dir = await open({ directory: true, title: 'Choose where to put the pages' })
+    const dir = await open({ directory: true, title: 'Choose a folder for the pages' })
     if (dir) api.pdf.split(dir).then((f) => { say(`Saved ${f.length} PDFs`); api.reveal(f[0]) }, (e) => say(String(e), true))
   }
   /** A PDF can't have no pages, so removing the last ones means taking the whole PDF out. */
@@ -295,7 +295,7 @@
 
   const MODES: [Mode, string, typeof Type, string][] = [
     ['select', 'Select and edit', MousePointer2, 'V'], ['text', 'Add text', Type, 'T'], ['highlight', 'Highlight', Highlighter, 'H'], ['ink', 'Draw', Pencil, 'D'],
-    ['rect', 'Rectangle', Square, 'R'], ['ellipse', 'Oval', Circle, 'O'], ['line', 'Line', Slash, 'L'], ['redact', 'Black out', EyeOff, 'B'],
+    ['rect', 'Rectangle', Square, 'R'], ['ellipse', 'Oval', Circle, 'O'], ['line', 'Line', Slash, 'L'], ['redact', 'Redact', EyeOff, 'B'],
   ]
   const showText = $derived(ed.mode === 'text' || ed.selection?.item.type === 'text')
   const showInk = $derived(['ink', 'rect', 'ellipse', 'line'].includes(ed.mode))
@@ -305,38 +305,38 @@
 
 {#if !doc}
   <Page title="Edit PDF">
-    <Drop set="pdf" title="Drop a PDF to edit" hint="Change text, add pictures and signatures, highlight, fill in forms, black things out, and rearrange pages." button="Choose a PDF" extensions={['pdf']} multiple={false} />
+    <Drop set="pdf" title="Drop a PDF to edit" hint="Edit text, add images and signatures, highlight, fill in forms, redact, and reorder pages." button="Choose PDF" extensions={['pdf']} multiple={false} />
   </Page>
 {:else}
   <div class="editor arrive">
     <div class="bar top" data-tauri-drag-region="deep">
-      <h2 class="clip" title={doc.path}>{doc.name}{#if doc.dirty}<span class="dot" title="Not saved yet"></span>{/if}</h2>
+      <h2 class="clip" title={doc.path}>{doc.name}{#if doc.dirty}<span class="dot" title="Unsaved changes"></span>{/if}</h2>
       <button class="btn bare icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!doc.canUndo} onclick={() => ed.undo()}><Undo2 size={18} /></button>
       <button class="btn bare icon" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!doc.canRedo} onclick={() => ed.redo()}><Redo2 size={18} /></button>
-      <button class="btn bare icon" title={doc.locked ? 'Change or remove the password' : 'Add a password'} aria-label={doc.locked ? 'Change or remove the password' : 'Add a password'} onclick={lock}>{#if doc.locked}<Lock size={17} />{:else}<LockOpen size={17} />{/if}</button>
+      <button class="btn bare icon" title={doc.locked ? 'Change or remove password' : 'Add password'} aria-label={doc.locked ? 'Change or remove password' : 'Add password'} onclick={lock}>{#if doc.locked}<Lock size={17} />{:else}<LockOpen size={17} />{/if}</button>
       <button class="btn" popovertarget="pages-menu">Pages</button>
       <div id="pages-menu" class="lg-thick" popover data-tauri-drag-region="false" bind:this={menu}>
         <button onclick={act(addPdf)}>Add pages from another PDF…</button>
-        <button onclick={act(() => ed.edit({ op: 'addBlank', at: Math.max(...target) + 1 }))}>Add a blank page</button>
+        <button onclick={act(() => ed.edit({ op: 'addBlank', at: Math.max(...target) + 1 }))}>Add blank page</button>
         <button onclick={act(() => askNumbers!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'pageNumbers', ...$state.snapshot(numbers) }) }))}>Add page numbers…</button>
-        <button onclick={act(() => askMark!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'watermark', text: mark.text, color: mark.color, opacity: mark.opacity / 100 }) }))}>Add a watermark…</button>
-        <button onclick={act(readScans)}>Make scanned pages searchable</button>
+        <button onclick={act(() => askMark!.ask().then((a) => { if (a === 'ok') ed.edit({ op: 'watermark', text: mark.text, color: mark.color, opacity: mark.opacity / 100 }) }))}>Add watermark…</button>
+        <button onclick={act(readScans)}>Make scans searchable (OCR)</button>
         <hr />
-        <button onclick={act(extract)}>Save {target.length > 1 ? `${target.length} selected pages` : 'this page'} as a new PDF…</button>
+        <button onclick={act(extract)}>Extract {target.length > 1 ? `${target.length} pages` : 'page'}…</button>
         <button disabled={doc.pages.length < 2} onclick={act(split)}>Split into single pages…</button>
       </div>
       <button class="btn" title="Save a copy (Ctrl+Shift+S)" aria-label="Save a copy" onclick={saveCopy}><Copy size={15} /><span>Save a copy</span></button>
       <button class="btn pour" title="Save (Ctrl+S)" aria-label="Save" onclick={saveNow}><Save size={16} /><b>Save</b></button>
-      <button class="btn" title="Take this PDF out of Decant. The file itself stays on your PC." aria-label="Close this PDF" onclick={close}><FileX size={16} /><span>Close PDF</span></button>
+      <button class="btn" title="Close PDF. The file isn’t deleted." aria-label="Close PDF" onclick={close}><FileX size={16} /><span>Close PDF</span></button>
     </div>
     {#if ed.mode === 'redact' || ed.redactions.length}
       <div class="notice" role="status">
-        <span>Draw over anything you want gone. Those pages become pictures, so the hidden text can't be copied or recovered.</span>
+        <span>Draw a box over anything you want to redact. Those pages are turned into images, so the hidden text can’t be copied or recovered.</span>
         <button class="btn" onclick={() => { ed.redactions = []; ed.setMode('select') }}>Cancel</button>
-        <button class="btn pour" disabled={!ed.redactions.length || ed.busy} onclick={redact}>Black out {ed.redactions.length || ''}</button>
+        <button class="btn pour" disabled={!ed.redactions.length || ed.busy} onclick={redact}>Redact {ed.redactions.length === 1 ? '1 area' : ed.redactions.length ? `${ed.redactions.length} areas` : ''}</button>
       </div>
     {/if}
-    {#if reading}<div class="notice" role="status"><span class="num">Reading page {Math.max(1, reading[0])} of {reading[1]}</span></div>{/if}
+    {#if reading}<div class="notice" role="status"><span class="num">Recognising text, page {Math.max(1, reading[0])} of {reading[1]}</span></div>{/if}
     <div class="work">
       <div class="side">
         <div class={['strip glide ring', { hop }]} bind:this={strip}>
@@ -351,9 +351,9 @@
           {#if carry?.on && carry.to === doc.pages.length}<div class="gap"></div>{/if}
         </div>
         <div class="pageacts">
-          <button class="btn bare icon" title="Turn {target.length > 1 ? `${target.length} pages` : 'page'}" aria-label="Turn page" onclick={() => ed.edit({ op: 'rotate', pages: target, degrees: 90 })}><RotateCw size={17} /></button>
+          <button class="btn bare icon" title="Rotate {target.length > 1 ? `${target.length} pages` : 'page'}" aria-label="Rotate page" onclick={() => ed.edit({ op: 'rotate', pages: target, degrees: 90 })}><RotateCw size={17} /></button>
           <button class="btn bare icon" title="Add pages from another PDF" aria-label="Add pages from another PDF" onclick={addPdf}><FilePlus2 size={17} /></button>
-          <button class="btn bare icon" title={all ? 'Close this PDF' : `Delete ${target.length > 1 ? `${target.length} pages` : 'page'}`} aria-label={all ? 'Close this PDF' : 'Delete page'} onclick={remove}><Trash2 size={17} /></button>
+          <button class="btn bare icon" title={all ? 'Close PDF' : `Delete ${target.length > 1 ? `${target.length} pages` : 'page'}`} aria-label={all ? 'Close PDF' : 'Delete page'} onclick={remove}><Trash2 size={17} /></button>
         </div>
       </div>
       <div class="desk" style:--bars="{bar + 26}px">
@@ -361,8 +361,8 @@
           {#each MODES as [m, name, Icon, key]}
             <button class={['btn bare icon', { here: ed.mode === m }]} aria-label={name} title="{name} ({key})" aria-pressed={ed.mode === m} onclick={() => ed.setMode(m)}><Icon size={18} /></button>
           {/each}
-          <button class="btn bare icon" aria-label="Add a picture" title="Add a picture" onclick={pickImage}><ImagePlus size={18} /></button>
-          <button class="btn bare icon" aria-label="Sign" title="Sign" onclick={signature}><Signature size={18} /></button>
+          <button class="btn bare icon" aria-label="Add image" title="Add image" onclick={pickImage}><ImagePlus size={18} /></button>
+          <button class="btn bare icon" aria-label="Add signature" title="Add signature" onclick={signature}><Signature size={18} /></button>
           <div class="styles">
             {#if showText}
               <select aria-label="Font" value={ed.style.font} onchange={(e) => ed.restyle({ font: e.currentTarget.value })}>{#each app.about?.fonts ?? ['Arial'] as f}<option value={f} style="font-family:'{f}'">{f}</option>{/each}</select>
@@ -373,11 +373,11 @@
             {:else if showInk}
               <input type="color" aria-label="Line colour" bind:value={ed.ink} />
               <input class="thick" type="range" min="0.5" max="14" step="0.5" aria-label="Thickness" bind:value={ed.width} style="--at:{(ed.width / 14) * 100}%" />
-              {#if ed.mode === 'rect' || ed.mode === 'ellipse'}<label class="fill"><input class="switch" type="checkbox" role="switch" bind:checked={ed.fill} />Filled in</label>{/if}
+              {#if ed.mode === 'rect' || ed.mode === 'ellipse'}<label class="fill"><input class="switch" type="checkbox" role="switch" bind:checked={ed.fill} />Fill</label>{/if}
             {:else if ed.mode === 'highlight'}
-              <span class="inks glide ring">{#each ['#ffe45c', '#a8ec8c', '#9fdcff', '#ffb8d9'] as c}<button class={['swatch', { here: ed.marker === c }]} style="background:{c}" aria-label="Highlighter colour" aria-pressed={ed.marker === c} onclick={() => (ed.marker = c)}></button>{/each}</span>
+              <span class="inks glide ring">{#each ['#ffe45c', '#a8ec8c', '#9fdcff', '#ffb8d9'] as c}<button class={['swatch', { here: ed.marker === c }]} style="background:{c}" aria-label="Highlight colour" aria-pressed={ed.marker === c} onclick={() => (ed.marker = c)}></button>{/each}</span>
             {:else if ed.mode === 'select' && !ed.selection}
-              <span class="soft clip">Click to move things. Double-click text to change it.</span>
+              <span class="soft clip">Drag to move. Double-click text to edit it.</span>
             {/if}
             {#if ed.selection}<button class="btn bare" onclick={() => ed.remove()}><Trash2 size={16} />Delete</button>{/if}
           </div>
@@ -387,7 +387,7 @@
         </div>
         <div class="zoom lg" {@attach lens}>
           <button class="btn bare icon" aria-label="Zoom out" onclick={() => zoomBy(0.8)}><Minus size={16} /></button>
-          <button class="btn bare num" title="Fit the page" onclick={() => (ed.zoom = 1)}>{Math.round(ed.zoom * 100)}%</button>
+          <button class="btn bare num" title="Reset zoom (Ctrl+0)" onclick={() => (ed.zoom = 1)}>{Math.round(ed.zoom * 100)}%</button>
           <button class="btn bare icon" aria-label="Zoom in" onclick={() => zoomBy(1.25)}><Plus size={16} /></button>
         </div>
       </div>
@@ -395,36 +395,36 @@
   </div>
 {/if}
 
-<Ask bind:this={askPassword} title="This PDF has a password" ok="Open">
+<Ask bind:this={askPassword} title="This PDF is password-protected" ok="Open">
   <input class="input" type="password" aria-label="Password" bind:value={password} />
-  {#if wrong}<p class="bad">That password didn't work.</p>{/if}
+  {#if wrong}<p class="bad">Wrong password. Try again.</p>{/if}
 </Ask>
-<Ask bind:this={askLock} title={doc?.locked ? 'Change the password' : 'Add a password'} ok={doc?.locked ? 'Change it' : 'Add it'}>
+<Ask bind:this={askLock} title={doc?.locked ? 'Change password' : 'Add password'} ok={doc?.locked ? 'Change password' : 'Add password'}>
   <p class="soft">Anyone opening this PDF will need it. Keep it somewhere safe, because a forgotten password can't be recovered.</p>
   <input class="input" type="password" autocomplete="new-password" placeholder="Password" aria-label="Password" bind:value={secret.first} />
-  <input class="input" type="password" autocomplete="new-password" placeholder="Type it again" aria-label="Type it again" bind:value={secret.again} />
-  {#if mismatch}<p class="bad">Those two didn't match.</p>{/if}
-  {#snippet extra(close)}{#if doc?.locked}<button type="button" class="btn" onclick={() => close('off')}>Take it off</button>{/if}{/snippet}
+  <input class="input" type="password" autocomplete="new-password" placeholder="Confirm password" aria-label="Confirm password" bind:value={secret.again} />
+  {#if mismatch}<p class="bad">The passwords don’t match.</p>{/if}
+  {#snippet extra(close)}{#if doc?.locked}<button type="button" class="btn" onclick={() => close('off')}>Remove password</button>{/if}{/snippet}
 </Ask>
 <Ask bind:this={askLeave} title="Save your changes?" ok="Save">
   <p>{doc?.name} has changes that aren't saved yet.</p>
   {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('discard')}>Don't save</button>{/snippet}
 </Ask>
-<Ask bind:this={askMark} title="Add a watermark" ok="Add to every page">
+<Ask bind:this={askMark} title="Add watermark" ok="Add to every page">
   <input class="input" aria-label="Watermark text" bind:value={mark.text} />
   <label class="opt"><span>Colour</span><input type="color" bind:value={mark.color} /></label>
-  <label class="opt"><span>Strength</span><input type="range" min="5" max="100" step="5" bind:value={mark.opacity} style="--at:{mark.opacity}%" /></label>
+  <label class="opt"><span>Opacity</span><input type="range" min="5" max="100" step="5" bind:value={mark.opacity} style="--at:{mark.opacity}%" /></label>
 </Ask>
 <Ask bind:this={askNumbers} title="Add page numbers" ok="Add to every page">
   <label class="opt"><span>Start at</span><input class="input num size" type="number" min="0" bind:value={numbers.start} /></label>
-  <label class="opt"><span>Position</span><select bind:value={numbers.position}><option value="left">Bottom left</option><option value="center">Bottom middle</option><option value="right">Bottom right</option></select></label>
+  <label class="opt"><span>Position</span><select bind:value={numbers.position}><option value="left">Bottom left</option><option value="center">Bottom centre</option><option value="right">Bottom right</option></select></label>
 </Ask>
 <Ask bind:this={askSign} title="Sign with your mouse, pen or finger" ok="Use this signature">
   <canvas bind:this={pad} width="1000" height="380" aria-label="Signature pad" onpointerdown={sign} onpointermove={sign} onpointerup={sign}></canvas>
-  <p class="soft">It's kept on this PC only, so you can use it again.</p>
+  <p class="soft">Saved on this PC only, so you can use it again.</p>
   {#snippet extra(close)}
     <button type="button" class="btn bare" onclick={wipe}>Clear</button>
-    {#if settings.signature}<button type="button" class="btn" onclick={() => close('saved')}>Use my last one</button>{/if}
+    {#if settings.signature}<button type="button" class="btn" onclick={() => close('saved')}>Use last signature</button>{/if}
   {/snippet}
 </Ask>
 

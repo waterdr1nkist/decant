@@ -121,7 +121,7 @@ pub fn run(shared: &Shared, folder: &Path, stop: &AtomicBool, report: impl Fn(&s
         Ok(())
     };
     if let Err(e) = work() {
-        report(&format!("Keeping it in RAM instead. {e}"));
+        report(&format!("Couldn't store the replay on disk, so it's kept in RAM. {e}"));
     }
 }
 

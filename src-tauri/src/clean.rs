@@ -41,7 +41,7 @@ pub fn find(src: &Path) -> Res<Vec<Detail>> {
         }
         (_, Some(Kind::Pdf)) => for (name, value) in pdf::details(src)? { found.add(&name, &value); },
         (_, Some(Kind::Video | Kind::Audio)) => found.media(src)?,
-        _ => return Err("Decant can't look for hidden details in this kind of file.".into()),
+        _ => return Err("Decant can't read metadata from this file type.".into()),
     }
     Ok(found.0)
 }
@@ -64,7 +64,7 @@ impl Found {
         let camera = [say(&main, 0x010F), say(&main, 0x0110)].into_iter().flatten().collect::<Vec<_>>();
         self.add("Camera", &match &camera[..] { [make, model] if model.to_lowercase().starts_with(&make.to_lowercase()) => model.clone(), all => all.join(" ") });
         for (name, list, tag) in [
-            ("Taken", &more, 0x9003), ("Date", &main, 0x0132), ("Author", &main, 0x013B), ("Copyright", &main, 0x8298), ("Description", &main, 0x010E),
+            ("Date taken", &more, 0x9003), ("Date", &main, 0x0132), ("Author", &main, 0x013B), ("Copyright", &main, 0x8298), ("Description", &main, 0x010E),
             ("Software", &main, 0x0131), ("Camera owner", &more, 0xA430), ("Serial number", &more, 0xA431), ("Lens", &more, 0xA434), ("Lens serial number", &more, 0xA435),
         ] { if let Some(v) = say(list, tag) { self.add(name, &v); } }
         if self.0.is_empty() && main.iter().any(|e| ![0x0112, 0x0100, 0x0101, 0x011A, 0x011B, 0x0128, 0x0213].contains(&e.tag)) && !more.is_empty() { self.add("Camera settings", "Exposure, lens and so on"); }
@@ -106,16 +106,16 @@ impl Found {
             // How the file is put together, which says nothing about anyone.
             if ["major_brand", "minor_version", "compatible_brands", "encoder", "vendor_id", "handler_name", "language", "duration", "bps", "timecode"].contains(&key.as_str()) || key.starts_with("number_of_") || key.starts_with("_statistics") { continue }
             let short = key.rsplit('.').next().unwrap_or(&key).replace('_', " ");
-            let name = match short.as_str() { "location" | "iso6709" | "location-eng" => "Location".into(), "creation time" | "creationdate" => "Made".into(), "make" => "Camera maker".into(), "model" => "Camera".into(), s => capital(s) };
+            let name = match short.as_str() { "location" | "iso6709" | "location-eng" => "Location".into(), "creation time" | "creationdate" => "Date created".into(), "make" => "Camera maker".into(), "model" => "Camera".into(), s => capital(s) };
             self.add(&name, &v.replace('\\', ""));
         }
         Ok(())
     }
     fn office(&mut self, src: &Path) -> Res {
-        let mut zip = zip::ZipArchive::new(std::fs::File::open(src).map_err(|e| e.to_string())?).map_err(|_| "This file is damaged or locked with a password.")?;
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(src).map_err(|e| e.to_string())?).map_err(|_| "This file is damaged or password-protected.")?;
         for (part, tags) in [
-            ("docProps/core.xml", &[("Author", "dc:creator"), ("Last changed by", "cp:lastModifiedBy"), ("Title", "dc:title"), ("Subject", "dc:subject"), ("Comments", "dc:description"), ("Keywords", "cp:keywords"), ("Made", "dcterms:created"), ("Changed", "dcterms:modified"), ("Printed", "cp:lastPrinted")][..]),
-            ("docProps/app.xml", &[("Company", "Company"), ("Manager", "Manager"), ("Minutes spent editing", "TotalTime")][..]),
+            ("docProps/core.xml", &[("Author", "dc:creator"), ("Last saved by", "cp:lastModifiedBy"), ("Title", "dc:title"), ("Subject", "dc:subject"), ("Comments", "dc:description"), ("Keywords", "cp:keywords"), ("Date created", "dcterms:created"), ("Date modified", "dcterms:modified"), ("Last printed", "cp:lastPrinted")][..]),
+            ("docProps/app.xml", &[("Company", "Company"), ("Manager", "Manager"), ("Total editing time (min)", "TotalTime")][..]),
         ] {
             let mut xml = String::new();
             if zip.by_name(part).map(|mut f| f.read_to_string(&mut xml)).is_err() { continue }
@@ -125,7 +125,7 @@ impl Found {
                 if v != "0" { self.add(name, &v.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")); }
             }
         }
-        if zip.by_name("docProps/custom.xml").is_ok_and(|f| f.size() > 400) { self.add("Company labels", "Custom properties"); }
+        if zip.by_name("docProps/custom.xml").is_ok_and(|f| f.size() > 400) { self.add("Custom properties", "Extra fields saved in the document"); }
         Ok(())
     }
 }
@@ -190,7 +190,7 @@ const DAMAGED: &str = "This photo is damaged, so it couldn't be cleaned.";
 
 /// Returns the photo without its notes, and calls `note` with each one it leaves out.
 fn jpeg(all: &[u8], mut note: impl FnMut(u8, &[u8])) -> Res<Vec<u8>> {
-    if !all.starts_with(&[0xFF, 0xD8]) { return Err("This isn't really a JPG file.".into()); }
+    if !all.starts_with(&[0xFF, 0xD8]) { return Err("This isn't really a JPG file. Its extension may be wrong.".into()); }
     let (mut out, mut i, mut turn) = (vec![0xFF, 0xD8], 2, 1);
     let mut body = vec![];
     loop {
@@ -227,7 +227,7 @@ fn jpeg(all: &[u8], mut note: impl FnMut(u8, &[u8])) -> Res<Vec<u8>> {
 }
 
 fn png(all: &[u8], mut note: impl FnMut(&[u8], &[u8])) -> Res<Vec<u8>> {
-    if !all.starts_with(b"\x89PNG\r\n\x1a\n") { return Err("This isn't really a PNG file.".into()); }
+    if !all.starts_with(b"\x89PNG\r\n\x1a\n") { return Err("This isn't really a PNG file. Its extension may be wrong.".into()); }
     let (mut out, mut i) = (all[..8].to_vec(), 8);
     while i < all.len() {
         let len = u32::from_be_bytes(all.get(i..i + 4).ok_or(DAMAGED)?.try_into().unwrap()) as usize;
@@ -241,7 +241,7 @@ fn png(all: &[u8], mut note: impl FnMut(&[u8], &[u8])) -> Res<Vec<u8>> {
 }
 
 fn webp(all: &[u8], mut note: impl FnMut(&[u8], &[u8])) -> Res<Vec<u8>> {
-    if all.len() < 12 || &all[..4] != b"RIFF" || &all[8..12] != b"WEBP" { return Err("This isn't really a WebP file.".into()); }
+    if all.len() < 12 || &all[..4] != b"RIFF" || &all[8..12] != b"WEBP" { return Err("This isn't really a WebP file. Its extension may be wrong.".into()); }
     let (mut out, mut i, mut flags) = (all[..12].to_vec(), 12, None);
     while i + 8 <= all.len() {
         let len = u32::from_le_bytes(all[i + 4..i + 8].try_into().unwrap()) as usize;
@@ -261,7 +261,7 @@ fn webp(all: &[u8], mut note: impl FnMut(&[u8], &[u8])) -> Res<Vec<u8>> {
 }
 
 fn office(src: &Path, out: &Path) -> Res {
-    let bad = |_| "This file is damaged or locked with a password.".to_string();
+    let bad = |_| "This file is damaged or password-protected.".to_string();
     let mut from = zip::ZipArchive::new(std::fs::File::open(src).map_err(|e| e.to_string())?).map_err(bad)?;
     let mut to = zip::ZipWriter::new(std::fs::File::create(out).map_err(|e| e.to_string())?);
     for n in 0..from.len() {
@@ -284,7 +284,7 @@ fn office(src: &Path, out: &Path) -> Res {
 
 /// None when there was nothing to take out. Otherwise the clean copy, and what's gone.
 pub fn make(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Option<(PathBuf, String)>> {
-    ctx.progress(None, "Looking for hidden details");
+    ctx.progress(None, "Checking for metadata");
     let found = find(src)?;
     if found.is_empty() { return Ok(None); }
     let e = ext(src);
@@ -308,15 +308,15 @@ pub fn make(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Option<(PathBuf, String)
             let map = if kind == Some(Kind::Audio) { "-map 0:a" } else { "-map 0:v? -map 0:a? -map 0:s?" };
             let tag = if info.video == "hevc" && ["mp4", "mov", "m4v"].contains(&e.as_str()) { "-tag:v hvc1" } else { "" };
             let a = Args::default().input(src).s(map).s("-c copy -map_metadata -1 -map_metadata:s:v -1 -map_metadata:s:a -1 -map_chapters -1 -fflags +bitexact -flags:v +bitexact -flags:a +bitexact").s(tag).one(&out);
-            media::ffmpeg(a, info.duration, ctx, "Taking out hidden details", 0.0, 1.0)?;
+            media::ffmpeg(a, info.duration, ctx, "Removing metadata", 0.0, 1.0)?;
         }
     }
     // Looked at again, because a copy that's only nearly clean is worse than none.
     let left = find(&out)?;
-    if !left.is_empty() { return Err(format!("Decant couldn't take everything out of this file: {}.", left.iter().map(|d| d.name.to_lowercase()).collect::<Vec<_>>().join(", "))); }
+    if !left.is_empty() { return Err(format!("Couldn't remove all metadata. Still in the file: {}.", left.iter().map(|d| d.name.to_lowercase()).collect::<Vec<_>>().join(", "))); }
     let names: Vec<_> = found.iter().take(3).map(|d| if d.name.starts_with("XMP") { d.name.clone() } else { d.name.to_lowercase() }).collect();
     let more = found.len() - names.len();
-    let mut note = format!("Took out {}", match (&names[..], more) { ([one], 0) => one.clone(), ([all @ .., last], 0) => format!("{} and {last}", all.join(", ")), (all, n) => format!("{} and {n} more", all.join(", ")) });
+    let mut note = format!("Removed {}", match (&names[..], more) { ([one], 0) => one.clone(), ([all @ .., last], 0) => format!("{} and {last}", all.join(", ")), (all, n) => format!("{} and {n} more", all.join(", ")) });
     if redone { note += ". Saved as a new JPG"; }
     Ok(Some((out, note)))
 }

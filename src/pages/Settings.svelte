@@ -11,13 +11,13 @@
   import { check, update as newer } from '../lib/updates.svelte'
   import { GLASS, OLED, pourColour, theme, resetLook, settings, type Glass, type Tool } from '../lib/settings.svelte'
 
-  const SHORTCUTS = [['Ctrl 1–9', 'Switch tool'], ['Ctrl O', 'Choose files'], ['Ctrl V', 'Paste copied files or a link'], ['Ctrl S', 'Save the open PDF'], ['Ctrl ,', 'Settings'], ['F11', 'Full screen']]
-  const shortcuts = $derived([...SHORTCUTS, [settings.keys.record.replaceAll('+', ' '), 'Stop a recording, from any program'], [settings.keys.save.replaceAll('+', ' '), 'Save a clip, while clips are on']])
+  const SHORTCUTS = [['Ctrl 1–9', 'Switch tool'], ['Ctrl O', 'Choose files'], ['Ctrl V', 'Paste files or a link'], ['Ctrl S', 'Save PDF'], ['Ctrl ,', 'Open settings'], ['F11', 'Full screen']]
+  const shortcuts = $derived([...SHORTCUTS, [settings.keys.record.replaceAll('+', ' '), 'Stop recording (any app)'], [settings.keys.save.replaceAll('+', ' '), 'Save clip (instant replay on)']])
   const POURS = [['#f0a81e', 'Amber'], ['#ff8f66', 'Coral'], ['#e8638c', 'Rose'], ['#a98bf5', 'Violet'], ['#5b9dff', 'Blue'], ['#3fbfa3', 'Sea green'], ['#a3c94a', 'Lime']]
-  const THEN = [['jpg', 'Convert to JPG'], ['png', 'Convert to PNG'], ['webp', 'Convert to WebP'], ['pdf', 'Convert to PDF'], ['docx', 'Convert to Word'], ['mp4', 'Convert to MP4'], ['mp3', 'Convert to MP3'], ['srt', 'Make subtitles']]
+  const THEN = [['jpg', 'Convert to JPG'], ['png', 'Convert to PNG'], ['webp', 'Convert to WebP'], ['pdf', 'Convert to PDF'], ['docx', 'Convert to Word (DOCX)'], ['mp4', 'Convert to MP4'], ['mp3', 'Convert to MP3'], ['srt', 'Create subtitles (SRT)']]
   type Theme = { name: string; h: number; h2: number; c: number; pour: string }
   /** The theme's own pour first, then the rest. */
-  const pours = $derived([[theme().pour, `${theme().name}’s own`], ...POURS.filter(([c]) => c !== theme().pour)])
+  const pours = $derived([[theme().pour, 'Theme default'], ...POURS.filter(([c]) => c !== theme().pour)])
   let updating = $state(false)
   let looking = $state(false)
   let models = $state<SpeechModel[]>([])
@@ -37,7 +37,7 @@
   async function pickWatch() { settings.watch.dir = (await open({ directory: true, defaultPath: settings.watch.dir ?? undefined })) ?? settings.watch.dir }
   async function lookForUpdate() {
     looking = true
-    try { say((await check()) ? `Decant ${newer.version} is out. Get it from the button in the sidebar.` : 'You have the newest version.') }
+    try { say((await check()) ? `Decant ${newer.version} is available. Update from the sidebar.` : 'You’re up to date.') }
     catch (e) { say(String(e), true) } finally { looking = false }
   }
   let menu = $state(false)
@@ -76,7 +76,7 @@
     <section>
       <h2>Appearance</h2>
       <Seg label="Mode" bind:value={() => settings.mode, (m) => spread(() => (settings.mode = m))} options={[['system', 'Auto'], ['light', 'Light'], ['slate', 'Slate'], ['dark', 'Dark'], ['oled', 'OLED']]} />
-      {#if settings.mode === 'system'}<small class="soft">Auto is light or dark, to match Windows.</small>{/if}
+      {#if settings.mode === 'system'}<small class="soft">Auto follows Windows.</small>{/if}
       <fieldset>
         <legend>Theme</legend>
         <div class="glasses glide ring">
@@ -87,30 +87,30 @@
             </button>
           {/snippet}
           {#each Object.entries(GLASS) as [key, g]}{@render swatch(g, () => { settings.glass = key as Glass; settings.oled = null })}{/each}
-          <p class="made">Made for OLED<small class="soft">Choosing one switches to OLED mode.</small></p>
+          <p class="made">OLED themes<small class="soft">Choosing one turns on OLED mode.</small></p>
           {#each Object.entries(OLED) as [key, g]}{@render swatch(g, () => { settings.mode = 'oled'; settings.oled = key as keyof typeof OLED }, true)}{/each}
         </div>
       </fieldset>
       <fieldset>
-        <legend>Pour</legend>
+        <legend>Accent colour</legend>
         <div class="pours glide ring">
           {#each pours as [c, name]}
             <button class={['dot', { here: pourColour() === c }]} style="background:{c}" aria-label={name} title={name} aria-pressed={pourColour() === c} onclick={() => spread(() => (settings.pour = c))}>{#if pourColour() === c}<Check size={16} color="#17120a" strokeWidth={3} />{/if}</button>
           {/each}
-          <label class="custom" title="Any colour"><input class={{ here: !pours.some(([c]) => c === pourColour()) }} type="color" aria-label="Custom colour" value={pourColour()} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
+          <label class="custom" title="Custom colour"><input class={{ here: !pours.some(([c]) => c === pourColour()) }} type="color" aria-label="Custom colour" value={pourColour()} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
         </div>
       </fieldset>
-      <label class="line"><span>Corners</span><input type="range" min="0" max="18" bind:value={settings.round} style="--at:{(settings.round / 18) * 100}%" /></label>
+      <label class="line"><span>Corner rounding</span><input type="range" min="0" max="18" bind:value={settings.round} style="--at:{(settings.round / 18) * 100}%" /></label>
       <label class="line"><span>Text size</span><input type="range" min="12" max="18" bind:value={settings.text} style="--at:{((settings.text - 12) / 6) * 100}%" /></label>
-      <div class="line"><span>Spacing</span><Seg label="Spacing" bind:value={settings.spacing} options={[['cosy', 'Cosy'], ['compact', 'Compact']]} /></div>
-      <label class="line"><span>Slim sidebar</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.slim} /></label>
-      <label class="line"><span>Animation</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.motion} /></label>
-      <label class="line"><span>Glass effects<small class="soft">See-through bars and menus. Follows Windows' transparency setting too.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.effects} /></label>
-      <label class="line"><span>File previews<small class="soft">A small picture beside each photo, video and PDF.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.previews} /></label>
-      <label class="line"><span>Sounds<small class="soft">Soft clicks on buttons, and a drop when a file is done.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.sounds, (on) => { settings.sounds = on; if (on) sound('done') }} /></label>
+      <div class="line"><span>Spacing</span><Seg label="Spacing" bind:value={settings.spacing} options={[['cosy', 'Comfortable'], ['compact', 'Compact']]} /></div>
+      <label class="line"><span>Icon-only sidebar</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.slim} /></label>
+      <label class="line"><span>Animation effects</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.motion} /></label>
+      <label class="line"><span>Transparency effects<small class="soft">See-through bars and menus. Off when transparency is off in Windows.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.effects} /></label>
+      <label class="line"><span>Thumbnails<small class="soft">Shows a preview beside each photo, video and PDF.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.previews} /></label>
+      <label class="line"><span>Sound effects<small class="soft">Plays on button clicks and when a file is done.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.sounds, (on) => { settings.sounds = on; if (on) sound('done') }} /></label>
     </section>
       <section>
-        <h2>Shortcuts</h2>
+        <h2>Keyboard shortcuts</h2>
         <dl>
           {#each shortcuts as [keys, what]}<div class="line"><dt>{what}</dt><dd>{#each keys.split(' ') as k}<kbd>{k}</kbd>{/each}</dd></div>{/each}
         </dl>
@@ -128,8 +128,8 @@
             </li>
           {/each}
         </ul>
-        <label class="line"><span>Open with</span>
-          <select bind:value={settings.start}><option value="last">The tool I used last</option>{#each settings.order.filter((t) => !settings.hidden.includes(t)) as t}<option value={t}>{NAMES[t]}</option>{/each}</select>
+        <label class="line"><span>Start with</span>
+          <select bind:value={settings.start}><option value="last">Last used tool</option>{#each settings.order.filter((t) => !settings.hidden.includes(t)) as t}<option value={t}>{NAMES[t]}</option>{/each}</select>
         </label>
       </section>
       <section>
@@ -138,22 +138,22 @@
         <div class="line"><span>Downloaded</span><SaveTo bind:dir={settings.downloadDir} beside={false} /></div>
         <div class="line"><span>Compressed</span><SaveTo bind:dir={settings.compressDir} /></div>
         <div class="line"><span>Edited videos</span><SaveTo bind:dir={settings.videoDir} /></div>
-        <div class="line"><span>Edited sound</span><SaveTo bind:dir={settings.soundDir} /></div>
+        <div class="line"><span>Edited audio</span><SaveTo bind:dir={settings.soundDir} /></div>
         <div class="line"><span>Edited photos</span><SaveTo bind:dir={settings.photoDir} /></div>
-        <div class="line"><span>Cleaned files</span><SaveTo bind:dir={settings.cleanDir} /></div>
-        <div class="line"><span>Recordings</span><SaveTo bind:dir={settings.recordDir} fallback="Videos, in Decant" /></div>
-        <label class="line"><span>Photo quality <b class="num">{settings.imageQuality}</b></span><input type="range" min="40" max="100" bind:value={settings.imageQuality} style="--at:{((settings.imageQuality - 40) / 60) * 100}%" /></label>
-        <label class="line"><span>Right-click menu<small class="soft">Convert, compress or edit files straight from Windows. On Windows 11, look under Show more options.</small></span><input class="switch" type="checkbox" role="switch" checked={menu} onchange={(e) => setMenu(e.currentTarget.checked)} /></label>
-        <label class="line"><span>Remember what I made<small class="soft">Fills the History page. The list stays on this PC.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.remember} /></label>
-        <label class="line"><span>Jobs at once</span><select bind:value={settings.parallel}>{#each [1, 2, 3, 4, 6] as n}<option value={n}>{n}</option>{/each}</select></label>
+        <div class="line"><span>Copies without metadata</span><SaveTo bind:dir={settings.cleanDir} /></div>
+        <div class="line"><span>Recordings</span><SaveTo bind:dir={settings.recordDir} fallback="Videos\Decant" /></div>
+        <label class="line"><span>Image quality <b class="num">{settings.imageQuality}</b></span><input type="range" min="40" max="100" bind:value={settings.imageQuality} style="--at:{((settings.imageQuality - 40) / 60) * 100}%" /></label>
+        <label class="line"><span>Right-click menu<small class="soft">Adds Convert, Compress and Edit to File Explorer. On Windows 11, they’re under Show more options.</small></span><input class="switch" type="checkbox" role="switch" checked={menu} onchange={(e) => setMenu(e.currentTarget.checked)} /></label>
+        <label class="line"><span>Save history<small class="soft">Keeps a list of finished files on the History page. The list stays on this PC.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.remember} /></label>
+        <label class="line"><span>Files at once</span><select bind:value={settings.parallel}>{#each [1, 2, 3, 4, 6] as n}<option value={n}>{n}</option>{/each}</select></label>
         {#each models.filter((m) => m.ready) as m}
-          <div class="line"><span>{m.id === 'fast' ? 'Quick' : 'More accurate'} speech model<small class="soft num">{m.mb} MB. It's fetched again if you need it.</small></span><button class="btn" onclick={() => api.forgetSpeechModel(m.id).then(readModels, (e) => say(String(e), true))}>Remove</button></div>
+          <div class="line"><span>Speech model ({m.id === 'fast' ? 'fast' : 'accurate'})<small class="soft num">{m.mb} MB. Downloads again when needed.</small></span><button class="btn" onclick={() => api.forgetSpeechModel(m.id).then(readModels, (e) => say(String(e), true))}>Remove</button></div>
         {/each}
-        {#if remover}<div class="line"><span>Background remover<small class="soft num">44 MB. It's fetched again if you need it.</small></span><button class="btn" onclick={() => api.forgetRemover().then(readRemover, (e) => say(String(e), true))}>Remove</button></div>{/if}
+        {#if remover}<div class="line"><span>Background remover<small class="soft num">44 MB. Downloads again when needed.</small></span><button class="btn" onclick={() => api.forgetRemover().then(readRemover, (e) => say(String(e), true))}>Remove</button></div>{/if}
       </section>
       <section>
-        <h2>By itself</h2>
-        <label class="line"><span>Watch a folder<small class="soft">New files put there are handled for you while Decant is open. Results go in a Decant folder inside it.</small></span><input class="switch" type="checkbox" role="switch" checked={settings.watch.on} onchange={(e) => setWatch(e.currentTarget.checked)} /></label>
+        <h2>Automation</h2>
+        <label class="line"><span>Watch folder<small class="soft">Processes new files in it while Decant is open. Results go in a Decant subfolder.</small></span><input class="switch" type="checkbox" role="switch" checked={settings.watch.on} onchange={(e) => setWatch(e.currentTarget.checked)} /></label>
         {#if settings.watch.on}
           <div class="line"><button class="link clip" title={settings.watch.dir} onclick={pickWatch}>{folderName(settings.watch.dir ?? '')}</button>
             <select aria-label="What to do with new files" bind:value={settings.watch.then}>
@@ -161,15 +161,15 @@
               {#each settings.presets as p}<option value="preset:{p.name}">Compress: {p.name}</option>{/each}
             </select></div>
         {/if}
-        <label class="line"><span>Notice copied links<small class="soft">Copy a YouTube link anywhere and Decant offers to download it.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.clipboard} /></label>
-        <label class="line"><span>Look for new versions<small class="soft">Asks GitHub when Decant opens.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.checkUpdates} /></label>
+        <label class="line"><span>Detect copied links<small class="soft">Copy a YouTube link in any app and Decant offers to download it.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.clipboard} /></label>
+        <label class="line"><span>Check for updates automatically<small class="soft">Checks GitHub when Decant opens.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.checkUpdates} /></label>
       </section>
       <section>
         <h2>About</h2>
-        <p class="soft">Decant {app.about?.version ?? ''} is free and open source. Files never leave this PC.</p>
-        <div class="line"><span>New versions<small class="soft"><button class="link soft" onclick={() => api.openPage('/releases').catch((e) => say(String(e), true))}>See what changed</button></small></span>
-          <button class="btn" disabled={looking} onclick={lookForUpdate}>{looking ? 'Checking' : 'Check now'}</button></div>
-        <div class="line"><span>Video downloader<small class="soft num">{downloader ? `Version ${downloader}. ` : ''}Update it if downloads stop working.</small></span>
+        <p class="soft">Decant {app.about?.version ?? ''} is free and open source. Your files never leave this PC.</p>
+        <div class="line"><span>Updates<small class="soft"><button class="link soft" onclick={() => api.openPage('/releases').catch((e) => say(String(e), true))}>Release notes</button></small></span>
+          <button class="btn" disabled={looking} onclick={lookForUpdate}>{looking ? 'Checking' : 'Check for updates'}</button></div>
+        <div class="line"><span>Video downloader (yt-dlp)<small class="soft num">{downloader ? `Version ${downloader}. ` : ''}Update it if downloads stop working.</small></span>
           <button class="btn" disabled={updating} onclick={update}>{updating ? 'Updating' : 'Update'}</button></div>
       </section>
     </div>

@@ -57,9 +57,9 @@ fn reporter(app: &AppHandle, taping: bool) -> impl Fn(&str, &str) + Send + Sync 
         let ends = taping && (text == record::GONE || part == "file");
         if text != record::GONE {
             trouble(&app, &match part {
-                "picture" => format!("Windows isn't handing over the picture. {text}"),
-                "microphone" => format!("The microphone can't be heard. {text}"),
-                "file" => format!("The recording stopped because it couldn't be written. {text}"),
+                "picture" => format!("Screen capture isn't working. {text}"),
+                "microphone" => format!("The microphone isn't working. {text}"),
+                "file" => format!("The recording stopped because it couldn't be saved. {text}"),
                 _ => text.to_string(),
             });
         }
@@ -101,13 +101,13 @@ fn tray(app: &AppHandle, n: &Now) -> tauri::Result<()> {
     let item = |id: &str, text: String| MenuItem::with_id(app, id, text, true, None::<&str>);
     menu.append(&item("open", "Open Decant".into())?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    if let Some(s) = n.clips { menu.append(&item("save", format!("Save the last {}\t{save}", if s < 120 { format!("{s} seconds") } else { format!("{} minutes", s / 60) }))?)?; }
-    menu.append(&item("record", format!("{}\t{record}", if n.recording.is_some() { "Stop recording" } else { "Record the screen" }))?)?;
-    if n.clips.is_some() { menu.append(&item("off", "Switch clips off".into())?)?; }
+    if let Some(s) = n.clips { menu.append(&item("save", format!("Save clip (last {})\t{save}", if s < 120 { format!("{s} seconds") } else { format!("{} minutes", s / 60) }))?)?; }
+    menu.append(&item("record", format!("{}\t{record}", if n.recording.is_some() { "Stop recording" } else { "Start recording" }))?)?;
+    if n.clips.is_some() { menu.append(&item("off", "Turn off instant replay".into())?)?; }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&item("quit", "Quit Decant".into())?)?;
     let icon = drop_icon(if n.recording.is_some() { 0xE5_3935 } else { record::colour() });
-    let tip = if n.recording.is_some() { "Decant is recording" } else { "Decant is keeping the last moments ready" };
+    let tip = if n.recording.is_some() { "Decant is recording" } else { "Decant: instant replay is on" };
     if let Some(t) = app.tray_by_id(TRAY) {
         t.set_menu(Some(menu))?;
         t.set_icon(Some(icon))?;
@@ -200,7 +200,7 @@ pub fn start_recording(app: AppHandle, options: Options, dir: Option<PathBuf>, h
     state.0.lock().unwrap().2 = w.is_some();
     changed(&app);
     let key = state.read().1;
-    record::tell(&format!("Recording|{key} stops it"), None);
+    record::tell(&format!("Recording|Press {key} to stop"), None);
     Ok(())
 }
 #[tauri::command(async)]

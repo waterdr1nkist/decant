@@ -53,7 +53,7 @@
 
 <div class={['keys', { away: frame.away }]} role="group" aria-label="Window" bind:this={box}>
   <button aria-label="Minimise" title="Minimise" tabindex="-1" onclick={minimise}>{@render well('min')}</button>
-  <button class={native} aria-label={frame.full ? 'Leave full screen' : frame.big ? 'Restore' : 'Maximise'} tabindex="-1" bind:this={middle} onclick={maximise}>{@render well(frame.big || frame.full ? 'back' : 'max')}</button>
+  <button class={native} aria-label={frame.full ? 'Exit full screen' : frame.big ? 'Restore' : 'Maximise'} tabindex="-1" bind:this={middle} onclick={maximise}>{@render well(frame.big || frame.full ? 'back' : 'max')}</button>
   <button class="shut" aria-label="Close" title="Close" tabindex="-1" onclick={close}>{@render well('shut')}</button>
 </div>
 

@@ -19,7 +19,7 @@
   let playlists = $state<string[]>([])
   let n = 0
 
-  const HEIGHTS = [[0, 'Best available'], [2160, '4K'], [1440, '1440p'], [1080, '1080p'], [720, '720p'], [480, '480p'], [360, '360p']] as const
+  const HEIGHTS = [[0, 'Best available'], [2160, '4K (2160p)'], [1440, '1440p'], [1080, '1080p (Full HD)'], [720, '720p (HD)'], [480, '480p'], [360, '360p']] as const
 
   function add(e: Entry, badge = '') {
     if (queue.of('download').some((j) => j.detail.url === e.url && j.state === 'ready')) return
@@ -59,7 +59,7 @@
     let part: [number, number] | null = null
     if (job.part) {
       const from = parseTime(job.part.from), to = parseTime(job.part.to)
-      if (from === null || to === null || to <= from) return say('Write the times like 1:30, with the end after the start.', true)
+      if (from === null || to === null || to <= from) return say('Enter times like 1:30. The end must be after the start.', true)
       part = [from, to]
     }
     queue.start(job, { kind: 'download', options: {
@@ -73,35 +73,35 @@
     {#if jobs.some((j) => !j.busy)}<button class="btn bare" onclick={() => queue.clear('download')}>Clear list</button>{/if}
   {/snippet}
   <form onsubmit={(e) => { e.preventDefault(); submit() }}>
-    <textarea class="input" rows={Math.min(5, links.split('\n').length)} placeholder="Paste YouTube links here, one per line" aria-label="Video links" spellcheck="false" bind:value={links}
+    <textarea class="input" rows={Math.min(5, links.split('\n').length)} placeholder="Paste video links here, one per line" aria-label="Video links" spellcheck="false" bind:value={links}
       onpaste={() => setTimeout(() => { if (/^\s*https?:\/\/\S+\s*$/.test(links)) submit() })}
       onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }}></textarea>
-    {#if links.trim()}<button class="btn pour big"><Search size={17} />Find</button>
+    {#if links.trim()}<button class="btn pour big"><Search size={17} />Add</button>
     {:else}<button type="button" class="btn big" onclick={paste}><ClipboardPaste size={17} />Paste</button>{/if}
   </form>
   <div class="opts">
-    <Seg label="Download as" bind:value={o.type} options={[['video', 'Video'], ['mp3', 'MP3 audio'], ['m4a', 'M4A audio']]} />
+    <Seg label="Download as" bind:value={o.type} options={[['video', 'Video'], ['mp3', 'Audio (MP3)'], ['m4a', 'Audio (M4A)']]} />
     {#if o.type === 'video'}
       <select aria-label="Quality" bind:value={o.height}>{#each HEIGHTS as [h, t]}<option value={h}>{t}</option>{/each}</select>
-      <label class="subs"><input class="switch" type="checkbox" role="switch" bind:checked={o.subtitles} />Include English subtitles</label>
+      <label class="subs"><input class="switch" type="checkbox" role="switch" bind:checked={o.subtitles} />English subtitles</label>
     {/if}
   </div>
   {#each problems as p}<p class="problem" role="alert">{p}</p>{/each}
   {#each playlists as url}
-    <p class="offer">That video is part of a playlist.
-      <button class="btn" onclick={() => { playlists = playlists.filter((x) => x !== url); find(url, true) }}>Add the whole playlist</button>
-      <button class="btn bare" onclick={() => (playlists = playlists.filter((x) => x !== url))}>Just this video</button></p>
+    <p class="offer">This video is in a playlist.
+      <button class="btn" onclick={() => { playlists = playlists.filter((x) => x !== url); find(url, true) }}>Add whole playlist</button>
+      <button class="btn bare" onclick={() => (playlists = playlists.filter((x) => x !== url))}>Only this video</button></p>
   {/each}
-  {#if looking}<p class="soft looking" role="status"><LoaderCircle size={17} />Looking up {looking > 1 ? `${looking} links` : 'the link'}</p>{/if}
+  {#if looking}<p class="soft looking" role="status"><LoaderCircle size={17} />Getting video info</p>{/if}
   {#if jobs.length}
     <Rows {jobs}>
       {#snippet row(job)}
         <Row {job} label={o.type === 'video' ? 'mp4' : o.type} retry={() => run(job)}>
           {#if job.part}
             <input class="input num time" aria-label="Start of {job.name}" bind:value={job.part.from} /><span class="soft">to</span><input class="input num time" aria-label="End of {job.name}" bind:value={job.part.to} />
-            <button class="btn bare" onclick={() => (job.part = null)}>Whole video</button>
+            <button class="btn bare" onclick={() => (job.part = null)}>Full video</button>
           {:else}
-            <button class="btn bare" onclick={() => (job.part = { from: '0:00', to: clock(job.detail.duration ?? 60) })}><Scissors size={15} />Only part</button>
+            <button class="btn bare" onclick={() => (job.part = { from: '0:00', to: clock(job.detail.duration ?? 60) })}><Scissors size={15} />Trim</button>
           {/if}
         </Row>
       {/snippet}
@@ -109,13 +109,13 @@
   {:else if !looking}
     <div class="empty">
       <Scene set="download" />
-      <h2>Copy a link, then press Paste</h2>
+      <h2>Paste a video link to start</h2>
       <p class="soft">Works with YouTube videos, Shorts and playlists, and most other video sites. Only download videos you have the right to keep.</p>
     </div>
   {/if}
   {#snippet foot()}
     <SaveTo bind:dir={settings.downloadDir} beside={false} />
-    <button class="btn pour big" disabled={!ready.length} onclick={() => ready.forEach(run)}>{ready.length > 1 ? `Download ${ready.length} videos` : 'Download'}</button>
+    <button class="btn pour big" disabled={!ready.length} onclick={() => ready.forEach(run)}>{ready.length > 1 ? `Download ${ready.length} files` : 'Download'}</button>
   {/snippet}
 </Page>
 

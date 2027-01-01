@@ -42,7 +42,7 @@ export function say(text: string, bad = false, action?: Action, ms = action ? 15
 
 export type JobState = 'ready' | 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'
 let next = 1
-export const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', video: 'Edit video', sound: 'Edit sound', photo: 'Edit photos', pdf: 'Edit PDF', record: 'Record', clean: 'Clean files', rename: 'Rename files', history: 'History' }
+export const NAMES: Record<Tool, string> = { convert: 'Convert', download: 'Download', compress: 'Compress', video: 'Edit video', sound: 'Edit audio', photo: 'Edit photos', pdf: 'Edit PDF', record: 'Record', clean: 'Remove metadata', rename: 'Rename files', history: 'History' }
 /** Opens a tool, with files for it if there are any. */
 export function show(tool: Tool, files: string[] = []) {
   app.view = settings.last = tool
@@ -66,7 +66,7 @@ export class Job {
   constructor(
     public tool: Tool,
     public name: string,
-    public detail: { path?: string; size?: number; kind?: string; targets?: string[]; thumbnail?: string | null; duration?: number | null; url?: string; badge?: string } = {},
+    public detail: { path?: string; size?: number; kind?: string; targets?: string[]; thumbnail?: string | null; duration?: number | null; url?: string; badge?: string; /** This tool can't take it, so there's no point trying again. */ unfit?: boolean } = {},
   ) {}
   /** Works out the time left from how fast it's been going since this stage began. */
   time(progress: number | null) {
@@ -99,10 +99,10 @@ class Queue {
       this.jobs = [...was.filter((j) => gone.includes(j) || this.jobs.includes(j)), ...this.jobs.filter((j) => !was.includes(j))]
     } }, 6000)
   }
-  dismiss(job: Job) { if (job.state === 'ready') this.#take([job], 'Taken off the list.'); else this.remove(job) }
+  dismiss(job: Job) { if (job.state === 'ready') this.#take([job], 'Removed from the list.'); else this.remove(job) }
   clear(tool: Tool) {
     const gone = this.jobs.filter((j) => j.tool === tool && !j.busy)
-    this.#take(gone, gone.length === 1 ? 'Taken off the list.' : `${gone.length} files taken off the list.`)
+    this.#take(gone, gone.length === 1 ? 'Removed from the list.' : `${gone.length} files removed from the list.`)
   }
   /** How far along everything is, or null when nothing's running. */
   get overall() {
@@ -121,7 +121,7 @@ class Queue {
   again(job: Job) { const p = this.#plans.get(job.id); if (p) this.start(job, p.work, p.dir) }
   cancel(job: Job) {
     if (job.state === 'waiting') job.state = 'cancelled'
-    else if (job.state === 'running') { job.text = 'Stopping'; api.cancelJob(job.id) }
+    else if (job.state === 'running') { job.text = 'Cancelling'; api.cancelJob(job.id) }
   }
   #pump() {
     let free = settings.parallel - this.jobs.filter((j) => j.state === 'running').length
@@ -141,7 +141,7 @@ class Queue {
     if (u.state === 'running') {
       job.progress = u.progress
       job.time(u.progress)
-      if (job.text !== 'Stopping') job.text = u.text
+      if (job.text !== 'Cancelling') job.text = u.text
       this.taskbar()
       return
     }

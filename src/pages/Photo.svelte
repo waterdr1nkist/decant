@@ -15,7 +15,7 @@
   import { draw } from '../photo/draw'
   import { ratioOf, SHAPES, type Shape } from '../video/cut.svelte'
 
-  const PLACES = [['br', 'Bottom right'], ['bl', 'Bottom left'], ['b', 'Bottom'], ['c', 'Middle'], ['tl', 'Top left'], ['tr', 'Top right'], ['t', 'Top'], ['tile', 'All over']]
+  const PLACES = [['br', 'Bottom right'], ['bl', 'Bottom left'], ['b', 'Bottom'], ['c', 'Centre'], ['tl', 'Top left'], ['tr', 'Top right'], ['t', 'Top'], ['tile', 'Tile']]
   const o = $derived(settings.photo)
   const p = $derived(bench.now)
   const jobs = $derived(queue.of('photo'))
@@ -63,7 +63,7 @@
       if (x === p) continue
       if (ratioOf(p!.shape)) x.setShape(p!.shape); else { x.shape = p!.shape; x.crop = p!.crop && { ...p!.crop } }
     }
-    say(`The crop is on all ${bench.all.length} photos.`)
+    say(`Crop applied to all ${bench.all.length} photos.`)
   }
   const shared = $derived((o.marked && o.mark.text.trim() !== '') || o.longest > 0 || o.back !== 'keep' || o.target !== 'same')
   function edit(x: Photo): PhotoEdit {
@@ -72,14 +72,14 @@
   }
   function make(which: Photo[]) {
     const changed = shared ? which : which.filter((x) => x.touched)
-    if (!changed.length) return say('Turn it, crop it or choose something on the right, then save.')
-    if (o.back !== 'keep' && !ready && !agreed) return say('Get the background remover first, or keep the background.')
+    if (!changed.length) return say('Nothing to save yet. Rotate, crop or change a setting first.')
+    if (o.back !== 'keep' && !ready && !agreed) return say('Download the background remover first, or set Background to Original.')
     for (const x of changed) {
       const job = new Job('photo', x.name, { path: x.path, kind: 'image' })
       queue.add(job)
       queue.start(job, { kind: 'photo', src: x.path, edit: edit(x) }, settings.photoDir)
     }
-    if (changed.length < which.length) say(`${changed.length} of ${which.length} photos have changes, so only those are saved.`)
+    if (changed.length < which.length) say(`Saving ${changed.length} of ${which.length} photos. The others have no changes.`)
   }
 </script>
 
@@ -94,10 +94,10 @@
     <div class="split">
       <div class="left">
         <div class="tools">
-          <button class="btn" title="Turn it a quarter to the right" onclick={() => p.rotate()}><RotateCw size={16} />Turn</button>
-          <button class="btn" title="Swap left and right" onclick={() => p.mirror()}><FlipVertical2 size={16} />Mirror</button>
+          <button class="btn" title="Rotate 90° clockwise" onclick={() => p.rotate()}><RotateCw size={16} />Rotate</button>
+          <button class="btn" title="Flip horizontally" onclick={() => p.mirror()}><FlipVertical2 size={16} />Flip</button>
           <label>Crop<select value={p.shape} disabled={!p.pic} onchange={(e) => p.setShape(e.currentTarget.value as Shape)}>{#each Object.entries(SHAPES) as [k, name]}<option value={k}>{name}</option>{/each}</select></label>
-          {#if p.crop && bench.all.length > 1}<button class="link" onclick={everywhere}>Crop them all like this</button>{/if}
+          {#if p.crop && bench.all.length > 1}<button class="link" onclick={everywhere}>Apply crop to all</button>{/if}
         </div>
         <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
           <div class={['picture', { clear: cutting && o.back === 'clear' && p.alone }]} style="width:{fit.w}px;height:{fit.h}px">
@@ -110,7 +110,7 @@
         <ol class="glide ring">
           {#each bench.all as x, i (x.id)}
             <li class={{ here: x === p }}>
-              <button class="pick" title={x.name} aria-label={x.name} aria-current={x === p} onclick={() => (bench.at = i)}><Thumb path={x.path} />{#if x.touched}<i title="Changed"></i>{/if}</button>
+              <button class="pick" title={x.name} aria-label={x.name} aria-current={x === p} onclick={() => (bench.at = i)}><Thumb path={x.path} />{#if x.touched}<i title="Edited"></i>{/if}</button>
               <button class="gone" aria-label="Close {x.name}" title="Close" onclick={() => bench.remove(x)}><X size={12} strokeWidth={2.6} /></button>
             </li>
           {/each}
@@ -121,37 +121,37 @@
       </div>
       <aside>
         <label><span>Background</span>
-          <select bind:value={o.back} onchange={() => { if (p) p.trouble = '' }}><option value="keep">Keep it</option><option value="clear">Take it away</option><option value="colour">Make it one colour</option><option value="blur">Blur it</option></select>
+          <select bind:value={o.back} onchange={() => { if (p) p.trouble = '' }}><option value="keep">Original</option><option value="clear">Remove</option><option value="colour">Solid colour</option><option value="blur">Blur</option></select>
         </label>
         {#if o.back === 'colour'}<label class="row"><span>Colour</span><input type="color" bind:value={o.colour} /></label>{/if}
         {#if o.back !== 'keep' && !ready && !agreed}
-          <div class="get"><p>This needs the background remover, a 44 MB download from GitHub. It's fetched once and then works offline. Your photos stay on this PC.</p><button class="btn pour" onclick={() => (agreed = true)}>Get it</button></div>
+          <div class="get"><p>This needs the background remover, a one-time 44 MB download from GitHub. After that it works offline. Your photos stay on this PC.</p><button class="btn pour" onclick={() => (agreed = true)}>Download</button></div>
         {/if}
         <label class="row"><span>Watermark</span><input class="switch" type="checkbox" role="switch" bind:checked={o.marked} /></label>
         {#if o.marked}
           <input class="input" placeholder="Your name or website" aria-label="Watermark text" maxlength="80" bind:value={o.mark.text} />
-          <label><span>Place</span><select bind:value={o.mark.place}>{#each PLACES as [v, t]}<option value={v}>{t}</option>{/each}</select></label>
-          <label><span>Letter size</span><input type="range" min="2" max="25" bind:value={o.mark.size} style="--at:{((o.mark.size - 2) / 23) * 100}%" /></label>
-          <label><span>Strength</span><input type="range" min="10" max="100" step="5" bind:value={o.mark.strength} style="--at:{((o.mark.strength - 10) / 90) * 100}%" /></label>
+          <label><span>Position</span><select bind:value={o.mark.place}>{#each PLACES as [v, t]}<option value={v}>{t}</option>{/each}</select></label>
+          <label><span>Text size</span><input type="range" min="2" max="25" bind:value={o.mark.size} style="--at:{((o.mark.size - 2) / 23) * 100}%" /></label>
+          <label><span>Opacity</span><input type="range" min="10" max="100" step="5" bind:value={o.mark.strength} style="--at:{((o.mark.strength - 10) / 90) * 100}%" /></label>
         {/if}
-        <label><span>Picture size</span>
-          <select bind:value={o.longest}><option value={0}>Keep it</option>{#each [3840, 2560, 1920, 1280, 1080, 800, 512] as n}<option value={n}>{n} px on the longest side</option>{/each}</select>
+        <label><span>Resize (longest side)</span>
+          <select bind:value={o.longest}><option value={0}>Original size</option>{#each [3840, 2560, 1920, 1280, 1080, 800, 512] as n}<option value={n}>{n} px</option>{/each}</select>
         </label>
-        <label><span>Save as</span>
-          <select bind:value={o.target}><option value="same">Same kind</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="avif">AVIF</option><option value="tiff">TIFF</option></select>
+        <label><span>Format</span>
+          <select bind:value={o.target}><option value="same">Same as original</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="avif">AVIF</option><option value="tiff">TIFF</option></select>
         </label>
-        {#if bench.all.length > 1}<p class="soft">These go on all {bench.all.length} photos. Turning, mirroring and cropping are for each one.</p>{/if}
+        {#if bench.all.length > 1}<p class="soft">These settings apply to all {bench.all.length} photos. Rotate, flip and crop change one photo at a time.</p>{/if}
       </aside>
     </div>
   {:else if jobs.length}
     <Rows {jobs}>{#snippet row(job)}<Row {job} label={(job.outputs[0] ?? job.name).split('.').pop() ?? ''} retry={() => queue.again(job)} />{/snippet}</Rows>
   {/if}
   <div class={['empty', { hide: bench.all.length > 0 }]}>
-    <Drop bind:this={drop} set="photo" title="Drop photos to edit" hint="Crop, turn, resize, add a watermark or take the background away. One photo or a whole batch, and your originals are kept." button="Choose photos" extensions={app.about?.photos ?? ['jpg', 'png']} />
+    <Drop bind:this={drop} set="photo" title="Drop photos to edit" hint="Crop, rotate, resize, add a watermark or remove the background. One photo or a whole batch. Your originals are kept." button="Choose photos" extensions={app.about?.photos ?? ['jpg', 'png']} />
   </div>
   {#snippet foot()}
     <SaveTo bind:dir={settings.photoDir} />
-    {#if p && bench.all.length > 1}<button class="btn big" onclick={() => make([p])}>Save this one</button>{/if}
+    {#if p && bench.all.length > 1}<button class="btn big" onclick={() => make([p])}>Save this photo</button>{/if}
     <button class="btn pour big" disabled={!p} onclick={() => make(bench.all)}>{bench.all.length > 1 ? `Save ${bench.all.length} photos` : 'Save photo'}</button>
   {/snippet}
 </Page>

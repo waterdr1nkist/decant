@@ -28,10 +28,10 @@
     const paths = app.incoming
     app.incoming = []
     Promise.all([api.inspect(paths), loaded]).then(async ([files]) => {
-      if (!files.length) return say('There was nothing to clean in that folder.', true)
+      if (!files.length) return say('No supported files in that folder.', true)
       const fresh = files.filter((f) => !jobs.some((j) => j.detail.path === f.path && j.state === 'ready')).map((f) => {
         const job = new Job('clean', f.name, { path: f.path, size: f.size, kind: f.kind ?? '' })
-        if (!app.about?.cleanable.includes(f.name.split('.').pop()!.toLowerCase())) { job.state = 'failed'; job.text = "This can't be cleaned. Try a photo, a video, a sound, a PDF or an Office file." }
+        if (!app.about?.cleanable.includes(f.name.split('.').pop()!.toLowerCase())) { job.state = 'failed'; job.detail.unfit = true; job.text = "Can’t remove metadata from this file type. Use a photo, video, audio file, PDF or Office document." }
         return job
       })
       queue.add(...fresh)
@@ -42,16 +42,16 @@
   })
   function note(j: Job) {
     const f = found.get(j.id)
-    if (f === undefined) return 'Looking inside'
+    if (f === undefined) return 'Checking'
     if (typeof f === 'string') return f
-    if (!f.length) return 'Nothing hidden here'
+    if (!f.length) return 'No metadata found'
     const names = f.slice(0, 3).map((d) => d.name.toLowerCase()).join(', ')
-    return `Knows ${names}${f.length > 3 ? ` and ${f.length - 3} more` : ''}`
+    return `Contains ${names}${f.length > 3 ? ` and ${f.length - 3} more` : ''}`
   }
   const run = (job: Job) => queue.start(job, { kind: 'clean', src: job.detail.path! }, settings.cleanDir)
 </script>
 
-<Page title="Clean files">
+<Page title="Remove metadata">
   {#snippet actions()}
     {#if jobs.length}
       {#if jobs.some((j) => !j.busy)}<button class="btn bare" onclick={() => queue.clear('clean')}>Clear list</button>{/if}
@@ -62,8 +62,8 @@
     <Rows {jobs}>
       {#snippet row(job)}
         {const details = $derived(list(job))}
-        <Row {job} label={job.name.split('.').pop() ?? ''} note={note(job)} retry={job.text.startsWith("This can't") ? undefined : () => run(job)}>
-          {#if details?.length}<button class="btn bare" aria-expanded={open === job.id} onclick={() => (open = open === job.id ? null : job.id)}>See {details.length === 1 ? 'it' : `all ${details.length}`}<ChevronDown size={15} style="rotate:{open === job.id ? 180 : 0}deg" /></button>{/if}
+        <Row {job} label={job.name.split('.').pop() ?? ''} note={note(job)} retry={job.detail.unfit ? undefined : () => run(job)}>
+          {#if details?.length}<button class="btn bare" aria-expanded={open === job.id} onclick={() => (open = open === job.id ? null : job.id)}>{details.length === 1 ? 'Show details' : `See all ${details.length}`}<ChevronDown size={15} style="rotate:{open === job.id ? 180 : 0}deg" /></button>{/if}
         </Row>
         {#if open === job.id && details && !job.busy && job.state !== 'done'}
           <dl>{#each details as d}<div><dt>{d.name}</dt><dd>{d.value}</dd></div>{/each}</dl>
@@ -72,11 +72,11 @@
     </Rows>
   {/if}
   <div class={['empty', { hide: jobs.length > 0 }]}>
-    <Drop bind:this={drop} set="clean" title="See what your files say about you" hint="Photos can hold where they were taken. Documents can hold your name. Drop files here to see it all, then make a clean copy to share." extensions={app.about?.cleanable ?? ['jpg']} />
+    <Drop bind:this={drop} set="clean" title="Drop files to check for metadata" hint="Photos can store where they were taken (GPS). Documents can store your name. Check what’s inside, then save a clean copy to share." extensions={app.about?.cleanable ?? ['jpg']} />
   </div>
   {#snippet foot()}
     <SaveTo bind:dir={settings.cleanDir} />
-    <button class="btn pour big" disabled={!ready.length || looking} onclick={() => ready.forEach(run)}>{looking ? 'Looking inside' : jobs.length && !ready.length ? 'Nothing to clean' : ready.length > 1 ? `Clean ${ready.length} files` : 'Clean'}</button>
+    <button class="btn pour big" disabled={!ready.length || looking} onclick={() => ready.forEach(run)}>{looking ? 'Checking' : jobs.length && !ready.length ? 'Nothing to remove' : ready.length > 1 ? `Remove from ${ready.length} files` : 'Remove metadata'}</button>
   {/snippet}
 </Page>
 

@@ -26,7 +26,7 @@ pub fn models() -> Vec<ModelInfo> {
 
 pub fn forget(id: &str) -> Res {
     let m = MODELS.iter().find(|m| m.id == id).ok_or("Unknown speech model.")?;
-    std::fs::remove_file(home().join(m.file)).map_err(|e| format!("Couldn't remove it: {e}"))
+    std::fs::remove_file(home().join(m.file)).map_err(|e| format!("Couldn't delete the speech model: {e}"))
 }
 
 struct Cue { from: f64, to: f64, text: String }
@@ -46,27 +46,27 @@ fn cue(line: &str) -> Option<Cue> {
 
 pub fn write_down(src: &Path, target: &str, model: &str, st: &Staging, ctx: &Ctx) -> Res<PathBuf> {
     let info = media::probe(src)?;
-    if info.audio.is_empty() { return Err("This file has no sound to listen to.".into()); }
+    if info.audio.is_empty() { return Err("This file has no audio track.".into()); }
     let m = MODELS.iter().find(|m| m.id == model).unwrap_or(&MODELS[0]);
     let brain = home().join(m.file);
     {
         // Two files started together shouldn't both fetch it.
         static ONE: Mutex<()> = Mutex::new(());
         let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
-        if !brain.exists() { net::file(&format!("{SOURCE}{}", m.file), m.size, m.sha256, &brain, ctx, "Getting the speech model, just this once")?; }
+        if !brain.exists() { net::file(&format!("{SOURCE}{}", m.file), m.size, m.sha256, &brain, ctx, "Downloading the speech model (one time)")?; }
     }
     let wav = st.path("speech.wav");
     media::voice(src, &wav, info.duration, ctx)?;
 
-    ctx.progress(0.05, "Listening");
+    ctx.progress(0.05, "Transcribing");
     let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(2, 8));
     let mut cmd = quiet(tool("whisper-cli.exe"));
     cmd.arg("--model").arg(&brain).arg("--file").arg(&wav).args(["--language", "auto", "--no-prints", "--threads", &threads.to_string()]);
     let mut cues: Vec<Cue> = vec![];
     run(&mut cmd, ctx, |l| if let Some(c) = cue(l) {
-        ctx.progress(0.05 + 0.95 * (c.to / info.duration.max(0.1)) as f32, "Listening");
+        ctx.progress(0.05 + 0.95 * (c.to / info.duration.max(0.1)) as f32, "Transcribing");
         cues.push(c);
-    }).map_err(|e| if e == CANCELLED { e } else { format!("The speech couldn't be read.\n{e}") })?;
+    }).map_err(|e| if e == CANCELLED { e } else { format!("Couldn't transcribe this file.\n{e}") })?;
     // Sounds are written as [Music] or (applause). That isn't speech.
     cues.retain(|c| !c.text.is_empty() && !(c.text.starts_with(['[', '(']) && c.text.ends_with([']', ')'])));
     if cues.is_empty() { return Err("No speech was found in this file.".into()); }

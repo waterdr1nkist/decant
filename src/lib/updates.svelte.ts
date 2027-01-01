@@ -15,8 +15,8 @@ export function next() {
     Object.assign(update, { state: 'getting', progress: 0 })
     api.startJob('update', { kind: 'update' }, null).catch(failed)
   } else if (update.state === 'ready') {
-    if (queue.jobs.some((j) => j.busy)) return say('Wait for the files in progress to finish first, or stop them.', true)
-    if (app.unsaved) return say('Save the PDF you have open first.', true)
+    if (queue.jobs.some((j) => j.busy)) return say('Let the current files finish or cancel them, then update.', true)
+    if (app.unsaved) return say('Save your open PDF, then update.', true)
     api.installUpdate().catch(failed)
   }
 }
@@ -25,5 +25,5 @@ listen<JobUpdate>('job', ({ payload: u }) => {
   if (u.id !== 'update') return
   if (u.state === 'running') update.progress = u.progress ?? 0
   else if (u.state === 'done') update.state = 'ready'
-  else failed(u.state === 'failed' ? u.message : 'The update was stopped.')
+  else failed(u.state === 'failed' ? u.message : 'Update cancelled.')
 })

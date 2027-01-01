@@ -9,7 +9,7 @@
   let { job, label, children, more, retry, note = '' }: { job: Job; label: string; children?: Snippet; more?: Snippet; retry?: () => void; /** Shown while it waits to be started. */ note?: string } = $props()
   const d = $derived(job.detail)
   const wait = (s: number) => (s < 60 ? `${Math.max(5, Math.ceil(s / 5) * 5)} s left` : s < 5400 ? `${Math.round(s / 60)} min left` : `${(s / 3600).toFixed(1)} h left`)
-  const left = $derived(job.state === 'running' && job.left !== null && job.text !== 'Stopping' && !job.text.includes(' left') ? wait(job.left) : '')
+  const left = $derived(job.state === 'running' && job.left !== null && job.text !== 'Cancelling' ? wait(job.left) : '')
   const pictured = $derived(d.path && ['image', 'video', 'pdf', 'audio'].includes(d.kind ?? ''))
   const fail = (e: unknown) => say(String(e), true)
   const percent = $derived(job.state === 'running' && job.progress !== null ? `${Math.round(job.progress * 100)}%` : '')
@@ -23,7 +23,7 @@
     <div class={['sub num clip', { bad: job.state === 'failed' }]} title={job.busy ? '' : job.text} role="status">
       {#if job.state === 'failed'}{job.text}
       {:else if job.busy}{[percent, job.text, left].filter(Boolean).join(' · ')}
-      {:else if job.state === 'cancelled'}Stopped
+      {:else if job.state === 'cancelled'}Cancelled
       {:else if job.state === 'done'}
         {#if job.before !== null && job.after !== null && job.outputs.length}{size(job.before)} to {size(job.after)} · <b>{job.text}</b>{:else}{job.text || (job.outputs.length ? 'Done' : '')}{/if}
       {:else}{[d.size !== undefined && size(d.size), clock(d.duration ?? null), d.badge, note].filter(Boolean).join(' · ')}{/if}
@@ -34,14 +34,14 @@
   <div class="act">
     {#if job.outputs.length}
       {@render more?.()}
-      <button class="btn" title="Open it" aria-label="Open {job.name}" onclick={() => api.openFile(job.outputs[0]).catch(fail)}><ExternalLink size={15} /><span>Open</span></button>
-      <button class="btn" title="Show it in its folder" aria-label="Show {job.name} in its folder" onclick={() => api.reveal(job.outputs[0]).catch(fail)}><FolderOpen size={16} /><span>Show</span></button>
+      <button class="btn" title="Open" aria-label="Open {job.name}" onclick={() => api.openFile(job.outputs[0]).catch(fail)}><ExternalLink size={15} /><span>Open</span></button>
+      <button class="btn" title="Show in folder" aria-label="Show {job.name} in folder" onclick={() => api.reveal(job.outputs[0]).catch(fail)}><FolderOpen size={16} /><span>Show</span></button>
     {/if}
     {#if (job.state === 'failed' || job.state === 'cancelled') && retry}
       <button class="btn" onclick={retry}><RotateCcw size={15} />Try again</button>
     {/if}
     {#if job.busy}
-      <button class="btn" onclick={() => queue.cancel(job)}>Stop</button>
+      <button class="btn" onclick={() => queue.cancel(job)}>Cancel</button>
     {:else}
       <button class="btn bare icon" aria-label="Remove {job.name} from the list" title="Remove from list" onclick={() => queue.dismiss(job)}><X size={17} /></button>
     {/if}

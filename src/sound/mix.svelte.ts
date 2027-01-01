@@ -24,7 +24,7 @@ class Mix extends Reel<Piece> {
     for (const f of files) {
       try {
         const info = await api.probeMedia(f.path)
-        if (!info.audio || !info.duration) throw `${f.name} has no sound in it.`
+        if (!info.audio || !info.duration) throw `${f.name} has no audio track.`
         this.all.push(new Piece(f.path, f.name, info))
       } catch (e) { say(String(e), true) }
     }

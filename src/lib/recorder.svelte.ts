@@ -26,7 +26,7 @@ function made(path: string, clip: boolean) {
 }
 listen<string[]>('recorded', ({ payload }) => {
   payload.forEach((p) => made(p, false))
-  if (app.view !== 'record') say('Your recording is ready.', false, { label: 'Show', go: () => show('record') })
+  if (app.view !== 'record') say('Recording saved.', false, { label: 'Show', go: () => show('record') })
 })
 listen<string>('clipped', ({ payload: path }) => {
   made(path, true)

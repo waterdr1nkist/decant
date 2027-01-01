@@ -3,11 +3,16 @@
   import type { Snippet } from 'svelte'
   let { title, ok, children, extra }: { title: string; ok: string; children?: Snippet; extra?: Snippet<[(v: string) => void]> } = $props()
   let el = $state<HTMLDialogElement>()
+  let no = $state<HTMLButtonElement>()
   let answer: (v: string) => void = () => {}
   export function ask() {
     el!.returnValue = ''
     if (el!.open) answer('') // asked again before the last question was answered
-    else el!.showModal()
+    else {
+      el!.showModal()
+      // Enter shouldn't throw anything away: start on Cancel, unless there's something to type.
+      if (!el!.contains(document.activeElement) || !(document.activeElement instanceof HTMLInputElement)) no?.focus()
+    }
     return new Promise<string>((r) => (answer = r))
   }
   const close = (v: string) => el!.close(v)
@@ -17,7 +22,7 @@
   <form method="dialog">
     <h2>{title}</h2>
     {@render children?.()}
-    <div class="row">{@render extra?.(close)}<span></span><button type="button" class="btn" onclick={() => close('')}>Cancel</button><button class="btn pour" value="ok">{ok}</button></div>
+    <div class="row">{@render extra?.(close)}<span></span><button type="button" class="btn" bind:this={no} onclick={() => close('')}>Cancel</button><button class="btn pour" value="ok">{ok}</button></div>
   </form>
 </dialog>
 

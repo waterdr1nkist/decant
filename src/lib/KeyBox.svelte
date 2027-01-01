@@ -11,14 +11,14 @@
     const key = /^F\d+$/.test(e.key) ? e.key : /^(Key|Digit)/.test(e.code) ? e.code.slice(-1) : ''
     const held = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean)
     if (!key) { hint = held.length ? `${held.join('+')}+` : ''; return }
-    if (!held.length && !key.startsWith('F')) { hint = 'Hold Ctrl or Alt too'; return }
+    if (!held.length && !key.startsWith('F')) { hint = 'Add Ctrl or Alt'; return }
     value = [...held, key].join('+')
     listening = false
   }
 </script>
 
-<button class="btn num" aria-label="{label}: {value}. Press to change it" title="Press to change it" onclick={() => { listening = true; hint = '' }} onkeydown={press} onblur={() => (listening = false)}>
-  {#if listening}<span class="soft">{hint || 'Press the new keys'}</span>{:else}{#each value.split('+') as k}<kbd>{k}</kbd>{/each}{/if}
+<button class="btn num" aria-label="{label}: {value}. Change shortcut" title="Change shortcut" onclick={() => { listening = true; hint = '' }} onkeydown={press} onblur={() => (listening = false)}>
+  {#if listening}<span class="soft">{hint || 'Press the new shortcut'}</span>{:else}{#each value.split('+') as k}<kbd>{k}</kbd>{/each}{/if}
 </button>
 
 <style>

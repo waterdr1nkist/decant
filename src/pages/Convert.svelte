@@ -20,7 +20,7 @@
   let models = $state<SpeechModel[]>([])
   // Looked up again after each job, because the first one fetches a model.
   $effect(() => { void jobs.filter((j) => j.state === 'done').length; api.speechModels().then((m) => (models = m)) })
-  const wait = (m: SpeechModel) => (m.ready ? '' : `, ${m.mb} MB to get once`)
+  const wait = (m: SpeechModel) => (m.ready ? '' : ` (one-time ${m.mb} MB download)`)
   let drop = $state<Drop>()
 
   $effect(() => {
@@ -28,7 +28,7 @@
     const paths = app.incoming
     app.incoming = []
     api.inspect(paths).then((files) => {
-      if (!files.length) return say('There was nothing to convert in that folder.', true)
+      if (!files.length) return say('No supported files in that folder.', true)
       queue.add(...files.filter((f) => !jobs.some((j) => j.detail.path === f.path && j.state === 'ready')).map((f) => {
         const job = new Job('convert', f.name, { path: f.path, size: f.size, kind: f.kind ?? '', targets: f.targets })
         if (f.problem) { job.state = 'failed'; job.text = f.problem }
@@ -41,7 +41,7 @@
   })
 
   const ext = (name: string) => name.split('.').pop() ?? ''
-  const name = (t: string, job: Job) => (t === 'srt' && ['audio', 'video'].includes(job.detail.kind!) ? 'Subtitles' : t === 'txt' && ['audio', 'video', 'image'].includes(job.detail.kind!) ? 'Text' : t.toUpperCase())
+  const name = (t: string, job: Job) => (t === 'srt' && ['audio', 'video'].includes(job.detail.kind!) ? 'Subtitles (SRT)' : t === 'txt' && ['audio', 'video', 'image'].includes(job.detail.kind!) ? (job.detail.kind === 'image' ? 'Text (OCR)' : 'Text (TXT)') : t.toUpperCase())
   function choose(job: Job, t: string) {
     job.target = t
     settings.targets[job.detail.kind!] = t
@@ -66,13 +66,13 @@
   {/snippet}
   {#if shared.length || photos.length > 1 || ready.some(talk)}<div class="all">
     {#if ready.some(talk)}
-      <label><span class="soft">Listening</span>
-        <select bind:value={settings.speech}>{#each models as m}<option value={m.id}>{m.id === 'fast' ? 'Quick' : 'More accurate'}{wait(m)}</option>{/each}</select>
+      <label><span class="soft">Speech to text</span>
+        <select bind:value={settings.speech}>{#each models as m}<option value={m.id}>{m.id === 'fast' ? 'Fast' : 'Accurate'}{wait(m)}</option>{/each}</select>
       </label>
     {/if}
-    {#if photos.length > 1}<button class="btn" onclick={combine}><Images size={16} />Put {photos.length} photos in one PDF</button>{/if}
+    {#if photos.length > 1}<button class="btn" onclick={combine}><Images size={16} />Combine {photos.length} photos into one PDF</button>{/if}
     {#if shared.length}<label>
-      <span class="soft">Turn all {ready.length} into</span>
+      <span class="soft">Convert all {ready.length} to</span>
       <select value="" onchange={(e) => { ready.forEach((j) => choose(j, e.currentTarget.value)); e.currentTarget.value = '' }}>
         <option value="" hidden>Choose format</option>
         {#each shared as t}<option value={t}>{name(t, ready[0])}</option>{/each}
@@ -94,7 +94,7 @@
     </Rows>
   {/if}
   <div class={['empty', { hide: jobs.length > 0 }]}>
-    <Drop bind:this={drop} set="convert" title="Drop files to convert" hint="Photos, videos, music, documents, spreadsheets, subtitles and PDFs. Whole folders work too." extensions={app.about?.inputs ?? ['*']} />
+    <Drop bind:this={drop} set="convert" title="Drop files to convert" hint="Photos, videos, audio, documents, spreadsheets, subtitles and PDFs. Folders work too." extensions={app.about?.inputs ?? ['*']} />
   </div>
   {#snippet foot()}
     <SaveTo bind:dir={settings.convertDir} />
