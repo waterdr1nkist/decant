@@ -33,7 +33,9 @@
   --pour-side: oklch(from var(--pour) calc(l * 0.66) c h);
   /* A key that's stayed down, filled with the pour. Shaded at the very top, clear of the text. */
   --latched: inset 0 2px 4px oklch(from var(--pour) calc(l * 0.35) c h / 0.6), inset 0 0 0 1px oklch(from var(--pour) calc(l * 0.45) c h / 0.35), 0 1px 0 oklch(1 0 0 / 0.16);
+  /* The look's own fonts: one for titles and one for everything else. --fit draws every one as large as Windows' own. */
   --display: 'Familjen Grotesk Variable', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+  --ui: 'Segoe UI Variable Text', 'Segoe UI', sans-serif; --fit: none;
   color-scheme: light;
 }
 :root[data-mode='dark'] {
@@ -83,10 +85,10 @@ html, body, #app { height: 100%; margin: 0; }
 :root[data-mode] body { background: var(--bg); }
 body {
   color: var(--ink); overflow: hidden; user-select: none; cursor: default;
-  font: 400 var(--text) / 1.45 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  font: 400 var(--text) / 1.45 var(--ui); font-size-adjust: var(--fit);
 }
 h1, h2, h3, p { margin: 0; }
-h1, h2 { font-family: var(--display); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+h1, h2 { font-family: var(--display); font-size-adjust: none; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
 h1 { font-size: 2em; } h2 { font-size: 1.3em; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: default; }

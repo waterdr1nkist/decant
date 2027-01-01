@@ -25,7 +25,7 @@
 
 /* ---- Paper: ink on a page. Thin drawn lines, a serif for titles, and a marker pen for whatever's chosen. */
 :root[data-look='paper'][data-mode][data-mode][data-mode] {
-  --display: 'Sitka Heading', 'Sitka', Georgia, serif;
+  --display: 'Literata Variable', Georgia, serif; --ui: 'Literata Variable', Georgia, serif; --fit: 0.5;
   --glass: var(--surface); --on-glass: var(--ink); --on-glass-soft: var(--soft);
   --spring: cubic-bezier(0.2, 0.6, 0.2, 1); --settle: cubic-bezier(0.2, 0.6, 0.2, 1);
   --pen: color-mix(in oklch, var(--ink) 72%, transparent);
@@ -52,7 +52,7 @@
 
 /* ---- Deck: a hi-fi with real keys. Deep square buttons, a metal face, and a lamp beside the one that's on. */
 :root[data-look='deck'][data-mode][data-mode][data-mode] {
-  --display: Bahnschrift, 'Segoe UI Variable Display', sans-serif;
+  --display: Bahnschrift, 'Segoe UI Variable Display', sans-serif; --ui: Bahnschrift, 'Segoe UI', sans-serif;
   --spring: linear(0, 0.19, 0.56, 0.89, 1.09, 1.16, 1.14, 1.08, 1.03, 1); --settle: cubic-bezier(0.3, 0.9, 0.3, 1);
   --glass: color-mix(in oklch, oklch(0.27 0.006 var(--h)), var(--line) 12%); --on-glass: #f4f2ec; --on-glass-soft: #c4c1b8;
   --side: color-mix(in oklch, var(--line), #000 42%); --gloss: linear-gradient(oklch(1 0 0 / 0.16), transparent 45%) !important;
@@ -78,7 +78,7 @@
 
 /* ---- Clay: soft, round and squashable. */
 :root[data-look='clay'][data-mode][data-mode][data-mode] {
-  --display: 'Nunito Variable', 'Segoe UI Variable Display', sans-serif;
+  --display: 'Nunito Variable', 'Segoe UI Variable Display', sans-serif; --ui: 'Nunito Variable', 'Segoe UI', sans-serif; --fit: 0.5;
   --spring: linear(0, 0.04, 0.13, 0.27, 0.42, 0.57, 0.72, 0.85, 0.96, 1.04, 1.1, 1.14, 1.16, 1.15, 1.13, 1.1, 1.06, 1.02, 1);
   --puff: inset 0 2px 3px oklch(1 0 0 / 0.38), inset 0 -4px 6px oklch(0.2 0.03 var(--h) / 0.16);
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
@@ -105,7 +105,7 @@
 
 /* ---- Pixel: an old console. Square corners, two-pixel lines, and everything moves in whole steps. */
 :root[data-look='pixel'][data-mode][data-mode][data-mode] {
-  --display: 'Jersey 15', 'Segoe UI Variable Display', sans-serif; font-synthesis: none;
+  --display: 'Jersey 15', 'Pixelify Sans Variable', sans-serif; --ui: 'Jersey 15', 'Pixelify Sans Variable', 'Segoe UI', sans-serif; --fit: 0.54; font-synthesis: none;
   --spring: steps(2, start); --settle: steps(3, start);
   --px: color-mix(in oklch, var(--ink) 80%, var(--bg));
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
@@ -134,14 +134,14 @@
 
 /* ---- Glow: lit tubes in the dark. Outlines instead of surfaces, and only what matters glows. */
 :root[data-look='glow'][data-mode][data-mode][data-mode] {
-  --display: 'Segoe UI Variable Display Light', 'Segoe UI Light', 'Segoe UI Variable Display', sans-serif;
+  --display: 'Exo 2 Variable', 'Segoe UI Variable Display', sans-serif; --ui: 'Exo 2 Variable', 'Segoe UI', sans-serif; --fit: 0.51;
   --lit: oklch(from var(--pour) max(l, 0.72) c h); --tube: color-mix(in oklch, var(--focus) 55%, transparent);
   --spring: cubic-bezier(0.2, 0.7, 0.2, 1); --settle: cubic-bezier(0.2, 0.7, 0.2, 1);
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
   --glow: 0 0 10px color-mix(in oklch, var(--pour) 42%, transparent);
   --glass: color-mix(in oklch, var(--bg), #000 30%); --on-glass: var(--ink); --on-glass-soft: var(--soft);
   --latched: 0 0 0 1.5px var(--pour), var(--glow);
-  h1, h2 { font-weight: 350; letter-spacing: 0; }
+  h1, h2 { font-weight: 300; letter-spacing: 0.01em; }
   nav { background: var(--glass); box-shadow: inset 0 0 0 1.5px var(--tube), inset 0 0 22px color-mix(in oklch, var(--focus) 12%, transparent); --lip: transparent; --deep: transparent; }
   .brand { text-shadow: 0 0 12px color-mix(in oklch, var(--pour) 60%, transparent); }
   .tray { background: none; box-shadow: none; }
