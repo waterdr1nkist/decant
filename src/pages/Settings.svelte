@@ -12,14 +12,15 @@
   import SaveTo from '../lib/SaveTo.svelte'
   import Seg from '../lib/Seg.svelte'
   import { check, update as newer } from '../lib/updates.svelte'
-  import { GLASS, OLED, pourColour, theme, resetLook, settings, type Glass, type Tool } from '../lib/settings.svelte'
+  import { GLASSES, look, OLEDS, pourColour, theme, resetLook, settings, type Tool } from '../lib/settings.svelte'
 
   const SHORTCUTS = [['Ctrl 1–9', 'Switch tool'], ['Ctrl O', 'Choose files'], ['Ctrl V', 'Paste files or a link'], ['Ctrl S', 'Save PDF'], ['Ctrl ,', 'Open settings'], ['F11', 'Full screen']]
   const shortcuts = $derived([...SHORTCUTS, [settings.keys.record.replaceAll('+', ' '), 'Stop recording (any app)'], [settings.keys.save.replaceAll('+', ' '), 'Save clip (instant replay on)']])
   const POURS = [['#f0a81e', 'Amber'], ['#ff8f66', 'Coral'], ['#e8638c', 'Rose'], ['#a98bf5', 'Violet'], ['#5b9dff', 'Blue'], ['#3fbfa3', 'Sea green'], ['#a3c94a', 'Lime']]
   const THEN = [['jpg', 'Convert to JPG'], ['png', 'Convert to PNG'], ['webp', 'Convert to WebP'], ['pdf', 'Convert to PDF'], ['docx', 'Convert to Word (DOCX)'], ['mp4', 'Convert to MP4'], ['mp3', 'Convert to MP3'], ['srt', 'Create subtitles (SRT)']]
-  type Theme = { name: string; h: number; h2: number; c: number; pour: string }
+  type Theme = ReturnType<typeof look>
   /** The theme's own pour first, then the rest. */
+  const picked = $derived(settings.pour ?? theme().pour)
   const pours = $derived([[theme().pour, 'Theme default'], ...POURS.filter(([c]) => c !== theme().pour)])
   let updating = $state(false)
   let looking = $state(false)
@@ -97,23 +98,23 @@
         <legend>Theme</legend>
         <div class="glasses glide ring">
           {#snippet swatch(g: Theme, pick: () => void, black = false)}
-            {const on = $derived(theme() === g)}
+            {const on = $derived(theme().id === g.id)}
             <button class={['glass', { on, black }]} aria-pressed={on} style="--h:{g.h};--h2:{g.h2};--c:{g.c};--pour:{g.pour}" onclick={() => spread(() => { pick(); settings.pour = null })}>
               <span class={['pane', { here: on }]}><Jar size={36} level={0.6} /></span>{g.name}
             </button>
           {/snippet}
-          {#each Object.entries(GLASS) as [key, g]}{@render swatch(g, () => { settings.glass = key as Glass; settings.oled = null })}{/each}
+          {#each GLASSES as id}{@render swatch(look(id), () => { settings.glass = id; settings.oled = null })}{/each}
           <p class="made">OLED themes<small class="soft">Choosing one turns on OLED mode.</small></p>
-          {#each Object.entries(OLED) as [key, g]}{@render swatch(g, () => { settings.mode = 'oled'; settings.oled = key as keyof typeof OLED }, true)}{/each}
+          {#each OLEDS as id}{@render swatch(look(id), () => { settings.mode = 'oled'; settings.oled = id }, true)}{/each}
         </div>
       </fieldset>
       <fieldset>
         <legend>Accent colour</legend>
         <div class="pours glide ring">
           {#each pours as [c, name]}
-            <button class={['dot', { here: pourColour() === c }]} style="background:{c}" aria-label={name} title={name} aria-pressed={pourColour() === c} onclick={() => spread(() => (settings.pour = c))}>{#if pourColour() === c}<Check size={16} color="#17120a" strokeWidth={3} />{/if}</button>
+            <button class={['dot', { here: picked === c }]} style="background:{c}" aria-label={name} title={name} aria-pressed={picked === c} onclick={() => spread(() => (settings.pour = c === theme().pour ? null : c))}>{#if picked === c}<Check size={16} color="#17120a" strokeWidth={3} />{/if}</button>
           {/each}
-          <label class="custom" title="Custom colour"><input class={{ here: !pours.some(([c]) => c === pourColour()) }} type="color" aria-label="Custom colour" value={pourColour()} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
+          <label class="custom" title="Custom colour"><input class={{ here: !pours.some(([c]) => c === picked) }} type="color" aria-label="Custom colour" value={picked} oninput={(e) => (settings.pour = e.currentTarget.value)} /><span>Custom</span></label>
         </div>
       </fieldset>
       <label class="line"><span>Corner rounding</span><input type="range" min="0" max="18" bind:value={settings.round} style="--at:{(settings.round / 18) * 100}%" /></label>

@@ -34,9 +34,6 @@
     record: MonitorDot, clean: ShieldCheck, rename: TextCursorInput, history: HistoryIcon,
   }
   const shown = $derived(settings.order.filter((t) => !settings.hidden.includes(t)))
-  const dark = matchMedia('(prefers-color-scheme: dark)')
-  let systemDark = $state(dark.matches)
-  dark.onchange = () => (systemDark = dark.matches)
   // Windows' transparency effects switched off, or a contrast theme in use.
   const plain = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)')
   let systemSolid = $state(plain.matches)
@@ -53,7 +50,7 @@
 
   const painted = new Promise<void>((ok) => new PerformanceObserver((_, o) => { o.disconnect(); ok() }).observe({ type: 'paint', buffered: true }))
   $effect(() => {
-    applyLook(systemDark, systemSolid, systemStill)
+    applyLook(systemSolid, systemStill)
     // Windows' own menus and file windows follow the app's light or dark choice.
     getCurrentWindow().setTheme(settings.mode === 'system' ? null : settings.mode === 'light' ? 'light' : 'dark').catch(() => {})
     const look = getComputedStyle(document.body)

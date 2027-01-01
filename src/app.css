@@ -60,7 +60,7 @@
   --glass: oklch(0.262 calc(0.056 * var(--c)) var(--h)); --focus: oklch(0.87 calc(0.08 * var(--c) + 0.02) var(--h));
   --bad: #ffb3aa; --bad-bg: #57302f; --good: #93e2b2;
   --shadow: 0 1px 2px #0003, 0 10px 30px #0005;
-  --lg: oklch(0.36 0.034 257 / 0.8); --lg-thick: oklch(0.385 0.028 257 / 0.94);
+  --lg: oklch(from var(--surface) calc(l - 0.005) calc(c * 1.3) h / 0.82); --lg-thick: oklch(from var(--surface) calc(l + 0.015) c h / 0.94);
   --lg-rim: oklch(0.96 0.02 257 / 0.42); --lg-edge: #0006;
 }
 /* OLED: the window is black, so its pixels are off. Shadows can't show on black, so edges are drawn with light. */

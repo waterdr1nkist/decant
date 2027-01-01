@@ -1,4 +1,6 @@
 import { LOOKS, type LookId } from '../look/looks'
+import { palette, type Tone } from '../look/palette'
+import { COLOURED, FOR_OLED, QUIET, RETIRED, THEMES, type ThemeId } from '../look/themes'
 import type { Capture, Rule } from './api'
 
 export type Tool = 'convert' | 'download' | 'compress' | 'video' | 'sound' | 'photo' | 'pdf' | 'record' | 'clean' | 'rename' | 'history'
@@ -7,27 +9,16 @@ export const TOOLS: Tool[] = ['convert', 'download', 'compress', 'video', 'sound
 export type Preset = { name: string; mode: 'size' | 'quality'; mb: number; quality: number; maxHeight: number; hevc: boolean }
 const preset = (name: string, p: Partial<Preset>): Preset => ({ name, mode: 'size', mb: 25, quality: 50, maxHeight: 0, hevc: false, ...p })
 
-/** h is the glass, h2 the light coming through it, c how strong the colour is, pour the liquid. In the order of the colour wheel, so neighbours differ least. */
-export const GLASS = {
-  bottle: { name: 'Bottle', h: 158, h2: 132, c: 1.1, pour: '#f0a81e' },
-  seaglass: { name: 'Sea glass', h: 186, h2: 165, c: 0.95, pour: '#ff8f85' },
-  lagoon: { name: 'Lagoon', h: 224, h2: 200, c: 1.15, pour: '#ffd152' },
-  cobalt: { name: 'Cobalt', h: 263, h2: 242, c: 1.9, pour: '#ff8f66' },
-  amethyst: { name: 'Amethyst', h: 297, h2: 278, c: 1.75, pour: '#c3df62' },
-  damson: { name: 'Damson', h: 336, h2: 325, c: 1.5, pour: '#86dfb4' },
-  claret: { name: 'Claret', h: 14, h2: 352, c: 1.6, pour: '#f6b48f' },
-  copper: { name: 'Copper', h: 40, h2: 58, c: 1.35, pour: '#74c7ec' },
-  tonic: { name: 'Tonic', h: 66, h2: 84, c: 1, pour: '#3fbfa3' },
-  olive: { name: 'Olive', h: 116, h2: 98, c: 1, pour: '#b9a0f5' },
-  smoke: { name: 'Smoke', h: 255, h2: 255, c: 0.14, pour: '#5b9dff' },
-  porcelain: { name: 'Porcelain', h: 62, h2: 40, c: 0.26, pour: '#e8638c' },
-} as const
-export type Glass = keyof typeof GLASS
+/** What the themes are called. Their colours are in src/look/themes.ts. */
+const THEME_NAMES: Record<ThemeId, string> = {
+  clear: 'Clear', smoke: 'Smoke', porcelain: 'Porcelain', bottle: 'Bottle', seaglass: 'Sea glass', cobalt: 'Cobalt', amethyst: 'Amethyst',
+  damson: 'Damson', claret: 'Claret', copper: 'Copper', tonic: 'Tonic', olive: 'Olive', noir: 'Noir', neon: 'Neon',
+}
+export type Glass = Exclude<ThemeId, 'noir' | 'neon'>
+export type Oled = 'noir' | 'neon'
+export const GLASSES = [...QUIET, ...COLOURED] as Glass[]
 /** Made for a black screen, so they only apply in OLED mode. */
-export const OLED = {
-  noir: { name: 'Noir', h: 260, h2: 260, c: 0, pour: '#f1f1ee' },
-  neon: { name: 'Neon', h: 196, h2: 196, c: 1.7, pour: '#ff4fa0' },
-} as const
+export const OLEDS = FOR_OLED as Oled[]
 export type Mode = 'system' | 'light' | 'slate' | 'dark' | 'oled'
 
 const defaults = {
@@ -36,7 +27,7 @@ const defaults = {
   mode: 'system' as Mode,
   glass: 'bottle' as Glass,
   /** Replaces the glass while the mode is OLED. The glass is kept for when it isn't. */
-  oled: null as keyof typeof OLED | null,
+  oled: null as Oled | null,
   /** null follows the theme. */
   pour: null as string | null,
   round: 10,
@@ -141,8 +132,9 @@ function load(): Settings {
       s.rev = 2
     }
     if (!Object.hasOwn(LOOKS, s.look)) s.look = 'glass'
-    if (!(s.glass in GLASS)) s.glass = 'bottle'
-    if (s.oled && !(s.oled in OLED)) s.oled = null
+    if (Object.hasOwn(RETIRED, s.glass)) { const gone = RETIRED[s.glass]; s.glass = gone.theme as Glass; s.pour ??= gone.accent ?? null }
+    if (!GLASSES.includes(s.glass)) s.glass = 'bottle'
+    if (s.oled && !OLEDS.includes(s.oled)) s.oled = null
     return s
   } catch {
     return fresh
@@ -160,34 +152,36 @@ export function resetLook() {
 export const compressWith = (p: Omit<Preset, 'name'>, gpu: boolean) =>
   ({ targetMb: p.mode === 'size' ? p.mb : null, quality: p.quality, hevc: p.hevc, maxHeight: p.maxHeight || null, gpu })
 
-export const theme = () => (settings.mode === 'oled' && settings.oled ? OLED[settings.oled] : GLASS[settings.glass])
-export const pourColour = () => settings.pour ?? theme().pour
-
-function luminance(hex: string) {
-  const n = parseInt(hex.slice(1), 16)
-  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => {
-    const s = v / 255
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+const night = matchMedia('(prefers-color-scheme: dark)')
+let dark = $state(night.matches)
+night.onchange = () => (dark = night.matches)
+/** Which set of colours is on screen now. */
+export const tone = (): Tone => (settings.mode === 'system' ? (dark ? 'dark' : 'light') : settings.mode)
+/** A theme as the sidebar's glass wants it: h is the glass, h2 the light coming through it, c how strong the colour is, pour the liquid. */
+export function look(id: ThemeId) {
+  const [h, h2, c] = THEMES[id].frame
+  return { id, name: THEME_NAMES[id], h, h2, c: c / 0.066, pour: palette(THEMES[id], tone()).pour }
 }
+const worn = (): ThemeId => (settings.mode === 'oled' && settings.oled) || settings.glass
+export const theme = () => look(worn())
+/** Every colour in use. Text and edges in it can always be seen, whatever the theme or accent. */
+const colours = $derived(palette(THEMES[worn()], tone(), { accent: settings.pour }))
+export const pourColour = () => colours.pour
 
-export function applyLook(systemDark: boolean, systemSolid: boolean, systemStill: boolean) {
+export function applyLook(systemSolid: boolean, systemStill: boolean) {
   const root = document.documentElement
   const glass = theme()
-  const pour = pourColour()
-  const l = luminance(pour)
-  const darkText = (l + 0.05) / 0.055 > 1.05 / (l + 0.05)
-  const tone = settings.mode === 'system' ? (systemDark ? 'dark' : 'light') : settings.mode
+  const p = colours
+  const darkText = p['on-pour'] !== '#ffffff'
   // Slate and OLED are both dark, with their own greys on top.
-  root.dataset.mode = tone === 'light' ? 'light' : 'dark'
-  root.dataset.tone = tone
+  root.dataset.mode = tone() === 'light' ? 'light' : 'dark'
+  root.dataset.tone = tone()
   root.dataset.look = settings.look
   root.toggleAttribute('data-still', systemStill || !settings.motion)
   root.toggleAttribute('data-solid', systemSolid || !settings.effects)
   const vars = {
-    '--h': glass.h, '--h2': glass.h2, '--c': glass.c, '--pour': pour,
-    '--on-pour': darkText ? '#17120a' : '#ffffff',
+    '--h': glass.h, '--h2': glass.h2, '--c': glass.c,
+    ...Object.fromEntries((['bg', 'sunk', 'surface', 'line', 'ink', 'soft', 'pour', 'on-pour', 'bad', 'bad-bg', 'good'] as const).map((k) => [`--${k}`, p[k]])),
     // The sheen always moves away from the text colour, so it can only add contrast.
     '--gloss': darkText ? 'linear-gradient(oklch(1 0 0 / 0.3), transparent 60%)' : 'linear-gradient(transparent 40%, oklch(0 0 0 / 0.16))',
     '--round': `${settings.round}px`, '--gap': settings.spacing === 'compact' ? 0.65 : 1, '--text': `${settings.text}px`,

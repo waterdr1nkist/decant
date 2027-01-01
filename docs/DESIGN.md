@@ -36,20 +36,24 @@ so it always stands out. Each glass has a second hue for the light coming throug
 
 | Theme | Glass | Pour |
 |---|---|---|
+| Clear | almost no colour | blue |
+| Smoke | cool grey-blue | pale blue, deeper in Light |
+| Porcelain | warm grey | terracotta |
 | Bottle (default) | bottle green, lit yellow-green | amber |
-| Sea glass | worn green-blue | pink coral |
-| Lagoon | deep teal | yellow |
-| Cobalt | apothecary blue | coral |
+| Sea glass | worn green-blue | sand |
+| Cobalt | apothecary blue | apricot |
 | Amethyst | violet, lit blue | lime |
 | Damson | plum | mint |
-| Claret | wine | peach |
+| Claret | wine | champagne |
 | Copper | burnt orange | sky blue |
 | Tonic | brown medicine glass | sea green |
-| Olive | olive oil bottle | lavender |
-| Smoke | cool grey | blue |
-| Porcelain | warm grey | rose |
+| Olive | olive oil bottle | lavender, deeper in Light |
 | Noir (OLED only) | black, no colour | white |
 | Neon (OLED only) | black with a cyan edge | hot pink |
+
+Three quiet themes come first, because that's what most people keep. Only hue and strength are chosen by hand, in `src/look/themes.ts`.
+`src/look/palette.ts` works out how light each colour has to be, so text and edges can always be seen, and moves a custom accent only as
+far as its label needs. `node --test tests/colour.test.ts` checks the sums.
 
 Any theme works in any mode, except the two made for OLED. Those only apply in OLED mode, and the theme
 you had before comes back when you leave it.
@@ -57,7 +61,7 @@ you had before comes back when you leave it.
 | Mode | What it is |
 |---|---|
 | Light | Near-white, faintly tinted by the theme |
-| Slate | A real blue-grey, the same in every theme, between light and dark |
+| Slate | A real blue-grey between light and dark. The theme only leans on it |
 | Dark | Near-black, faintly tinted by the theme |
 | OLED | A black window with the pixels off. Shadows can't show on black, so edges are drawn with light |
 
