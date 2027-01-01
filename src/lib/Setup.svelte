@@ -22,7 +22,7 @@
   const few = $derived(settings.hidden.length === settings.order.length - 1)
   function flip(tool: Tool) { settings.hidden = shown(tool) ? [...settings.hidden, tool] : settings.hidden.filter((x) => x !== tool) }
   async function setMenu(on: boolean) { menu = on; await api.showMenu(on).catch((e) => say(String(e), true)); menu = await api.menuShown() }
-  onMount(() => el!.showModal())
+  onMount(() => { el!.showModal(); el!.querySelector<HTMLElement>('footer .pour')?.focus() })
 </script>
 
 <dialog bind:this={el} onclose={() => done(tour)} aria-labelledby="setup">

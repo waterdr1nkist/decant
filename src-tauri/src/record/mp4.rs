@@ -420,8 +420,14 @@ mod tests {
         let Some(Event::Format(f, _)) = list.next() else { panic!() };
         let mut w = Mp4Writer::new(&grown, &f, false, true).unwrap();
         for e in list { match e { Event::Video(p) => w.write_video(&p).unwrap(), Event::Audio(p) => w.write_audio(&p).unwrap(), _ => {} } }
-        // What's on the drive at this moment is what a crash would leave.
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        // Ten seconds arrive at once here, so a busy PC needs a moment to write them. Once the file stops growing, what's on the drive is what a crash would leave.
+        let mut size = 0;
+        for _ in 0..20 {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let now = std::fs::read(&grown).map_or(0, |b| b.len());
+            if now == size && now > 0 { break }
+            size = now;
+        }
         let left = tempfile::tempdir().unwrap();
         std::fs::copy(&grown, left.path().join(grown.file_name().unwrap())).unwrap();
         let _ = w.finish();

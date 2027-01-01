@@ -30,8 +30,10 @@
   onDestroy(() => cancelAnimationFrame(frame))
 </script>
 
-<div class="film" bind:clientHeight={tall}><canvas bind:this={el} style="left:{left}px;width:{right - left}px"></canvas></div>
+<div class="film" bind:clientHeight={tall}><canvas class={{ ready: img }} bind:this={el} style="left:{left}px;width:{right - left}px"></canvas></div>
 
 <style>
-  .film { position: absolute; inset: 0; pointer-events: none; } canvas { position: absolute; top: 0; height: 100%; }
+  /* Its pictures take a second or two for a long video. Until then it's a quiet strip, not a black hole. */
+  .film { position: absolute; inset: 0; pointer-events: none; background: color-mix(in oklch, var(--pour) 22%, var(--surface)); }
+  canvas { position: absolute; top: 0; height: 100%; opacity: 0; transition: opacity 0.2s; } .ready { opacity: 1; }
 </style>

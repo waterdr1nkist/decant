@@ -12,10 +12,10 @@
   nav { background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); --lip: transparent; --deep: transparent; }
   nav::after { display: none; }
   .tray { background: none; box-shadow: none; }
-  nav button { background: none; box-shadow: none; }
-  nav button:hover { --push: 0px; background: color-mix(in oklch, var(--ink) 6%, transparent); box-shadow: none; }
-  nav button:active, nav button.aim { --push: 0px; background: color-mix(in oklch, var(--ink) 10%, transparent); box-shadow: none; }
-  nav button.here { --push: 0px; background: none; color: var(--ink); }
+  nav .tray button { background: none; box-shadow: none; }
+  nav .tray button:hover { --push: 0px; background: color-mix(in oklch, var(--ink) 6%, transparent); box-shadow: none; }
+  nav .tray button:active, nav .tray button.aim { --push: 0px; background: color-mix(in oklch, var(--ink) 10%, transparent); box-shadow: none; }
+  nav .tray button.here { --push: 0px; background: none; color: var(--ink); }
   nav::before { background: linear-gradient(var(--pour), var(--pour)) 0 50% / 3px 1.1em no-repeat, color-mix(in oklch, var(--ink) 9%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
   .btn, select { box-shadow: none; font-weight: 400; border-color: color-mix(in oklch, var(--line), var(--ink) 14%); } .btn.pour { font-weight: 600; border-color: transparent; } .btn.bare { border-color: transparent; }
   .btn:active:not(:disabled), select:active, select:open { translate: none; box-shadow: none; background: var(--sunk); color: var(--soft); }
@@ -36,10 +36,10 @@
   nav { background: var(--surface); box-shadow: inset 0 0 0 1.2px var(--pen), 3px 4px 0 color-mix(in oklch, var(--ink) 11%, transparent); --lip: transparent; --deep: transparent; }
   nav::after { display: none; }
   .tray { background: none; box-shadow: none; gap: 2px; }
-  nav button { background: none; box-shadow: none; }
-  nav button:hover { --push: 0px; background: none; box-shadow: inset 0 -1.2px 0 var(--pen); }
-  nav button:active, nav button.aim { --push: 1px; background: color-mix(in oklch, var(--ink) 7%, transparent); box-shadow: inset 0 -1.2px 0 var(--pen); }
-  nav button.here { --push: 0px; background: none; box-shadow: none; }
+  nav .tray button { background: none; box-shadow: none; }
+  nav .tray button:hover { --push: 0px; background: none; box-shadow: inset 0 -1.2px 0 var(--pen); }
+  nav .tray button:active, nav .tray button.aim { --push: 1px; background: color-mix(in oklch, var(--ink) 7%, transparent); box-shadow: inset 0 -1.2px 0 var(--pen); }
+  nav .tray button.here { --push: 0px; background: none; box-shadow: none; }
   nav::before, .glide.fill::before { border-radius: 3px 9px 4px 11px / 9px 3px 10px 4px; background: var(--pour); box-shadow: none; }
   .btn, select, .input { border: 1.2px solid var(--pen); } .btn, select { box-shadow: 2px 2px 0 color-mix(in oklch, var(--ink) 22%, transparent); }
   .btn.pour { border-color: var(--pen); } .btn.bare { border-color: transparent; box-shadow: none; }
@@ -61,12 +61,12 @@
   nav { --lip: #fff2; --deep: #000b; background: repeating-linear-gradient(90deg, #fff0 0 2px, #ffffff07 2px 3px), linear-gradient(#ffffff14, #0003), var(--glass); box-shadow: inset 0 1px 0 #fff4, inset 0 0 0 1px #0008, 0 3px 10px #0004; }
   nav::after { display: none; }
   .tray { background: #0009; box-shadow: inset 0 2px 6px #000c, 0 1px 0 #fff2; gap: 3px; }
-  nav button { background: linear-gradient(#ffffff17, #ffffff08), color-mix(in oklch, var(--glass), #fff 4%); box-shadow: inset 0 1px 0 #fff3, 0 3px 0 #000a; }
-  nav button:hover { --push: 0px; background: linear-gradient(#ffffff24, #ffffff10), color-mix(in oklch, var(--glass), #fff 6%); box-shadow: inset 0 1px 0 #fff4, 0 3px 0 #000a; }
-  nav button:active, nav button.aim { --push: 3px; background: color-mix(in oklch, var(--glass), #000 20%); box-shadow: inset 0 3px 6px #000a; }
-  nav button.here { --push: 2px; background: none; box-shadow: none; color: #fff; }
+  nav .tray button { background: linear-gradient(#ffffff17, #ffffff08), color-mix(in oklch, var(--glass), #fff 4%); box-shadow: inset 0 1px 0 #fff3, 0 3px 0 #000a; }
+  nav .tray button:hover { --push: 0px; background: linear-gradient(#ffffff24, #ffffff10), color-mix(in oklch, var(--glass), #fff 6%); box-shadow: inset 0 1px 0 #fff4, 0 3px 0 #000a; }
+  nav .tray button:active, nav .tray button.aim { --push: 3px; background: color-mix(in oklch, var(--glass), #000 20%); box-shadow: inset 0 3px 6px #000a; }
+  nav .tray button.here { --push: 2px; background: none; box-shadow: none; color: #fff; }
   nav::before { transition: none; background: radial-gradient(circle at calc(100% - 1.1em) 50%, #fff 0 1.5px, var(--pour) 2.5px 4.5px, color-mix(in oklch, var(--pour) 45%, transparent) 5px, transparent 1.3em), color-mix(in oklch, var(--glass), #000 38%); box-shadow: inset 0 3px 6px #000b, inset 0 0 0 1px #0009; }
-  nav button.here i, nav button.here b { margin-right: 1.3em; }
+  nav .tray button.here i, nav .tray button.here b { margin-right: 1.3em; }
   .btn, select { box-shadow: inset 0 1px 0 #ffffff2e, 0 4px 0 -0.5px var(--side); } .btn.pour { box-shadow: var(--shine), 0 4px 0 -0.5px var(--pour-side); }
   .btn.bare { box-shadow: none; }
   .btn:active:not(:disabled), select:active, select:open { translate: 0 3px; box-shadow: 0 1px 0 -0.5px var(--side), inset 0 3px 5px #0005; }
@@ -88,10 +88,10 @@
   nav { background: var(--glass); box-shadow: inset 0 3px 5px oklch(1 0 0 / 0.22), inset 0 -6px 12px oklch(0.15 0.03 var(--h) / 0.3), 0 6px 18px oklch(0.2 0.03 var(--h) / 0.22); --lip: transparent; --deep: oklch(0.15 0.03 var(--h) / 0.3); }
   nav::after { display: none; }
   .tray { background: none; box-shadow: none; gap: 5px; }
-  nav button { background: color-mix(in oklch, var(--glass), #000 12%); box-shadow: inset 0 1px 2px oklch(1 0 0 / 0.16), inset 0 -2px 3px oklch(0.1 0.03 var(--h) / 0.18); }
-  nav button:hover { --push: 0px; background: color-mix(in oklch, var(--glass), #000 20%); box-shadow: inset 0 2px 4px oklch(0.1 0.03 var(--h) / 0.25); }
-  nav button:active, nav button.aim { --push: 1px; background: color-mix(in oklch, var(--glass), #000 27%); box-shadow: inset 0 3px 6px oklch(0.1 0.03 var(--h) / 0.4); }
-  nav button.here { --push: 0px; background: none; box-shadow: none; }
+  nav .tray button { background: color-mix(in oklch, var(--glass), #000 12%); box-shadow: inset 0 1px 2px oklch(1 0 0 / 0.16), inset 0 -2px 3px oklch(0.1 0.03 var(--h) / 0.18); }
+  nav .tray button:hover { --push: 0px; background: color-mix(in oklch, var(--glass), #000 20%); box-shadow: inset 0 2px 4px oklch(0.1 0.03 var(--h) / 0.25); }
+  nav .tray button:active, nav .tray button.aim { --push: 1px; background: color-mix(in oklch, var(--glass), #000 27%); box-shadow: inset 0 3px 6px oklch(0.1 0.03 var(--h) / 0.4); }
+  nav .tray button.here { --push: 0px; background: none; box-shadow: none; }
   nav::before, .glide.fill::before { box-shadow: var(--puff); }
   .btn, select { border-color: transparent; background: var(--surface); box-shadow: var(--puff), 0 2px 6px oklch(0.2 0.03 var(--h) / 0.16); transition: background-color 0.12s, box-shadow 0.15s, scale 0.19s var(--spring); }
   .btn.pour { background: var(--pour); } .btn.pour:hover:not(:disabled) { background: color-mix(in oklch, var(--pour), #fff 10%); box-shadow: var(--puff), 0 4px 12px color-mix(in oklch, var(--pour) 35%, transparent); }
@@ -116,10 +116,10 @@
   nav { background: var(--glass); box-shadow: inset 0 0 0 2px var(--px), inset 4px 4px 0 #ffffff2b, inset -4px -4px 0 #0003; --lip: transparent; --deep: #0005; }
   nav::after { display: none; }
   .tray { background: none; box-shadow: none; gap: 2px; margin-inline: 0; padding: 0; }
-  nav button { background: none; box-shadow: none; transition: none; }
-  nav button:hover { --push: 0px; background: none; box-shadow: inset 0 0 0 2px #ffffff59; }
-  nav button:active, nav button.aim { --push: 2px; background: #0004; box-shadow: inset 0 0 0 2px #ffffff59; }
-  nav button.here { --push: 0px; background: none; box-shadow: none; }
+  nav .tray button { background: none; box-shadow: none; transition: none; }
+  nav .tray button:hover { --push: 0px; background: none; box-shadow: inset 0 0 0 2px #ffffff59; }
+  nav .tray button:active, nav .tray button.aim { --push: 2px; background: #0004; box-shadow: inset 0 0 0 2px #ffffff59; }
+  nav .tray button.here { --push: 0px; background: none; box-shadow: none; }
   nav::before, .glide.fill::before { transition: none; background: var(--pour); box-shadow: inset 2px 2px 0 #ffffff73, inset -2px -2px 0 #0003; }
   .btn, select, .input { border: 2px solid var(--px); } .btn, select { transition: none; box-shadow: inset -2px -2px 0 color-mix(in oklch, var(--ink) 16%, transparent), 2px 2px 0 #0004; }
   .btn.pour { border-color: var(--px); box-shadow: inset 2px 2px 0 #ffffff73, inset -2px -2px 0 #0003, 2px 2px 0 #0004; }
@@ -145,10 +145,10 @@
   nav { background: var(--glass); box-shadow: inset 0 0 0 1.5px var(--tube), inset 0 0 22px color-mix(in oklch, var(--focus) 12%, transparent); --lip: transparent; --deep: transparent; }
   .brand { filter: drop-shadow(0 0 7px color-mix(in oklch, var(--pour) 45%, transparent)); }
   .tray { background: none; box-shadow: none; }
-  nav button { background: none; box-shadow: none; }
-  nav button:hover { --push: 0px; background: color-mix(in oklch, var(--focus) 9%, transparent); box-shadow: inset 0 0 0 1px var(--tube); }
-  nav button:active, nav button.aim { --push: 1px; background: color-mix(in oklch, var(--focus) 18%, transparent); box-shadow: inset 0 0 0 1px var(--focus); }
-  nav button.here { --push: 0px; background: none; color: var(--ink); }
+  nav .tray button { background: none; box-shadow: none; }
+  nav .tray button:hover { --push: 0px; background: color-mix(in oklch, var(--focus) 9%, transparent); box-shadow: inset 0 0 0 1px var(--tube); }
+  nav .tray button:active, nav .tray button.aim { --push: 1px; background: color-mix(in oklch, var(--focus) 18%, transparent); box-shadow: inset 0 0 0 1px var(--focus); }
+  nav .tray button.here { --push: 0px; background: none; color: var(--ink); }
   nav::before { background: color-mix(in oklch, var(--pour) 13%, transparent); box-shadow: inset 0 0 0 1.5px var(--pour), var(--glow); }
   .btn, select { background: transparent; border: 1.5px solid var(--tube); box-shadow: none; } .btn:hover:not(:disabled), select:hover { background: color-mix(in oklch, var(--focus) 10%, transparent); }
   .btn.bare { border-color: transparent; }

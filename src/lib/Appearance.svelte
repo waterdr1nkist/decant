@@ -110,7 +110,7 @@
   .theme { background: linear-gradient(150deg, oklch(0.5 calc(0.092 * var(--c)) var(--h2)), oklch(0.335 calc(0.07 * var(--c)) var(--h)) 72%); }
   .theme.black { background: #000; box-shadow: inset 0 0 0 1.5px oklch(0.55 calc(0.08 * var(--c)) var(--h)); }
   .theme svg { display: block; width: 100%; height: 100%; } .theme path { fill: var(--pour); }
-  .now { margin-left: 0.5em; line-height: 1.3; } .now b { display: block; font-weight: 600; } .now small { display: block; }
+  .now { flex: 1 1 100%; line-height: 1.3; } .now b { font-weight: 600; margin-right: 0.5em; }
   .gap { width: 1px; height: 26px; margin: 0 3px; background: var(--line); }
   .pours { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; }
   .dot { width: 2.1em; height: 2.1em; padding: 0; border-radius: 50%; border: 0; display: grid; place-items: center; }

@@ -183,7 +183,7 @@
 
     <div class="tools">
       <button class="btn pour icon play" aria-label={edit.playing ? 'Pause' : 'Play'} title="Play (Space)" onclick={() => player.toggle()}>{#if edit.playing}<Pause size={18} />{:else}<Play size={18} />{/if}</button>
-      <span class="num at">{precise(edit.now)}<small class="soft"> / {precise(edit.length)}</small></span>
+      <span class="num at">{precise(edit.now)}<small class="soft">{` / ${precise(edit.length)}`}</small></span>
       {#if video}<div class="mini"><Bars {player} playing={edit.playing} /></div>{/if}
       <div class="group">
         <button class="btn" title="Split at the marker (S)" onclick={() => edit.split()}><SquareSplitHorizontal size={16} /><span>Split</span></button>
