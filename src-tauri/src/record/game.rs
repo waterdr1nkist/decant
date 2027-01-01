@@ -53,6 +53,16 @@ fn front() -> Option<(String, Option<PathBuf>)> {
     front.and_then(|g| { let exe = path(g.process)?; Some((clean(&listed(&exe, &g.title())?)?, Some(exe))) })
 }
 
+/// The game someone's playing now, also in a window if it's known to be one.
+pub fn heard() -> Option<Game> {
+    current().or_else(|| {
+        let window = unsafe { GetForegroundWindow() };
+        let mut process = 0;
+        unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+        Some(Game { window, process }).filter(|g| !window.is_invalid() && path(g.process).is_some_and(|exe| listed(&exe, &g.title()).is_some()))
+    })
+}
+
 /// The display a game covers, also while another window is in front. The topmost window of every display counts.
 pub fn display() -> Option<HMONITOR> { covering().map(|(_, at)| at) }
 fn covering() -> Option<(Game, HMONITOR)> {

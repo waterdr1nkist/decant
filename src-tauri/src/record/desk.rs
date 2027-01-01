@@ -20,6 +20,8 @@ use windows::Win32::Graphics::Gdi::HMONITOR;
 
 static OPEN: Mutex<Vec<(isize, Weak<Mutex<Desk>>)>> = Mutex::new(vec![]);
 /// How long a display may refuse before it's taken as gone. Games that take over the whole screen interrupt it for a moment.
+/// What Windows says when a copy of the display has stopped working.
+const GONE: [windows::core::HRESULT; 2] = [DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_INVALID_CALL];
 const PATIENCE: Duration = Duration::from_secs(5);
 
 /// One user's view of a display.
@@ -134,7 +136,7 @@ impl Desk {
                 Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => return Ok(()),
                 // The display changed, or something took it over. The last picture stands until it's back. This copy has to be
                 // let go of before there can be another, so that waits for the next time.
-                Err(e) if [DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_INVALID_CALL].contains(&e.code()) => {
+                Err(e) if GONE.contains(&e.code()) => {
                     (self.copy, self.lost) = (None, Some(Instant::now()));
                     return Ok(());
                 }
@@ -142,7 +144,11 @@ impl Desk {
             }
             let done = self.take(&copy, &about, frame);
             let _ = copy.ReleaseFrame();
-            done
+            match done {
+                // It can be lost in the middle of this too.
+                Err(e) if GONE.contains(&e.code()) => { (self.copy, self.lost) = (None, Some(Instant::now())); Ok(()) }
+                done => done,
+            }
         }
     }
     fn again(&mut self) -> Result<()> {

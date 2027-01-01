@@ -37,6 +37,17 @@ pub fn load(src: &Path, st: &Staging, ctx: &Ctx) -> Res<Picture> {
     Ok(p)
 }
 
+/// A picture the right way up.
+pub fn upright(src: &Path) -> Res<DynamicImage> { Ok(read(src)?.image) }
+/// How large it is that way, without reading all of it.
+pub fn size(src: &Path) -> Res<(u32, u32)> {
+    let bad = |e: image::ImageError| format!("Couldn't read this image: {e}");
+    let mut d = ImageReader::open(src).and_then(|r| r.with_guessed_format()).map_err(|e| e.to_string())?.into_decoder().map_err(bad)?;
+    use image::metadata::Orientation::*;
+    let ((w, h), turned) = (d.dimensions(), matches!(d.orientation().map_err(bad)?, Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH));
+    Ok(if turned { (h, w) } else { (w, h) })
+}
+
 fn read(src: &Path) -> Res<Picture> {
     let bad = |e: image::ImageError| format!("Couldn't read this image: {e}");
     let mut reader = ImageReader::open(src).map_err(|e| e.to_string())?

@@ -15,7 +15,7 @@ pub struct Update { pub version: String, pub page: String, #[serde(skip)] url: S
 
 /// What the last check found. The window can only say "install it", never what to install.
 static FOUND: Mutex<Option<Update>> = Mutex::new(None);
-static READY: Mutex<Option<PathBuf>> = Mutex::new(None);
+static READY: Mutex<Option<(PathBuf, String)>> = Mutex::new(None);
 
 fn numbers(v: &str) -> Option<[u32; 3]> {
     let mut n = v.trim_start_matches('v').split('.').map(|p| p.parse().ok());
@@ -47,19 +47,33 @@ pub fn fetch(ctx: &Ctx) -> Res {
     let u = FOUND.lock().unwrap().clone().ok_or("There's no update to install.")?;
     let to = std::env::temp_dir().join("Decant update").join(format!("Decant {} setup.exe", u.version));
     net::file(&u.url, u.size, &u.sha256, &to, ctx, "Downloading the update")?;
-    *READY.lock().unwrap() = Some(to);
+    *READY.lock().unwrap() = Some((to, u.sha256));
     Ok(())
 }
 
 /// Starts the downloaded installer, which replaces Decant and opens it again.
 pub fn install() -> Res {
-    let setup = READY.lock().unwrap().take().ok_or("The update hasn't been downloaded yet.")?;
+    let (setup, sha256) = READY.lock().unwrap().take().ok_or("The update hasn't been downloaded yet.")?;
+    // It may have waited for hours in a folder that any program can write to.
+    net::check(&setup, &sha256)?;
     quiet(&setup).args(["/P", "/R", "/UPDATE"]).spawn().map(drop).map_err(|e| format!("Couldn't start the installer: {e}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_installer_that_changed_is_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("setup.exe");
+        std::fs::write(&file, "abc").unwrap();
+        let sha = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
+        net::check(&file, sha).unwrap();
+        std::fs::write(&file, "abd").unwrap();
+        *READY.lock().unwrap() = Some((file, sha.into()));
+        assert!(install().unwrap_err().contains("wasn't used"));
+    }
 
     #[test]
     fn only_newer_versions_from_our_own_page_are_offered() {

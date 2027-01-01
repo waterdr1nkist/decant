@@ -158,7 +158,7 @@ pub fn taken(src: &Path) -> Option<String> {
     let t = Tiff::open(&start[inside(&start)?..])?;
     let main = t.entries(t.start()?);
     let more = t.child(&main, 0x8769);
-    more.iter().find(|e| e.tag == 0x9003).and_then(|e| t.text(e)).filter(|d| d.len() >= 19)
+    more.iter().find(|e| e.tag == 0x9003).and_then(|e| t.text(e)).filter(|d| d.len() >= 19 && d.is_ascii())
 }
 
 // ---------------------------------------------------------------- the notes cameras write

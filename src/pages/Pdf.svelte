@@ -44,7 +44,7 @@
   /** False if the person decided to stay with unsaved work. */
   async function mayLeave() {
     if (ed.busy) await ed.idle()
-    if (!doc?.dirty) return true
+    if (!doc?.dirty && !ed.redactions.length) return true
     const a = await askLeave!.ask()
     if (a === 'ok') return await save()
     return a === 'discard'
@@ -60,23 +60,32 @@
     view?.scrollTo(0, 0)
   }
   function saveNow() {
-    if (doc!.dirty || ed.typing || ed.busy) save()
+    if (doc!.dirty || ed.typing || ed.busy || ed.redactions.length) save()
     else say('No changes to save.')
   }
   let askSigned = $state<Ask>()
   /** The signed PDF the person has agreed to change. */
   let unsign = ''
+  let askPending = $state<Ask>()
+  /** Marking something doesn't remove it yet, and a saved PDF would still have it. False if the person decided not to save. */
+  async function settled() {
+    if (!ed.redactions.length) return true
+    const a = await askPending!.ask()
+    return a === 'ok' ? redact() : a === 'plain'
+  }
   async function save(): Promise<boolean> {
+    if (!(await settled())) return false
     if (doc?.signed && unsign !== doc.path) {
       const a = await askSigned!.ask()
-      if (a === 'ok') return saveCopy()
+      if (a === 'ok') return copy()
       if (a !== 'over') return false
       unsign = doc.path
     }
     return write()
   }
   async function write(): Promise<boolean> { return doc ? ed.save(doc.path).then((ok) => { if (ok) say('Saved'); return ok }) : false }
-  async function saveCopy() {
+  const saveCopy = async () => (await settled()) && copy()
+  async function copy() {
     const path = await saveAs({ defaultPath: doc!.path.replace(/(\.pdf)?$/i, ' (edited).pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (!path || !(await ed.save(path))) return false
     say('Saved')
@@ -164,7 +173,7 @@
     else if (pdfs.length) load(pdfs[0])
     else say('Only PDFs open here. Use Convert to make a PDF from other files.', true)
   })
-  $effect(() => { app.unsaved = !!doc?.dirty })
+  $effect(() => { app.unsaved = !!doc && (doc.dirty || ed.redactions.length > 0) })
 
   // --- passwords and scans
   let askLock = $state<Ask>()
@@ -188,13 +197,13 @@
     reading = [0, doc!.pages.length]
     const ok = await ed.readScans()
     reading = null
-    if (ok) say('Text recognised. You can now search and copy it. Save to keep it.')
+    if (ok) say('Text recognised. You can search it here now. To copy it, save the PDF and open it in another app.')
   }
 
   onMount(() => {
     listen<[number, number]>('reading', (e) => { if (reading) reading = e.payload })
     beforeClosing(async () => {
-      if (!doc?.dirty) return true
+      if (!doc?.dirty && !ed.redactions.length) return true
       app.view = 'pdf'
       await tick()
       return mayLeave()
@@ -222,7 +231,7 @@
       say('Drag to move. Drag the corner to resize.')
     }
   }
-  const probeRatio = (path: string) => import('@tauri-apps/api/core').then(({ invoke }) => invoke<{ width: number; height: number }>('probe_media', { path })).then((i) => i.width / i.height || 1).catch(() => 1)
+  const probeRatio = (path: string) => api.pictureSize(path).then(([w, h]) => w / h || 1, () => 1)
   async function pickImage() {
     const p = await open({ filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }] })
     if (p) place(p)
@@ -289,9 +298,10 @@
   const remove = () => all ? close() : ed.edit({ op: 'deletePages', pages: target }).then((ok) => { if (ok) ed.picked = [] })
   async function redact() {
     const by = Map.groupBy($state.snapshot(ed.redactions), (r) => r.page)
-    for (const [page, rs] of by) if (!(await ed.edit({ op: 'redact', page, areas: rs.map((r) => r.area) }))) return
+    for (const [page, rs] of by) if (!(await ed.edit({ op: 'redact', page, areas: rs.map((r) => r.area) }))) return false
     ed.redactions = []
     ed.setMode('select')
+    return true
   }
 
   // Thumbnails: click to go, Ctrl or Shift to pick several, drag to reorder.
@@ -516,6 +526,10 @@
 <Ask bind:this={askLeave} title="Save your changes?" ok="Save">
   <p>{doc?.name} has changes that aren't saved yet.</p>
   {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('discard')}>Don't save</button>{/snippet}
+</Ask>
+<Ask bind:this={askPending} title="Redact before saving?" ok="Redact and save">
+  <p>You've marked areas that aren't redacted yet. Saved like this, the PDF would still contain what's under them.</p>
+  {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('plain')}>Save without redacting</button>{/snippet}
 </Ask>
 <Ask bind:this={askMark} title="Add watermark" ok="Add to every page">
   <input class="input" aria-label="Watermark text" bind:value={mark.text} />

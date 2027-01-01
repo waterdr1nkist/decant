@@ -16,6 +16,7 @@ export function next() {
     api.startJob('update', { kind: 'update' }, null).catch(failed)
   } else if (update.state === 'ready') {
     if (queue.jobs.some((j) => j.busy)) return say('Let the current files finish or cancel them, then update.', true)
+    if (app.taping) return say('Stop the recording, then update.', true)
     if (app.unsaved) return say('Save your open PDF, then update.', true)
     api.installUpdate().catch(failed)
   }

@@ -45,6 +45,11 @@ pub fn file(url: &str, size: u64, sha256: &str, to: &Path, ctx: &Ctx, label: &st
     part.persist(to).map_err(|e| e.to_string())
 }
 
+/// Whether a file that was downloaded earlier is still the one that arrived.
+pub fn check(p: &Path, sha256: &str) -> Res {
+    if hash(p)? == sha256.to_lowercase() { Ok(()) } else { Err("The download changed after it arrived, so it wasn't used. Try again.".into()) }
+}
+
 fn hash(p: &Path) -> Res<String> {
     let mut h = Sha256::new();
     let mut f = std::fs::File::open(p).map_err(|e| e.to_string())?;

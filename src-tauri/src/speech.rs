@@ -71,14 +71,29 @@ fn hear(src: &Path, track: usize, model: &str, words: bool, st: &Staging, ctx: &
         cues.push(c);
     }).map_err(|e| if e == CANCELLED { e } else { format!("Couldn't transcribe this file.\n{e}") })?;
     // Sounds are written as [Music] or (applause), and arrive in pieces when it goes word by word. That isn't speech.
-    let mut aside = false;
-    cues.retain(|c| {
-        aside |= c.text.starts_with(['[', '(', '♪', '*']);
-        let keep = !aside && !c.text.is_empty();
-        if c.text.ends_with([']', ')', '♪', '*']) { aside = false; }
-        keep
-    });
-    Ok(cues)
+    Ok(without_sounds(cues))
+}
+
+/// The most pieces a sound is made of. Anything longer isn't one: the mark that should end it is missing.
+const ASIDE: usize = 8;
+fn without_sounds(cues: Vec<Cue>) -> Vec<Cue> {
+    let ends = |c: &Cue, mark: char| c.text.trim_end_matches(['.', ',', '!', '?', ':', ';']).ends_with(mark);
+    let (mut out, mut i) = (vec![], 0);
+    while i < cues.len() {
+        let end = cues[i].text.chars().next().and_then(|c| Some(match c { '[' => ']', '(' => ')', '♪' => '♪', '*' => '*', _ => return None }));
+        if let Some(mark) = end {
+            let alone = cues[i].text.chars().count() == 1;
+            let last = (i..cues.len().min(i + ASIDE)).find(|n| ends(&cues[*n], mark) && !(*n == i && alone));
+            if let Some(n) = last { i = n + 1; continue }
+            // Without an end, only the mark itself goes.
+            let text = cues[i].text.trim_start_matches(['[', '(', '♪', '*']).trim().to_string();
+            if !text.is_empty() { out.push(Cue { from: cues[i].from, to: cues[i].to, text }); }
+        } else if !cues[i].text.is_empty() {
+            out.push(Cue { from: cues[i].from, to: cues[i].to, text: cues[i].text.clone() });
+        }
+        i += 1;
+    }
+    out
 }
 
 /// Every word and when it's said, for captions.
@@ -88,7 +103,8 @@ pub fn words(src: &Path, track: usize, model: &str, ctx: &Ctx) -> Res<Vec<Word>>
     for c in hear(src, track, model, true, &st, ctx)? {
         match out.last_mut() {
             // A full stop on its own belongs to the word before it.
-            Some(w) if !c.text.contains(char::is_alphanumeric) => { w.text += &c.text; w.to = c.to.max(w.to); }
+            // So does the 't of don't.
+            Some(w) if !c.text.contains(char::is_alphanumeric) || c.text.starts_with(['\'', '’']) && c.text.chars().count() < 4 => { w.text += &c.text; w.to = c.to.max(w.to); }
             _ => out.push(Word { from: c.from, to: c.to.max(c.from + 0.05), text: c.text }),
         }
     }
@@ -117,6 +133,15 @@ pub fn write_down(src: &Path, target: &str, model: &str, st: &Staging, ctx: &Ctx
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_sounds_are_left_out() {
+        let heard = |all: &[&str]| super::without_sounds(all.iter().map(|t| super::Cue { from: 0.0, to: 1.0, text: t.to_string() }).collect()).into_iter().map(|c| c.text).collect::<Vec<_>>().join(" ");
+        assert_eq!(heard(&["[Music]", "Hello", "(audience", "laughs)", "there"]), "Hello there");
+        assert_eq!(heard(&["(applause).", "Thank", "you"]), "Thank you");
+        assert_eq!(heard(&["♪", "la", "la", "♪", "Right"]), "Right");
+        // The one that never ends used to take everything after it along.
+        assert_eq!(heard(&["(laughs", "and", "then", "we", "went", "home", "and", "had", "some", "tea"]), "laughs and then we went home and had some tea");
+    }
     #[test]
     fn cues_are_read_and_stamped() {
         let c = super::cue("[01:02:03.500 --> 01:02:05.000]   Hello [there].").unwrap();

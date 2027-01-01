@@ -120,7 +120,7 @@ pub fn apply(pairs: &[(PathBuf, PathBuf)]) -> Res {
     let steps: Vec<(&Path, &Path)> = pairs.iter().zip(&aside).map(|((a, _), t)| (a.as_path(), t.as_path())).chain(pairs.iter().zip(&aside).map(|((_, b), t)| (t.as_path(), b.as_path()))).collect();
     for (n, (a, b)) in steps.iter().enumerate() {
         if let Err(e) = patient(|| std::fs::rename(a, b)) {
-            for (a, b) in steps[..n].iter().rev() { let _ = std::fs::rename(b, a); }
+            for (a, b) in steps[..n].iter().rev() { let _ = patient(|| std::fs::rename(b, a)); }
             let who = pairs[n % pairs.len()].0.file_name().unwrap_or_default().to_string_lossy();
             return Err(format!("{who} couldn't be renamed, so all original names were restored. It may be open in another app. ({e})"));
         }

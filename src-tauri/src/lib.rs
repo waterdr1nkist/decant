@@ -432,7 +432,10 @@ fn forget_speech_model(id: String) -> Res { speech::forget(&id) }
 
 /// Lets the window play this one file.
 #[tauri::command]
-fn allow_preview(app: AppHandle, path: PathBuf) -> Res { app.asset_protocol_scope().allow_file(path).map_err(|e| e.to_string()) }
+fn allow_preview(app: AppHandle, path: PathBuf) -> Res {
+    if formats::kind_of(&path).is_none() { return Err("Decant can't open this file type.".into()); }
+    app.asset_protocol_scope().allow_file(path).map_err(|e| e.to_string())
+}
 #[tauri::command(async)]
 fn video_frame(path: PathBuf, at: f64) -> Res<tauri::ipc::Response> { video::frame(&path, at).map(tauri::ipc::Response::new) }
 #[tauri::command(async)]
@@ -448,6 +451,9 @@ fn hide_window(window: tauri::WebviewWindow) { frame::hide(&window) }
 #[tauri::command]
 fn cover_maximise(window: tauri::WebviewWindow, area: Option<[i32; 4]>) -> Res { frame::cover(&window, area) }
 
+/// How wide and how tall a picture is.
+#[tauri::command(async)]
+fn picture_size(path: PathBuf) -> Res<(u32, u32)> { images::size(&path) }
 /// A small picture of a file, for lists.
 #[tauri::command(async)]
 fn thumbnail(path: PathBuf) -> Res<tauri::ipc::Response> { images::thumb(&path).map(tauri::ipc::Response::new) }
@@ -478,6 +484,7 @@ fn install_update(app: AppHandle) -> Res { updates::install()?; app.exit(0); Ok(
 #[tauri::command(async)]
 fn open_page(app: AppHandle, path: &str) -> Res {
     // Only Decant's own pages; the window can't ask for just any address.
+    if !["", "/releases", "/issues"].contains(&path) { return Err("Decant can't open this page.".into()); }
     app.opener().open_url(format!("https://github.com/waterdr1nkist/decant{path}"), None::<&str>).map_err(|e| e.to_string())
 }
 
@@ -535,7 +542,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            start_job, cancel_job, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
+            start_job, cancel_job, picture_size, inspect, keep_from_originals, probe_media, look_up, about, update_downloader, reveal, take_opened, menu_shown, show_menu, speak, slow_pc, show_window, icon::wear_icon, speech_models, forget_speech_model, allow_preview, video_frame, video_strip, watch_folder, watch_clipboard,
             check_update, install_update, open_page, dress_window, hide_window, cover_maximise, gpu_ready, downloader_version, thumbnail, open_file, copied_files, copy_files, drag_out, pdf_lock, pdf_read_scans,
             photo_preview, remover_ready, forget_remover, sound_wave, sound_level, sound_track, split_vocals, vocals_ready, forget_vocals, hear_words, beside_games, hidden_details, plan_names, rename_files, files_in, still_there, clip_library, clip_picture, game_icon, recycle,
             recorder::record_sources, recorder::record_preview, recorder::stop_preview, recorder::hold_keys, recorder::recorder_now, recorder::recorder_look, recorder::start_recording, recorder::stop_recording, recorder::pause_recording, recorder::rescue_recordings, recorder::set_clips, recorder::save_clip, recorder::recordings_folder, recorder::open_folder,

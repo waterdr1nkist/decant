@@ -255,6 +255,29 @@ fn web_pages_keep_their_pictures_but_not_their_scripts() {
     assert!(img.pixels().any(|p| p[0] > 240 && p[1] < 20), "the picture is missing");
 }
 
+/// Whoever made a document could tell that it was opened, and from where, if its pictures were fetched.
+#[test]
+fn converting_a_document_never_goes_online() {
+    let d = dir();
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    server.set_nonblocking(true).unwrap();
+    let at = format!("http://{}", server.local_addr().unwrap());
+    image::RgbImage::from_pixel(300, 200, image::Rgb([250, 0, 0])).save(d.path().join("near.png")).unwrap();
+    // An é before the doctype, in an encoding of its own, used to put the guard in the wrong place.
+    let page = format!("<!-- \u{e9}\u{130} --><!DOCTYPE html><meta http-equiv=refresh content='0;url={at}/moved'><link rel=stylesheet href='{at}/a.css'><style>@import '{at}/b.css'; p {{ background: url({at}/c.png) }}</style><img src='near.png'><img src='{at}/d.png'><p>Safe words</p><iframe src='{at}/e'></iframe>");
+    let html = d.path().join("page.html");
+    std::fs::write(&html, page).unwrap();
+    let md = d.path().join("notes.md");
+    std::fs::write(&md, format!("# Safe words\n\n![near](near.png)\n\n![far]({at}/f.png)\n")).unwrap();
+    let text = pdf::plain_text(&one(&html, "pdf"), &Ctx::silent()).unwrap();
+    assert!(text.contains("Safe words"), "{text}");
+    let img = image::open(one(&one(&html, "pdf"), "png")).unwrap().to_rgb8();
+    assert!(img.pixels().any(|p| p[0] > 240 && p[1] < 20), "the picture next to it is missing");
+    for target in ["pdf", "html", "epub", "docx"] { one(&md, target); }
+    for target in ["md", "docx"] { one(&html, target); }
+    if let Ok((_, who)) = server.accept() { panic!("something was fetched ({who})"); }
+}
+
 // ---- PDF editing
 
 fn style(size: f32) -> Style { Style { font: "Arial".into(), size, color: "#c02010".into(), bold: false, italic: false } }
@@ -826,6 +849,12 @@ fn photos_lose_their_notes_but_not_a_single_pixel() {
     assert_eq!((a.width(), a.height()), (200, 300), "still upright");
     assert!(a.to_rgb8() == b.to_rgb8(), "the picture itself is untouched");
     assert_eq!(cleaned(&done.outputs[0]).outputs.len(), 0, "nothing left to clean");
+    // And on a page of a PDF it's the right way up as well.
+    assert_eq!(images::size(&src).unwrap(), (200, 300));
+    let mut s = blank(d.path());
+    s.edit(Edit::AddImage { page: 0, area: Area { x: 0.2, y: 0.2, w: 0.2, h: 0.2 }, path: Some(src.clone()), data: None }).unwrap();
+    let (left, right) = (look(&s, 0, Area { x: 0.21, y: 0.3, w: 0.01, h: 0.01 }), look(&s, 0, Area { x: 0.38, y: 0.3, w: 0.01, h: 0.01 }));
+    assert!((left[0] - right[0]).abs() < 30.0 && (left[1] - right[1]).abs() > 100.0, "lying on its side: {left:?} {right:?}");
     assert!(src.exists());
 }
 
@@ -1006,6 +1035,12 @@ fn names_follow_the_pattern_and_clashes_are_caught() {
     assert_eq!(to(&files, rule("Trip {number}")), ["Trip 1.txt", "Trip 2.TXT", "Trip 3.txt"]);
     assert_eq!(to(&files, rename::Rule { digits: 3, start: 9, find: "IMG ".into(), case: "upper".into(), ..rule("{name}-{number}") }), ["B-009.txt", "{DATE}-010.TXT", "A-011.txt"]);
     assert_eq!(to(&[photo], rule("{date} {time}")), ["2026-08-14 09-30-05.jpg"]);
+    // A camera can write anything where the date goes.
+    let odd = d.path().join("odd.jpg");
+    let bytes = std::fs::read(d.path().join("IMG_1.jpg")).unwrap();
+    let i = bytes.windows(10).position(|w| w == b"2026:08:14").unwrap();
+    std::fs::write(&odd, [&bytes[..i], "2026é08é1".as_bytes(), &bytes[i + 11..]].concat()).unwrap();
+    assert!(to(&[odd], rule("{date}"))[0].ends_with(".jpg"));
     assert_eq!(to(&files[..2], rule("same"))[0], "Another file would get the same name");
     assert_eq!(to(&files[..1], rule("a")), ["A file with this name already exists"]);
     assert_eq!(to(&files[..1], rule("what?")), ["File names can't contain ?"]);

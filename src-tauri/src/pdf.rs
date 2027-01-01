@@ -893,7 +893,8 @@ impl Session {
             }
             Edit::AddImage { page: i, area, path, data } => {
                 let img = match (path, data) {
-                    (Some(f), _) => image::ImageReader::open(&f).and_then(|r| r.with_guessed_format()).map_err(|e| e.to_string())?.decode(),
+                    // A phone saves a photo as the sensor saw it, with a note saying which way is up.
+                    (Some(f), _) => Ok(crate::images::upright(&f)?),
                     (None, Some(d)) => {
                         use base64::Engine;
                         let raw = base64::engine::general_purpose::STANDARD.decode(d.rsplit(',').next().unwrap_or("")).map_err(|_| "Couldn't read that image.")?;
@@ -1068,6 +1069,8 @@ fn text_rects(page: &PdfPage, wanted: &PdfRect) -> Res<Vec<PdfRect>> {
 fn qpdf(pdf: &[u8], options: &[String]) -> Res<Vec<u8>> {
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let (from, to) = (dir.path().join("in.pdf"), dir.path().join("out.pdf"));
+    // Each line is an option of its own, so a password with a line break in it could be one too.
+    if options.iter().any(|o| o.contains(['\n', '\r', '\0'])) { return Err("A password can't contain line breaks.".into()) }
     std::fs::write(&from, pdf).map_err(|e| e.to_string())?;
     let mut lines = vec!["--warning-exit-0".to_string()];
     lines.extend_from_slice(options);
@@ -1183,12 +1186,24 @@ pub fn details(src: &Path) -> Res<Vec<(String, String)>> {
 
 pub fn without_details(src: &Path) -> Res<Vec<u8>> {
     let bytes = qpdf(&std::fs::read(src).map_err(|e| e.to_string())?, &["--remove-info".into(), "--remove-metadata".into()])?;
-    // qpdf always leaves the date it was changed. Blanked in place, so nothing else in the file moves.
-    let mut bytes = bytes;
+    Ok(undated(bytes))
+}
+
+/// qpdf always leaves the date it was changed. Blanked in place, so nothing else in the file moves.
+fn undated(mut bytes: Vec<u8>) -> Vec<u8> {
     if let Some(i) = bytes.windows(9).rposition(|w| w == b"/ModDate ") {
-        if let (Some(a), Some(b)) = (bytes[i..].iter().position(|c| *c == b'('), bytes[i..].iter().position(|c| *c == b')')) { bytes[i + a + 1..i + b].fill(b' '); }
+        // Right after the name, or it's written another way and the next bracket is something else's.
+        if bytes.get(i + 9) == Some(&b'(') { if let Some(n) = bytes[i + 10..].iter().position(|c| *c == b')') { bytes[i + 10..i + 10 + n].fill(b' '); } }
     }
-    Ok(bytes)
+    bytes
+}
+
+#[test]
+fn only_a_date_is_blanked() {
+    let after = |t: &str| String::from_utf8(undated(t.as_bytes().to_vec())).unwrap();
+    assert_eq!(after("/ModDate (D:2026) /Title (Kept)"), "/ModDate (      ) /Title (Kept)");
+    assert_eq!(after("(a) /ModDate <FEFF> /Title (Kept)"), "(a) /ModDate <FEFF> /Title (Kept)");
+    assert_eq!(after("/ModDate "), "/ModDate ");
 }
 
 // ------------------------------------------------------------- making it smaller

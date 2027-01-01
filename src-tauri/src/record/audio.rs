@@ -215,20 +215,20 @@ impl Track {
                 self.devices = Some(unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)? });
             }
             if self.game_only {
-                self.game = game::current().or(self.game.take().filter(Game::is_running));
+                self.game = game::heard().or(self.game.take().filter(Game::is_running));
             }
             if let Some(game) = self.game {
                 let id = format!("game {}", game.process);
                 if self.device.as_ref().is_none_or(|d| d.id != id) {
-                    let everything = |e: windows::core::Error| {
-                        // Windows before 2020 can't do it. All sound is better than none.
-                        super::log(&format!("Game sound only: {}", e.message()));
-                        let (device, _) = find_device(self.devices.as_ref().unwrap(), self.kind, "")?;
-                        Device::open(&device, id.clone(), self.kind)
-                    };
-                    self.device = Some(Device::of_process(game.process, id.clone()).or_else(everything)?);
+                    // Windows before 2020 can't do it. Then there's no sound, because someone may be on a call.
+                    self.device = Some(Device::of_process(game.process, id)?);
                 }
                 return self.collect();
+            }
+            if self.game_only {
+                // Nobody's playing, and whatever is heard now isn't a game's.
+                self.device = None;
+                return Ok(());
             }
             let (device, id) = find_device(self.devices.as_ref().unwrap(), self.kind, &self.wanted)?;
             if self.device.as_ref().is_none_or(|d| d.id != id) {
@@ -305,7 +305,8 @@ impl Device {
 
     /// Records one app and everything it started. Windows does this itself, so the app is not touched.
     fn of_process(process: u32, id: String) -> Result<Self> {
-        let mut wanted = AUDIOCLIENT_ACTIVATION_PARAMS {
+        // Windows reads both of these on a thread of its own, maybe after we've stopped waiting. So they're never freed while it might.
+        let wanted = Box::into_raw(Box::new(AUDIOCLIENT_ACTIVATION_PARAMS {
             ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
             Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 {
                 ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
@@ -313,19 +314,19 @@ impl Device {
                     ProcessLoopbackMode: PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
                 },
             },
-        };
-        // Never dropped, because that would free `wanted`.
-        let mut blob = ManuallyDrop::new(PROPVARIANT::default());
+        }));
+        let blob = Box::into_raw(Box::new(ManuallyDrop::new(PROPVARIANT::default())));
         let (done, answer) = mpsc::channel();
         unsafe {
-            let inner = &mut *blob.Anonymous.Anonymous;
+            let inner = &mut *(&mut *blob).Anonymous.Anonymous;
             inner.vt = VT_BLOB;
-            inner.Anonymous.blob = BLOB { cbSize: size_of_val(&wanted) as u32, pBlobData: &raw mut wanted as _ };
+            inner.Anonymous.blob = BLOB { cbSize: size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>() as u32, pBlobData: wanted as _ };
             let handler: IActivateAudioInterfaceCompletionHandler = Activated(done).into();
-            let work = ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, &IAudioClient::IID, Some(&*blob), &handler)?;
+            let work = ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, &IAudioClient::IID, Some(&**blob), &handler)?;
             if answer.recv_timeout(Duration::from_secs(2)).is_err() {
                 return Err(ERROR_TIMEOUT.into());
             }
+            drop((Box::from_raw(blob), Box::from_raw(wanted)));
             let (mut result, mut client) = (HRESULT(0), None);
             work.GetActivateResult(&mut result, &mut client)?;
             result.ok()?;

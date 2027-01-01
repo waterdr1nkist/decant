@@ -51,18 +51,40 @@ pub fn print(html: &str, out: &Path, st: &Staging, ctx: &Ctx) -> Res {
 }
 
 /// Prints someone else's HTML. Its scripts and frames are blocked, because converting a page
-/// shouldn't run what's in it, and its pictures are found relative to where it came from.
+/// shouldn't run what's in it, and its pictures are found relative to where it came from. Nothing is fetched from the internet.
 fn print_foreign(src: &Path, out: &Path, st: &Staging, ctx: &Ctx) -> Res {
-    let bytes = std::fs::read(src).map_err(|e| e.to_string())?;
+    let mut bytes = std::fs::read(src).map_err(|e| e.to_string())?;
+    stay(&mut bytes);
     let folder = file_url(src.parent().unwrap_or(Path::new(".")));
-    let guard = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'; frame-src 'none'; object-src 'none'; connect-src 'none'; form-action 'none'\"><base href=\"{folder}/\">");
+    let guard = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data: file:; media-src data: file:; style-src 'unsafe-inline' data: file:; font-src data: file:; form-action 'none'\"><base href=\"{folder}/\">");
     // After any doctype, since moving that would change how the page is laid out.
-    let start = String::from_utf8_lossy(&bytes[..bytes.len().min(1024)]).to_lowercase();
-    let at = start.find("<!doctype").and_then(|d| Some(d + start[d..].find('>')? + 1)).filter(|n| *n <= bytes.len() && start.is_char_boundary(*n)).unwrap_or(0);
+    let at = after_doctype(&bytes);
     let file = st.path("print.html");
     std::fs::write(&file, [&bytes[..at], guard.as_bytes(), &bytes[at..]].concat()).map_err(|e| e.to_string())?;
     print_file(&file, out, ctx)
 }
+
+/// A page can send whoever opens it on to another one. The one that was chosen is the one to print.
+fn stay(page: &mut [u8]) {
+    let low = page.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(i) = low[from..].windows(10).position(|w| w == b"http-equiv") {
+        from += i + 10;
+        let gap = low[from..].iter().take_while(|c| c.is_ascii_whitespace() || b"=\"'".contains(c)).count();
+        if low[from + gap..].starts_with(b"refresh") { page[from + gap..from + gap + 7].copy_from_slice(b"ignored"); }
+    }
+}
+
+/// In bytes, because a page can be in any encoding.
+fn after_doctype(page: &[u8]) -> usize {
+    let start = page[..page.len().min(1024)].to_ascii_lowercase();
+    let found = start.windows(9).position(|w| w == b"<!doctype");
+    found.and_then(|d| Some(d + start[d..].iter().position(|c| *c == b'>')? + 1)).unwrap_or(0)
+}
+
+/// Nobody listens here. A document that's converted could ask for pictures on the internet, or for something on the home network, and
+/// whoever made it would know that it was opened. Decant doesn't go online for that.
+const NOWHERE: &str = "http://127.0.0.1:9";
 
 fn print_file(html: &Path, out: &Path, ctx: &Ctx) -> Res {
     ctx.progress(None, "Creating PDF");
@@ -70,6 +92,8 @@ fn print_file(html: &Path, out: &Path, ctx: &Ctx) -> Res {
     let arg = |k: &str, v: &Path| { let mut a = std::ffi::OsString::from(k); a.push(v); a };
     let mut cmd = quiet(edge()?);
     cmd.args(["--headless", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--no-pdf-header-footer"])
+        // This PC too, which otherwise goes around a proxy.
+        .args([&format!("--proxy-server={NOWHERE}"), "--proxy-bypass-list=<-loopback>", "--host-resolver-rules=MAP * ~NOTFOUND"])
         .arg(arg("--user-data-dir=", profile.path())).arg(arg("--print-to-pdf=", out)).arg(file_url(html));
     let result = run(&mut cmd, ctx, |_| {});
     match result {
@@ -95,6 +119,8 @@ fn pandoc(src: &Path, from: &str, target: &str, out: &Path, title: &str, near: &
     ctx.progress(None, "Converting document");
     let to = match target { "md" => "gfm", "txt" => "plain", "epub" => "epub3", "html" => "html5", t => t };
     let mut cmd = quiet(tool("pandoc.exe"));
+    for k in ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"] { cmd.env(k, NOWHERE); }
+    cmd.env_remove("no_proxy").env_remove("NO_PROXY");
     cmd.current_dir(near).args(["-f", from, "-t", to, "-s", "--wrap=none", "--metadata"]).arg(format!("pagetitle={title}"));
     match target {
         "html" => {

@@ -89,6 +89,8 @@ export const api = {
   watchClipboard: (on: boolean) => invoke('watch_clipboard', { on }),
   checkUpdate: () => invoke<{ version: string } | null>('check_update'),
   installUpdate: () => invoke('install_update'),
+  /** Width and height, the right way up. */
+  pictureSize: (path: string) => invoke<[number, number]>('picture_size', { path }),
   openPage: (path: string) => invoke('open_page', { path }),
   /** The hairline Windows draws round the window (null leaves it to Windows), and how the page looks while Windows is light and while it's dark. */
   dressWindow: (line: number[] | null, back: number[], faces: [Face, Face]) => invoke('dress_window', { line, back, faces }),

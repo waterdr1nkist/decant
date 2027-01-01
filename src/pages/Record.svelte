@@ -162,7 +162,7 @@
         <label><span>Replay length</span><select bind:value={c.seconds}>{#each LONG as [n, name]}<option value={n}>{t(name)}</option>{/each}</select></label>
         {#if all.screens.length > 1}<label><span>Display</span><select value={all.screens.some((s) => s.id === c.screen) ? c.screen : all.screens[0].id} onchange={(e) => (c.screen = e.currentTarget.value)}>{#each all.screens as s}<option value={s.id}>{t(s.name)}</option>{/each}</select></label>{/if}
         <label class="row"><span>Only during games<small class="soft">Any full-screen app counts, except known ones such as browsers and video players.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.gamesOnly} /></label>
-        <label class="row"><span>Game audio only<small class="soft">Leaves out music, calls and other apps.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.gameSound} /></label>
+        <label class="row"><span>Game audio only<small class="soft">Leaves out music, calls and other apps. Silent while no game is open.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.gameSound} /></label>
         <div class="copy" role="radiogroup" aria-label="Also save a compressed copy"><span>Also save a compressed copy</span>
           <div class="marks">
             <button role="radio" aria-checked={!copy} class={{ here: !copy }} onclick={() => (c.then = '')}><Slash size={17} /><small>Off</small></button>
