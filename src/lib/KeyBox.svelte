@@ -1,7 +1,7 @@
 <script lang="ts">
   // A shortcut that can be changed: press it, then press the new keys.
   import { t } from '../lang/index.svelte'
-  import { choose, readLayout } from './keynames'
+  import { choose, readLayout, sign } from './keynames'
   let { value = $bindable(), label, other }: { value: string; label: string; /** The shortcut that's already taken by something else here. */ other: string } = $props()
   let listening = $state(false)
   let hint = $state('')
@@ -22,10 +22,11 @@
 </script>
 
 <button class="btn num" aria-label="{label}: {value}. Change shortcut" title="Change shortcut" onclick={listen} onkeydown={press} onkeyup={release} onblur={() => (listening = false)}>
-  {#if listening}<span class="soft" role="status">{hint ? t(hint) : 'Press the new shortcut'}</span>{:else}{#each value.split('+') as k}<kbd>{k}</kbd>{/each}{/if}
+  {#if listening}<span class="soft" role="status">{hint ? t(hint) : 'Press the new shortcut'}</span>{:else}{#each value.split('+') as k}<kbd class={{ sign: sign(k) }}>{k}</kbd>{/each}{/if}
 </button>
 
 <style>
   button { gap: 0.3em; padding: 0 0.6em; }
   kbd { min-width: 1.9em; padding: 0 0.45em; border-radius: calc(var(--round) * 0.5); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); font: 500 0.9em/1.7 'Segoe UI Variable Text', 'Segoe UI', sans-serif; text-align: center; }
+  .sign { font-size: 1.25em; font-weight: 800; line-height: 1.224; min-width: 1.37em; padding: 0 0.3em; }
 </style>

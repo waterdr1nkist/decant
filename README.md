@@ -67,6 +67,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 - Your originals are never changed or overwritten. The exceptions are pressing **Save** on a PDF you're editing (**Save a copy** leaves the first one alone), and Rename, which changes only the name.
 - Files are never uploaded. Decant goes online to look up and download videos, to see if there's a new version of itself (you can turn that off), to fetch updates when you ask, to fetch a speech model from Hugging Face the first time you make subtitles, to fetch the AI vocal remover from GitHub if you choose it, and to fetch the background remover from GitHub when you ask for it.
+- A shortcut such as Ctrl+F10 is handled by Windows. If you choose a key that also types or moves something, such as `` ` `` or Insert, Decant has to listen to the keyboard while instant replay or a recording is on. It compares each key with your shortcut and keeps nothing.
 - Recording, instant replay and the microphone are off until you switch them on. While instant replay is on, the last moments are held in memory (or on your drive, if you choose that) and thrown away unless you save them. There's an icon by the clock the whole time. Ask before you record other people, and don't record what you're not allowed to.
 - Remove metadata takes out the hidden details Decant knows about. It can't remove what's visible in the picture or written in the text.
 - Windows may say the installer is from an unknown publisher, because it isn't signed. Choose **More info**, then **Run anyway**.

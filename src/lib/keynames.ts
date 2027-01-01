@@ -46,5 +46,8 @@ export function choose(e: Press, map = layout): { keys: string } | { hint: strin
   return { keys: nameOf(e, map) }
 }
 
+/** A key with only a small mark on it, which needs drawing larger to be seen. */
+export const sign = (key: string) => /^[^\p{L}\d]$/u.test(key)
+
 /** Whether it's a key that does something in other apps too. Decant listens alongside then, so the key keeps working there. */
 export const shared = (keys: string) => !/^(Ctrl|Alt)\+/.test(keys) && !/^(Shift\+)?(F\d+|Pause|ScrLk)$/.test(keys)

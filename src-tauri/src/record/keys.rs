@@ -151,7 +151,10 @@ pub fn listen(pressed: impl Fn(i32) + Send + 'static) {
                     if let Some(k) = key {
                         fine = if k.shared {
                             if window.is_none() { window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).ok(); }
-                            !keys.iter().any(|(_, o)| *o == k) && window.is_some_and(|w| listen_in(w, true))
+                            // A key that another program has claimed never gets this far. Claiming it for a moment shows whether one has.
+                            let free = RegisterHotKey(None, id, k.held, k.code).is_ok();
+                            let _ = UnregisterHotKey(None, id);
+                            free && !keys.iter().any(|(_, o)| *o == k) && window.is_some_and(|w| listen_in(w, true))
                         } else { RegisterHotKey(None, id, k.held | MOD_NOREPEAT, k.code).is_ok() };
                         // It may still be down from being chosen.
                         if fine && k.shared && is_down(VIRTUAL_KEY(k.code as u16)) && !down.contains(&k.place) { down.push(k.place) }
@@ -258,6 +261,12 @@ mod tests {
         assert!(wish(7, None));
         for up in [false, true] { send(up); }
         assert_eq!(heard.try_iter().count(), 0);
+        // Claimed by another program: it would never be heard, so it isn't accepted.
+        unsafe { RegisterHotKey(None, 9, NONE, VK_F24.0 as u32).unwrap(); }
+        assert!(!wish(7, Some(key)));
+        unsafe { UnregisterHotKey(None, 9).unwrap(); }
+        assert!(wish(7, Some(key)));
+        assert!(wish(7, None));
     }
     #[test]
     fn presses_are_read_by_their_place() {

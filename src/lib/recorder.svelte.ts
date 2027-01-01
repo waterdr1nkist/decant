@@ -70,7 +70,8 @@ export function keepUp() {
   // Dragging a slider shouldn't start over at every step.
   timer = setTimeout(async () => {
     try {
-      await api.record.look(save, record, colour)
+      // A shortcut that's taken goes back to the last one that worked, rather than sit there doing nothing.
+      try { await api.record.look(save, record, colour); worked = { save, record } } catch (e) { if (worked) Object.assign(settings.keys, worked); throw e }
       if (now === last) return
       last = now
       await api.record.clips(plan, dir)
@@ -81,3 +82,4 @@ export function keepUp() {
   }, 350)
 }
 let last = ''
+let worked: { save: string; record: string } | undefined
