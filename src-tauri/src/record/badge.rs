@@ -6,13 +6,16 @@ use image::DynamicImage;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use windows::core::{BOOL, PCWSTR};
+use windows::core::{BOOL, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{FreeLibrary, HMODULE};
+use windows::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows::Win32::System::LibraryLoader::*;
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 use winreg::RegKey;
 
 const SIZE: u32 = 96;
+/// A disk that stays in the PC.
+const DRIVE_FIXED: u32 = 3;
 static HOME: OnceLock<PathBuf> = OnceLock::new();
 pub fn keep_in(folder: PathBuf) { let _ = HOME.set(folder); }
 fn place(game: &str) -> Option<PathBuf> { Some(HOME.get()?.join(format!("{}.png", clean(game)?))) }
@@ -25,13 +28,31 @@ pub fn remember(game: &str, exe: &Path) {
 /// The icon of a game by its name, as a PNG.
 pub fn of(game: &str) -> Option<Vec<u8>> {
     let to = place(game)?;
-    if !to.exists() { keep(&find(game)?, &to); }
+    let had = std::fs::read(&to).ok();
+    // 0.7 kept Unreal's logo as if it were the game's.
+    if had.as_ref().is_some_and(|b| image::load_from_memory(b).is_ok_and(|i| !stock(&i))) { return had }
+    let Some(found) = find(game) else { let _ = std::fs::remove_file(&to); return None };
+    keep(&found, &to);
     std::fs::read(to).ok()
 }
 fn keep(icon: &DynamicImage, to: &Path) {
     let small = if icon.width().max(icon.height()) > SIZE { icon.resize(SIZE, SIZE, image::imageops::FilterType::Lanczos3) } else { icon.clone() };
     if let Some(folder) = to.parent() { let _ = std::fs::create_dir_all(folder); }
-    let _ = small.to_rgba8().save(to);
+    // Written beside it and swapped in, so nobody ever reads half a picture.
+    let part = to.with_extension("part");
+    if small.to_rgba8().save_with_format(&part, image::ImageFormat::Png).is_ok() { let _ = std::fs::rename(&part, to); }
+}
+
+/// What a game made with Unreal shows until its makers give it an icon: the engine's logo. It says nothing about which game it is.
+/// This is how bright each part of it is, in 8 rows of 8.
+const UNREAL: [u8; 64] = [
+    0, 10, 51, 49, 49, 51, 10, 0, 10, 41, 28, 25, 2, 24, 44, 10, 51, 28, 171, 84, 88, 108, 8, 51, 49, 32, 161, 124, 149, 102, 0, 49,
+    49, 2, 124, 130, 154, 117, 15, 49, 51, 8, 135, 215, 204, 170, 31, 51, 10, 41, 33, 91, 51, 30, 41, 10, 0, 10, 51, 49, 49, 51, 10, 0,
+];
+fn stock(i: &DynamicImage) -> bool {
+    let small = i.resize_exact(8, 8, image::imageops::FilterType::Triangle).to_rgba8();
+    let light = |p: &image::Rgba<u8>| (p[0] as u32 * 299 + p[1] as u32 * 587 + p[2] as u32 * 114) / 1000 * p[3] as u32 / 255;
+    small.pixels().zip(UNREAL).map(|(p, u)| light(p).abs_diff(u as u32)).sum::<u32>() / 64 < 6
 }
 
 /// From the program that's running. Java's own icon says nothing about the game.
@@ -53,7 +74,8 @@ fn find(game: &str) -> Option<DynamicImage> {
     for (name, folder, exe) in epic_games() {
         if same(&name) { return from_file(&folder.join(exe)).or_else(|| best(&folder, &name)) }
     }
-    for drive in 'C'..='Z' {
+    // Only drives in this PC. One on a network that isn't there can take half a minute to say so.
+    for drive in ('C'..='Z').filter(|d| unsafe { GetDriveTypeW(&HSTRING::from(format!("{d}:\\"))) } == DRIVE_FIXED) {
         let folder = PathBuf::from(format!("{drive}:\\XboxGames\\{game}\\Content"));
         if folder.is_dir() { return package(&folder).or_else(|| best(&folder, &game)) }
     }
@@ -147,7 +169,7 @@ fn package(folder: &Path) -> Option<DynamicImage> {
 
 fn from_file(path: &Path) -> Option<DynamicImage> {
     match path.extension()?.to_string_lossy().to_lowercase().as_str() {
-        "exe" | "dll" => unsafe { from_resources(path) },
+        "exe" | "dll" => unsafe { from_resources(path) }.filter(|i| !stock(i)),
         "ico" | "png" | "jpg" => image::load_from_memory(&std::fs::read(path).ok()?).ok(),
         _ => None,
     }
@@ -242,5 +264,12 @@ mod tests {
             let near = steam_games().into_iter().find(|g| g.0 == game).and_then(|(n, f, id)| { let art = steam_art(&id)?; programs(&f, &n)?.iter().filter_map(|(_, p)| Some((apart(&from_file(p)?, &art), p.file_name()?.to_owned()))).min() });
             println!("{game}: {size:?} in {:?}, {near:?}", t.elapsed());
         }
+    }
+    #[test]
+    fn the_icon_every_unreal_game_starts_with_is_known() {
+        // Its own signature as a picture, and then one that's a little brighter, and one that's different.
+        let of = |k: f32| DynamicImage::from(image::RgbaImage::from_fn(8, 8, |x, y| { let v = (UNREAL[(y * 8 + x) as usize] as f32 * k) as u8; image::Rgba([v, v, v, 255]) }));
+        assert!(stock(&of(1.0)) && stock(&of(1.04)));
+        assert!(!stock(&of(1.6)) && !stock(&of(0.0)));
     }
 }

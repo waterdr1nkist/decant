@@ -126,7 +126,11 @@ export const api = {
   record: {
     sources: () => invoke<Sources>('record_sources'),
     /** The newest frame, when there is one. Ask again for the next. */
-    preview: (want: { source: Source; cursor: boolean; w: number; h: number; fps: number }) => invoke<ArrayBuffer>('record_preview', { want }),
+    preview: (want: { run: number; source: Source; cursor: boolean; w: number; h: number; fps: number }) => invoke<ArrayBuffer>('record_preview', { want }),
+    /** Ends the capture for that run at once. */
+    stopPreview: (run: number) => invoke('stop_preview', { run }),
+    /** While a shortcut is being chosen, pressing one does nothing. */
+    hold: (on: boolean) => invoke('hold_keys', { on }),
     now: () => invoke<Recorder>('recorder_now'),
     look: (save: string, record: string, colour: number) => invoke('recorder_look', { save, record, colour }),
     start: (options: Capture, dir: string | null, hide: boolean) => invoke('start_recording', { options, dir, hide }),

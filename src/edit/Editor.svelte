@@ -149,19 +149,32 @@
   const KEEPS: [string, string][] = [['all', 'Everything'], ['music', 'Remove vocals'], ['voice', 'Only vocals']]
   let offer = $state<Ask>()
   let learned = $state(false)
+  /** The question is asked because the basic method has just failed. */
+  let stuck = $state(false)
   const look = () => api.vocalsReady().then((r) => (learned = r), () => {})
   look()
+  async function wanted(): Promise<'ai' | 'basic' | ''> {
+    await look()
+    return learned ? 'ai' : (({ ok: 'ai', basic: 'basic' } as const)[await offer!.ask()] ?? '')
+  }
   /** Separates a track, or puts it back. Asks before downloading the model. */
   async function vocals(what: string, how = settings.vocals) {
-    if (!track) return
-    if (what === 'all') return edit.keep(track, 'all')
-    if (how === 'ai' || !how) {
-      await look()
-      how = learned ? 'ai' : (({ ok: 'ai', basic: 'basic' } as const)[await offer!.ask()] ?? '')
-      if (!how) return
-    }
+    const on = track
+    if (!on) return
+    if (what === 'all') return edit.keep(on, 'all')
+    stuck = false
+    if (how !== 'basic') how = await wanted()
+    if (!how) return
     settings.vocals = how
-    await edit.keep(track, `${what}${how === 'ai' ? ' ai' : ''}` as Keep)
+    if (await edit.keep(on, `${what}${how === 'ai' ? ' ai' : ''}` as Keep) === 'mono') {
+      // The basic method compares left with right, so there's nothing it can do here. The model can.
+      stuck = true
+      const had = learned
+      if (await wanted() !== 'ai') return
+      if (had) say('This audio is mono, so Decant used the AI model.')
+      else settings.vocals = 'ai'
+      await edit.keep(on, `${what} ai` as Keep)
+    }
     look()
   }
 </script>
@@ -237,7 +250,11 @@
             <label>Track volume<input type="range" min="-24" max="18" step="1" value={r.gain} onpointerdown={() => edit.hold()} oninput={(e) => edit.tune(track!, { gain: +e.currentTarget.value })} onchange={() => edit.release()} style="--at:{((r.gain + 24) / 42) * 100}%" /><span class="num soft db">{r.gain > 0 ? '+' : ''}{r.gain} dB</span></label>{/if}
           {const [what, how] = $derived(r.keep.split(' '))}
           <label title="Separates voices from music, on this PC.">Vocals<select value={what} disabled={!!edit.busy} onchange={async (e) => { const el = e.currentTarget; await vocals(el.value); el.value = track?.row.keep.split(' ')[0] ?? 'all' }}>{#each KEEPS as [k, name]}<option value={k}>{t(name)}</option>{/each}</select></label>
-          {#if what !== 'all'}<label title="The AI model tells voices and instruments apart far better. The basic method needs no download.">Method<select value={how ?? 'basic'} disabled={!!edit.busy} onchange={async (e) => { const el = e.currentTarget; await vocals(what, el.value as 'ai' | 'basic'); el.value = track?.row.keep.split(' ')[1] ?? 'basic' }}><option value="ai">AI model</option><option value="basic">Basic</option></select></label>{/if}
+          <label title="The AI model tells voices and instruments apart far better. The basic method needs no download.">Method<select value={what === 'all' ? settings.vocals || 'ai' : how ?? 'basic'} disabled={!!edit.busy} onchange={async (e) => {
+            const el = e.currentTarget, way = el.value as 'ai' | 'basic'
+            if (what === 'all') { settings.vocals = way; return }
+            await vocals(what, way); el.value = track?.row.keep.split(' ')[1] ?? 'basic'
+          }}><option value="ai">AI model</option><option value="basic">Basic</option></select></label>
           {#if track.lane}<label title="Turns this track down whenever something is heard on the others.">Lower under voices<input class="switch" type="checkbox" role="switch" checked={track.lane.duck} onchange={(e) => { const on = e.currentTarget.checked; edit.do(() => edit.tune(track!, { duck: on })) }} /></label>
             <button class="btn" onclick={() => edit.drop(track!.lane!)}><Trash2 size={15} />Remove track</button>{/if}
         </div>
@@ -288,9 +305,10 @@
 {/if}
 
 <Ask bind:this={offer} title="Use AI to separate vocals?" ok="Download">
-  <p>The AI model tells voices and instruments apart far better than the basic method, and works on mono audio too.</p>
+  {#if stuck}<p>This audio is mono, so the basic method can't separate its vocals. The AI model can.</p>
+  {:else}<p>The AI model tells voices and instruments apart far better than the basic method, and works on mono audio too.</p>{/if}
   <p class="soft">It’s a one-time 59 MB download. Your files stay on this PC.</p>
-  {#snippet extra(close)}<button type="button" class="btn" onclick={() => close('basic')}>Use basic method</button>{/snippet}
+  {#snippet extra(close)}{#if !stuck}<button type="button" class="btn" onclick={() => close('basic')}>Use basic method</button>{/if}{/snippet}
 </Ask>
 
 <style>

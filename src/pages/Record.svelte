@@ -2,6 +2,7 @@
   import { t } from '../lang/index.svelte'
   import Say from '../lang/Say.svelte'
   import { tab } from '../lib/recorder.svelte'
+  let runs = 0
 </script>
 
 <script lang="ts">
@@ -49,7 +50,7 @@
   }
   const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
 
-  // ---- what would be recorded, live. It asks for the next frame once it has drawn one, and the engine stops by itself when it doesn't.
+  // ---- what would be recorded, live. It asks for the next frame once it has drawn one.
   const live = $derived(tab.now === 'record' && !rec.on && !rec.starting)
   const from = $derived(key(o.source))
   function draw(b: ArrayBuffer) {
@@ -58,16 +59,17 @@
     if (!c) return
     if (c.width !== width || c.height !== height) Object.assign(c, { width, height })
     const f = new VideoFrame(new Uint8Array(b, 16), { format: 'NV12', codedWidth: width, codedHeight: height, timestamp: 0, colorSpace: { matrix: 'bt709', primaries: 'bt709', transfer: 'bt709', fullRange: false } })
-    c.getContext('2d', { alpha: false })!.drawImage(f, 0, 0)
-    f.close()
+    try { c.getContext('2d', { alpha: false })!.drawImage(f, 0, 0) } finally { f.close() }
     if (shot?.w !== w || shot.h !== h) shot = { w, h }
   }
-  async function watch(source: Source, cursor: boolean, going: () => boolean) {
+  async function watch(run: number, source: Source, cursor: boolean, going: () => boolean) {
+    let hidden = false
     while (going()) {
       // Nobody sees it.
-      if (document.hidden) { await wait(250); continue }
+      if (document.hidden !== hidden) { hidden = document.hidden; if (hidden) stopWatching(run) }
+      if (hidden) { await wait(250); continue }
       try {
-        const b = await api.record.preview({ source, cursor, w: Math.round((stage.w || 640) * devicePixelRatio), h: Math.round((stage.h || 360) * devicePixelRatio), fps: lite() ? 15 : 60 })
+        const b = await api.record.preview({ run, source, cursor, w: Math.round((stage.w || 640) * devicePixelRatio), h: Math.round((stage.h || 360) * devicePixelRatio), fps: lite() ? 15 : 60 })
         if (!going()) return
         if (b.byteLength) draw(b)
         trouble = ''
@@ -80,13 +82,15 @@
       }
     }
   }
+  const stopWatching = (run: number) => void api.record.stopPreview(run).catch(() => {})
   $effect(() => {
     void from
     if (!live) return
     let on = true
     const cursor = o.cursor
-    untrack(() => void watch($state.snapshot(o.source), cursor, () => on))
-    return () => { on = false }
+    const run = ++runs
+    untrack(() => void watch(run, $state.snapshot(o.source), cursor, () => on))
+    return () => { on = false; stopWatching(run) }
   })
   function choose(v: string) {
     const [kind, ...id] = v.split(':')

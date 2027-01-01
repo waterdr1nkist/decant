@@ -13,17 +13,20 @@ use windows::core::Result;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_NV12, DXGI_SAMPLE_DESC};
-use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 
 const NONE: &str = "No preview. The window may be minimised or closed.";
 const AWAY: &str = "The window is minimised. Restore it to see it here.";
-/// How long it goes on without being asked.
+/// How long it goes on without being asked, if nobody says to stop.
 const PATIENCE: Duration = Duration::from_secs(2);
 /// While a game is in front it gets the graphics card, and the preview only what it takes to follow along.
 const BEHIND_A_GAME: u32 = 10;
+/// While other windows hide it completely.
+const COVERED: u32 = 2;
 
 #[derive(serde::Deserialize, Clone, Debug)]
 pub struct Want {
+    /// Who's asking. The page takes a new number each time it starts watching something.
+    pub run: u32,
     pub source: Source,
     pub cursor: bool,
     /// The room there is for it, in pixels.
@@ -32,7 +35,13 @@ pub struct Want {
     pub fps: u32,
 }
 type Ask = (Want, mpsc::Sender<Res<Vec<u8>>>);
-static LIVE: Mutex<Option<(Source, bool, mpsc::Sender<Ask>)>> = Mutex::new(None);
+static LIVE: Mutex<Option<(u32, mpsc::Sender<Ask>)>> = Mutex::new(None);
+
+/// Ends the capture at once. 0 is whoever's watching.
+pub fn stop(run: u32) {
+    let mut live = lock(&LIVE);
+    if live.as_ref().is_some_and(|(r, _)| run == 0 || *r == run) { *live = None; }
+}
 
 /// The newest frame: the size of the source and of the picture as four numbers, then the picture as NV12. Nothing if it hasn't changed.
 pub fn next(want: Want) -> Res<Vec<u8>> {
@@ -40,11 +49,11 @@ pub fn next(want: Want) -> Res<Vec<u8>> {
     let (reply, wait) = mpsc::channel();
     {
         let mut live = lock(&LIVE);
-        let going = live.as_ref().is_some_and(|(s, c, to)| *s == want.source && *c == want.cursor && to.send((want.clone(), reply.clone())).is_ok());
+        let going = live.as_ref().is_some_and(|(run, to)| *run == want.run && to.send((want.clone(), reply.clone())).is_ok());
         if !going {
             let (to, asked) = mpsc::channel();
             let _ = to.send((want.clone(), reply));
-            *live = Some((want.source.clone(), want.cursor, to));
+            *live = Some((want.run, to));
             std::thread::spawn(move || run(&want.source, want.cursor, &asked));
         }
     }
@@ -52,7 +61,7 @@ pub fn next(want: Want) -> Res<Vec<u8>> {
 }
 
 fn run(source: &Source, cursor: bool, asked: &mpsc::Receiver<Ask>) {
-    unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
+    super::com();
     let mut open = None;
     if session(source, cursor, asked, &mut open).is_err() {
         if let Some(reply) = open.take() { let _: std::result::Result<(), _> = mpsc::Sender::send(&reply, Err(NONE.into())); }
@@ -110,13 +119,14 @@ fn session(source: &Source, cursor: bool, asked: &mpsc::Receiver<Ask>, open: &mu
     feed.begin()?;
 
     let mut shrink: Option<Shrink> = None;
-    let (mut sent, mut looked, mut behind, mut pace) = (None::<Instant>, None::<Instant>, false, 0);
+    let (mut sent, mut looked, mut most, mut pace) = (None::<Instant>, None::<Instant>, 120, 0);
     loop {
-        if looked.is_none_or(|t| t.elapsed().as_secs() >= 1) {
-            (looked, behind) = (Some(Instant::now()), game::current().is_some());
+        if looked.is_none_or(|t| t.elapsed() >= Duration::from_millis(500)) {
+            looked = Some(Instant::now());
+            most = if crate::frame::covered() { COVERED } else if game::current().is_some() { BEHIND_A_GAME } else { 120 };
             if !source.is_there() { return Err(fail()) }
         }
-        let fps = want.fps.clamp(1, 120).min(if behind { BEHIND_A_GAME } else { 120 });
+        let fps = want.fps.clamp(1, 120).min(most);
         if pace != fps {
             pace = fps;
             // Twice as often as it's needed, so a frame is never missed. Windows 10 decides for itself.
@@ -158,7 +168,7 @@ mod tests {
 
     #[test]
     fn it_fits_the_room_and_keeps_its_shape() {
-        let want = |w, h| Want { source: Source::Screen(String::new()), cursor: true, w, h, fps: 60 };
+        let want = |w, h| Want { run: 1, source: Source::Screen(String::new()), cursor: true, w, h, fps: 60 };
         let size = |w, h| (w, h);
         assert_eq!(room(size(2560, 1440), &want(800, 800)), (800, 450));
         assert_eq!(room(size(1080, 1920), &want(800, 450)), (252, 450));
@@ -170,7 +180,7 @@ mod tests {
     #[test]
     #[ignore]
     fn the_screen_is_shown_live() {
-        let want = |fps| Want { source: Source::Screen(String::new()), cursor: true, w: 1280, h: 720, fps };
+        let want = |fps| Want { run: 1, source: Source::Screen(String::new()), cursor: true, w: 1280, h: 720, fps };
         // A still screen gives no new frames, so a small square in the corner pulses.
         let (over, done) = (std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), std::sync::atomic::Ordering::Relaxed);
         let stop = over.clone();
@@ -205,5 +215,26 @@ mod tests {
         over.store(true, done);
         pulse.join().unwrap();
         assert!(next(Want { source: Source::Window(1), ..want(60) }).is_err());
+    }
+    /// Looks at this PC's own screen, so it only runs when asked.
+    #[test]
+    #[ignore]
+    fn it_stops_when_told() {
+        let want = |run| Want { run, source: Source::Screen(String::new()), cursor: true, w: 640, h: 360, fps: 60 };
+        assert!(next(want(1)).is_ok());
+        stop(2);
+        assert!(lock(&LIVE).is_some(), "someone else's");
+        // The thread that captures holds the other end for as long as it lives.
+        let to = lock(&LIVE).as_ref().unwrap().1.clone();
+        stop(1);
+        drop(to);
+        assert!(lock(&LIVE).is_none());
+        for n in 3..25 {
+            assert!(next(want(n)).is_ok(), "and it can start again");
+            stop(if n % 2 == 0 { 0 } else { n });
+            assert!(lock(&LIVE).is_none());
+        }
+        // The last one is still closing, and ending the program under it would crash.
+        std::thread::sleep(Duration::from_secs(1));
     }
 }

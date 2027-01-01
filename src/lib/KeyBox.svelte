@@ -1,11 +1,14 @@
 <script lang="ts">
   // A shortcut that can be changed: press it, then press the new keys.
   import { t } from '../lang/index.svelte'
+  import { api } from './api'
   import { choose, readLayout, sign } from './keynames'
   let { value = $bindable(), label, other }: { value: string; label: string; /** The shortcut that's already taken by something else here. */ other: string } = $props()
   let listening = $state(false)
   let hint = $state('')
   function listen() { listening = true; hint = ''; void readLayout() }
+  // Otherwise trying a shortcut that's in use would save a clip.
+  $effect(() => { if (listening) { void api.record.hold(true).catch(() => {}); return () => void api.record.hold(false).catch(() => {}) } })
   function press(e: KeyboardEvent) {
     if (!listening) return
     e.preventDefault()

@@ -85,10 +85,11 @@ fn parse(text: &str) -> Option<Key> {
     }
 }
 
-/// Which chosen key this press belongs to, if it's for us to act on. Other keys may be held too, as someone in a game is often running
-/// or crouching. The one that asks for the most wins, so Ctrl+` isn't also taken for `.
-fn whose(keys: &[(i32, Key)], place: u16, held: HOT_KEY_MODIFIERS) -> Option<i32> {
-    keys.iter().filter(|(_, k)| k.place == place && held.contains(k.held)).max_by_key(|(_, k)| k.held.0.count_ones()).filter(|(_, k)| k.shared).map(|(id, _)| *id)
+/// Which chosen key this press belongs to, if it's for us to act on. The one that asks for the most wins, so Ctrl+` isn't also taken for `.
+/// Someone in a game is often running or crouching, so there other keys may be held too. Elsewhere that would be another shortcut.
+fn whose(keys: &[(i32, Key)], place: u16, held: HOT_KEY_MODIFIERS, in_game: bool) -> Option<i32> {
+    keys.iter().filter(|(_, k)| k.place == place && held.contains(k.held)).max_by_key(|(_, k)| k.held.0.count_ones())
+        .filter(|(_, k)| k.shared && (in_game || held.0 & !(k.held | MOD_SHIFT).0 == 0)).map(|(id, _)| *id)
 }
 
 fn is_down(key: VIRTUAL_KEY) -> bool { unsafe { GetAsyncKeyState(key.0 as i32) < 0 } }
@@ -118,6 +119,7 @@ unsafe fn listen_in(window: HWND, on: bool) -> bool {
 type Wish = (i32, Option<Key>, mpsc::Sender<bool>);
 static WISHES: Mutex<Vec<Wish>> = Mutex::new(vec![]);
 static THREAD: OnceLock<u32> = OnceLock::new();
+const HOLD: u32 = WM_APP + 1;
 
 /// Calls `pressed` with the number of whichever key is pressed.
 pub fn listen(pressed: impl Fn(i32) + Send + 'static) {
@@ -129,17 +131,22 @@ pub fn listen(pressed: impl Fn(i32) + Send + 'static) {
         let _ = ready.send(GetCurrentThreadId());
         // Never shown. Windows needs somewhere to send the keys to.
         let mut window = None;
-        let (mut keys, mut down): (Vec<(i32, Key)>, Vec<u16>) = (vec![], vec![]);
+        let (mut keys, mut down, mut waiting): (Vec<(i32, Key)>, Vec<u16>, bool) = (vec![], vec![], false);
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             match m.message {
-                WM_HOTKEY => pressed(m.wParam.0 as i32),
+                WM_HOTKEY => if !waiting { pressed(m.wParam.0 as i32) },
+                // A key that's claimed never reaches the page, so the page couldn't be given the same one again.
+                HOLD => {
+                    waiting = m.wParam.0 != 0;
+                    for (id, k) in keys.iter().filter(|(_, k)| !k.shared) { let _ = if waiting { UnregisterHotKey(None, *id) } else { RegisterHotKey(None, *id, k.held | MOD_NOREPEAT, k.code) }; }
+                }
                 WM_INPUT => {
                     if let Some((place, went_down)) = read(m.lParam).filter(|(p, _)| keys.iter().any(|(_, k)| k.place == *p)) {
                         // A key that's kept down repeats. Only the first counts.
                         let first = !down.contains(&place);
                         if !went_down { down.retain(|p| *p != place) } else if first {
                             down.push(place);
-                            if let Some(id) = whose(&keys, place, held_now()) { pressed(id) }
+                            if let Some(id) = whose(&keys, place, held_now(), super::game::in_front()).filter(|_| !waiting) { pressed(id) }
                         }
                     }
                     DispatchMessageW(&m);
@@ -170,6 +177,21 @@ pub fn listen(pressed: impl Fn(i32) + Send + 'static) {
     if let Ok(id) = wait.recv() { let _ = THREAD.set(id); }
 }
 
+/// While somebody chooses a shortcut, pressing one does nothing else.
+pub fn hold(on: bool) { if let Some(thread) = THREAD.get() { unsafe { let _ = PostThreadMessageW(*thread, HOLD, WPARAM(on as usize), LPARAM(0)); } } }
+
+fn taken(text: &str) -> String { format!("Another program already uses {text}. Choose a different shortcut.") }
+/// Whether a key could be listened for, without doing it.
+pub fn free(text: &str) -> Res {
+    let k = parse(text).ok_or_else(|| format!("{text} can't be used as a shortcut."))?;
+    unsafe {
+        // Claimed for a moment, and only on this thread.
+        if RegisterHotKey(None, 1, k.held, k.code).is_err() { return Err(taken(text)) }
+        let _ = UnregisterHotKey(None, 1);
+    }
+    Ok(())
+}
+
 /// Starts or stops listening for a key. "" stops.
 pub fn set(id: i32, text: &str) -> Res {
     let key = if text.is_empty() { None } else { Some(parse(text).ok_or_else(|| format!("{text} can't be used as a shortcut."))?) };
@@ -177,7 +199,7 @@ pub fn set(id: i32, text: &str) -> Res {
     let (answer, wait) = mpsc::channel();
     WISHES.lock().unwrap().push((id, key, answer));
     unsafe { let _ = PostThreadMessageW(*thread, WM_APP, WPARAM(0), LPARAM(0)); }
-    if wait.recv_timeout(std::time::Duration::from_secs(2)) == Ok(false) { return Err(format!("Another program already uses {text}. Choose a different shortcut.")); }
+    if wait.recv_timeout(std::time::Duration::from_secs(2)) == Ok(false) { return Err(taken(text)); }
     Ok(())
 }
 
@@ -208,6 +230,16 @@ mod tests {
         assert!(claimed("Ctrl+,").is_some());
     }
     #[test]
+    fn outside_games_a_key_is_only_itself() {
+        let keys = [(1, Key { held: NONE, code: 0xC0, place: 0x29, shared: true })];
+        assert_eq!(super::whose(&keys, 0x29, NONE, false), Some(1));
+        assert_eq!(super::whose(&keys, 0x29, MOD_SHIFT, false), Some(1), "a game that isn't known to be one");
+        for other in [MOD_CONTROL, MOD_ALT, MOD_CONTROL | MOD_SHIFT] {
+            assert_eq!(super::whose(&keys, 0x29, other, false), None, "another program's shortcut");
+            assert_eq!(super::whose(&keys, 0x29, other, true), Some(1), "crouching");
+        }
+    }
+    #[test]
     fn the_key_above_tab_is_found() {
         // Only where it types `, as it does on US and UK keyboards.
         let Some((_, place)) = typed('`') else { return };
@@ -218,6 +250,7 @@ mod tests {
     fn a_press_goes_to_the_shortcut_that_asks_for_most() {
         let key = |held, shared| Key { held, code: 0xC0, place: 0x29, shared };
         let keys = [(1, key(NONE, true)), (2, key(MOD_CONTROL, false))];
+        let whose = |keys: &[(i32, Key)], place, held| super::whose(keys, place, held, true);
         assert_eq!(whose(&keys, 0x29, NONE), Some(1));
         assert_eq!(whose(&keys, 0x29, MOD_SHIFT), Some(1), "running in a game");
         // Windows passes this one on by itself.

@@ -176,6 +176,10 @@ pub fn record_sources() -> record::Sources { record::sources() }
 #[tauri::command(async)]
 pub fn record_preview(want: record::preview::Want) -> Res<tauri::ipc::Response> { record::preview::next(want).map(tauri::ipc::Response::new) }
 #[tauri::command(async)]
+pub fn stop_preview(run: u32) { record::preview::stop(run) }
+#[tauri::command(async)]
+pub fn hold_keys(on: bool) { keys::hold(on) }
+#[tauri::command(async)]
 pub fn recorder_now() -> Now { now() }
 /// The shortcuts and the colour of messages on the screen.
 #[tauri::command(async)]
@@ -187,9 +191,12 @@ pub fn recorder_look(app: AppHandle, save: String, record: String, colour: u32) 
         (std::mem::replace(&mut c.0, save.clone()), std::mem::replace(&mut c.1, record.clone()))
     };
     let n = now();
-    if n.recording.is_none() && n.clips.is_none() { return Ok(()) }
-    if n.clips.is_some() && old_save != save { keys::set(SAVE, &save)?; }
-    if old_record != record { keys::set(RECORD, &record)?; }
+    // Nothing listens for a shortcut that isn't needed yet. But someone who has just chosen one should hear now if it's taken.
+    let check = |on: bool, id, old: &str, new: &str| if old == new { Ok(()) } else if on { keys::set(id, new) } else if old.is_empty() { Ok(()) } else { keys::free(new) };
+    let (taping, clips) = (n.recording.is_some(), n.clips.is_some());
+    check(clips, SAVE, &old_save, &save)?;
+    check(taping || clips, RECORD, &old_record, &record)?;
+    if !taping && !clips { return Ok(()) }
     let a = app.clone();
     let _ = app.run_on_main_thread(move || { let _ = tray(&a, &n); });
     Ok(())
@@ -197,6 +204,7 @@ pub fn recorder_look(app: AppHandle, save: String, record: String, colour: u32) 
 #[tauri::command(async)]
 pub fn start_recording(app: AppHandle, options: Options, dir: Option<PathBuf>, hide: bool) -> Res {
     let to: PathBuf = folder(&app, dir)?;
+    record::preview::stop(0);
     // Out of the way first, so it isn't the first thing you see.
     let w = app.get_webview_window("main").filter(|w| hide && w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true));
     if let Some(w) = &w { let _ = w.minimize(); std::thread::sleep(std::time::Duration::from_millis(260)); }

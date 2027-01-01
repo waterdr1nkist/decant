@@ -171,14 +171,15 @@ export class Edit {
     }
     return true
   }
-  /** Takes the voice out of a track, or puts it back. */
-  async keep(track: Track, keep: Keep) {
+  /** Takes the voice out of a track, or puts it back. Says so if the basic method can't, because both sides are the same. */
+  async keep(track: Track, keep: Keep): Promise<'mono' | void> {
+    let mono = false
     const [what, how] = keep.split(' ')
     if (what !== 'all') for (const p of track.pieces) {
       const key = `${p.track} ${keep}`
       if (p.source.split[key]) continue
-      const made = await this.#slow(what === 'voice' ? 'Keeping only vocals' : 'Removing vocals', (id) => api.splitVocals(id, p.source.path, p.track, what === 'voice', how === 'ai'))
-      if (!made) return
+      const made = await this.#slow(what === 'voice' ? 'Keeping only vocals' : 'Removing vocals', (id) => api.splitVocals(id, p.source.path, p.track, what === 'voice', how === 'ai'), (e) => (mono = e.startsWith('This audio is mono')))
+      if (!made) return mono ? 'mono' : undefined
       p.source.split = { ...p.source.split, [key]: made }
     }
     this.do(() => { this.#own(track).keep = keep })
@@ -191,11 +192,12 @@ export class Edit {
     return this.#data.rows[r]
   }
   tune(track: Track, to: Partial<Row & Lane>) { Object.assign(this.#own(track), to) }
-  async #slow<T>(text: string, run: (id: string) => Promise<T>): Promise<T | null> {
+  /** `known` takes over telling about a problem by returning true. */
+  async #slow<T>(text: string, run: (id: string) => Promise<T>, known?: (e: string) => boolean): Promise<T | null> {
     const id = `edit${next++}`
     this.busy = { id, text, progress: null }
     waiting.set(id, (note, progress) => { if (this.busy?.id === id) Object.assign(this.busy, { note, progress }) })
-    try { return await run(id) } catch (e) { if (String(e) !== 'cancelled' && this.busy) say(String(e), true); return null } finally { waiting.delete(id); this.busy = null }
+    try { return await run(id) } catch (e) { if (String(e) !== 'cancelled' && this.busy && !known?.(String(e))) say(String(e), true); return null } finally { waiting.delete(id); this.busy = null }
   }
   stop() { if (this.busy) { api.cancelJob(this.busy.id); this.busy = null } }
 

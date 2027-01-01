@@ -33,7 +33,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW};
 use windows::Win32::Media::MediaFoundation::{MFShutdown, MFStartup, MFSTARTUP_FULL, MF_VERSION};
-use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+use windows::Win32::System::Com::{CoIncrementMTAUsage, CoInitializeEx, COINIT_MULTITHREADED};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -81,7 +81,8 @@ fn log(text: &str) { if cfg!(debug_assertions) { eprintln!("record: {text}"); } 
 struct Media;
 impl Media {
     fn start() -> Self {
-        unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); let _ = MFStartup(MF_VERSION, MFSTARTUP_FULL); }
+        com();
+        unsafe { let _ = MFStartup(MF_VERSION, MFSTARTUP_FULL); }
         Media
     }
 }
@@ -145,7 +146,7 @@ fn windows() -> Vec<Window> {
 }
 
 pub fn sources() -> Sources {
-    unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
+    com();
     Sources { screens: screens(), windows: windows(), mics: audio::microphones().unwrap_or_default(), border: feed::has_border() }
 }
 
@@ -192,6 +193,13 @@ static CLIPS: Mutex<Option<Clips>> = Mutex::new(None);
 static COLOUR: AtomicU32 = AtomicU32::new(0xF0A81E);
 pub fn set_colour(c: u32) { COLOUR.store(c & 0xFF_FFFF, Ordering::Relaxed); }
 
+/// Every thread that captures or records starts with this. Windows unloads the parts behind it when the last such thread ends, even while
+/// something still points into them, and the next use crashes. So they stay until Decant closes.
+pub fn com() {
+    static KEPT: std::sync::Once = std::sync::Once::new();
+    KEPT.call_once(|| unsafe { let _ = CoIncrementMTAUsage(); });
+    unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
+}
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> { m.lock().unwrap_or_else(|p| p.into_inner()) }
 
 pub use toast::Kind;

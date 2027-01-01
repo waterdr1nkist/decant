@@ -5,14 +5,20 @@ use crate::proc::Res;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 use tauri::{AppHandle, Manager};
-use windows::core::{Interface, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::core::{Interface, GUID, HSTRING, PCWSTR};
+use windows::Win32::Foundation::{HWND, LPARAM, PROPERTYKEY, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
+use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READWRITE};
+use windows::Win32::System::Variant::VT_LPWSTR;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
-use windows::Win32::UI::Shell::{IShellLinkW, SHChangeNotify, ShellLink, SHCNE_UPDATEITEM, SHCNF_PATHW};
-use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, DestroyIcon, SendMessageW, HICON, ICONINFO, ICON_BIG, ICON_SMALL, SM_CXICON, SM_CXSMICON, WM_SETICON};
+use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
+use windows::Win32::UI::Shell::{IShellLinkW, SHChangeNotify, SHStrDupW, ShellLink, SHCNE_UPDATEITEM, SHCNF_PATHW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateIconIndirect, DestroyIcon, LoadImageW, SendMessageW, HICON, ICONINFO, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_LOADFROMFILE, SM_CXICON, SM_CXSMICON, WM_SETICON,
+};
 
 /// The sizes the page sends, in this order. Same list as in src/lib/frame.svelte.ts.
 const SIZES: [u32; 8] = [256, 64, 48, 40, 32, 24, 20, 16];
@@ -74,31 +80,110 @@ fn file(all: &[u8]) -> Vec<u8> {
 
 fn wide(p: &Path) -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() }
 
-/// Gives a shortcut the icon, if it's one of ours.
+fn text(from: &[u16]) -> String { String::from_utf16_lossy(&from[..from.iter().position(|c| *c == 0).unwrap_or(0)]) }
+
+/// Opens a shortcut, if it's one of ours.
+unsafe fn ours(link: &Path, exe: &Path) -> Option<IShellLinkW> {
+    unsafe {
+        let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        shell.cast::<IPersistFile>().ok()?.Load(PCWSTR(wide(link).as_ptr()), STGM_READWRITE).ok()?;
+        let mut target = [0u16; 1024];
+        shell.GetPath(&mut target, std::ptr::null_mut(), 0).ok()?;
+        text(&target).eq_ignore_ascii_case(&exe.to_string_lossy()).then_some(shell)
+    }
+}
+/// Gives a shortcut the icon, if it's ours and has another. Installing Decant again makes new ones, with the icon it comes with.
 fn relabel(link: &Path, exe: &Path, icon: &Path) -> windows::core::Result<bool> {
     unsafe {
-        let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-        let disk: IPersistFile = shell.cast()?;
-        let name = wide(link);
-        disk.Load(PCWSTR(name.as_ptr()), STGM_READWRITE)?;
-        let mut target = [0u16; 1024];
-        shell.GetPath(&mut target, std::ptr::null_mut(), 0)?;
-        let end = target.iter().position(|c| *c == 0).unwrap_or(0);
-        if !String::from_utf16_lossy(&target[..end]).eq_ignore_ascii_case(&exe.to_string_lossy()) { return Ok(false) }
+        let Some(shell) = ours(link, exe) else { return Ok(false) };
+        let (mut has, mut n) = ([0u16; 1024], 0);
+        if shell.GetIconLocation(&mut has, &mut n).is_ok() && text(&has).eq_ignore_ascii_case(&icon.to_string_lossy()) { return Ok(false) }
+        let (disk, name): (IPersistFile, _) = (shell.cast()?, wide(link));
         shell.SetIconLocation(PCWSTR(wide(icon).as_ptr()), 0)?;
         disk.Save(PCWSTR(name.as_ptr()), true)?;
         SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(name.as_ptr().cast()), None);
         Ok(true)
     }
 }
+fn roaming() -> PathBuf { std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default() }
+/// Where Windows keeps what's pinned to the taskbar.
+fn pins() -> PathBuf { roaming().join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar") }
 /// Shortcuts to this copy of Decant: on the desktop, in the Start menu and pinned to the taskbar.
 fn shortcuts(app: &AppHandle) -> Vec<PathBuf> {
-    let roaming = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default();
-    let places = [app.path().desktop_dir().unwrap_or_default(), roaming.join(r"Microsoft\Windows\Start Menu\Programs"), roaming.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar")];
+    let places = [app.path().desktop_dir().unwrap_or_default(), roaming().join(r"Microsoft\Windows\Start Menu\Programs"), pins()];
     let inside = |d: &Path| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
     // The Start menu can have folders, and someone may have put Decant in one.
     places.iter().flat_map(|d| inside(d)).flat_map(|p| if p.is_dir() && p.ancestors().any(|a| a.ends_with("Start Menu")) { inside(&p) } else { vec![p] })
         .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk"))).collect()
+}
+
+// ---- the button on the taskbar
+
+const fn about(pid: u32) -> PROPERTYKEY { PROPERTYKEY { fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3), pid } }
+/// What opens the window again, its icon and its name, for when someone pins the button. Then the name the button goes by.
+const COMMAND: PROPERTYKEY = about(2);
+const PICTURE: PROPERTYKEY = about(3);
+const TITLE: PROPERTYKEY = about(4);
+const NAME: PROPERTYKEY = about(5);
+fn value(s: &str) -> windows::core::Result<PROPVARIANT> {
+    let mut v = PROPVARIANT::default();
+    unsafe {
+        let inside = &mut *v.Anonymous.Anonymous;
+        inside.Anonymous.pwszVal = SHStrDupW(&HSTRING::from(s))?;
+        inside.vt = VT_LPWSTR;
+    }
+    Ok(v)
+}
+/// The icon from the last time, which the page will only draw again in a moment.
+fn kept(app: &AppHandle) -> Option<PathBuf> {
+    let all = std::fs::read_dir(app.path().app_local_data_dir().ok()?).ok()?.flatten().filter(|f| is_icon(&f.path()));
+    all.max_by_key(|f| f.metadata().and_then(|m| m.modified()).ok()).map(|f| f.path())
+}
+fn is_icon(p: &Path) -> bool { p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("icon-")) && p.extension().is_some_and(|x| x == "ico") }
+
+/// Explorer shows the icon of the shortcut an app was installed with, and looks at it again only when the app is next opened. A window that
+/// goes by a name of its own has its own icon, and that changes at once. But what's pinned only joins windows that go by the same name,
+/// so if Decant is pinned, the window takes that one.
+pub fn settle(app: &AppHandle, window: HWND) {
+    static LAST: Mutex<Option<(Option<SystemTime>, Option<PathBuf>)>> = Mutex::new(None);
+    let now = (std::fs::metadata(pins()).and_then(|m| m.modified()).ok(), kept(app));
+    let mut last = LAST.lock().unwrap_or_else(|p| p.into_inner());
+    if last.as_ref() == Some(&now) { return }
+    let Ok(exe) = std::env::current_exe() else { return };
+    let set = || unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let name = std::fs::read_dir(pins()).into_iter().flatten().flatten().find_map(|f| ours(&f.path(), &exe))
+            .map_or_else(|| format!("{}.window", app.config().identifier), |l| l.cast::<IPropertyStore>().and_then(|s| s.GetValue(&NAME)).map(|v| v.to_string()).unwrap_or_default());
+        let about: IPropertyStore = SHGetPropertyStoreForWindow(window)?;
+        // A shortcut without a name goes by its program, and so do windows without one.
+        let or_none = |s: String| if name.is_empty() { Ok(PROPVARIANT::default()) } else { value(&s) };
+        about.SetValue(&COMMAND, &or_none(format!("\"{}\"", exe.display()))?)?;
+        about.SetValue(&TITLE, &or_none(app.package_info().name.clone())?)?;
+        about.SetValue(&PICTURE, &or_none(format!("{},0", now.1.as_ref().unwrap_or(&exe).display()))?)?;
+        about.SetValue(&NAME, &or_none(name.clone())?)?;
+        about.Commit()
+    };
+    if set().is_ok() { *last = Some(now); }
+}
+/// Before the window shows: it opens with the icon it had.
+pub fn at_start(app: &AppHandle, window: HWND) {
+    settle(app, window);
+    let Some(file) = kept(app).map(|f| wide(&f)) else { return };
+    unsafe {
+        let dpi = GetDpiForWindow(window);
+        for (which, metric) in [(ICON_BIG, SM_CXICON), (ICON_SMALL, SM_CXSMICON)] {
+            let size = GetSystemMetricsForDpi(metric, dpi);
+            let Ok(icon) = LoadImageW(None, PCWSTR(file.as_ptr()), IMAGE_ICON, size, size, LR_LOADFROMFILE) else { continue };
+            put(window, which, HICON(icon.0));
+        }
+    }
+}
+unsafe fn put(window: HWND, which: u32, icon: HICON) {
+    unsafe {
+        let old = SendMessageW(window, WM_SETICON, Some(WPARAM(which as usize)), Some(LPARAM(icon.0 as isize)));
+        // The first one belongs to the program itself, and destroying that does nothing.
+        if old.0 != 0 { let _ = DestroyIcon(HICON(old.0 as _)); }
+    }
 }
 
 /// The body is the pictures, one after another.
@@ -115,10 +200,7 @@ pub fn wear_icon(app: AppHandle, window: tauri::WebviewWindow, request: tauri::i
         let window = HWND(at as _);
         let dpi = GetDpiForWindow(window);
         for (which, metric) in [(ICON_BIG, SM_CXICON), (ICON_SMALL, SM_CXSMICON)] {
-            let Some(icon) = handle(&pixels, GetSystemMetricsForDpi(metric, dpi)) else { continue };
-            let old = SendMessageW(window, WM_SETICON, Some(WPARAM(which as usize)), Some(LPARAM(icon.0 as isize)));
-            // The first one belongs to the program itself, and destroying that does nothing.
-            if old.0 != 0 { let _ = DestroyIcon(HICON(old.0 as _)); }
+            if let Some(icon) = handle(&pixels, GetSystemMetricsForDpi(metric, dpi)) { put(window, which, icon) }
         }
     }).map_err(|e| e.to_string())?;
     crate::recorder::retell(&app);
@@ -133,19 +215,18 @@ pub fn wear_icon(app: AppHandle, window: tauri::WebviewWindow, request: tauri::i
     let sum = bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3));
     let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     let icon = dir.join(format!("icon-{sum:016x}.ico"));
-    let (known, exe) = (icon.exists(), std::env::current_exe().map_err(|e| e.to_string())?);
-    if !known {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    if !icon.exists() {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         std::fs::write(&icon, &bytes).map_err(|e| e.to_string())?;
     }
     // Nothing here is worth a message: at worst, a shortcut keeps its old picture.
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
-    let links = shortcuts(&app);
-    if !known { for l in &links { let _ = relabel(l, &exe, &icon); } }
+    for l in shortcuts(&app) { let _ = relabel(&l, &exe, &icon); }
     for old in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()) {
-        let ours = old.file_name().is_some_and(|n| n.to_string_lossy().starts_with("icon-")) && old.extension().is_some_and(|x| x == "ico");
-        if ours && old != icon && !known { let _ = std::fs::remove_file(old); }
+        if is_icon(&old) && old != icon { let _ = std::fs::remove_file(old); }
     }
+    settle(&app, HWND(at as _));
     Ok(())
 }
 

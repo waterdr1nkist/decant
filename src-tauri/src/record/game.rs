@@ -41,14 +41,16 @@ pub fn current() -> Option<Game> {
 
 /// What's being played, for naming clips: the game in front, also in a window if it's known to be one, or else one behind Decant.
 /// With it comes its program, if that may be known.
-pub fn playing() -> Option<(String, Option<PathBuf>)> {
+pub fn playing() -> Option<(String, Option<PathBuf>)> { front().or_else(|| { let g = covering()?.0; Some((g.name()?, path(g.process))) }) }
+/// Whether the keyboard is a game's now.
+pub fn in_front() -> bool { current().is_some() || front().is_some() }
+fn front() -> Option<(String, Option<PathBuf>)> {
     if let Some(found) = current().and_then(|g| Some((g.name()?, path(g.process)))) { return Some(found); }
     let window = unsafe { GetForegroundWindow() };
     let mut process = 0;
     unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
     let front = (!window.is_invalid()).then(|| Game { window, process });
-    let known = front.and_then(|g| { let exe = path(g.process)?; Some((clean(&listed(&exe, &g.title())?)?, Some(exe))) });
-    known.or_else(|| { let g = covering()?.0; Some((g.name()?, path(g.process))) })
+    front.and_then(|g| { let exe = path(g.process)?; Some((clean(&listed(&exe, &g.title())?)?, Some(exe))) })
 }
 
 /// The display a game covers, also while another window is in front. The topmost window of every display counts.

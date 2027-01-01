@@ -10,7 +10,7 @@ use tauri::{App, AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilde
 use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL};
 use windows::core::Interface;
 use windows::core::w;
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
@@ -76,12 +76,15 @@ pub fn open(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     launch::begin(face, kept.big);
     *KEPT.lock().unwrap() = (Some(kept), Some(file));
     let window = window.build()?;
+    if let Ok(h) = window.hwnd() { MAIN.store(h.0 as isize, Ordering::Relaxed); crate::icon::at_start(app.handle(), HWND(h.0)); }
     beside_game(&window);
     launch::uncover();
     let w = window.clone();
     window.on_window_event(move |e| match e {
         WindowEvent::Moved(_) => note(&w),
         WindowEvent::Resized(_) => { note(&w); rest(&w, minimised(&w)) }
+        // Decant may have been pinned to the taskbar in the meantime.
+        WindowEvent::Focused(true) => { let a = w.app_handle().clone(); std::thread::spawn(move || crate::icon::settle(&a, HWND(MAIN.load(Ordering::Relaxed) as _))); }
         WindowEvent::Focused(false) | WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => write(),
         _ => {}
     });
@@ -129,6 +132,18 @@ fn middle(room: RECT, now: RECT, k: f64) -> RECT {
 pub fn beside(change: Option<bool>) -> (usize, bool) {
     if let Some(yes) = change { self::change(|k| k.stay = !yes); write(); }
     (displays().len(), !KEPT.lock().unwrap().0.as_ref().is_some_and(|k| k.stay))
+}
+
+static MAIN: AtomicIsize = AtomicIsize::new(0);
+/// Whether other windows hide all of Decant. Windows only says so for minimised ones.
+pub fn covered() -> bool {
+    let window = HWND(MAIN.load(Ordering::Relaxed) as _);
+    let mut r = RECT::default();
+    unsafe {
+        if window.is_invalid() || GetWindowRect(window, &mut r).is_err() { return false }
+        let at = |from: i32, to: i32, n: i32, of: i32| from + 12 + (to - from - 24) * n / of;
+        !(0..=4).any(|y| (0..=6).any(|x| GetAncestor(WindowFromPoint(POINT { x: at(r.left, r.right, x, 6), y: at(r.top, r.bottom, y, 4) }), GA_ROOT) == window))
+    }
 }
 
 fn minimised(w: &WebviewWindow) -> bool { w.hwnd().is_ok_and(|h| unsafe { IsIconic(HWND(h.0)) }.as_bool()) }
