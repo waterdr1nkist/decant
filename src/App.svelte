@@ -379,7 +379,7 @@
   .studio .tray { flex-direction: row; margin: 0; padding: 0; background: none; box-shadow: none; gap: 5px; }
   .studio .tray button { position: relative; flex: 1 1 0; flex-direction: column; justify-content: center; gap: 0.3em; min-width: 0; min-height: 4.5em; padding: 0.2em 0.3em 0; font-weight: 600; color: var(--on-glass); }
   .studio .tray button.here { color: var(--on-pour); }
-  .studio .tray span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .studio .tray span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: normal; text-align: center; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .studio b, .studio i { position: absolute; top: 7px; right: 7px; margin: 0; }
   nav button > :global(*) { translate: 0 var(--push, 0px); transition: translate 0.2s var(--spring); }
   /* Pressed into the glass: shaded under the top edge, with light catching the bottom one. */
@@ -415,7 +415,7 @@
   .slim nav { align-items: center; overflow-x: hidden; } .slim .tray { padding-inline: 4px; }
   .slim .brand { padding-inline: 0; } .slim .studio { margin-inline: 0; } .slim .studio .tray { flex-direction: column; } .slim .studio .tray button { flex: none; min-height: 2.9em; padding: 0; }
   .slim nav button { position: relative; justify-content: center; width: 3.1em; padding: 0; }
-  .slim nav span { display: none; }
+  .slim nav span, .slim .studio .tray span { display: none; }
   .slim nav i { position: absolute; top: 2px; right: 0; }
   main { min-width: 0; min-height: 0; position: relative; overflow: clip; container: page / inline-size; }
   .keep { height: 100%; }
