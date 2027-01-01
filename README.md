@@ -39,9 +39,9 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 ![Editing a PDF](docs/screenshots/pdf.png)
 
-**Record.** The whole screen, one window or just an area, with the PC's sound and your microphone if you want it. Or switch on **Clips**: Decant keeps the last seconds or minutes ready, and one key saves them, in any game or program. Send what you've recorded straight to Edit video or Compress.
+**Record.** The whole screen, one window or just an area, with the PC's sound and your microphone if you want it. Or switch on **Instant replay**: Decant keeps the last seconds or minutes ready, and one key saves them, in any game or program. Send what you've recorded straight to Edit video or Compress.
 
-![Clips, ready to save the last 30 seconds](docs/screenshots/record.png)
+![Instant replay, ready to save the last 30 seconds](docs/screenshots/record.png)
 
 **Remove metadata.** See what a photo, video or document says about you, such as where it was taken or who wrote it. Then make a copy without it.
 
@@ -51,23 +51,27 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **By itself.** Right-click a file in Windows to convert, compress or edit it (on Windows 11, under **Show more options**). Watch a folder, and anything put in it is handled for you. Copy a YouTube link, and Decant offers to download it. The last two are off until you switch them on.
 
-**Make it yours.** Seven looks that change the materials, icons, jars, sounds and movement: Glass, Plain, Paper, Deck, Clay, Pixel and Glow. Twelve themes and two made for OLED screens, any accent colour, light, slate, dark or pure black, see-through or solid bars, corner roundness, text size and spacing, and soft click sounds if you like them. Reorder the tools, or hide the ones you don't use.
+**Make it yours.** Seven looks that change the materials, icons, fonts, jars, sounds and movement: Glass, Plain, Paper, Deck, Clay, Pixel and Glow. Twelve themes and two made for OLED screens, any accent colour, light, slate, dark or pure black, see-through or solid bars, corner roundness, text size and spacing, and soft click sounds if you like them. Reorder the tools, or hide the ones you don't use.
 
 ![Appearance settings](docs/screenshots/settings.png)
+
+![The same page in six of the seven looks](docs/screenshots/looks.png)
+
+**In your language.** English (UK and US), German, Spanish, French, Italian, Polish, Brazilian Portuguese, Turkish, Russian, Ukrainian, Japanese, Korean, and Simplified and Traditional Chinese. An AI drafted the translations, so if something reads oddly, [please correct it](docs/TRANSLATING.md).
 
 ## Good to know
 
 - Your originals are never changed or overwritten. The exceptions are pressing **Save** on a PDF you're editing (**Save a copy** leaves the first one alone), and Rename, which changes only the name.
 - Files are never uploaded. Decant goes online to look up and download videos, to see if there's a new version of itself (you can turn that off), to fetch updates when you ask, to fetch a speech model from Hugging Face the first time you make subtitles, and to fetch the background remover from GitHub when you ask for it.
-- Recording, clips and the microphone are off until you switch them on. While clips are on, the last moments are held in memory (or on your drive, if you choose that) and thrown away unless you save them. There's an icon by the clock the whole time. Ask before you record other people, and don't record what you're not allowed to.
-- Cleaning removes the hidden details Decant knows about. It can't remove what's visible in the picture or written in the text.
+- Recording, instant replay and the microphone are off until you switch them on. While instant replay is on, the last moments are held in memory (or on your drive, if you choose that) and thrown away unless you save them. There's an icon by the clock the whole time. Ask before you record other people, and don't record what you're not allowed to.
+- Remove metadata takes out the hidden details Decant knows about. It can't remove what's visible in the picture or written in the text.
 - Windows may say the installer is from an unknown publisher, because it isn't signed. Choose **More info**, then **Run anyway**.
 - If downloads stop working, a video site has probably changed. Press **Update** in Settings.
 - Subtitles and text read from pictures can contain mistakes, so check them. Reading pictures uses the languages set up in Windows.
 - PDF to Word keeps the text, not the exact layout. Old `.doc` and `.ppt` files need saving as `.docx` or `.pptx` first.
 - Only download videos you have the right to keep, and follow the site's terms.
 
-It needs 64-bit Windows 10 or 11.
+It needs 64-bit Windows 10 or 11. On a slower PC, or while battery saver is on, Decant switches to simpler effects by itself. You can change that under **Performance mode** in Settings.
 
 ## Build it yourself
 
