@@ -17,8 +17,8 @@
 </script>
 
 <label class={['discord', { on: settings.fitDiscord, go }]} title="Exports one video that’s small enough for Discord’s free upload limit.">
-  <i class="flood" aria-hidden="true"><svg viewBox="0 0 120 40" preserveAspectRatio="none"><path d="M15 0C3 6 25 13 13 20S3 33 15 40H120V0z" /></svg><svg viewBox="0 0 120 40" preserveAspectRatio="none"><path d="M12 0c12 7-10 13 1 20s11 13-1 20h108V0z" /></svg></i>
-  <i class="logo"><Brand of="discord" size={21} />{#each DROPS as [x, y, r]}<i class="drop" style="--x:{x}px;--y:{y}px;--r:{r}px"></i>{/each}</i>
+  <i class="wash" aria-hidden="true"><svg viewBox="0 0 120 40" preserveAspectRatio="none"><path d="M15 0C3 6 25 13 13 20S3 33 15 40H120V0z" /></svg><svg viewBox="0 0 120 40" preserveAspectRatio="none"><path d="M12 0c12 7-10 13 1 20s11 13-1 20h108V0z" /></svg></i>
+  <i class="logo"><Brand of="discord" size={21} />{#each DROPS as [x, y, r]}<i class="speck" style="--x:{x}px;--y:{y}px;--r:{r}px"></i>{/each}</i>
   <span><b>Fit for Discord</b><small class="num">Under {discord().mb} MB</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.fitDiscord} onchange={turned} />
 </label>
 
@@ -32,17 +32,17 @@
   .discord:active { scale: 0.975; transition: scale 0.05s; }
 
   /* Out of sight unless it's moving, so nothing is left over when nothing may move. */
-  .flood { position: absolute; inset: -1px; overflow: clip; border-radius: inherit; opacity: 0; scale: var(--way, 1) 1; pointer-events: none; }
-  .flood svg { position: absolute; inset: 0; width: 122%; height: 100%; fill: #5865f2; } .flood svg:first-child { fill: #98a1ff; }
-  .drop { position: absolute; inset: 0; margin: auto; width: var(--r); height: var(--r); border-radius: 50%; background: #a9b0ff; opacity: 0; pointer-events: none; }
-  :global([data-look='pixel']) :is(.drop, .flood) { border-radius: 0; }
+  .wash { position: absolute; inset: -1px; overflow: clip; border-radius: inherit; opacity: 0; scale: var(--way, 1) 1; pointer-events: none; }
+  .wash svg { position: absolute; inset: 0; width: 122%; height: 100%; fill: #5865f2; } .wash svg:first-child { fill: #98a1ff; }
+  .speck { position: absolute; inset: 0; margin: auto; width: var(--r); height: var(--r); border-radius: 50%; background: #a9b0ff; opacity: 0; pointer-events: none; }
+  :global([data-look='pixel']) :is(.speck, .wash) { border-radius: 0; }
 
   .go { animation: squeeze 0.56s ease-out; }
-  .go .flood { animation: settle 0.72s linear; } .go .flood svg { animation: pour 0.36s cubic-bezier(0.3, 0.1, 0.25, 1) 0.05s both; } .go .flood svg:first-child { animation-delay: 0s; }
+  .go .wash { animation: settle 0.72s linear; } .go .wash svg { animation: pour 0.36s cubic-bezier(0.3, 0.1, 0.25, 1) 0.05s both; } .go .wash svg:first-child { animation-delay: 0s; }
   .go .logo > :global(svg) { animation: jump 0.52s ease-out 0.17s backwards, white 0.72s linear; } .go b, .go small { animation: white 0.72s linear; }
-  .go .drop { animation: fly 0.44s cubic-bezier(0.15, 0.7, 0.3, 1) 0.27s backwards; }
-  :global([data-look='pixel']) .go .flood svg { animation-timing-function: steps(7, end); }
-  :global([data-lite]) .go .drop { animation: none; }
+  .go .speck { animation: fly 0.44s cubic-bezier(0.15, 0.7, 0.3, 1) 0.27s backwards; }
+  :global([data-look='pixel']) .go .wash svg { animation-timing-function: steps(7, end); }
+  :global([data-lite]) .go .speck { animation: none; }
   /* In from the sides first, as if it had to fit through something, then a little too far back. */
   @keyframes squeeze { 24% { scale: 0.93 1.05; } 52% { scale: 1.028 0.975; } 74% { scale: 0.994 1.006; } }
   @keyframes pour { from { translate: 84% 0; } to { translate: -18% 0; } }
