@@ -71,7 +71,7 @@ Optional add-ons go further, and they all run on your PC: take the vocals out of
 
 ![The same page in six of the seven looks](docs/screenshots/looks.png)
 
-![Ten of the styles in Settings → Add-ons](docs/screenshots/styles.png)
+![Ten of the styles in Settings → Add-ons](docs/screenshots/styles.webp)
 
 **In your language.** English (UK and US), German, Spanish, French, Italian, Polish, Brazilian Portuguese, Turkish, Russian, Ukrainian, Japanese, Korean, and Simplified and Traditional Chinese. An AI drafted the translations, so if something reads oddly, [please correct it](docs/TRANSLATING.md).
 

@@ -21,5 +21,7 @@
   .handy:not(.own) { display: grid; align-content: center; gap: 1px; padding: 0; font-size: 0.84em; } .handy button { min-height: 1.75em; }
 }
 :root[data-layout='dock'][data-mode][data-mode][data-mode] { .frame { grid-template-rows: minmax(0, 1fr) auto; } nav { grid-row: 2; } main { grid-row: 1; } }
+/* Between the page's bar and the tools under it nothing of the page shows again. */
+:root[data-layout='dock'] main section:has(> footer) > .body { clip-path: inset(0 0 calc(var(--under) / 2) 0); }
 /* The window's own buttons are on the bar there, so a page's title needs no room beside them. */
 :root[data-layout='top'] main { --keys: 0em; }

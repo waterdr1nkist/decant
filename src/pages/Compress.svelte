@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { t } from '../lang/index.svelte'
+  import { lang, t } from '../lang/index.svelte'
   import { Plus } from '../look/icons'
   import { api } from '../lib/api'
   import { add } from '../lib/recipes.svelte'
+  import { fit } from '../lib/fit'
   import { go as spot } from '../lib/seek.svelte'
   import { app, askGpu, Job, queue, loaded, say } from '../lib/app.svelte'
   import Batch from '../lib/Batch.svelte'
@@ -75,7 +76,7 @@
       </div>
     </div>
     <aside class="card">
-      <div class="presets glide fill">
+      <div class="presets glide fill" {@attach (el) => { void [settings.look, settings.text, lang.code, settings.presets.length]; return fit(el, '.btn > .clip') }}>
         {#each settings.presets as p (p.name)}
           <button class={['btn', { here: chosen === p }]} aria-pressed={chosen === p} onclick={() => { const { name, ...rest } = $state.snapshot(p); Object.assign(o, rest) }}><span class="clip">{t(p.name)}</span><small class="num">{p.mode === 'size' ? `${p.mb} MB` : `Quality ${p.quality}`}</small></button>
         {/each}
@@ -129,9 +130,8 @@
   .target { display: flex; align-items: baseline; gap: 0.35em; font: 600 1.25em/1 var(--display); white-space: nowrap; }
   .target input { width: 3.1ch; field-sizing: content; min-width: 1.4ch; max-width: 6ch; border: 0; border-bottom: 2px solid var(--pour-line); background: none; padding: 0; font: 700 2.6em/1.05 var(--display); letter-spacing: -0.03em; user-select: text; }
   .target input::-webkit-inner-spin-button { appearance: none; }
-  .presets { container-type: inline-size; display: grid; grid-template-columns: 1fr 1fr; gap: 0.7em 0.45em; }
-  /* A name as long as "Website photo" has to fit in every style, so the names shrink a little before any of them is cut off. --long-name is how long it is in the style's letters. */
-  .presets > .btn { flex-direction: column; gap: 0; padding: 0.4em 0.2em; min-width: 0; } .presets > .btn span { max-width: 100%; font-size: clamp(0.8em, (50cqi - 1em) / var(--long-name, 6.6), 1em); }
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7em 0.45em; }
+  .presets > .btn { flex-direction: column; gap: 0; padding: 0.4em 0.2em; min-width: 0; } .presets > .btn span { max-width: 100%; }
   .presets .link, .presets form { justify-self: start; margin-top: 0.2em; } .presets form, .presets .link:not(.soft) { grid-column: 1 / -1; } .presets form { display: flex; gap: 0.4em; } .presets .input { flex: 1; }
   small { font-weight: 400; font-size: 0.86em; opacity: 0.85; display: block; }
   .hint { text-wrap: pretty; }

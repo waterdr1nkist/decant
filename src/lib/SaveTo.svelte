@@ -19,10 +19,9 @@
 </div>
 
 <style>
-  .to { display: flex; gap: 0.5em; align-items: baseline; min-width: 0; flex: 1; }
+  /* The folder's name gives way down to 7em. Only then does Reset go under it, rather than under the next button. */
+  .to { display: flex; flex-wrap: wrap; column-gap: 0.5em; align-items: baseline; min-width: 0; flex: 1; }
   .to > .soft { flex: none; }
-  .link { font-weight: 600; max-width: 26em; }
-  .reset { font-weight: 400; }
-  /* In a tiny window with large letters, Reset goes under the folder's name instead of under the next button. */
-  @container page (width < 30em) { .to { flex-wrap: wrap; row-gap: 0; } }
+  .link { flex: 1 1 7em; max-width: 26em; max-width: calc-size(max-content, min(size, 26em)); font-weight: 600; }
+  .reset { flex: none; font-weight: 400; }
 </style>

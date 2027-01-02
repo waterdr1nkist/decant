@@ -22,6 +22,7 @@
   import { beforeClosing, close, dress, frame, follow, fullscreen } from './lib/frame.svelte'
   import { guide } from './lib/guide.svelte'
   import Incoming from './lib/Incoming.svelte'
+  import { fit } from './lib/fit'
   import { near } from './lib/near.svelte'
   import SendTo from './lib/SendTo.svelte'
   import { sift } from './lib/sift.svelte'
@@ -88,6 +89,13 @@
     const room = new ResizeObserver(() => { const over = list.scrollWidth - list.clientWidth; if (over > 1 && !tight) fits = wide + over })
     for (const e of [list, ...list.querySelectorAll('button')]) room.observe(e)
     return () => room.disconnect()
+  })
+  // In some languages a name is longer than its button. Clips and Record are side by side, and so are the big shortcuts, so those shrink together.
+  $effect(() => {
+    void sizes
+    if (slim || tight || !nav) return
+    const bar = nav, done = ['.studio .tray button > span', '.studio .handy button > .clip', '.files button > span'].map((which, i) => fit(bar, which, i < 2))
+    return () => done.forEach((f) => f())
   })
   const Back = $derived(isWorld(settings.look) ? kit.back[settings.look] : undefined)
   const Front = $derived(isWorld(settings.look) ? kit.front[settings.look] : undefined)
