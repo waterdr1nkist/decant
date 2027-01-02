@@ -1,5 +1,6 @@
 // The app icons. Each is the same mark on its own tile, drawn here as text so that a page, the taskbar and the installer get the same one.
 import { FAR, FILLED, NEAR, RIM, VESSEL, mark, markOf, painted, type Paint } from './logo.ts'
+import GLASS from './logos/glass.ts'
 
 type Draw = (id: string, theme: Paint) => string
 /** A tile is a 512 square with soft corners, and the mark sits in the middle of it, a touch left because a D is heavier there. */
@@ -10,12 +11,16 @@ const flat = (c: string) => `<path d="M0 0h512v512H0z" fill="${c}"/>`
 const many = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join('')
 /** The same scatter every time. */
 const dice = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+/** Decant as it comes: the theme Clear, in Glass. */
+export const CLEAR: Paint = { tile: '#24262d', tile2: '#4c4f5a', glass: '#eaebee', pale: '#a4bdff', pour: '#5063ec', deep: '#3735ba', art: GLASS }
 const amber = { glass: '#e9f0fb', pale: '#ffd771', pour: '#ffb02e', deep: '#f07c12' }
+/** In the colours of a theme, the way a look draws it. */
+const matched: Draw = (id, t) => tile(id, t.art?.tile ? painted(t.art.tile, id, t) : slope(id, t.tile2, t.tile), t.art ? markOf(id, t, t.art) : mark(id, t))
 
 const ART = {
-  theme: { name: 'Match theme', draw: (id, t) => tile(id, t.art?.tile ? painted(t.art.tile, id, t) : slope(id, t.tile2, t.tile), t.art ? markOf(id, t, t.art) : mark(id, t)) },
+  theme: { name: 'Match theme', draw: matched },
   // What the theme Decant starts with gives, so the icon Windows shows before the first start is the one it has afterwards.
-  clear: { name: 'Clear', draw: (id) => tile(id, slope(id, '#4c4f5a', '#24262d'), mark(id, { glass: '#eaebee', pale: '#a4bdff', pour: '#5063ec', deep: '#3735ba' })) },
+  clear: { name: 'Clear', draw: (id) => matched(id, CLEAR) },
   original: { name: 'Original', draw: (id) => tile(id, slope(id, '#2b4677', '#121b31'), mark(id, amber)) },
   onyx: { name: 'Onyx', draw: (id) => tile(id, flat('#000'), mark(id, { glass: '#fff', pale: '#eceef2', pour: '#c3c7cf', deep: '#7c818c' })) },
   chalk: { name: 'Chalk', draw: (id) => tile(id, slope(id, '#ffffff', '#e4e5e9'), mark(id, { glass: '#24262b', pale: '#8f95a3', pour: '#6d7280', deep: '#3f434c' })) },

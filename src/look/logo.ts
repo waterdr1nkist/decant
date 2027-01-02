@@ -80,6 +80,5 @@ export function markOf(id: string, p: Paint, art: LogoArt) {
     `<g transform="translate(${n((308 - w * s) / 2)} ${n((344 - h * s) / 2)}) scale(${n(s)})">${painted(art.back ?? '', id, p)}<g clip-path="url(#${id}v)"><path d="${wave(art, h * 0.436, 0.5)}" fill="${p.deep}" opacity=".78"/><path d="${wave(art, h * 0.5, 0.1)}" fill="url(#${id}l)"/></g>${painted(art.front, id, p)}</g>`
 }
 
-/** The name as one drawing. */
-export const wordmark = (ink: string, p: Pick<Paint, 'glass' | 'pale' | 'pour' | 'deep'>) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDE} 344">${mark('d', p)}<g fill="none" stroke="${ink}" stroke-linejoin="round">${LETTERS.map((l) => `<path stroke-width="${l.w}" d="${l.d}"/>`).join('')}</g></svg>`
+/** The name as one drawing, in the units its art is drawn in. */
+export const nameOf = (id: string, p: Paint, art: LogoArt) => markOf(id, p, { ...art, letters: '' }) + painted(art.letters, id, p)
