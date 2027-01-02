@@ -14,10 +14,10 @@ const trouble = (r: Raw) => { const p = readPack(r); return 'trouble' in p ? p.t
 const fails = (f: () => unknown, why: RegExp, what: string) => assert.throws(f, (e: Error) => why.test(e.message) || assert.fail(`${what}: ${e.message}`), what)
 const svg = (d: string, more = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 48">${more}<path d="${d}"/></svg>`
 
-test('the packs that come with Decant can be put on, and each brings colours, a jar and every sound', () => {
-  assert.deepEqual(IDS, ['blueprint', 'crt-terminal', 'e-ink'])
+test('the packs that come with Decant can be put on, and each brings colours and every sound', () => {
+  assert.deepEqual(IDS, ['atlas', 'campfire', 'comic', 'deco', 'e-ink', 'metro', 'ocean', 'parchment', 'polar', 'sakura', 'stained'])
   for (const p of CURATED) {
-    assert.ok(Object.keys(p.colours).length === 4 && p.vessel && Object.keys(p.voice).length > 5, p.name)
+    assert.ok(Object.keys(p.colours).length === 4 && Object.keys(p.voice).length > 10, p.name)
     for (const tone of TONES) for (const id of Object.keys(THEMES) as ThemeId[]) { const c = palette(THEMES[id], tone, { frame: 'deep', accent: p.pour, own: p.colours[tone] }); assert.ok(contrast(c.ink, c.bg) >= 4.5 && contrast(c.soft, c.surface) >= 4.5, `${p.name} ${tone} ${id}`) }
   }
 })
@@ -29,7 +29,10 @@ test('a pack with only a manifest is the look it’s based on', () => {
 test('a manifest says nothing that isn’t known, and nothing that could be run', () => {
   for (const more of [{ script: 'alert(1)' }, { main: 'index.js' }, { base: 'nope' }, { base: 'constructor' }, { round: 99 }, { round: 1.5 }, { icons: 'mine' }, { page: 'url(x)' }, { pour: 'red' }, { pour: '#fff;x:url(y)' }, { name: '<img src=x>' }, { name: '' }, { name: 'x'.repeat(31) }, { about: 7 }, { id: '../up' }, { name: 'a\u202eb' }, { font: 'https://x' }])
     assert.match(trouble(make({}, more)), /manifest\.json|isn’t a Decant style/, JSON.stringify(more))
-  assert.match(trouble(make({}, { format: 2 })), /newer version/)
+  assert.match(trouble(make({}, { format: 3 })), /newer version/)
+  // A world came with format 2, so an older Decant says it's too old for it instead of showing something else.
+  assert.match(trouble(make({}, { base: 'ocean' })), /manifest\.json/)
+  assert.equal(trouble(make({}, { format: 2, base: 'ocean', icons: 'pen' })), '')
   assert.match(trouble({ ...make(), id: 'other' }), /isn’t a Decant style/)
   for (const text of ['', '[]', 'null', '{']) assert.match(trouble({ ...make(), text: { 'manifest.json': text } }), /can’t be read/)
 })

@@ -5,6 +5,7 @@ import { palette, faults, WORN, type Frame, type Tone } from '../src/look/palett
 import { BLENDS, COLOURED, FOR_OLED, QUIET, RETIRED, THEMES, type ThemeId } from '../src/look/themes.ts'
 import type { Pack } from '../src/look/pack.ts'
 import { own, Sheet } from './css.ts'
+import { isWorld } from '../src/look/worlds/worlds.ts'
 import { CURATED } from './tools/packs.ts'
 
 const TONES: Tone[] = ['light', 'slate', 'dark', 'oled'], FRAMES: Frame[] = ['quiet', 'tinted', 'deep']
@@ -44,25 +45,27 @@ function unseen(look: string, tone: Tone, id: ThemeId, more: boolean, pack?: Pac
   const text = (what: string, ratio: number, colour: string, back: string[]) => back.forEach((b) => want(what, ratio, ink(colour, [b]), [b]))
   const page = [p.bg, p.surface]
 
-  // ---- the sidebar, lit corners and all
-  const nav = look === 'glass' && tone === 'oled' ? ['#000000'] : css.over(css.get('nav', /^background$/, APP)!, [p.bg])
-  const face = (state: string, on: string[]) => css.over(css.get(`nav .tray button${state}`, /^background$/) ?? css.get(`nav button${state}`, /^background$/, APP)!, on)
-  const slot = css.over(css.get('.tray', /^background$/, APP)!, nav)
-  text('a tool', 4.5, 'var(--on-glass-soft)', face('', slot))
-  text('a tool under the mouse', 4.5, 'var(--on-glass)', face(':hover', slot))
-  text('a heading', 4.5, 'var(--on-glass-soft)', slot)
-  const studio = css.over(css.get('.studio', /^background$/, APP)!, nav)
-  text('clips and record', 4.5, 'var(--on-glass)', face('', studio))
-  const hint = css.get('.handy', /^color$/, KEYS)!, cap = tone === 'oled' ? ['#17181b'] : css.over(css.get('kbd', /^background$/, KEYS)!, studio)
-  text('a shortcut that’s off', 4.5, hint, studio)
-  text('a shortcut', 4.5, hint, nav)
-  text('its keys', 4.5, 'var(--on-glass)', cap)
-  for (const k of ['save', 'flag']) text(`its ${k} icon`, 3, css.get(`button :global(.${k})`, /^color$/, KEYS)!, studio)
-  text('the record dot in its ring', 3, css.get('button :global(.rec)', /^color$/, KEYS)!, css.over(css.get('button :global(.rec)', /^stroke$/, KEYS)!, studio))
-  // In Plain and Deck the accent is only a mark beside the name, and the last layer is what's behind it.
-  const mark = look === 'plain' || look === 'deck', fill = css.get('nav::before', /^background$/, APP) ?? 'var(--pour)'
-  text('the tool that’s open', 4.5, css.get('nav .tray button.here', /^color$/) ?? css.get('nav button.here', /^color$/, APP)!, css.over(mark ? fill.slice(fill.lastIndexOf('color-mix')) : fill, slot))
-  if (look === 'glow') text('its outline', 3, /(var\(--[\w-]+\))/.exec(css.get('nav::before', /^box-shadow$/)!)![1], slot)
+  // ---- the sidebar, lit corners and all. A world draws its own, and that's measured on photographs of it
+  if (!isWorld(look)) {
+    const nav = look === 'glass' && tone === 'oled' ? ['#000000'] : css.over(css.get('nav', /^background$/, APP)!, [p.bg])
+    const face = (state: string, on: string[]) => css.over(css.get(`nav .tray button${state}`, /^background$/) ?? css.get(`nav button${state}`, /^background$/, APP)!, on)
+    const slot = css.over(css.get('.tray', /^background$/, APP)!, nav)
+    text('a tool', 4.5, 'var(--on-glass-soft)', face('', slot))
+    text('a tool under the mouse', 4.5, 'var(--on-glass)', face(':hover', slot))
+    text('a heading', 4.5, 'var(--on-glass-soft)', slot)
+    const studio = css.over(css.get('.studio', /^background$/, APP)!, nav)
+    text('clips and record', 4.5, 'var(--on-glass)', face('', studio))
+    const hint = css.get('.handy', /^color$/, KEYS)!, cap = tone === 'oled' ? ['#17181b'] : css.over(css.get('kbd', /^background$/, KEYS)!, studio)
+    text('a shortcut that’s off', 4.5, hint, studio)
+    text('a shortcut', 4.5, hint, nav)
+    text('its keys', 4.5, 'var(--on-glass)', cap)
+    for (const k of ['save', 'flag']) text(`its ${k} icon`, 3, css.get(`button :global(.${k})`, /^color$/, KEYS)!, studio)
+    text('the record dot in its ring', 3, css.get('button :global(.rec)', /^color$/, KEYS)!, css.over(css.get('button :global(.rec)', /^stroke$/, KEYS)!, studio))
+    // In Plain and Deck the accent is only a mark beside the name, and the last layer is what's behind it.
+    const mark = look === 'plain' || look === 'deck', fill = css.get('nav::before', /^background$/, APP) ?? 'var(--pour)'
+    text('the tool that’s open', 4.5, css.get('nav .tray button.here', /^color$/) ?? css.get('nav button.here', /^color$/, APP)!, css.over(mark ? fill.slice(fill.lastIndexOf('color-mix')) : fill, slot))
+    if (look === 'glow') text('its outline', 3, /(var\(--[\w-]+\))/.exec(css.get('nav::before', /^box-shadow$/)!)![1], slot)
+  }
 
   // ---- buttons and switches
   const border = (on: string) => /((var|color-mix|oklch)\([^]*\))$/.exec(css.get(on, /^border(-color)?$/)!)![1]

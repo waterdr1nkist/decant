@@ -13,10 +13,10 @@ test('only what’s installed takes up room', () => {
   assert.equal(`${mb(bytes)} ${count}`, '677 MB 3')
   assert.deepEqual([0, 20_000, 59_707_625, 1_250_000_000].map(mb), ['0 MB', '1 MB', '60 MB', '1.3 GB'])
 })
-test('each tab has its own, and looks share one with workflow', () => {
+test('each tab has its own', () => {
   const all = [addon('a'), addon('b', { category: 'photo', installed: true }), addon('c', { category: 'looks' }), addon('d', { category: 'workflow' })]
   const ids = (f: Parameters<typeof among>[1]) => among(all, f).map((a) => a.id).join('')
-  assert.deepEqual([ids('all'), ids('installed'), ids('audio'), ids('photo'), ids('workflow'), ids('pdf')], ['abcd', 'b', 'a', 'b', 'cd', ''])
+  assert.deepEqual([ids('all'), ids('installed'), ids('audio'), ids('photo'), ids('workflow'), ids('pdf'), ids('styles')], ['abcd', 'b', 'a', 'b', 'd', '', 'c'])
 })
 test('what it needs is counted once, and only if it isn’t here', () => {
   const all = [addon('one', { deps: ['two', 'engine'] }), addon('two', { deps: ['engine'], size: 2e6 }), addon('engine', { size: 4e6 })]
