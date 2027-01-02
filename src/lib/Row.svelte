@@ -37,7 +37,7 @@
   const percent = $derived(job.state === 'running' && job.progress !== null ? `${Math.round(job.progress * 100)}%` : '')
 </script>
 
-<div class={['row', job.state, { more }]} role="group" aria-label={job.name} draggable={job.outputs.length > 0} ondragstart={carry} {@attach context(choices)}>
+<div class={['row card', job.state, { more }]} role="group" aria-label={job.name} draggable={job.outputs.length > 0} ondragstart={carry} {@attach context(choices)}>
   <Jar {label} level={job.level} state={job.state} />
   {#if settings.previews}{#if d.thumbnail}<Thumb url={d.thumbnail} />{:else if pictured}<Thumb path={d.path} sure={d.kind !== 'audio'} />{/if}{/if}
   <div class="what">

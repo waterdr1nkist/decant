@@ -67,7 +67,7 @@
   }
 </script>
 
-<aside>
+<aside class="card">
   <header><h2>{edit.kind === 'video' ? 'Captions' : 'Voices'}</h2><button class="btn bare icon" aria-label="Close" onclick={close}><X size={17} /></button></header>
   {#if busy || (edit.heard && !left)}
     {#if edit.kind === 'video' && !busy}<label class="show"><span><b>Show in the video</b><small class="soft">{t(LOOKS[edit.style.look].about)}</small></span><input class="switch" type="checkbox" role="switch" bind:checked={edit.captions} /></label>{/if}

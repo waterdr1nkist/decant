@@ -134,6 +134,9 @@ svg.lucide { flex: none; }
 .arrive { animation: arrive-fade 0.1s ease-out, arrive-slide 0.2s var(--settle); }
 @keyframes arrive-fade { from { opacity: 0; } }
 @keyframes arrive-slide { from { translate: 0 calc(var(--from, 1) * 14px); } }
+/* With the tools in a row, pages come from the side the tool is on. */
+:root:not([data-layout='side']) .arrive { animation-name: arrive-fade, arrive-across; }
+@keyframes arrive-across { from { translate: calc(var(--from, 1) * var(--way) * 18px) 0; } }
 
 /* Choosing a look spreads the new one over the old from where it was picked. See spread() in lib/feel.ts. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }

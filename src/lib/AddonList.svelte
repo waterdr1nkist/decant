@@ -72,7 +72,7 @@
     {const going = $derived(addons.going[a.id])}
     {const bad = $derived(addons.damaged(a))}
     {const need = $derived(toGet(a, addons.all))}
-    <article data-find={t(a.name)} aria-label={t(a.name)}>
+    <article class="card" data-find={t(a.name)} aria-label={t(a.name)}>
       <Jar level={level(a)} state={mood(a)} size={44} />
       <div class="what">
         <h3>{t(a.name)}</h3>
@@ -103,7 +103,7 @@
   <div class="cards">
     {#each styles as p (p.id)}
       {const on = $derived(pack()?.id === p.id)}
-      <article data-find={t(p.name)} aria-label={t(p.name)}>
+      <article class="card" data-find={t(p.name)} aria-label={t(p.name)}>
         <Jar level={p.installed ? 0.75 : 0} state="ready" size={44} look={p.base} vessel={p.vessel} />
         <div class="what">
           <h3 style:font-family={p.letters && LETTERS[p.letters]}>{t(p.name)}</h3>

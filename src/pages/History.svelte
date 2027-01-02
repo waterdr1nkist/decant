@@ -110,7 +110,7 @@
       <ul>
         {#each items as p (p.id)}
           {const files = $derived(here(p))}
-          <li class={{ gone: gone.has(p.id), wide: open === p.id }} draggable={!gone.has(p.id) && p.outputs.length > 0} ondragstart={(e) => carry(e, p)} {@attach context(choices(p))}>
+          <li class={['card', { gone: gone.has(p.id), wide: open === p.id }]} draggable={!gone.has(p.id) && p.outputs.length > 0} ondragstart={(e) => carry(e, p)} {@attach context(choices(p))}>
             <Jar size={36} level={gone.has(p.id) ? 0 : 0.85} state={gone.has(p.id) ? 'ready' : 'done'} label={ending(p)} />
             {#if settings.previews && pictured(p) && !gone.has(p.id)}{#key files[0]}<Thumb path={files[0]} />{/key}{/if}
             <div class="what">

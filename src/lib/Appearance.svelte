@@ -5,7 +5,7 @@
   import { everyFont } from '../look/fonts'
   import { Check, Crop, FolderOpen, Plus, RefreshCw, Scissors } from '../look/icons'
   import { LETTERS } from '../look/pack'
-  import { LOOKS, type LookId } from '../look/looks'
+  import { ALL, LOOKS, type OwnLook } from '../look/looks'
   import { audition } from '../look/sound'
   import { TILE_IDS, TILES } from '../look/tiles'
   import { BLENDS, COLOURED, QUIET, type ThemeId } from '../look/themes'
@@ -39,8 +39,8 @@
   <div class="looks glide ring">
     {#each Object.entries(LOOKS) as [id, l]}
       {const on = $derived(settings.look === id && !pack())}
-      <button class={['look', `as-${id}`, { here: on }]} aria-pressed={on} title={t(l.about)} onclick={() => { packs.look(id as LookId); if (settings.sounds) audition(id as LookId) }}>
-        <span class="taste"><Jar size={28} level={0.6} look={id as LookId} /><Scissors size={16} look={id} /><Crop size={16} look={id} /></span>
+      <button class={['look', `as-${id}`, { here: on }]} aria-pressed={on} title={t(l.about)} onclick={() => { packs.look(id as OwnLook); if (settings.sounds) audition(id as OwnLook) }}>
+        <span class="taste"><Jar size={28} level={0.6} look={id as OwnLook} /><Scissors size={16} look={id} /><Crop size={16} look={id} /></span>
         <span class="called">{t(l.name)}</span>
       </button>
     {/each}
@@ -54,7 +54,7 @@
   </div>
   {#if !few}<div class="more"><button class="btn" onclick={more}><Plus size={16} />Get more styles</button><button class="btn" onclick={() => packs.take()}><FolderOpen size={16} />Import .decant-look file…</button></div>{/if}
   {const own = $derived(pack())}
-  <small class="soft">{own ? (own.about ? `${t(own.about)}. ` : '') : `${t(LOOKS[settings.look].about)}. `}{settings.look === 'glow' && !own && tone() === 'light' ? 'Looks best in Dark or Onyx.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
+  <small class="soft">{own ? (own.about ? `${t(own.about)}. ` : '') : `${t(ALL[settings.look].about)}. `}{settings.look === 'glow' && !own && tone() === 'light' ? 'Looks best in Dark or Onyx.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
 </fieldset>{/if}
 {#if shown(t('Mode'), MODES.map(([, name]) => t(name)).join(' '))}<fieldset data-find={t('Mode')}>
   <legend>Mode</legend>

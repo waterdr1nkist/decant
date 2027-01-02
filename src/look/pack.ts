@@ -6,12 +6,15 @@ import { fit, hex } from './colour.ts'
 import { faults, OWN, palette, type Owned, type Tone } from './palette.ts'
 import { THEMES, type ThemeId } from './themes.ts'
 import { CUES, type Cue, type Note, type Shape, type Voice } from './voice.ts'
+import { HANDS, WORLD_IDS } from './worlds/worlds.ts'
 
 /** As the engine hands it over. */
 export type Raw = { id: string; own: boolean; installed: boolean; bytes: number; font: boolean; text: Record<string, string> }
 /** Kept in step with looks.ts, which this can't import: it comes with every voice. */
 export const BASES = ['glass', 'plain', 'paper', 'deck', 'clay', 'pixel', 'glow'] as const
 export const ICONS = ['lucide', 'plain', 'pixel', 'paper', 'deck', 'clay'] as const
+/** What format 2 can also be based on, and draw its icons with: whole worlds, with a layout and scenery of their own. An older Decant doesn't know them, and says so. */
+export const BASES_2 = [...BASES, ...WORLD_IDS] as const, ICONS_2 = [...ICONS, ...HANDS] as const
 /** Letters every copy of Windows has, for packs that don't bring their own. */
 export const LETTERS = {
   narrow: "Bahnschrift, 'Segoe UI', var(--cjk), sans-serif", mono: "'Cascadia Mono', Consolas, var(--cjk), monospace",
@@ -21,8 +24,8 @@ export const PAGES = ['grid', 'dots', 'scan', 'plain'] as const
 export type Pack = {
   id: string; name: string; about: string; author: string; license: string
   /** The look it changes, for everything it says nothing about. */
-  base: (typeof BASES)[number]
-  round: number; icons: (typeof ICONS)[number] | null; letters: keyof typeof LETTERS | null; page: (typeof PAGES)[number] | null
+  base: (typeof BASES_2)[number]
+  round: number; icons: (typeof ICONS_2)[number] | null; letters: keyof typeof LETTERS | null; page: (typeof PAGES)[number] | null
   /** The liquid, unless somebody has picked a colour. */
   pour: string | null
   colours: Partial<Record<Tone, Owned>>; motion: { spring?: string; settle?: string }
@@ -50,8 +53,9 @@ const HEX = /^#[\da-f]{6}$/i
 const KNOWN = ['format', 'id', 'name', 'about', 'author', 'license', 'base', 'round', 'icons', 'letters', 'page', 'surface', 'pour', 'font']
 function manifest(text: string) {
   const m = json(text, 'manifest.json')
-  if (typeof m.format === 'number' && m.format > 1) no('This style was made for a newer version of Decant.')
-  if (m.format !== 1) no('This isn’t a Decant style.')
+  if (typeof m.format === 'number' && m.format > 2) no('This style was made for a newer version of Decant.')
+  if (m.format !== 1 && m.format !== 2) no('This isn’t a Decant style.')
+  const two = m.format === 2
   const unknown = Object.keys(m).find((k) => !KNOWN.includes(k))
   if (unknown !== undefined) odd('manifest.json', unknown)
   const bad = (k: string) => odd('manifest.json', `${k}: ${JSON.stringify(m[k])}`)
@@ -66,7 +70,7 @@ function manifest(text: string) {
   if (m.pour !== undefined && !HEX.test(String(m.pour))) bad('pour')
   return {
     id, name: line('name', 30, true), about: line('about', 80), author: line('author', 60), license: line('license', 40),
-    base: pick('base', BASES) ?? 'glass' as const, round: (m.round as number | undefined) ?? 10, icons: pick('icons', ICONS), letters: pick('letters', Object.keys(LETTERS) as (keyof typeof LETTERS)[]),
+    base: pick('base', two ? BASES_2 : BASES) ?? 'glass' as const, round: (m.round as number | undefined) ?? 10, icons: pick('icons', two ? ICONS_2 : ICONS), letters: pick('letters', Object.keys(LETTERS) as (keyof typeof LETTERS)[]),
     page: pick('page', PAGES), surface: pick('surface', ['wave', 'flat', 'step']) ?? 'wave' as const, pour: (m.pour as string | undefined)?.toLowerCase() ?? null, font: pick('font', ['titles', 'all']),
   }
 }

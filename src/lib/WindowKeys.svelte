@@ -5,11 +5,13 @@
   import { onMount } from 'svelte'
   import { api } from './api'
   import { close, frame, maximise, minimise } from './frame.svelte'
-  import type { LookId } from '../look/looks'
+  import type { OwnLook } from '../look/looks'
+  import others from '../look/worlds/marks.json'
   import { settings } from './settings.svelte'
   type Kind = 'min' | 'max' | 'back' | 'shut'
+  type Marks = Record<Kind, { d?: string; f?: string; l?: string }>
   /** One set per look, drawn in the same hand as its icons. `f` is filled, `d` is a line, and `l` is a line that moves. */
-  const MARKS: Record<LookId, Record<Kind, { d?: string; f?: string; l?: string }>> = {
+  const MARKS: Record<OwnLook, Marks> = {
     glass: {
       min: { d: 'M2.500 10.300c1.800-1.500 3.700-1.500 5.500 0s3.700 1.500 5.500 0' },
       max: { d: 'M3 3.200v7.600A2.200 2.200 0 0 0 5.200 13h5.600a2.200 2.200 0 0 0 2.200-2.200V3.200M1.900 3.200h12.200', l: 'M5.800 9.700h4.400' },
@@ -42,6 +44,8 @@
       shut: { d: 'M3 3l3.500 3.500M9.500 9.500L13 13M13 3L9.500 6.500M6.500 9.500L3 13' },
     },
   }
+  // The worlds' are drawn by scripts/worlds/marks.mjs.
+  const marks = $derived(({ ...others, ...MARKS } as Record<string, Marks>)[settings.look])
   /** `hidden`: something covers the whole page for now, these buttons too. */
   let { hidden = false }: { hidden?: boolean } = $props()
   let box = $state<HTMLElement>()
@@ -83,7 +87,7 @@
 <svelte:window onresize={cover} onpointerdown={past} onclick={(e) => hit(e)?.click()} />
 
 {#snippet well(kind: Kind)}
-  {const m = $derived(MARKS[settings.look][kind])}
+  {const m = $derived(marks[kind])}
   <span>
     <svg class="fill" viewBox="0 0 28 28" preserveAspectRatio="none" aria-hidden="true"><path d="M-28 4q7-4 14 0t14 0 14 0 14 0 14 0V34H-28z" /></svg>
     <svg class="mark" viewBox="0 0 16 16" aria-hidden="true">{#if m.f}<path class="solid" fill-rule="evenodd" d={m.f} />{/if}{#if m.d}<path d={m.d} />{/if}{#if m.l}<path class="level" d={m.l} />{/if}</svg>

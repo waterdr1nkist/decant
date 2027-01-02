@@ -90,7 +90,7 @@
           </li>
         {/each}
       </ul>
-      <aside>
+      <aside class="card">
         <label><span>New name</span><input class="input" bind:this={box} bind:value={r.pattern} placeholder="Trip {'{number}'}" spellcheck="false" /></label>
         <div class="tokens">{#each TOKENS as [token, name]}<button class="btn" title="Insert {token}" onclick={() => put(token)}>{t(name)}</button>{/each}</div>
         {#if r.pattern.includes('{number}')}

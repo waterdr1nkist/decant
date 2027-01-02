@@ -1,0 +1,25 @@
+/* The tools in a row instead of down the side, for the worlds that hang them from the top or float them along the bottom.
+   Only where things go is here. What they look like is up to each world. The markup is App.svelte's, and the same for every style. */
+:root:is([data-layout='top'], [data-layout='dock'])[data-mode][data-mode][data-mode] {
+  .frame { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  nav { z-index: 6; flex-direction: row; margin: 0; padding: 0; gap: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+  nav::after { display: none; }
+  .brand { padding: 0; gap: 0.5em; }
+  .studio { display: flex; margin: 0; padding: 0; gap: 0; background: none; box-shadow: none; }
+  .tray, .studio .tray { flex: none; flex-direction: row; margin: 0; padding: 0; gap: var(--between, 3px); background: none; box-shadow: none; border-radius: 0; }
+  .tray.files { flex: 0 1 auto; min-width: 0; }
+  .scroll { flex-direction: row; min-width: 0; margin: 0; padding: 0; gap: var(--between, 3px); overflow: auto hidden; scrollbar-width: none; scroll-padding: 0 3em; }
+  .scroll.long { mask-image: linear-gradient(90deg, #0000, #000 var(--up) calc(100% - var(--down)), #0000); } .scroll.long:dir(rtl) { mask-image: linear-gradient(-90deg, #0000, #000 var(--up) calc(100% - var(--down)), #0000); }
+  .head, .own { display: none; }
+  .group + .group > button:first-of-type { margin-inline-start: var(--apart, 0.6em); }
+  nav .tray button { position: relative; flex: none; flex-direction: column; justify-content: center; min-height: 0; font-size: 1em; }
+  /* As wide as its longest word, at least. */
+  nav .tray button > span { max-width: 100%; margin: 0; overflow: hidden; font-size: 0.8em; line-height: 1.12; text-align: center; text-overflow: ellipsis; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .tight .tray button > span { display: none; }
+  nav .tray b, nav .tray i { position: absolute; top: 5px; inset-inline-end: 5px; margin: 0; }
+  .last { gap: var(--between, 3px); } .last button:first-child { flex: none; }
+  .handy:not(.own) { display: grid; align-content: center; gap: 1px; padding: 0; font-size: 0.84em; } .handy button { min-height: 1.75em; }
+}
+:root[data-layout='dock'][data-mode][data-mode][data-mode] { .frame { grid-template-rows: minmax(0, 1fr) auto; } nav { grid-row: 2; } main { grid-row: 1; } }
+/* The window's own buttons are on the bar there, so a page's title needs no room beside them. */
+:root[data-layout='top'] main { --keys: 0em; }

@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "id": "sakura",
+  "name": "Sakura",
+  "about": "A curtain of tools, brush strokes and blossom on the wind",
+  "author": "Decant",
+  "license": "CC0-1.0",
+  "base": "sakura",
+  "round": 6,
+  "pour": "#c9345f"
+}

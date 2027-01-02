@@ -1,10 +1,11 @@
 // Style packs: what there is, putting one on, and taking it off again. Reading them safely is up to src/look/pack.ts.
 import { open as choose } from '@tauri-apps/plugin-dialog'
 import { t } from '../lang/index.svelte'
-import { LOOKS, type LookId } from '../look/looks'
+import { ALL, LOOKS, type OwnLook } from '../look/looks'
 import { readPack, type Pack } from '../look/pack'
 import { audition } from '../look/sound'
 import { worn } from '../look/worn.svelte'
+import { kit } from '../look/worlds/kit.svelte'
 import { api } from './api'
 import { say } from './app.svelte'
 import { spread } from './feel'
@@ -15,8 +16,10 @@ export type Listed = Pack & { /** Comes with Decant. */ own: boolean; installed:
 export const ABOUT: Record<string, [name: string, about: string]> = {
   'blueprint': ['Blueprint', 'White ink on drafting paper'], 'crt-terminal': ['CRT Terminal', 'Green phosphor on dark glass'], 'e-ink': ['E-Ink', 'Black on paper white, and very still'],
 }
-/** The look an icon family belongs to, for showing it. */
-export const shownAs = (p: Pack): LookId => (p.icons === 'lucide' ? 'glass' : p.icons ?? p.base)
+/** Whose icons it has, for showing them: a look's, or a family's. */
+export const shownAs = (p: Pack): string => (p.icons === 'lucide' ? 'glass' : p.icons ?? p.base)
+/** Everything that has to be fetched before it can be worn. */
+const fetched = (p: Pack) => kit.get(p.base, p.icons ?? ALL[p.base].icons)
 
 class Packs {
   all = $state.raw<Listed[]>([])
@@ -35,7 +38,7 @@ class Packs {
     if (now) {
       // An older Decant knows nothing about packs. If somebody chose another look there, that's the one they want.
       if (settings.look !== now.base) { settings.pack = worn.pack = null; return }
-      await this.#letters(now)
+      await Promise.all([this.#letters(now), fetched(now)])
       if (settings.pack === now.id) worn.pack = now
       return
     }
@@ -48,9 +51,9 @@ class Packs {
     try { const f = await new FontFace(`Decant ${p.id}`, await api.packs.font(p.id)).load(); document.fonts.add(f); this.#faces.set(p.id, f) } catch { /* Windows' own letters are there instead */ }
   }
   /** Puts on one of Decant's seven looks. */
-  look(id: LookId) { spread(() => { settings.look = id; settings.round = LOOKS[id].round; settings.pack = worn.pack = null }) }
+  look(id: OwnLook) { spread(() => { settings.look = id; settings.round = LOOKS[id].round; settings.pack = worn.pack = null }) }
   async wear(p: Listed) {
-    await this.#letters(p)
+    await Promise.all([this.#letters(p), fetched(p)])
     spread(() => { worn.pack = p; settings.pack = p.id; settings.look = p.base; settings.round = p.round })
     if (settings.sounds) void audition()
   }

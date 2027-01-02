@@ -10,7 +10,7 @@
 </script>
 
 {#if sift.typed.trim() || sift.tab === tab}
-  <section data-find={title}><h2>{title}</h2>{@render children()}</section>
+  <section class="card" data-find={title}><h2>{title}</h2>{@render children()}</section>
 {/if}
 
 <style>

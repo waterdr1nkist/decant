@@ -36,12 +36,14 @@
   import Toasts from './lib/Toasts.svelte'
   import { clipsTab, keepUp, rec, start as tape } from './lib/recorder.svelte'
   import { letter, nameOf, readLayout, shared } from './lib/keynames'
-  import { applyLook, CAPTURE, inOtherTone, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
+  import { applyLook, CAPTURE, inOtherTone, layout, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
   import { TOOL } from './lib/tools'
   import { Trail } from './lib/trail'
   import WindowKeys from './lib/WindowKeys.svelte'
   import { hush, tune } from './look/sound'
+  import { kit } from './look/worlds/kit.svelte'
+  import { isWorld } from './look/worlds/worlds'
 
   /** A clip is enlarged over everything. */
   const watching = $derived(app.view === 'clips' && library.watching)
@@ -69,7 +71,25 @@
 
   // Narrow windows get the slim sidebar by themselves. Larger text needs a wider one, but never more than Decant opens with.
   let wide = $state(innerWidth)
-  const slim = $derived(settings.slim || wide < Math.min(920, 58 * settings.text))
+  const flat = $derived(layout() !== 'side')
+  const slim = $derived(!flat && (settings.slim || wide < Math.min(920, 58 * settings.text)))
+  // Some styles have the tools along the top or the bottom. There, they have their names under them for as long as there's room for all of them,
+  // which depends on the language too. So it's measured: once they don't fit, `fits` is how wide the window has to be before they might.
+  let fits = $state(0)
+  const tight = $derived(flat && wide < fits)
+  const sizes = $derived([settings.look, settings.text, lang.code, shown.length, update.version, update.state, near.on].join())
+  $effect.pre(() => { void sizes; fits = 0 })
+  $effect(() => {
+    void [sizes, wide, settings.keys.save, settings.keys.record]
+    if (!flat || tight || !nav) return
+    const list = nav.querySelector<HTMLElement>('.scroll'), over = list ? list.scrollWidth - list.clientWidth : 0
+    if (over > 1) fits = wide + over
+  })
+  const Back = $derived(isWorld(settings.look) ? kit.back[settings.look] : undefined)
+  const Front = $derived(isWorld(settings.look) ? kit.front[settings.look] : undefined)
+  // Scenery moves only while somebody's here to see it, and never while the graphics card has a recording to make.
+  let away = $state(!document.hasFocus())
+  $effect(() => { document.documentElement.toggleAttribute('data-idle', away || rec.on || !settings.scenery) })
   // Short, skippable, and never in the way of someone who opened a file, wants less motion, or has a slow PC.
   const opens = settings.splash && settings.motion && !calm.matches && settings.lite !== 'on' && !document.hidden
   let opening = $state(opens)
@@ -77,7 +97,7 @@
   if (!opens) setTimeout(welcome, 200)
 
   const painted = new Promise<void>((ok) => new PerformanceObserver((_, o) => { o.disconnect(); ok() }).observe({ type: 'paint', buffered: true }))
-  $effect(() => { if (app.view) nav?.querySelector('.files .here')?.scrollIntoView({ block: 'nearest' }) })
+  $effect(() => { if (app.view) nav?.querySelector('.files .here')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) })
   $effect(() => {
     applyLook(systemSolid, systemStill, slow)
     // Windows' own menus and file windows follow the app's light or dark choice.
@@ -92,7 +112,7 @@
     const face = (): Face => {
       const glass = colour('--glass')
       if (sheet) return { back: tone() === 'oled' ? [0, 0, 0] : glass, panel: null }
-      return { back: colour('--bg'), panel: box ? { x: box.x, y: box.y, w: box.width, gap: innerHeight - box.bottom, round, colour: glass } : null }
+      return { back: colour('--bg'), panel: box && !flat ? { x: box.x, y: box.y, w: box.width, gap: innerHeight - box.bottom, round, colour: glass } : null }
     }
     // Matching Windows, it may be the other one by the time Decant next opens.
     const now = face(), other = settings.mode === 'system' ? inOtherTone(face) : now
@@ -122,7 +142,7 @@
     if (view !== app.view) document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close(''))
     app.view = view
     if (view !== 'settings') settings.last = view
-    setTimeout(() => nav?.querySelector('.here')?.scrollIntoView({ block: 'nearest' }))
+    setTimeout(() => nav?.querySelector('.here')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
   }
   // ---- back and forward: the mouse's side buttons, Alt with an arrow, and the keys some keyboards have for it
   const trail = new Trail<View>()
@@ -145,18 +165,20 @@
   }
   // Which way the sidebar highlight is travelling, and whether it's only a short hop.
   let place = -1
-  let trip = $state({ up: false, near: false, leap: false })
+  /** `turn` counts every step taken, one way and back, for the styles in which something rolls along with the highlight. */
+  let trip = $state({ up: false, near: false, leap: false, turn: 0 })
   let nav = $state<HTMLElement>()
   $effect.pre(() => {
     const to = app.view === 'settings' ? 999 : untrack(() => shown.indexOf(app.view as Tool))
-    if (to !== place) trip = { up: to < place, near: Math.abs(to - place) < 3, leap: place >= 0 && (Math.abs(to - place) > 99 || (to < capture.length) !== (place < capture.length)) }
+    if (to !== place) trip = { up: to < place, near: Math.abs(to - place) < 3, leap: place >= 0 && (Math.abs(to - place) > 99 || (to < capture.length) !== (place < capture.length)), turn: untrack(() => trip.turn) + Math.max(-4, Math.min(4, to - place)) }
     place = to
     if (place >= 0) setTimeout(() => knock(trip.up ? -14 : 14)) // jars on the new page are still settling
   })
   // Settings is at the far end, and the keys at the top have another shape. So the highlight doesn't cross from one area to another: it drops in from just beside where it's going.
   $effect(() => {
     if (!trip.leap || still()) return
-    nav?.animate([{ translate: `0 ${trip.up ? 30 : -30}px`, scale: '0.96 0.7', opacity: 0 }, { opacity: 1, offset: 0.3 }, {}],
+    const from = `${trip.up !== (flat && lang.rtl) ? 30 : -30}px`
+    nav?.animate([{ translate: flat ? from : `0 ${from}`, scale: flat ? '0.7 0.96' : '0.96 0.7', opacity: 0 }, { opacity: 1, offset: 0.3 }, {}],
       { pseudoElement: '::before', duration: 180, easing: getComputedStyle(document.documentElement).getPropertyValue('--settle') })
   })
   let sizing: ReturnType<typeof setTimeout>
@@ -350,30 +372,32 @@
   }
 </script>
 
-<svelte:window bind:innerWidth={wide} onfocus={weigh} onmousedowncapture={side} onmouseupcapture={side} onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!own(e.target as Element)) e.preventDefault() }} />
+<svelte:window bind:innerWidth={wide} onfocus={() => { away = false; weigh() }} onblur={() => (away = true)} onmousedowncapture={side} onmouseupcapture={side} onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!own(e.target as Element)) e.preventDefault() }} />
 
 {#snippet key(tool: Tool, size: number)}
   {const Icon = $derived(TOOL[tool])}
   {const busy = $derived(queue.of(tool).filter((j) => j.busy).length)}
-  <button data-tool={tool} class={{ here: app.view === tool, aim: aim === tool && app.view !== tool }} aria-current={app.view === tool ? 'page' : undefined} title={slim ? t(NAMES[tool]) : undefined} aria-label={t(NAMES[tool])} onpointerenter={() => need(tool)} onfocus={() => need(tool)} onclick={() => go(tool)}>
+  <button data-tool={tool} class={{ here: app.view === tool, aim: aim === tool && app.view !== tool }} aria-current={app.view === tool ? 'page' : undefined} title={slim || flat ? t(NAMES[tool]) : undefined} aria-label={t(NAMES[tool])} onpointerenter={() => need(tool)} onfocus={() => need(tool)} onclick={() => go(tool)}>
     <Icon {size} strokeWidth={1.9} /><span>{t(NAMES[tool])}</span>
     {#if tool === 'record' && (rec.on || rec.clips !== null)}<b class={{ live: rec.on }} title={rec.on ? 'Recording' : 'Instant replay is on'}></b>{/if}
     {#if busy}<i class="num" aria-label="{busy} in progress">{busy}</i>{/if}
   </button>
 {/snippet}
 
-<div class={['frame', { slim, ...trip }]}>
-  <nav class="glide fill" aria-label="Tools" inert={watching} data-tauri-drag-region bind:this={nav} onpointermove={shine} onpointerleave={() => nav!.style.removeProperty('--mx')}>
+{#if Back}<div class="behind" aria-hidden="true"><Back /></div>{/if}
+<div class={['frame', { slim, tight, up: trip.up, near: trip.near, leap: trip.leap }]}>
+  <nav class="glide fill" aria-label="Tools" inert={watching} data-tauri-drag-region style:--turn={trip.turn} bind:this={nav} onpointermove={shine} onpointerleave={() => nav!.style.removeProperty('--mx')}>
+    {#if Front}<div class="trim" aria-hidden="true"><Front /></div>{/if}
     <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} working={queue.overall !== null} {slim} />
       <button class="seek" data-tauri-drag-region="false" title="Search everything (Ctrl+K)" aria-label="Search everything" onclick={() => search()}><Search size={18} strokeWidth={2.1} /></button></div>
     <section class="studio" aria-label="Clips and recording">
       {#if capture.length}<div class="tray">{#each capture as tool (tool)}{@render key(tool, 23)}{/each}</div>{/if}
-      <Keys {slim} part="anywhere" />
+      <Keys slim={slim || tight} part="anywhere" />
     </section>
-    {#if files.length}<div class="tray files" role="group" aria-label="Files"><div class="scroll" {@attach (el) => { void [groups, slim, settings.text]; return fades(el) }}>
+    {#if files.length}<div class="tray files" role="group" aria-label="Files"><div class="scroll" {@attach (el) => { void [groups, slim, tight, flat, settings.text]; return fades(el) }}>
       {#each groups as g (g.name)}<div class="group" role="group" aria-label={g.name ? t(g.name) : undefined}>{#if g.name}<small class="head" aria-hidden="true">{t(g.name)}</small>{/if}{#each g.tools as tool (tool)}{@render key(tool, 19)}{/each}</div>{/each}
     </div></div>{/if}
-    <Keys {slim} part="here" />
+    {#if !flat}<Keys {slim} part="here" />{/if}
     <div class="tray end">
     {#if update.version}
       <button class="new" disabled={update.state === 'getting'} title="Decant {update.version} is available" aria-label={update.state === 'ready' ? 'Restart to update' : `Update to ${update.version}`} onclick={next}>
@@ -384,7 +408,7 @@
       <button class="new" title="Devices nearby can send files here" aria-label="Receiving is on" onclick={() => { sift.tab = 'auto'; sift.typed = ''; go('settings') }}><Smartphone size={19} strokeWidth={1.9} /><span>Receiving is on</span></button>
     {/if}
     <div class="last">
-      <button class={{ here: app.view === 'settings' }} aria-current={app.view === 'settings' ? 'page' : undefined} title={slim ? 'Settings' : undefined} aria-label="Settings" onpointerenter={() => need('settings')} onfocus={() => need('settings')} onclick={() => go('settings')}>
+      <button class={{ here: app.view === 'settings' }} aria-current={app.view === 'settings' ? 'page' : undefined} title={slim || flat ? 'Settings' : undefined} aria-label="Settings" onpointerenter={() => need('settings')} onfocus={() => need('settings')} onclick={() => go('settings')}>
         <Settings2 size={19} strokeWidth={1.9} /><span>Settings</span>
       </button>
       <button class="help" popovertarget="shortcuts" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><strong>?</strong></button>
@@ -504,4 +528,8 @@
   @media (height < 560px) { .slim .last .help { display: none; } }
   main { min-width: 0; min-height: 0; position: relative; overflow: clip; container: page / inline-size; }
   .keep { height: 100%; }
+  /* A style's scenery, behind everything. It never takes a click, and nothing in it is ever needed. */
+  .behind { position: fixed; z-index: -1; inset: 0; overflow: clip; contain: strict; pointer-events: none; }
+  .trim { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+  :global([data-idle]) :is(.behind, .trim) :global(*), :global([data-idle]) :is(.behind, .trim) :global(:is(::before, ::after)) { animation-play-state: paused !important; }
 </style>

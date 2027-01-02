@@ -44,7 +44,7 @@
   }
 </script>
 
-<li class={{ chosen, choosing }} style:grid-area={at} aria-posinset={place} aria-setsize={of} data-clip={clip.path} {@attach seen} {@attach context(choices)}>
+<li class={['card', { chosen, choosing }]} style:grid-area={at} aria-posinset={place} aria-setsize={of} data-clip={clip.path} {@attach seen} {@attach context(choices)}>
   <button class="shot" aria-label="Open {clip.name}, {when}" draggable="true" ondragstart={carry} onpointerenter={over} onpointerleave={away}
     onclick={(e) => { if (choosing || e.ctrlKey) choose(); else { away(); library.open = clip.path } }}>
     {#if about}<img src={about.url} alt="" draggable="false" />{/if}

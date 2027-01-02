@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { LOOKS, type LookId } from '../look/looks'
+  import { ALL, type LookId } from '../look/looks'
   import type { Pack } from '../look/pack'
   import { pack, settings } from './settings.svelte'
   // A file as a small glass jar. The liquid level is the job's real progress.
@@ -18,7 +18,7 @@
   })
   /** Where each drop of the splash is thrown, and how high. */
   const DROPS = [[-9, -11], [-4, -17], [5, -15], [10, -9]]
-  const vessel = $derived(own ?? (look ? null : pack()?.vessel) ?? LOOKS[look ?? settings.look].vessel)
+  const vessel = $derived(own ?? (look ? null : pack()?.vessel) ?? ALL[look ?? settings.look].vessel)
   const GLASS = $derived(vessel.d)
   const TOP = $derived({ wave: 'M-40 2q5-3 10 0t10 0 10 0 10 0 10 0 10 0 10 0 10 0 10 0 10 0 10 0', flat: 'M-40 0h120', step: 'M-40 1h5v-2h10v2h10v-2h10v2h10v-2h10v2h10v-2h10v2h10v-2h10v2h5' }[vessel.surface])
   const WAVE = $derived(`${TOP}v60H-40z`)

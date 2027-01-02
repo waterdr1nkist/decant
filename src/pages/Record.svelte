@@ -165,7 +165,7 @@
         {/if}
         <div class="strip">{@render game()}<Levels {hear} /></div>
       {:else}
-        <section class={['clips', { on: rec.clips !== null }]} aria-label="Instant replay">
+        <section class={['clips card', { on: rec.clips !== null }]} aria-label="Instant replay">
           <div class="key"><KeyBox big label="Save clip" bind:value={settings.keys.save} others={[settings.keys.record, settings.keys.mark]} />
             {#if shared(settings.keys.save)}<small class="soft">This key still works as usual in other apps, so typing it saves a clip too.</small>{/if}</div>
           <div class="top">
@@ -197,7 +197,7 @@
         {/snippet}</Rows>
       {/if}
     </div>
-    <aside>
+    <aside class="card">
       {#if clips}
         <label><span>Replay length</span><select bind:value={c.seconds}>{#each LONG as [n, name]}<option value={n}>{t(name)}</option>{/each}</select></label>
         {#if all.screens.length > 1}<label><span>Display</span><select value={all.screens.some((s) => s.id === c.screen) ? c.screen : all.screens[0].id} onchange={(e) => (c.screen = e.currentTarget.value)}>{#each all.screens as s}<option value={s.id}>{t(s.name)}</option>{/each}</select></label>{/if}

@@ -1,7 +1,7 @@
 // Plays the sounds of whichever look is worn. Off until someone switches them on.
 // Nothing on screen ever waits for a sound, and no sound is ever the only sign that something happened.
 import { pack, settings } from '../lib/settings.svelte'
-import { LOOKS, type LookId } from './looks'
+import { ALL, type LookId } from './looks'
 import { render, type Cue, type Rendered, type Voice } from './voice'
 
 /** ms before the same sound may play again. Forty files finishing together make one sound. */
@@ -16,7 +16,7 @@ const rendered = (v: Voice) => { let r = made.get(v); if (!r) { made.set(v, (r =
 /** A style pack's own sounds, with its look's for the ones it leaves out. The same one each time, so it's only rendered once. */
 const mixed = new WeakMap<object, Voice>()
 function worn(): Voice {
-  const p = pack(), base = LOOKS[settings.look].voice
+  const p = pack(), base = ALL[settings.look].voice
   if (!p || !Object.keys(p.voice).length) return base
   let v = mixed.get(p.voice)
   if (!v) mixed.set(p.voice, (v = { ...base, ...p.voice }))
@@ -71,7 +71,7 @@ export async function captured() {
 }
 /** For Settings: a taste of a look's sounds, or of what's in use. */
 export async function audition(id?: LookId) {
-  const r = await rendered(id ? LOOKS[id].voice : worn())
+  const r = await rendered(id ? ALL[id].voice : worn())
   ;([['press', 0], ['release', 110], ['type', 260], ['type', 345], ['type', 455], ['done', 640]] as const).forEach(([c, t]) => setTimeout(() => emit(r, c), t))
 }
 /** No sounds while this is held, for recordings that would catch them. Gives back the way to let go. */

@@ -299,7 +299,7 @@
           <Rows {jobs}>{#snippet row(job)}<Row {job} label={(job.outputs[0] ?? job.name).split('.').pop() ?? ''} retry={() => queue.again(job)} />{/snippet}</Rows>
         {/if}
       </div>
-      <aside>
+      <aside class="card">
         {#if blunt}
           <div class="get"><p>This needs the magic eraser, a one-time {eraser ? mb(toGet(eraser, addons.all).size) : ''} download. After that it works offline. Your photos stay on this PC.</p>
             {#if fetching}<button class="btn" onclick={() => addons.cancel(eraser!)}>Cancel</button><small class="soft" role="status">{t(fetching.text)}</small>{:else}<button class="btn pour" onclick={() => eraser && addons.install(eraser)}>Download</button><button class="btn" onclick={() => (o.eraser = 'basic')}>Use basic method</button>{/if}</div>

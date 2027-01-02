@@ -74,7 +74,7 @@
         <Drop bind:this={drop} set="compress" title="Drop videos, photos or PDFs to compress" hint="Saves a smaller copy and keeps the original." extensions={app.about?.shrinkable ?? ['mp4']} />
       </div>
     </div>
-    <aside>
+    <aside class="card">
       <div class="presets glide fill">
         {#each settings.presets as p (p.name)}
           <button class={['btn', { here: chosen === p }]} aria-pressed={chosen === p} onclick={() => { const { name, ...rest } = $state.snapshot(p); Object.assign(o, rest) }}><span class="clip">{t(p.name)}</span><small class="num">{p.mode === 'size' ? `${p.mb} MB` : `Quality ${p.quality}`}</small></button>

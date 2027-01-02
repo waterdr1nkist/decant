@@ -1,6 +1,7 @@
 import type { Language } from '../lang/index.svelte'
 import { fonts } from '../look/fonts'
-import { LOOKS, type LookId } from '../look/looks'
+import { ALL, LOOKS, type LookId } from '../look/looks'
+import { WORLDS, isWorld } from '../look/worlds/worlds'
 import { fit, hex } from '../look/colour'
 import type { Paint } from '../look/logo'
 import { LETTERS } from '../look/pack'
@@ -52,6 +53,8 @@ const defaults = {
   text: 14,
   motion: true,
   effects: true,
+  /** Whether what's behind the page moves, in the styles that have something there. */
+  scenery: true,
   /** Draws less. Auto is for PCs that need it: see slow_pc in the engine. */
   lite: 'auto' as 'auto' | 'on' | 'off',
   slim: false,
@@ -225,8 +228,9 @@ function load(): Settings {
     s.recipes = recipesFrom(s.recipes)
     s.projects = s.projects.filter((p) => p && typeof p.path === 'string' && Number.isFinite(p.at))
     s.rev = Math.max(s.rev, 4)
-    if (!Object.hasOwn(LOOKS, s.look)) s.look = 'glass'
     if (typeof s.pack !== 'string' || !/^[a-z0-9][a-z0-9-]{1,31}$/.test(s.pack)) s.pack = null
+    // A world only comes with its pack.
+    if (!Object.hasOwn(s.pack ? ALL : LOOKS, s.look)) s.look = 'glass'
     if (Object.hasOwn(RETIRED, s.glass)) { const gone = RETIRED[s.glass]; s.glass = gone.theme as Glass; s.pour ??= gone.accent ?? null }
     if (!GLASSES.includes(s.glass)) s.glass = 'clear'
     if (!TILE_IDS.includes(s.icon)) s.icon = 'theme'
@@ -241,8 +245,8 @@ export const settings = $state<Settings>(load())
 export const save = () => localStorage.setItem(KEY, JSON.stringify(settings))
 
 export function resetLook() {
-  const { look, pack, mode, contrast, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews } = structuredClone(defaults)
-  Object.assign(settings, { look, pack, mode, contrast, glass, oled, pour, icon, round, spacing, text, motion, effects, lite, slim, sounds, typing, clipSound, splash, volume, previews })
+  const { look, pack, mode, contrast, glass, oled, pour, icon, round, spacing, text, motion, effects, scenery, lite, slim, sounds, typing, clipSound, splash, volume, previews } = structuredClone(defaults)
+  Object.assign(settings, { look, pack, mode, contrast, glass, oled, pour, icon, round, spacing, text, motion, effects, scenery, lite, slim, sounds, typing, clipSound, splash, volume, previews })
 }
 
 /** What "Fit for Discord" means: the person's own Discord preset, if they've kept one. */
@@ -269,6 +273,8 @@ export function look(id: ThemeId) {
 }
 /** The style pack in use, if there is one and it could be read. */
 export const pack = () => (dressed.pack && dressed.pack.id === settings.pack && dressed.pack.base === settings.look ? dressed.pack : null)
+/** How the window is laid out. */
+export const layout = () => ALL[settings.look].layout ?? 'side'
 /** The colour somebody picked, or the one their style pack comes with. Otherwise it's the theme's. */
 const accent = () => settings.pour ?? pack()?.pour ?? null
 const worn = (): ThemeId => (settings.mode === 'oled' && settings.oled) || settings.glass
@@ -310,10 +316,11 @@ export function applyLook(systemSolid: boolean, systemStill: boolean, slow: bool
   root.dataset.look = settings.look
   void fonts(settings.look)
   // What a pack brings goes on the page itself, and comes off again with it. Every value here was put together by pack.ts.
-  const p = pack(), own = p?.font ? `'Decant ${p.id}', ` : '', letters = p?.letters ?? (own ? 'sans' : null)
+  const p = pack(), own = p?.font ? `'Decant ${p.id}', ` : '', letters = p?.letters ?? (own ? 'sans' : null), world = isWorld(settings.look) ? WORLDS[settings.look] : null
+  root.dataset.layout = layout()
   if (letters === 'serif') void fonts('paper')
   const extras = {
-    '--display': letters && own + LETTERS[letters], '--ui': letters && (p?.font === 'titles' ? (p.letters ? LETTERS[p.letters] : null) : own + LETTERS[letters]),
+    '--display': letters ? own + LETTERS[letters] : world?.display, '--ui': letters ? (p?.font === 'titles' ? (p.letters ? LETTERS[p.letters] : world?.ui) : own + LETTERS[letters]) : world?.ui,
     '--spring': p?.motion.spring, '--settle': p?.motion.settle,
     // Its bars and boxes are the colour of its panels, which its words were checked on.
     ...Object.fromEntries(['--lg', '--lg-thick'].map((k) => [k, p?.colours[tone()]?.surface && 'var(--surface)'])),

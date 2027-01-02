@@ -17,7 +17,7 @@
     <h2>Unfinished edits</h2>
     <ul>
       {#each mine as d (d.id)}
-        <li>
+        <li class="card">
           {#if settings.previews}<Thumb path={d.data.clips[0].path} sure={d.kind === 'video'} />{/if}
           <div class="what"><div class="name clip" title={d.data.clips[0].path}>{d.name}</div>
             <div class="soft num clip">{#if d.clips === 1}1 clip{:else}{d.clips} clips{/if}{` · ${clock(d.length)} · ${when.format(d.at)}`}</div></div>

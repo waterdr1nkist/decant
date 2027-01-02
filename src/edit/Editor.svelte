@@ -334,7 +334,7 @@
     <Timeline bind:this={line} {edit} {player} {addSound} {narrate} />
     {#if edit.cutting}<p class="tip soft">Click to split. Drag to cut a part out. Press Esc when you’re done.</p>{/if}
 
-    <div class="panel">
+    <div class="panel card">
       {#if pick}
         {const p = $derived(pick.piece)}
         {const at = $derived(pick.extra ? pick.extra.at : edit.starts[edit.clips.indexOf(pick.clip!)])}
@@ -371,7 +371,7 @@
         </div>
       {/if}
     </div>
-    <div class="panel">
+    <div class="panel card">
       <label title="Brings quiet and loud parts to the same loudness, and keeps peaks from distorting.">Auto volume<input class="switch" type="checkbox" role="switch" bind:checked={edit.even} /></label>
       <button class="btn" aria-pressed={voices} onclick={() => (voices = !voices)}><Captions size={17} />{video ? 'Voices & captions' : 'Find voices'}</button>
       <button class="btn" title="Cuts out every part longer than 0.8 seconds in which nobody speaks" disabled={!!edit.busy || !edit.clips.some((c) => edit.source(c.path)?.info.tracks.length)} onclick={cutDeadAir}><Scissors size={16} />Cut dead air</button>

@@ -1,6 +1,7 @@
-// Everything a look is, besides its block in looks.css. A look changes materials, icons, jars, sounds and movement.
-// It never changes layout, wording, sizes or shortcuts, and any look goes with any theme and any mode.
+// Everything a look is, besides its block in looks.css. The seven here change materials, icons, jars, sounds and movement, never layout, wording, sizes
+// or shortcuts, and any of them goes with any theme and any mode. The worlds, which come as style packs, go further: see worlds/worlds.ts.
 import type { Voice } from './voice'
+import { WORLD_IDS, WORLDS, type Hand, type Layout, type WorldId } from './worlds/worlds'
 import clay from './voices/clay'
 import deck from './voices/deck'
 import glass from './voices/glass'
@@ -10,7 +11,7 @@ import pixel from './voices/pixel'
 import plain from './voices/plain'
 
 export type Vessel = { /** The outline, in 40 x 48. */ d: string; surface: 'wave' | 'flat' | 'step' }
-export type Look = { name: string; about: string; /** Corner rounding it's drawn for. */ round: number; voice: Voice; /** Which drawings in icons.json. None is Lucide's. */ icons?: 'plain' | 'pixel' | 'paper' | 'deck' | 'clay'; vessel: Vessel }
+export type Look = { name: string; about: string; /** Corner rounding it's drawn for. */ round: number; voice: Voice; /** Who drew its icons: the families in icons.json, or a world's own. None is Lucide's. */ icons?: 'plain' | 'pixel' | 'paper' | 'deck' | 'clay' | Hand; vessel: Vessel; /** Down the side, if it says nothing. */ layout?: Layout }
 
 const FLASK = 'M13 3h14a2 2 0 0 1 2 2v3.5c0 1-.6 1.6-1.2 2.2C30 13 34 15 34 21v20a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5V21c0-6 4-8 6.2-10.3C11.6 10.100 11 9.500 11 8.500V5a2 2 0 0 1 2-2z'
 export const LOOKS = {
@@ -22,4 +23,7 @@ export const LOOKS = {
   pixel: { name: 'Pixel', about: 'Square, stepped and beepy', round: 0, voice: pixel, icons: 'pixel', vessel: { d: 'M12 2h16v2h2v6h-2v2h2v2h2v2h2v26h-2v2h-2v2H10v-2H8v-2H6V16h2v-2h2v-2h2v-2h-2V4h2z', surface: 'step' } },
   glow: { name: 'Glow', about: 'Lit tubes in the dark', round: 12, voice: glow, vessel: { d: FLASK, surface: 'wave' } },
 } satisfies Record<string, Look>
-export type LookId = keyof typeof LOOKS
+export type OwnLook = keyof typeof LOOKS
+export type LookId = OwnLook | WorldId
+/** The seven and the worlds. A world has Glass's sounds wherever its pack brings none. */
+export const ALL = { ...LOOKS, ...Object.fromEntries(WORLD_IDS.map((id) => [id, { ...WORLDS[id], about: '', voice: glass }])) } as unknown as Record<LookId, Look>
