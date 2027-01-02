@@ -1,6 +1,7 @@
 // The box that finds everything (Ctrl+K). See Find.svelte.
 import { tick } from 'svelte'
 import { t } from '../lang/index.svelte'
+import { addons } from './addons.svelte'
 import { SETTINGS, type Tab } from './also'
 import { app } from './app.svelte'
 import { need } from './pages.svelte'
@@ -24,6 +25,8 @@ export async function go(name: string, on?: Tab) {
   if (!name) return
   sift.typed = ''
   if (tab) sift.tab = tab
+  // It may not be among the ones shown there now.
+  if (tab === 'addons') addons.filter = 'all'
   await need('settings')
   await tick()
   const at = (n: string) => document.querySelector<HTMLElement>(`main [data-find="${CSS.escape(t(n))}"]`)

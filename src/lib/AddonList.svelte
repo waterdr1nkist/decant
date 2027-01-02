@@ -47,7 +47,13 @@
   const mood = (a: Addon) => (addons.going[a.id] ? 'running' : addons.damaged(a) ? 'failed' : a.installed ? 'done' : 'ready')
 </script>
 
-{#if !typed || fits(t('Add-ons'))}
+{#if !typed}
+  <div class="pills glide fill" role="group" aria-label="Show">
+    {#each FILTERS as [id, name] (id)}<button class={{ here: addons.filter === id }} aria-pressed={addons.filter === id} onclick={() => (addons.filter = id)}>{t(name)}</button>{/each}
+  </div>
+{/if}
+<!-- What the models take up says nothing about styles: those come with Decant. -->
+{#if typed ? fits(t('Add-ons')) : addons.filter !== 'styles'}
   <div class="sum" data-find={t('Add-ons')}>
     <b class="num">{sum.count > 1 ? `${mb(sum.bytes)} used across ${sum.count} add-ons` : sum.count ? `${mb(sum.bytes)} used by 1 add-on` : 'No add-ons installed yet'}</b>
     {#if place?.free != null}<span class="soft num">{mb(place.free)} free</span>{/if}
@@ -55,7 +61,7 @@
     <p class="soft">Extra models that run on this PC, for the tools that offer them. Each is downloaded once, checked, and works offline after that.</p>
   </div>
 {/if}
-{#if place && fits(t('Add-ons folder'), t('Add-ons'))}
+{#if place && (typed ? fits(t('Add-ons folder'), t('Add-ons')) : addons.filter !== 'styles')}
   <div class="where" data-find={t('Add-ons folder')}>
     <div class="at"><b>Add-ons folder</b><small class="path soft">{place.dir}</small>{#if place.missing}<small class="bad">This folder isn’t there. Connect its drive, or choose another one.</small>{/if}</div>
     {#if addons.moving}<span class="soft num">{t(addons.moving.text)}{addons.moving.progress != null ? ` · ${Math.round(addons.moving.progress * 100)}%` : ''}</span><button class="btn" onclick={() => addons.stopMoving()}>Cancel</button>
@@ -67,11 +73,6 @@
   </div>
 {/if}
 
-{#if !typed}
-  <div class="pills glide fill" role="group" aria-label="Show">
-    {#each FILTERS as [id, name] (id)}<button class={{ here: addons.filter === id }} aria-pressed={addons.filter === id} onclick={() => (addons.filter = id)}>{t(name)}</button>{/each}
-  </div>
-{/if}
 <div class="cards">
   {#each shown as a (a.id)}
     {const going = $derived(addons.going[a.id])}
