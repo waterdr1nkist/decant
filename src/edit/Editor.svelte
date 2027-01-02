@@ -477,8 +477,9 @@
   .mini { width: 9.5em; height: 2em; flex: 0 1 auto; min-width: 4em; }
   .group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 0.9em; min-width: 0; } .tools .group { gap: 0.4em; } .end { margin-inline-start: auto; }
   .tip { font-size: 0.92em; } .wide { flex-basis: 100%; }
-  .panel { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7em 1.4em; padding: 0.75em 1em 0.9em; border-radius: calc(var(--round) * 1.3); background: var(--surface); border: 1px solid var(--line); }
-  .panel label { display: flex; align-items: center; gap: 0.55em; font-weight: 500; } .panel input[type='range'] { width: 7.5em; } .db { min-width: 3.7em; font-weight: 400; }
+  /* Close enough together that a clip's controls share one row in a window of the usual size. */
+  .panel { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7em 1.05em; padding: 0.75em 1em 0.9em; border-radius: calc(var(--round) * 1.3); background: var(--surface); border: 1px solid var(--line); }
+  .panel label { display: flex; align-items: center; gap: 0.55em; font-weight: 500; } .panel input[type='range'] { width: 6em; } .panel .group { column-gap: 0.75em; } .db { min-width: 3.4em; font-weight: 400; }
   .what { display: flex; align-items: center; gap: 0.4em; max-width: 13em; font-weight: 650; }
   .busy { display: flex; align-items: center; gap: 0.5em; } .busy :global(.spin) { animation: turn 1s linear infinite; } @keyframes turn { to { rotate: 360deg; } }
   .turn { flex-basis: 100%; height: 0; margin-top: -0.7em; }

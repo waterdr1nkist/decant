@@ -5,7 +5,7 @@
   import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
   import { onMount, tick, untrack } from 'svelte'
   import { api, type Face } from './lib/api'
-  import { t } from './lang/index.svelte'
+  import { lang, t } from './lang/index.svelte'
   import { app, NAMES, queue, say } from './lib/app.svelte'
   import ContextMenu from './lib/ContextMenu.svelte'
   import { own } from './lib/menu'
@@ -28,6 +28,7 @@
   import { past } from './lib/history.svelte'
   import Keys from './lib/Keys.svelte'
   import Logo from './lib/Logo.svelte'
+  import { library } from './lib/clips.svelte'
   import { grouped } from './lib/order'
   import { need, page, rest, type View } from './lib/pages.svelte'
   import Shortcuts from './lib/Shortcuts.svelte'
@@ -38,6 +39,7 @@
   import { applyLook, CAPTURE, inOtherTone, paint, save, settings, tone, type Tool } from './lib/settings.svelte'
   import { check, next, update } from './lib/updates.svelte'
   import { TOOL } from './lib/tools'
+  import { Trail } from './lib/trail'
   import WindowKeys from './lib/WindowKeys.svelte'
   import { hush, tune } from './look/sound'
 
@@ -119,6 +121,24 @@
     app.view = view
     if (view !== 'settings') settings.last = view
     setTimeout(() => nav?.querySelector('.here')?.scrollIntoView({ block: 'nearest' }))
+  }
+  // ---- back and forward: the mouse's side buttons, Alt with an arrow, and the keys some keyboards have for it
+  const trail = new Trail<View>()
+  $effect(() => trail.visit({ view: app.view, clip: app.view === 'clips' ? library.open : null }))
+  function travel(way: 'back' | 'forward') {
+    // A question waits for an answer, and the setup and tour have buttons of their own.
+    if (opening || guide.now || document.querySelector('dialog[open]')) return
+    const to = trail[way]((p) => !p.clip || library.all.some((c) => c.path === p.clip))
+    if (!to) return
+    document.querySelectorAll<HTMLElement>('[popover]:popover-open').forEach((m) => m.hidePopover())
+    if (to.view === 'clips') library.open = to.clip
+    if (to.view !== app.view) go(to.view)
+  }
+  function side(e: MouseEvent) {
+    if (e.button !== 3 && e.button !== 4) return
+    e.preventDefault()
+    // Not in the middle of dragging something with the other button.
+    if (e.type === 'mouseup' && !e.buttons) travel(e.button === 3 ? 'back' : 'forward')
   }
   // Which way the sidebar highlight is travelling, and whether it's only a short hop.
   let place = -1
@@ -295,6 +315,10 @@
     if (e.key === 'F11') { e.preventDefault(); if (!e.repeat) fullscreen(); return }
     if (ours(e)) { e.preventDefault(); return }
     if (['F3', 'F5', 'F7'].includes(e.key)) { e.preventDefault(); return } // the browser's own: F5 would reload the page and lose the list
+    const arrows = e.altKey && !e.ctrlKey && !e.shiftKey, [left, right] = lang.rtl ? ['forward', 'back'] as const : ['back', 'forward'] as const
+    const way = { BrowserBack: 'back', BrowserForward: 'forward', ...(arrows && { ArrowLeft: left, ArrowRight: right }) }[e.key] as 'back' | 'forward' | undefined
+    // In the timeline, Alt with an arrow moves the selected clip.
+    if (way) { if (!e.defaultPrevented) { e.preventDefault(); travel(way) } return }
     if (!e.ctrlKey || e.altKey) return
     const typing = (e.target as Element).closest('input, textarea, [contenteditable]')
     const k = letter(e)
@@ -323,7 +347,7 @@
   }
 </script>
 
-<svelte:window bind:innerWidth={wide} onfocus={weigh} onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!own(e.target as Element)) e.preventDefault() }} />
+<svelte:window bind:innerWidth={wide} onfocus={weigh} onmousedowncapture={side} onmouseupcapture={side} onkeydown={keys} onresize={resized} oncontextmenu={(e) => { if (!own(e.target as Element)) e.preventDefault() }} />
 
 {#snippet key(tool: Tool, size: number)}
   {const Icon = $derived(TOOL[tool])}

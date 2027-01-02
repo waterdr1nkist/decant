@@ -282,6 +282,9 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
 - Anyone who has put the tools in an order of their own keeps it. Names only show while each group is together, and Settings can group them again.
 - When there are more tools than room, the list fades at the edge that has more, so the last ones never just vanish.
 - Ctrl+1 to 9 and Ctrl+0 pick a tool by its place, and Ctrl+Tab goes round them. In an open PDF, Ctrl+0 is still the normal zoom.
+- The mouse's side buttons go back and forward, as they do in a browser or a folder, and so does Alt with an arrow. An open clip goes back to all clips first,
+  even if it was opened from a message on another page, because that's where people expect to be. Going from one clip to the next isn't a step of its own.
+  They do nothing while a question is open, so an answer is never skipped by accident.
 - The **?** beside Settings lists every shortcut that works where you are. In a tall window the ones for the open tool are in the sidebar too.
 - Tools are put in order by dragging, or with the buttons beside them.
 

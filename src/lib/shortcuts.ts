@@ -6,6 +6,7 @@ export type Group = { name: string; tools: Tool[]; keys: Shortcut[] }
 
 export const ANYWHERE: Shortcut[] = [
   ['Ctrl+1–9 Ctrl+0', 'Switch tool'], ['Ctrl+Tab', 'Next tool'], ['Ctrl+Shift+Tab', 'Previous tool'], ['Ctrl+K', 'Search everything'],
+  ['Alt+← Alt+→', 'Back or forward, like the mouse’s side buttons'],
   ['Ctrl+O', 'Choose files'], ['Ctrl+V', 'Paste files or a link'], ['Ctrl+,', 'Open settings'], ['F11', 'Full screen'],
 ]
 const MARKS: Shortcut[] = [['I', 'Set start'], ['O', 'Set end']]

@@ -378,7 +378,7 @@
 <style>
   .split { flex: 1; margin-bottom: calc(-1 * var(--under)); min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 17.5em; gap: 1.2em; }
   .left { min-width: 0; min-height: 0; overflow: hidden auto; padding-bottom: var(--under); display: flex; flex-direction: column; gap: 0.6em; }
-  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; padding-bottom: 3px; } .tools label { flex-direction: row; align-items: center; gap: 0.5em; margin-inline-start: 0.4em; }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; padding-bottom: 3px; } .tools .btn:not(.icon) { padding-inline: 0.8em; } .tools label { flex-direction: row; align-items: center; gap: 0.5em; margin-inline-start: 0.4em; }
   .stage { position: relative; flex: 1 0 14em; display: grid; grid-template: 100% / 100%; place-items: center; overflow: hidden; border-radius: var(--round); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
   .near { cursor: grab; } .near:active { cursor: grabbing; } .brushing, .brushing:active { cursor: none; touch-action: none; } .idle { pointer-events: none; }
   .spot { position: absolute; z-index: 1; padding: 0; border: 0; border-radius: 4px; background: none; outline: 2px dashed #fff; outline-offset: 0; box-shadow: 0 0 0 3px #0008, inset 0 0 0 1px #0006; transition: scale 0.18s var(--spring), background 0.1s; }

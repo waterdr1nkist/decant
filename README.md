@@ -25,9 +25,11 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **Compress.** Videos, photos and PDFs. Say how big the file may be, such as 20 MB for Discord, and Decant works out the rest. Or choose by quality, and save the settings you like as presets.
 
-**Edit video.** Put clips on a timeline, split them, cut parts out, crop, and drag the pieces into the order you want. Drop in music or sounds and each goes on a track of its own. Decant can find voices and write captions that light up word by word, even out the volume, turn music down while someone talks, and take the vocals out of a song, or keep only those. An optional AI model (59 MB, downloaded once) does that on your PC. Others take the noise out from behind a voice, and cut out the parts where nobody speaks even when a game is playing. Slow a clip down, give the video the colours of film or of your own `.cube` LUT, and make it larger. With two more add-ons, slow motion stays smooth and upscaling draws detail anew. Translate captions into Spanish, French, German or English, or type a script and have a natural voice read it on a track of its own, all without leaving your PC. **Fit for Discord** exports one file that's small enough to upload.
+**Edit video.** Put clips on a timeline, split them, cut parts out, crop, and drag the pieces into the order you want. Drop in music or sounds and each goes on a track of its own. Decant can write captions that light up word by word, even out the volume, and turn music down while someone talks. Slow a clip down, or give the video the colours of film or of your own `.cube` LUT. **Fit for Discord** exports one file that's small enough to upload.
 
-![Editing a video with three audio tracks and captions](docs/screenshots/video.png)
+Optional add-ons go further, and they all run on your PC: take the vocals out of a song or keep only those, clean up a voice, cut out the parts where nobody speaks, make slow motion smooth, upscale a video, translate captions, or have a natural voice read your script.
+
+![Editing a video, with the PC's sound and the microphone on tracks of their own](docs/screenshots/video.png)
 
 **Send to your phone, and back.** Finished files go straight to a phone or another PC on the same Wi-Fi, and **Receive from phone** takes files the other way. It works with [LocalSend](https://localsend.org), a free app for every kind of phone and computer.
 
@@ -35,7 +37,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 **Edit photos.** Crop, turn, mirror, resize and upscale, add a watermark, or take the background away. Find faces or text and blur them with one click, or brush over whatever else shouldn't be seen. **Erase** takes people, cables or litter out and fills in what was behind them. One photo or a whole batch.
 
-![Cropping a photo and adding a watermark](docs/screenshots/photo.png)
+![Cropping a photo, with its light controls at the side](docs/screenshots/photo.png)
 
 **Edit PDF.** Change the text that's already there. Add text, pictures, drawings, highlights and your signature. Fill in forms. Reorder, turn, add, remove and split pages, or drop several PDFs in to join them. Add page numbers or a watermark. Black out private details so they're really gone, not just covered. Add or remove a password, and make scanned pages searchable.
 
@@ -45,7 +47,7 @@ A batch of photos can go into one PDF. Subtitles are written by listening to the
 
 ![Instant replay, ready to save the last 30 seconds](docs/screenshots/record.png)
 
-**Clips.** Every clip and recording in one place, sorted by game. Decant recognises what you were playing from Steam, Epic, Xbox or the game itself, and shows the game's own icon. Rest on a clip to preview it, open it to trim the ends or mute a track, then copy it straight into a chat. Star the good ones, and delete the rest to the Recycle Bin.
+**Clips.** Every clip and recording in one place, sorted by game. Decant recognises what you were playing from Steam, Epic, Xbox or the game itself, and shows the game's own icon. Rest on a clip to preview it, open it to trim the ends or mute a track, then copy it straight into a chat. Star the good ones, and delete the rest to the Recycle Bin. Your mouse's side button goes back to all of them.
 
 ![Clips from different games, newest first](docs/screenshots/clips.png)
 
