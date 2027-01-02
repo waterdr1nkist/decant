@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "id": "campfire",
+  "name": "Campfire",
+  "about": "A signpost in the forest, with a fire going",
+  "author": "Decant",
+  "license": "CC0-1.0",
+  "base": "campfire",
+  "round": 5,
+  "pour": "#f28c38"
+}

@@ -1,0 +1,131 @@
+/* Northern Lights: a winter night far north, through a window with frost on it. Each tool is frozen into a block of ice in the snow along the bottom, and the one
+   you're in has a lantern lit inside. What's behind it is in Polar.svelte, the bank of snow in PolarFront.svelte, and polar.art.css says which block is whose. */
+@import './flat.css';
+@import './polar.art.css';
+
+/* ---- the short day with a low sun, a snowstorm at dusk, the night, and the darkest night with the brightest lights */
+:root[data-look='polar'][data-tone='light'] {
+  --p-sky: linear-gradient(#9fc5ec, #cadef4 38%, #f3dcda 62%, #ffe6d6 74%); --p-stars: 0; --p-falls: 0.85; --p-corner: 0.95; --p-pane: 0.95; --p-veil: 46%; --p-flake: #ffffff;
+  --p-far: #c3d2ea; --p-far-lit: #eadfe9; --p-hill: #a9c2e2; --p-hill-lit: #fdeeea; --p-hill-rock: #9db9dc; --p-hill-gleam: #dfeaf7; --p-field: #e6effa; --p-slope: #f4f9ff; --p-tree: #54768f; --p-tree-near: #3f637c; --p-tree-snow: #fbfdff; --p-tree-shade: #c3d8ec;
+  --p-snow: #eef5fd; --p-rise: #ffffff; --p-fall: #d3e2f3; --p-crest: #ffffff; --p-drift: #dbe8f6; --p-drift-2: #c9dbef; --p-cap: #ffffff; --p-under: #bcd4ec; --p-wall: #e1ecf8; --p-groove: #8fb3d4; --p-door: #2f5b85; --p-metal: #56789a; --p-edge: #ffffff; --p-ice: #a9cdec; --p-deep: #4f86b8;
+  --p-rime: #7fabd6b8; --p-vein: #9dbfdf; --p-stone: #b9c4d1; --p-grip: #7d8da1; --p-rink: #c8daec; --p-plate: #bcd5ee; --p-scratch: #1d3f63; --p-cut: #ffffff; --p-cut-2: #a8c5e2; --p-lip: #d3e3f3; --p-sheen: #ffffff; --p-well: #f4f9fe; --shadow: 0 1px 2px #2f5f9224, 0 10px 26px -6px #2f5f9238;
+}
+:root[data-look='polar'][data-tone='slate'] {
+  --p-sky: linear-gradient(#465165, #59657b 52%, #717b8f 76%); --p-stars: 0; --p-falls: 0.62; --p-corner: 0.5; --p-pane: 0.6; --p-veil: 62%; --p-flake: #dfe8f6;
+  --p-far: #5f6a7e; --p-far-lit: #667186; --p-hill: #566276; --p-hill-lit: #6a758a; --p-hill-rock: #525d71; --p-hill-gleam: #616c81; --p-field: #68748a; --p-slope: #5f6b81; --p-tree: #3d495b; --p-tree-near: #334051; --p-tree-snow: #8591a6; --p-tree-shade: #697589;
+  --p-snow: #3c475a; --p-rise: #4a566b; --p-fall: #323c4d; --p-crest: #8a97ad; --p-drift: #4b576c; --p-drift-2: #566378; --p-cap: #c9d3e2; --p-under: #8f9db4; --p-wall: #aab6c9; --p-groove: #5b6880; --p-door: #242d3c; --p-metal: #222b39; --p-edge: #eef4ff; --p-ice: #6d83a3; --p-deep: #2a374b;
+  --p-rime: #dbe7f880; --p-vein: #8d9cb3; --p-stone: #aeb9c8; --p-grip: #5d697b; --p-rink: #37414f; --p-plate: #a9b7cb; --p-scratch: #1a2433; --p-cut: #aab8ce; --p-cut-2: #39445680; --p-lip: #ffffff14; --p-sheen: #ffffff1c; --p-well: #414c60; --shadow: 0 1px 2px #10182433, 0 12px 28px -6px #10182466;
+}
+:root[data-look='polar'][data-tone='dark'] {
+  --p-sky: linear-gradient(#050b18, #0a1730 50%, #123048 78%); --p-stars: 0.9; --p-falls: 0.5; --p-corner: 0.42; --p-pane: 0.58; --p-veil: 78%; --p-flake: #cfe4f7;
+  --p-far: #0f2138; --p-far-lit: #172f4b; --p-hill: #0e1d33; --p-hill-lit: #25425f; --p-hill-rock: #122640; --p-hill-gleam: #1a3350; --p-field: #1a3351; --p-slope: #1c3655; --p-tree: #071423; --p-tree-near: #050f1c; --p-tree-snow: #3a5c80; --p-tree-shade: #243f5e;
+  --p-snow: #14253e; --p-rise: #1c3454; --p-fall: #0e1b30; --p-crest: #6fc7b4; --p-drift: #182d4a; --p-drift-2: #20395b; --p-cap: #b4d4ee; --p-under: #5f88b3; --p-wall: #7fa6cb; --p-groove: #2b4a70; --p-door: #0a1a31; --p-metal: #0a1526; --p-edge: #d9f1ff; --p-ice: #4a7aa6; --p-deep: #0c1f38;
+  --p-rime: #bfe2fb80; --p-vein: #4f7ba6; --p-stone: #9db2c8; --p-grip: #4b6078; --p-rink: #0d1b2f; --p-plate: #7ea3c6; --p-scratch: #061324; --p-cut: #6f9dc6; --p-cut-2: #0a172988; --p-lip: #cfeaff14; --p-sheen: #cfeaff12; --p-well: #0e1c31; --shadow: 0 2px 4px #0006, 0 14px 32px -6px #0009;
+}
+:root[data-look='polar'][data-tone='oled'] {
+  --p-sky: #000; --p-stars: 1; --p-falls: 0.42; --p-corner: 0.34; --p-pane: 0.46; --p-veil: 82%; --p-flake: #cfe4f7;
+  --p-far: #050b14; --p-far-lit: #0a1624; --p-hill: #03070d; --p-hill-lit: #11233a; --p-hill-rock: #060d18; --p-hill-gleam: #0b1828; --p-field: #081220; --p-slope: #0a1626; --p-tree: #010409; --p-tree-near: #000205; --p-tree-snow: #1e3852; --p-tree-shade: #10233a;
+  --p-snow: #060d17; --p-rise: #0d1b2e; --p-fall: #02060c; --p-crest: #3fc79a; --p-drift: #0a1524; --p-drift-2: #0f2036; --p-cap: #9cc3e0; --p-under: #48719a; --p-wall: #5f89b0; --p-groove: #16304d; --p-door: #040c18; --p-metal: #16304d; --p-edge: #c9ecff; --p-ice: #2c5880; --p-deep: #040b16;
+  --p-rime: #b0dcf873; --p-vein: #2f5678; --p-stone: #8fa6bd; --p-grip: #3a4d63; --p-rink: #0a1524; --p-plate: #6489ab; --p-scratch: #000a14; --p-cut: #4b7ba3; --p-cut-2: #12263c; --p-lip: #cfeaff0f; --p-sheen: #cfeaff0d; --p-well: #04080f; --shadow: 0 0 0 1px #0b1826;
+}
+:root[data-look='polar'] {
+  --p-glow: var(--pour); --p-lit: color-mix(in oklch, var(--pour) 36%, #fff); --p-ember: color-mix(in oklch, var(--pour) 72%, #6b2210); --p-thaw: color-mix(in oklch, var(--pour) 52%, var(--p-snow));
+  --bank: calc(var(--text) * 6.6); --lg-rim: #0000; --lg-low: #0000; --lg-edge: var(--p-cut-2); --fit: none; --side: var(--p-cut-2); --gloss: radial-gradient(ellipse 60% 90% at 50% 118%, color-mix(in oklch, var(--p-lit) 85%, #0000), #0000), linear-gradient(#ffffff2e, #ffffff00 46%) !important; --shine: inset 1px 1px 0 #ffffff8c, inset -1px -1px 0 #0000001f;
+}
+
+:root[data-look='polar'][data-mode][data-mode][data-mode] {
+  body { line-height: 1.5; }
+  h1 { font-weight: 300; letter-spacing: 0.012em; } h2 { font-weight: 400; letter-spacing: 0.005em; }
+
+  /* ---- blocks of ice in a bank of snow. Everything in it is as large as --u says, and --stand is how far the blocks reach up over the page. */
+  --rise: calc(var(--text) * 1.1 + 6px);
+  &:has(.frame.tight) { --bank: calc(var(--text) * 4); --rise: calc(var(--text) * 0.3 + 6px); }
+  nav { --u: 1em; --stand: 1.1em; --between: 1px; --apart: 9px; align-items: stretch; height: var(--bank); padding-inline: 18px 12px; gap: 10px; } .tight nav { --u: 0.78em; --stand: 0.3em; --apart: 5px; padding-inline: 12px 8px; gap: 7px; }
+  /* The liquid in the D goes on below it, out of sight. It mustn't make the window any taller. */
+  .brand .logo { overflow: clip; overflow-clip-margin: 10px; }
+  .brand { gap: 0.5em; padding-block-start: 0.9em; } .tight .brand { padding-block-start: 0.3em; }
+  .tray, .scroll, .studio { align-items: stretch; } .studio { gap: 8px; } .tight .studio { gap: 5px; } .tray.files { margin-inline: auto; }
+  /* The room the blocks reach up into is the page's until there's a block in it. */
+  .scroll { margin-block-start: calc(-0.8em - var(--stand)); padding-block-start: calc(0.8em + var(--stand)); pointer-events: none; } .scroll button { pointer-events: auto; }
+  nav .tray button {
+    --sink: 0px; --push: var(--sink); --lies: var(--lying, 0.8); --z: calc(1.5 * var(--u));
+    flex: 0 1 calc(4.75 * var(--u)); width: calc(4.75 * var(--u)); min-width: min-content; margin-block-start: calc(var(--stand) * -1); padding: calc(5.1 * var(--u)) 1px 0; justify-content: flex-start; gap: 0; border-radius: 0; isolation: isolate; color: var(--on-glass-soft); font-weight: 400; box-shadow: none;
+    background: var(--b) 50% calc(var(--t) + var(--sink)) / var(--w) var(--h) no-repeat; transition: color 0.15s, background-position 0.3s var(--spring);
+  }
+  nav .tray button::before, nav .tray button::after { content: ''; position: absolute; top: var(--t); left: calc(50% - var(--w) / 2); width: var(--w); height: var(--h); pointer-events: none; }
+  nav .tray button::before { z-index: -1; background: var(--l) 0 0 / 100% 100%; opacity: 0; translate: 0 var(--sink); transition: opacity 0.3s, translate 0.3s var(--spring); }
+  /* Snow on top, which melts when there's a light underneath, and round the foot, where it stays put while the block is pushed down into it. */
+  nav .tray button::after { --deep: calc(1.714 * var(--u)); background: var(--f) 0 0 / 100% 100% no-repeat, var(--c) 0 calc(var(--cy) + var(--deep) * (1 - var(--lies)) + var(--sink)) / 100% calc(var(--deep) * var(--lies)) no-repeat; transition: background-position 0.35s var(--spring), background-size 0.35s var(--spring); }
+  nav .tray button > svg, nav .tray .help strong { position: absolute; top: calc(var(--t) + var(--iy) - 1.55 * var(--u)); left: calc(50% + var(--ix) - 1.45 * var(--u)); width: calc(2.9 * var(--u)); height: calc(3.1 * var(--u)); }
+  nav .tray button > svg { padding: calc(1.55 * var(--u) - var(--z) / 2) calc(1.45 * var(--u) - var(--z) / 2); color: var(--on-glass); border: 0 solid #0000; border-image: var(--f-rime); border-image-width: 0px; transition: translate 0.3s var(--spring), border-image-width 0.24s var(--ease), color 0.15s; }
+  nav .tray button > span { translate: none; }
+  nav .tray button:hover { background-color: #0000; box-shadow: none; color: var(--on-glass); } nav .tray button:not(.here):hover > svg { border-image-width: 11px; } nav .tray button:not(.here):hover::before { opacity: 0.16; }
+  nav .tray button:is(:active, .aim) { --sink: 5px; --lies: 0.5; background-color: #0000; box-shadow: none; transition-duration: 0.15s, 0.05s; } nav .tray button:is(:active, .aim)::before, nav .tray button:is(:active, .aim)::after, nav .tray button:is(:active, .aim) > svg { transition-duration: 0.05s; } nav .tray button.aim::before { opacity: 0.6; }
+  nav .tray button.here { --lies: 0; --f: var(--m); background-color: #0000; color: var(--on-glass); font-weight: 700; } nav .tray button.here::before { opacity: 1; transition-delay: 0.1s, 0s; } nav .tray button.here > svg { color: var(--on-pour); transition-delay: 0.1s; } nav .tray button.here:active { --sink: 3px; }
+  nav .studio .tray button { --z: calc(1.64 * var(--u)); flex: none; width: calc(5.9 * var(--u)); color: var(--on-glass); font-weight: 600; } nav .studio .tray button[data-tool='record'] { width: calc(4.9 * var(--u)); } nav .studio .tray button[data-tool='clips']:not(.here) > svg { color: var(--p-lit); }
+  nav .tray button:focus-visible { outline-offset: -2px; }
+  /* The lantern's light. It goes behind the blocks, and they let it through. On the snow it stops short of what's written there. */
+  nav::before { inset: auto; top: calc(anchor(top) - 2.6 * var(--u)); left: calc(anchor(center) - 5.5 * var(--u)); width: calc(11 * var(--u)); height: calc(var(--bank) + var(--stand) + 2.6 * var(--u)); border-radius: 0; box-shadow: none; background: radial-gradient(ellipse calc(3.5 * var(--u)) calc(0.42 * var(--u)) at 50% calc(7.08 * var(--u)), color-mix(in oklch, var(--p-lit) 85%, #0000), #0000), radial-gradient(ellipse calc(5 * var(--u)) calc(0.8 * var(--u)) at 50% calc(7 * var(--u)), color-mix(in oklch, var(--pour) 60%, #0000), #0000), radial-gradient(ellipse calc(5.5 * var(--u)) calc(4.8 * var(--u)) at 50% calc(4.6 * var(--u)), color-mix(in oklch, var(--pour) 58%, #0000), color-mix(in oklch, var(--pour) 17%, #0000) 50%, #0000 86%); transition: left 0.34s var(--settle), top 0.34s var(--settle); }
+  nav .last .help { --w: calc(2.9 * var(--u)); --h: calc(3.52 * var(--u)); --t: calc(1.22 * var(--u)); --iy: calc(2 * var(--u)); --ix: calc(-0.1 * var(--u)); flex: none; width: calc(3 * var(--u)); min-width: 0; } nav .last .help::after { background: var(--f) 0 0 / 100% 100% no-repeat; } nav .last .help strong { line-height: calc(3.1 * var(--u)); text-align: center; color: var(--on-glass); }
+  nav .tray b, nav .tray i { top: 0.3em; inset-inline-end: 0.35em; z-index: 2; } nav .tray b { background: var(--pour); box-shadow: 0 0 0 2px var(--p-snow); } nav b.live { background: #ff5247; } nav .tray i { background: var(--p-scratch); color: #fff; } nav .new { outline: 0; }
+  nav .seek { corner-shape: bevel; border-radius: 0.75em; background: linear-gradient(150deg, color-mix(in oklch, var(--p-edge) 42%, #0000), color-mix(in oklch, var(--p-ice) 34%, #0000)); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--p-edge) 62%, #0000), 0 2px 0 var(--p-fall); color: var(--on-glass); } nav .seek:hover { background: color-mix(in oklch, var(--p-ice) 60%, #0000); box-shadow: inset 0 0 0 1px var(--p-edge), 0 2px 0 var(--p-fall); } nav .seek:active { translate: 0 2px; box-shadow: inset 0 0 0 1px var(--p-edge); }
+  /* Two lines scratched in a frosted plate. */
+  .handy.handy { align-self: center; margin-block-start: 0.5em; padding: 0.3em 0.35em; corner-shape: bevel; border-radius: 0.8em; background: radial-gradient(ellipse 60% 70% at 50% 50%, #0000, color-mix(in oklch, var(--p-edge) 55%, #0000)), var(--p-plate); box-shadow: inset 0 0 0 1px var(--p-edge), 0 2px 0 var(--p-fall); color: var(--p-scratch); }
+  .handy button { justify-content: flex-start; gap: 0.5em; width: auto; flex-direction: row; padding: 0 0.4em; border-radius: 0.5em; corner-shape: bevel; background: none; box-shadow: none; color: inherit; font-weight: 600; } .handy button:hover { background: color-mix(in oklch, var(--p-edge) 50%, #0000); color: inherit; box-shadow: none; } .handy button:active { background: color-mix(in oklch, var(--p-edge) 80%, #0000); } .handy .caps { flex-direction: row; } @media (width < 1420px) { .handy .clip { display: none; } }
+  .handy kbd { border-radius: 0.35em; corner-shape: bevel; background: none; box-shadow: inset 0 0 0 1.2px color-mix(in oklch, currentColor 62%, #0000); color: inherit; font-weight: 600; line-height: 1.5; } .handy .off { opacity: 1; } .handy .off kbd { box-shadow: none; }
+  .tight nav .tray button { flex: none; width: calc(4.3 * var(--u)); min-width: 0; padding-block-start: 0; } .tight .handy.handy { margin-block-start: 0.2em; padding: 0.25em; font-size: 0.74em; }
+  /* Where there's hardly any room, the tools matter more than the name: its D stays. */
+  @media (width < 760px) { .tight .brand .logo { clip-path: inset(-30% 76% -30% -5%); margin-inline-end: -5.1em; } .handy .caps { gap: 1px; } .handy kbd { padding-inline: 0.15em; } }
+
+  /* ---- cut ice: a bright edge where the light comes in, and a dark one where it leaves */
+  --cut: calc(var(--round) * 1.5 + 1px);
+  .btn, .input, select, .card, .lg, .lg-thick, .menu, .menu button, .seg, .seg label, .seg::before, .drop, .toast, kbd, .look, main .glide::before, main .glide.fill::before, textarea.input { corner-shape: bevel; }
+  .card, main aside { border: 1.500px solid; border-color: var(--p-cut) var(--p-cut-2) var(--p-cut-2) var(--p-cut); } .card { border-radius: var(--cut); background: var(--i-veins) right -6px top -6px / 300px no-repeat, linear-gradient(155deg, color-mix(in oklch, var(--surface), var(--p-sheen)), #0000 42%), color-mix(in oklch, var(--surface) 93%, transparent); box-shadow: inset 0 0 0 1px var(--p-lip), var(--shadow); } .row.card { background: linear-gradient(155deg, var(--p-sheen), #0000 42%), var(--surface); } .row.card.failed { background: var(--bad-bg); }
+  .lg, .lg-thick, .menu { border: 1.500px solid; border-color: var(--p-cut) var(--p-cut-2) var(--p-cut-2) var(--p-cut); border-radius: var(--cut); backdrop-filter: none; background: linear-gradient(160deg, var(--p-sheen), #0000 50%), var(--surface); box-shadow: inset 0 0 0 1px var(--p-lip), var(--shadow); }
+  /* Snow lies along whatever floats over the page. */
+  footer.lg::before, .toast::before { content: ''; position: absolute; inset: -9px 16px auto; height: 16px; pointer-events: none; background: var(--i-ledge) 50% 0 / auto 16px repeat-x; mask: linear-gradient(90deg, #0000, #000 22px calc(100% - 22px), #0000); }
+  .toast { border-radius: var(--cut); } .toast .do { border-radius: calc(var(--round) * 0.9); corner-shape: bevel; }
+
+  .btn, select { border-radius: calc(var(--round) * 0.95); } .btn:not(.pour, .harm, .bare, .here, [aria-pressed='true']), select { border-color: var(--edge); background: linear-gradient(160deg, var(--p-sheen), #0000 60%), var(--surface); } .btn.big { border-radius: calc(var(--round) * 1.2); }
+  /* Frost creeps in over what's pointed at, and stays behind what's written on it. */
+  .btn { isolation: isolate; } .btn::before { content: ''; position: absolute; z-index: -1; inset: -1px; pointer-events: none; border: 0 solid #0000; border-image: var(--f-rime); border-image-width: 0px; transition: border-image-width 0.26s var(--ease); --k: calc(var(--round) * 0.95); clip-path: polygon(var(--k) 0, calc(100% - var(--k)) 0, 100% var(--k), 100% calc(100% - var(--k)), calc(100% - var(--k)) 100%, var(--k) 100%, 0 calc(100% - var(--k)), 0 var(--k)); }
+  .btn:hover:not(:disabled, .pour, .here, [aria-pressed='true'])::before { border-image-width: 7px; } .btn:hover:not(:disabled, .pour, .bare, .harm, .here, [aria-pressed='true']) { background: linear-gradient(160deg, var(--p-sheen), #0000 60%), color-mix(in oklch, var(--surface), var(--p-ice) 22%); }
+  .btn.pour { box-shadow: var(--shine), 0 3px 0 -0.5px var(--pour-side), 0 4px 16px -3px color-mix(in oklch, var(--pour) 55%, transparent); } .btn.pour:hover:not(:disabled) { box-shadow: var(--shine), 0 3px 0 -0.5px var(--pour-side), 0 4px 26px 0 color-mix(in oklch, var(--pour) 70%, transparent); } .btn.pour:disabled { background: color-mix(in oklch, var(--p-ice) 24%, var(--surface)); box-shadow: inset 0 0 0 1px var(--line); color: var(--mute); }
+  .input { border-radius: calc(var(--round) * 0.95); background: var(--p-well); box-shadow: inset 1px 2px 3px color-mix(in oklch, var(--p-deep) 24%, #0000); }
+  kbd { corner-shape: bevel; }
+  /* These letters are a little wider than Windows' own, so what stands close together gets more of the room. */
+  .presets button { padding-inline: 0.15em; font-size: 0.95em; } main aside:has(.presets) { gap: 0.6em; padding: 0.8em 0.9em; } main aside:has(.presets) label.row { gap: 0.4em; font-size: 0.95em; }
+  .seg { border-radius: calc(var(--round) * 1.1); background: var(--p-rink); box-shadow: inset 0 1px 3px color-mix(in oklch, var(--p-deep) 50%, #0000); } .seg label { border-radius: calc(var(--round) * 0.85); } .seg::before { border-radius: calc(var(--round) * 0.85); background: linear-gradient(160deg, var(--p-sheen), #0000 60%), var(--surface); box-shadow: inset 1px 1px 0 var(--p-cut), inset -1px -1px 0 var(--p-cut-2), 0 2px 0 var(--p-cut-2); }
+  main .glide.fill::before { border-radius: calc(var(--round) * 0.95); background: var(--gloss), var(--pour); box-shadow: var(--shine), 0 2px 10px -2px color-mix(in oklch, var(--pour) 60%, transparent); }
+  /* A curling stone, and the rings it's aimed at. It turns as it slides, the way they do. */
+  .switch { width: 42px; background: radial-gradient(circle at calc(50% + var(--way) * 10px) 50%, color-mix(in oklch, var(--p-edge) 60%, #0000) 0 2px, #0000 2.500px 5px, color-mix(in oklch, var(--p-edge) 42%, #0000) 5.500px 7px, #0000 7.500px), var(--p-rink); box-shadow: inset 0 1px 3px #0005, inset 0 0 0 1px var(--edge); }
+  .switch::after { inset-block: 2px; inset-inline: 2px auto; width: 18px; background: var(--i-stone) 0 0 / 100% 100%; box-shadow: 0 1.500px 2px #0007; transition: translate 0.36s var(--settle), rotate 0.36s var(--settle), scale 0.2s; }
+  .switch:checked { background: var(--gloss), var(--pour); box-shadow: inset 0 1px 3px #0005; } .switch:checked::after { translate: calc(var(--way) * 20px) 0; rotate: calc(var(--way) * 220deg); background: var(--i-stone-on) 0 0 / 100% 100%; } .switch:active:not(:disabled)::after { scale: 0.92; }
+  /* A track through snow, and a lantern to follow it with. */
+  input[type='range']::-webkit-slider-runnable-track { --rest: color-mix(in oklch, var(--edge) 70%, var(--p-rink)); border-radius: 1px; background: linear-gradient(to right, var(--pour) var(--at, 50%), var(--rest) 0); box-shadow: inset 0 1px 2px #0005; } input[type='range']:dir(rtl)::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--pour) var(--at, 50%), var(--rest) 0); }
+  input[type='range']::-webkit-slider-thumb { width: 20px; height: 24px; margin-top: -11px; border: 0; border-radius: 0; background: var(--i-lamp) 0 0 / 100% 100%; box-shadow: none; filter: drop-shadow(0 0 5px color-mix(in oklch, var(--pour) 70%, transparent)); }
+  input[type='range']:active::-webkit-slider-thumb { scale: 1.18; border: 0; background: var(--i-lamp) 0 0 / 100% 100%; box-shadow: none; }
+  ::-webkit-scrollbar-thumb { border-radius: 3px; }
+
+  /* ---- nothing in it yet: a frosted pane, with a hole rubbed clear to look out of */
+  .drop, .drop.over { position: relative; isolation: isolate; overflow: clip; border: 1.500px solid; border-color: var(--p-cut) var(--p-cut-2) var(--p-cut-2) var(--p-cut); border-radius: calc(var(--round) * 2.6); background: radial-gradient(ellipse 48% 56% at 50% 52%, color-mix(in oklch, var(--bg) var(--p-veil), transparent) 46%, transparent); box-shadow: inset 0 0 0 1px var(--p-lip); }
+  .drop::before { content: ''; position: absolute; z-index: -1; inset: min(0px, calc((100% - 540px) / 2)) min(0px, calc((100% - 860px) / 2)); background: var(--p-frost, none) 0 0 / 100% 100% no-repeat; opacity: var(--p-pane); transition: scale 0.6s var(--settle); } .drop.over::before { scale: 1.45; } .drop.over { border-color: var(--pour); }
+  .drop h2 { text-wrap: balance; }
+  /* Files over any other page: the frost draws back from the middle of the window. */
+  .flood .sea { inset: 0; filter: none; opacity: 1; } .flood .swell { display: none; } .flood .wave { inset: 0; height: auto; background: var(--p-frost, none) 0 0 / 100% 100% no-repeat; mask: none; opacity: var(--p-pane); animation: polar-clear 0.6s var(--settle) both; } .flood .tint { background: radial-gradient(#0000 40%, color-mix(in oklch, var(--pour) 20%, #0000)); }
+
+  /* ---- a page comes in on a breath of snow, and a needle of ice shoots out under its name */
+  .arrive { animation: polar-in 0.14s ease-out, polar-blown 0.34s var(--settle); }
+  main section > header h1 { position: relative; } main section > header h1::after { content: ''; position: absolute; inset-inline-start: 0; bottom: -0.16em; width: min(100%, 3.2em); height: 3px; background: linear-gradient(90deg, var(--pour), var(--p-lit)); clip-path: polygon(0 50%, 9% 0, 100% 50%, 9% 100%); animation: polar-needle 0.5s 0.06s cubic-bezier(0.1, 0.9, 0.2, 1) backwards; transform-origin: 0 50%; } main section > header h1:dir(rtl)::after { scale: -1 1; }
+
+  /* ---- the window's own buttons */
+  .keys span { corner-shape: bevel; border-radius: 0.7em; background: linear-gradient(150deg, color-mix(in oklch, var(--p-edge) 40%, #0000), #0000 60%), color-mix(in oklch, var(--surface) 78%, transparent); box-shadow: inset 1px 1px 0 var(--p-cut), inset -1px -1px 0 var(--p-cut-2); } .keys button:active span { scale: 1; translate: 0 2px; }
+  /* The start-up sheet is the sky over the same snow, so what's left of it when it has shrunk onto the tools is the bank itself. */
+  .splash { background: var(--i-bank) 0 calc(100vh - var(--bank) - 8px) / auto 130px repeat-x, linear-gradient(#0000 calc(100vh - var(--bank) + 16px), var(--p-snow) 0), var(--p-sky), var(--bg); }
+}
+@keyframes polar-in { from { opacity: 0; } }
+@keyframes polar-blown { from { translate: calc(var(--from, 1) * var(--way) * 44px) -3px; } }
+@keyframes polar-needle { from { transform: scaleX(0); } }
+@keyframes polar-clear { from { transform: scale(0.82); opacity: 0; } to { transform: scale(1.22); } }
+:root[data-look='polar'][data-solid]:not([data-lite]) .behind { display: none; }
+:root[data-look='polar'][data-lite] .flood .wave { animation: none; }

@@ -21,8 +21,9 @@
 
 :root[data-look='deco'][data-mode][data-mode][data-mode] {
   /* Every corner that would be round is cut instead, and as far as people have set it. */
+  /* Corbel's figures go up and down like letters unless they're told to stand in a row. */
   *, ::before, ::after { corner-shape: bevel; font-feature-settings: 'lnum'; }
-  body { background: var(--bg); font-feature-settings: 'lnum'; }
+  body { background: var(--bg); }
   h1, h2 { font-weight: 400; letter-spacing: 0.1em; line-height: 1.2; text-transform: uppercase; font-size-adjust: none; }
   &:lang(ja, ko, zh) :is(h1, h2) { letter-spacing: 0.06em; }
 
@@ -92,6 +93,10 @@
   .tight .studio .tray { --disc: 3.1em; } .tight .studio .tray button { width: 3.3em; height: var(--disc); } .tight .studio .tray button > svg { top: calc(50% - 9px); width: 18px; height: 18px; }
   .tight .handy.handy { height: 2.75em; gap: 3px; } .tight .handy button { padding: 0 0.6em; font-size: 0.7em; } @media (width < 760px) { .handy.handy { display: none; } }
 
+  /* A name in Japanese can break after any letter, so a plate would shrink to one letter's width. In a narrow window the room that centres the dial is better used for plates. */
+  .frame:not(.tight) nav .tray.files button { min-width: 3.4em; }
+  @media (width < 900px) { nav::after { display: none; } }
+
   /* ---- the window's own buttons */
   .keys span { border-radius: 5px; background: none; box-shadow: none; overflow: visible; } .keys .fill { display: none; } .keys button { color: var(--on-glass); } .keys .mark { stroke-width: 1.3; stroke-linecap: butt; stroke-linejoin: miter; }
   .keys button:is(:hover, .over, .down) span { box-shadow: inset 0 0 0 1px var(--brass), inset 0 0 0 3px var(--nav), inset 0 0 0 4px color-mix(in oklch, var(--brass) 40%, #0000); } .keys button:is(:hover, .over, .down) .mark { color: var(--high); } .keys .shut:hover span { background: #a3251c; } .keys .shut:hover .mark { color: #fff; }
@@ -118,7 +123,7 @@
   .drop:not(i) { position: relative; isolation: isolate; overflow: clip; min-height: max-content; padding: 1.2em 2em; border: 0; border-radius: 0; background: var(--panel); clip-path: polygon(0 24px, 8px 24px, 8px 16px, 16px 16px, 16px 8px, 24px 8px, 24px 0, calc(100% - 24px) 0, calc(100% - 24px) 8px, calc(100% - 16px) 8px, calc(100% - 16px) 16px, calc(100% - 8px) 16px, calc(100% - 8px) 24px, 100% 24px, 100% calc(100% - 24px), calc(100% - 8px) calc(100% - 24px), calc(100% - 8px) calc(100% - 16px), calc(100% - 16px) calc(100% - 16px), calc(100% - 16px) calc(100% - 8px), calc(100% - 24px) calc(100% - 8px), calc(100% - 24px) 100%, 24px 100%, 24px calc(100% - 8px), 16px calc(100% - 8px), 16px calc(100% - 16px), 8px calc(100% - 16px), 8px calc(100% - 24px), 0 calc(100% - 24px)); }
   .drop:not(i)::before { content: ''; position: absolute; z-index: -3; left: 50%; top: calc(anchor(--deco-floor bottom, 0px) + 30px); width: 150vmax; height: 150vmax; margin: -75vmax; background: repeating-conic-gradient(var(--ray-3) 0 0.09deg, var(--ray-1) 0.15deg 7.85deg, var(--ray-3) 7.91deg 8.09deg, var(--ray-2) 8.15deg 9.85deg, var(--ray-3) 9.91deg 10.09deg, var(--ray-1) 10.15deg 11.85deg, var(--ray-3) 11.91deg 12.09deg, var(--ray-2) 12.15deg 19.85deg, var(--ray-3) 19.91deg 20deg); animation: deco-turn 160s linear infinite; }
   .drop:not(i)::after { content: ''; position: absolute; z-index: -2; inset: calc(anchor(--deco-floor bottom, 0px) + 30px) 0 0; background: linear-gradient(var(--inlay), var(--inlay)) 0 0 / 100% 2px no-repeat, linear-gradient(var(--inlay), var(--inlay)) 50% 5px / calc(100% - 90px) 1px no-repeat, linear-gradient(var(--inlay), var(--inlay)) 50% 9px / calc(100% - 180px) 1px no-repeat, var(--panel); }
-  .drop > h2::before { content: ''; position: absolute; z-index: -1; inset: 0; border: 1px solid #0000; border-image: var(--f-panel); pointer-events: none; }
+  .drop > h2::before { content: ''; position: absolute; z-index: -1; inset: 0; border: 1px solid #0000; border-image: var(--f-panel); border-image-repeat: stretch; pointer-events: none; }
   .drop > h2 { max-width: 24em; margin-top: 0; font-size: 1.3em; letter-spacing: 0.16em; text-wrap: balance; }
   .drop > .scene { anchor-name: --deco-floor; flex: none; min-height: 214px; margin-bottom: 62px; align-items: flex-end; } .drop > .scene.convert, .drop > .scene.download { align-items: center; justify-content: flex-end; } .drop > .scene > .over { bottom: 0; } .plank { display: none; }
   .drop > .scene::before { content: ''; position: absolute; z-index: -1; left: calc(50% - 198px); bottom: 0; width: 396px; height: 244px; background: var(--i-stage), var(--i-left) calc(48px - var(--deco-gap)) 44px no-repeat, var(--i-right) calc(198px + var(--deco-gap)) 44px no-repeat, radial-gradient(closest-side, #fff, var(--glow) 42%, var(--brass)) 50% 100% / 300px 200px no-repeat; transition: --deco-gap 0.34s var(--settle); }
@@ -141,15 +146,15 @@
   /* ---- plates, keys and levers */
   .card { border-color: var(--line); box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px color-mix(in oklch, var(--inlay) 34%, #0000); }
   .card > h2 { font-size: 1.12em; letter-spacing: 0.16em; }
-  .lg, .lg-thick, ::picker(select) { border: 1px solid #0000; border-radius: 0; background: none; border-image: var(--f-plate); box-shadow: 0 6px 18px -6px var(--fall); backdrop-filter: none; } footer.lg { box-shadow: none; }
+  .lg, .lg-thick, ::picker(select) { border: 1px solid #0000; border-radius: 0; background: none; border-image: var(--f-plate); border-image-repeat: stretch; box-shadow: 0 6px 18px -6px var(--fall); backdrop-filter: none; } footer.lg { box-shadow: none; }
   .btn, select { border-radius: calc(var(--round) * 0.8); } .btn:not(.bare, .pour, .harm, [aria-pressed='true'], :disabled), select { background: linear-gradient(#ffffff12, #0000 60%), var(--surface); }
   .btn:hover:not(:disabled, .bare, .pour, .harm, [aria-pressed='true']), select:hover { background: linear-gradient(#ffffff12, #0000 60%), color-mix(in oklch, var(--surface), var(--inlay) 20%); border-color: var(--inlay); }
   .btn:disabled:not(.bare) { box-shadow: inset 0 0 0 1px var(--line); }
-  /* The main one: enamel in a bezel of polished brass, and the light runs round the bezel when it's pointed at. */
-  .btn.pour:not(:disabled) { border: 2.500px solid #0000; background: linear-gradient(#ffffff30, #0000 52%) padding-box, linear-gradient(var(--pour), var(--pour)) padding-box, var(--satin) 0 0 / 260% 100% border-box; box-shadow: inset 0 0 0 1px #00000052, 0 3px 0 -0.5px var(--side); transition: background-position 0.6s cubic-bezier(0.3, 0, 0.2, 1), translate 0.2s var(--spring), box-shadow 0.2s var(--spring); }
+  /* The main one: enamel in a bezel of polished brass, and the light runs round the bezel when it's pointed at. What shines on the enamel stays above the letters. */
+  .btn.pour:not(:disabled) { border: 2.500px solid #0000; background: linear-gradient(#ffffff42, #ffffff1a 17%, #0000 19%) padding-box, linear-gradient(var(--pour), var(--pour)) padding-box, var(--satin) 0 0 / 260% 100% border-box; box-shadow: inset 0 0 0 1px #00000052, 0 3px 0 -0.5px var(--side); transition: background-position 0.6s cubic-bezier(0.3, 0, 0.2, 1), translate 0.2s var(--spring), box-shadow 0.2s var(--spring); }
   .btn.pour:hover:not(:disabled) { background-position: 0 0, 0 0, 100% 0; box-shadow: inset 0 0 0 1px #00000052, 0 3px 0 -0.5px var(--side), 0 7px 14px -3px var(--fall); } .btn.pour:active:not(:disabled) { box-shadow: inset 0 0 0 1px #00000052, inset 0 3px 6px #0006, 0 1px 0 -0.5px var(--side); transition-duration: 0.04s; }
   .btn[aria-pressed='true'], .btn[aria-pressed='true']:hover:not(:disabled) { border: 1px solid #0000; background: linear-gradient(#0000002e, #0000 40%) padding-box, linear-gradient(var(--pour), var(--pour)) padding-box, var(--satin) border-box; box-shadow: inset 0 0 0 1px #00000040, inset 0 2px 4px #0005; }
-  .glide.fill::before { border: 1.500px solid #0000; background: linear-gradient(#ffffff2b, #0000 52%) padding-box, linear-gradient(var(--pour), var(--pour)) padding-box, var(--satin) border-box; box-shadow: inset 0 0 0 1px #00000045; }
+  .glide.fill::before { border: 1.500px solid #0000; background: linear-gradient(#ffffff42, #ffffff1a 17%, #0000 19%) padding-box, linear-gradient(var(--pour), var(--pour)) padding-box, var(--satin) border-box; box-shadow: inset 0 0 0 1px #00000045; }
   .seg { background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line), inset 0 2px 3px var(--fall); } .seg::before { background: linear-gradient(#ffffff14, #0000 60%), var(--surface); box-shadow: inset 0 0 0 1px var(--inlay), inset 0 0 0 3px var(--surface), inset 0 0 0 4px color-mix(in oklch, var(--inlay) 36%, #0000), 0 1px 2px var(--fall); }
   kbd { border-radius: 3px; }
   ::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--inlay) 72%, #0000); background-clip: padding-box; border: 4px solid #0000; } ::-webkit-scrollbar-thumb:hover { background-color: var(--inlay); }

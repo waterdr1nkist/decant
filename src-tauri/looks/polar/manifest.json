@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "id": "polar",
+  "name": "Northern Lights",
+  "about": "Lanterns in blocks of ice, under an aurora that never stands still",
+  "author": "Decant",
+  "license": "CC0-1.0",
+  "base": "polar",
+  "round": 8,
+  "pour": "#f7ab3c"
+}

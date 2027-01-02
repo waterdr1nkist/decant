@@ -31,10 +31,10 @@
   /* The veins are faint behind the page's name, and come out further down. */
   .marble { position: absolute; inset: 0; background: linear-gradient(var(--bg) calc(var(--deco-bar) + 2em), #0000 calc(var(--deco-bar) + 16em)), var(--i-veins) 50% 0 / cover no-repeat; }
   /* As deep as the lintel is thick, so the stone looks set back. */
-  .way { position: absolute; inset: var(--deco-bar) 0 0; border: 1px solid #0000; border-image: var(--f-portal); }
+  .way { position: absolute; inset: var(--deco-bar) 0 0; border: 1px solid #0000; border-image: var(--f-portal); border-image-repeat: stretch; }
   .way::before { content: ''; position: absolute; inset: 0 12px 12px; background: linear-gradient(var(--depth), #0000 14px); }
   /* It comes up from the foot of the heading and is cut off by it, so none of it shows between the files below. Its light is at the tips: the middle is for the name. */
   .fan { position: absolute; top: calc(var(--deco-bar) + 9px); left: 20px; right: 20px; height: calc(3.9em - 9px); overflow: clip; }
-  i { position: absolute; bottom: -6px; left: calc(50% - 23px); width: 46px; height: 400px; transform-origin: 50% 100%; opacity: 0; clip-path: polygon(50% 100%, 0 3%, 50% 0, 100% 3%); background: linear-gradient(to top, #0000 8%, color-mix(in oklch, var(--pour) 80%, #0000) 92%); }
-  i.odd { height: 350px; background: linear-gradient(to top, #0000 8%, var(--brass) 92%); }
+  i { position: absolute; bottom: -6px; left: calc(50% - 23px); width: 46px; height: 400px; transform-origin: 50% 100%; opacity: 0; clip-path: polygon(50% 100%, 0 3%, 50% 0, 100% 3%); background: linear-gradient(to top, color-mix(in oklch, var(--pour) 16%, #0000), color-mix(in oklch, var(--pour) 80%, #0000) 92%); }
+  i.odd { height: 350px; background: linear-gradient(to top, color-mix(in oklch, var(--brass) 16%, #0000), var(--brass) 92%); }
 </style>
