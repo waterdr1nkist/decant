@@ -32,6 +32,8 @@
 </span>
 
 <style>
+  /* E-Ink's is black on paper as an app icon. On somebody else's page it's in the page's ink. */
+  :global(:root:not([data-look='eink'])) .as-eink { --eink-mark: currentColor; }
   .logo { flex: none; display: block; position: relative; color: var(--on-glass); --pour-pale: color-mix(in oklch, var(--pour), white 30%); --pour-deep: oklch(from var(--pour) calc(l * 0.78) calc(c * 1.05) calc(h - 16)); }
   .logo > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
   .tank { position: absolute; left: 0; top: 0; height: 100%; }
