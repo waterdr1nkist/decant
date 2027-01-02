@@ -64,10 +64,10 @@ class Packs {
     try { const f = await new FontFace(`Decant ${p.id}`, await api.packs.font(p.id)).load(); document.fonts.add(f); this.#faces.set(p.id, f) } catch { /* Windows' own letters are there instead */ }
   }
   /** Puts on one of Decant's seven looks. */
-  look(id: OwnLook) { spread(() => { settings.look = id; settings.round = LOOKS[id].round; settings.pack = worn.pack = null }) }
+  look(id: OwnLook) { spread(() => { settings.look = id; settings.round = LOOKS[id].round; settings.pack = worn.pack = null }, id) }
   async wear(p: Listed) {
     await Promise.all([this.#letters(p), fetched(p)])
-    spread(() => { worn.pack = p; settings.pack = p.id; settings.look = p.base; settings.round = p.round })
+    spread(() => { worn.pack = p; settings.pack = p.id; settings.look = p.base; settings.round = p.round }, p.base)
     if (settings.sounds) void audition()
   }
   /** Where the styles are. */
@@ -83,7 +83,7 @@ class Packs {
       const now = this.here.find((x) => x.id === p.id)
       if (!now) return
       await this.wear(now)
-      if (!quiet) say(`${t(now.name)} is in use.`, false, { label: 'Undo', go: () => { if (settings.pack === now.id) spread(() => { worn.pack = before; Object.assign(settings, { look, pack, round, pour }) }) } }, 8000)
+      if (!quiet) say(`${t(now.name)} is in use.`, false, { label: 'Undo', go: () => { if (settings.pack === now.id) spread(() => { worn.pack = before; Object.assign(settings, { look, pack, round, pour }) }, look) } }, 8000)
     } catch (e) { say(String(e), true) } finally { delete this.busy[p.id] }
   }
   /** Asks for a file, looks into it, and only then keeps it and puts it on. */

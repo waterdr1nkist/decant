@@ -161,6 +161,7 @@ These are what make the app feel fluid. Each one is about liquid, glass or keys,
 - **The flood.** While files are held over the window, liquid rises and swells towards them. Blur followed by strong
   contrast is what makes the swell join the surface.
 - **Spreading.** A new theme, mode or pour spreads out from where it was picked, using a view transition.
+  A style does too, and each of the worlds has an outline of its own for it, from a blossom to a pair of doors: see `src/look/entrances.ts`. None takes longer than 0.7 seconds, and a click ends it.
 - **Light on the sidebar** follows the mouse, as if the glass were being turned.
 - **Squeezed to fit.** Switching on Fit for Discord squeezes its pill, liquid in Discord's colour pours across from the switch, and the logo jumps as
   it gets there. About 0.7 seconds, only when it's switched on by hand, and then it's calm again, so Export is still the button that stands out.
@@ -519,19 +520,19 @@ shortcuts, so nobody has to learn the app again after switching. Any look goes w
 A world is a style that isn't only another material but another place. Ten of them, and E-Ink, are in Settings → Add-ons → Styles, each with a photograph of itself, and one press puts one on. They're what somebody
 chooses for the fun of it, so they may do what a look may not: lay out the tools along the top or the bottom, draw the frames by hand, have scenery behind the page.
 
-| World | The tools are | Choosing one | A page arrives | Layout |
-| --- | --- | --- | --- | --- |
-| Sakura | Strips of a shop curtain | A blossom rolls along to it | The curtain parts | Top |
-| Ocean | Bubbles on the waves | It bobs up through the surface | The view dips under | Bottom |
-| Parchment | The contents of an old book | The bookmark slides | The page is turned | Side |
-| Stained Glass | Panes in a leaded window | The sun moves behind it | Light sweeps the wall | Side |
-| Star Atlas | A constellation | Light runs along its line | The astrolabe turns | Side |
-| Comic | Panels that lock together | It leaps out of its panel | The panel slams in | Side |
-| Metro | Stations on a line | The train goes there | The sign flaps over | Side |
-| Art Deco | Floors over a lift | The needle swings | The doors part | Top |
-| Campfire | Boards on a signpost | The board swings, lit | The forest pans | Side |
-| Northern Lights | Blocks of ice | The lantern slides through them | Blown snow | Bottom |
-| E-Ink | The contents of an e-reader | The tab inverts | A partial refresh | Top |
+| World | The tools are | Choosing one | A page arrives | The style itself arrives | Layout |
+| --- | --- | --- | --- | --- | --- |
+| Sakura | Strips of a shop curtain | A blossom rolls along to it | The curtain parts | A blossom opens | Top |
+| Ocean | Bubbles on the waves | It bobs up through the surface | The view dips under | The water rises | Bottom |
+| Parchment | The contents of an old book | The bookmark slides | The page is turned | A page is turned over | Side |
+| Stained Glass | Panes in a leaded window | The sun moves behind it | Light sweeps the wall | A lozenge grows | Side |
+| Star Atlas | A constellation | Light runs along its line | The astrolabe turns | An eclipse ends | Side |
+| Comic | Panels that lock together | It leaps out of its panel | The panel slams in | A burst | Side |
+| Metro | Stations on a line | The train goes there | The sign flaps over | Doors slide open | Side |
+| Art Deco | Floors over a lift | The needle swings | The doors part | A fan unfolds | Top |
+| Campfire | Boards on a signpost | The board swings, lit | The forest pans | Flames climb | Side |
+| Northern Lights | Blocks of ice | The lantern slides through them | Blown snow | A curtain of light falls | Bottom |
+| E-Ink | The contents of an e-reader | The tab inverts | A partial refresh | Line by line | Top |
 
 What keeps them good to work in:
 

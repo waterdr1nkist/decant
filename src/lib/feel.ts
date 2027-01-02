@@ -1,5 +1,7 @@
 // What makes Decant feel like something you handle: liquid that sloshes, colours that spread, and quiet clicks.
 import { flushSync } from 'svelte'
+import { comesIn } from '../look/entrances'
+import type { LookId } from '../look/looks'
 import { settings } from './settings.svelte'
 
 export const still = () => document.documentElement.hasAttribute('data-still')
@@ -47,13 +49,13 @@ addEventListener('click', (e) => {
   if (e.target !== document.documentElement) return
   requestAnimationFrame(() => document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('button, label, a, input, select')?.click())
 }, true)
-export function spread(change: () => void) {
+/** Changes what the whole window looks like. `look` is the style that's coming, when that's what changes: each has its own way in. */
+export function spread(change: () => void, look: LookId = 'glass') {
   if (still() || lite()) return change()
   pouring?.skipTransition()
   const { x, y } = at
   const t = (pouring = document.startViewTransition(() => { change(); flushSync() }))
-  const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
-  t.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
-    { duration: 380, easing: 'cubic-bezier(0.35, 0, 0.25, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {})
+  const { steps, ms, easing } = comesIn(look, { x, y, w: innerWidth, h: innerHeight })
+  t.ready.then(() => document.documentElement.animate({ clipPath: steps }, { duration: ms, easing, pseudoElement: '::view-transition-new(root)' })).catch(() => {})
   t.finished.catch(() => {}).finally(() => { if (pouring === t) pouring = null })
 }
