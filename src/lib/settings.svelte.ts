@@ -1,6 +1,8 @@
 import type { Language } from '../lang/index.svelte'
 import { fonts } from '../look/fonts'
+import { LOGOS } from '../look/logos'
 import { ALL, LOOKS, type LookId } from '../look/looks'
+import { kit } from '../look/worlds/kit.svelte'
 import { WORLDS, isWorld } from '../look/worlds/worlds'
 import { fit, hex } from '../look/colour'
 import type { Paint } from '../look/logo'
@@ -286,7 +288,7 @@ export const pourColour = () => colours.pour
 /** The app icon in the theme's colours. It's drawn as for a dark room even in Light: the taskbar isn't the page. */
 export function paint(): Paint {
   const t = THEMES[worn()], [h, h2, c] = t.frame, p = palette(t, 'dark', { accent: accent() })
-  return { tile: hex(fit([0.27, c * 0.95, h])), tile2: hex(fit([0.43, c * 1.3, h2])), glass: hex(fit([0.94, Math.min(0.03, c * 0.3), h])), pale: p['pour-pale'], pour: p.pour, deep: p['pour-deep'] }
+  return { tile: hex(fit([0.27, c * 0.95, h])), tile2: hex(fit([0.43, c * 1.3, h2])), glass: hex(fit([0.94, Math.min(0.03, c * 0.3), h])), pale: p['pour-pale'], pour: p.pour, deep: p['pour-deep'], art: isWorld(settings.look) ? kit.logos[settings.look] : LOGOS[settings.look] }
 }
 /** What a mode looks like: its page, a card on it, and an edge. */
 export const modeColours = (t: Tone) => { const p = palette(THEMES.clear, t); return [p.bg, p.surface, p.line] }

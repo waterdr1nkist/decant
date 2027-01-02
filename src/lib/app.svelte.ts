@@ -1,3 +1,4 @@
+import { kit } from '../look/worlds/kit.svelte'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow, ProgressBarStatus, UserAttentionType } from '@tauri-apps/api/window'
 import { api, type About, type JobUpdate, type Keep, type Work } from './api'
@@ -191,6 +192,7 @@ class Queue {
     if (u.state === 'cancelled') job.text = ''
     this.#pump()
     if (u.state !== 'cancelled') sound(u.state === 'done' ? 'done' : 'error')
+    if (u.state === 'done') kit.done++
     if (u.state === 'done' && u.outputs.length) this.#made.set(job.tool, (this.#made.get(job.tool) ?? 0) + 1)
     if (!this.of(job.tool).some((j) => j.busy)) {
       const made = this.#made.get(job.tool) ?? 0

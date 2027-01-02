@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "id": "stained",
+  "name": "Stained Glass",
+  "about": "A leaded window, with the sun behind it",
+  "author": "Decant",
+  "license": "CC0-1.0",
+  "base": "stained",
+  "round": 2,
+  "pour": "#f2b01e"
+}

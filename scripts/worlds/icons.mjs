@@ -56,4 +56,4 @@ const HANDS = {
 const out = {}
 for (const [hand, draw] of Object.entries(HANDS)) { out[hand] = { box: 24, draw: Object.fromEntries(names.map((n) => [n, draw(n, lines(n))])) } }
 mkdirSync('src/look/worlds', { recursive: true })
-for (const [hand, set] of Object.entries(out)) { const s = JSON.stringify(set); writeFileSync(`src/look/worlds/${hand}.json`, s); console.log(hand, names.length, 'icons', (s.length / 1024).toFixed(0), 'KB') }
+for (const [hand, set] of Object.entries(out)) { const s = JSON.stringify(set); writeFileSync(`src/look/worlds/icons/${hand}.json`, s); console.log(hand, names.length, 'icons', (s.length / 1024).toFixed(0), 'KB') }

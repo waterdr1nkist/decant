@@ -1,5 +1,5 @@
 // The app icons. Each is the same mark on its own tile, drawn here as text so that a page, the taskbar and the installer get the same one.
-import { FAR, FILLED, NEAR, RIM, VESSEL, mark, type Paint } from './logo.ts'
+import { FAR, FILLED, NEAR, RIM, VESSEL, mark, markOf, painted, type Paint } from './logo.ts'
 
 type Draw = (id: string, theme: Paint) => string
 /** A tile is a 512 square with soft corners, and the mark sits in the middle of it, a touch left because a D is heavier there. */
@@ -13,7 +13,7 @@ const dice = (seed: number) => () => { seed = (seed * 16807) % 2147483647; retur
 const amber = { glass: '#e9f0fb', pale: '#ffd771', pour: '#ffb02e', deep: '#f07c12' }
 
 const ART = {
-  theme: { name: 'Match theme', draw: (id, t) => tile(id, slope(id, t.tile2, t.tile), mark(id, t)) },
+  theme: { name: 'Match theme', draw: (id, t) => tile(id, t.art?.tile ? painted(t.art.tile, id, t) : slope(id, t.tile2, t.tile), t.art ? markOf(id, t, t.art) : mark(id, t)) },
   // What the theme Decant starts with gives, so the icon Windows shows before the first start is the one it has afterwards.
   clear: { name: 'Clear', draw: (id) => tile(id, slope(id, '#4c4f5a', '#24262d'), mark(id, { glass: '#eaebee', pale: '#a4bdff', pour: '#5063ec', deep: '#3735ba' })) },
   original: { name: 'Original', draw: (id) => tile(id, slope(id, '#2b4677', '#121b31'), mark(id, amber)) },

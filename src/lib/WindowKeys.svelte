@@ -7,6 +7,7 @@
   import { close, frame, maximise, minimise } from './frame.svelte'
   import type { OwnLook } from '../look/looks'
   import others from '../look/worlds/marks.json'
+  import { isWorld, WORLDS, type World } from '../look/worlds/worlds'
   import { settings } from './settings.svelte'
   type Kind = 'min' | 'max' | 'back' | 'shut'
   type Marks = Record<Kind, { d?: string; f?: string; l?: string }>
@@ -45,7 +46,7 @@
     },
   }
   // The worlds' are drawn by scripts/worlds/marks.mjs.
-  const marks = $derived(({ ...others, ...MARKS } as Record<string, Marks>)[settings.look])
+  const marks = $derived(((isWorld(settings.look) && (WORLDS[settings.look] as World).marks) || ({ ...others, ...MARKS } as Record<string, Marks>)[settings.look]))
   /** `hidden`: something covers the whole page for now, these buttons too. */
   let { hidden = false }: { hidden?: boolean } = $props()
   let box = $state<HTMLElement>()
