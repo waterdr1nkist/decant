@@ -1,7 +1,7 @@
 import type { World } from './worlds.ts'
 
 export default {
-  name: 'Campfire', round: 7, layout: 'side', icons: 'carved',
+  name: 'Campfire', round: 5, layout: 'side', icons: 'carved',
   display: "'Ink Free', 'Segoe Print', var(--cjk), cursive", ui: "Constantia, Georgia, var(--cjk), serif",
   // A jam jar: a wide mouth with a rim to screw the lid on, and square shoulders.
   vessel: { d: 'M12.300 3.600h15.400a1.500 1.500 0 0 1 1.500 1.500v3.400c0 .8-.4 1.400-1 1.900 3.900 1 6.600 3.300 6.600 7.600v22.600a5.400 5.400 0 0 1-5.400 5.400H10.600a5.400 5.400 0 0 1-5.400-5.400V18c0-4.300 2.700-6.600 6.600-7.600-.600-.500-1-1.100-1-1.900V5.100a1.500 1.500 0 0 1 1.500-1.500z', surface: 'wave' },
