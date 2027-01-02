@@ -74,16 +74,20 @@
   const flat = $derived(layout() !== 'side')
   const slim = $derived(!flat && (settings.slim || wide < Math.min(920, 58 * settings.text)))
   // Some styles have the tools along the top or the bottom. There, they have their names under them for as long as there's room for all of them,
-  // which depends on the language too. So it's measured: once they don't fit, `fits` is how wide the window has to be before they might.
-  let fits = $state(0)
+  // which depends on the language and the font too. So it's measured: once they don't fit, `fits` is how wide the window has to be before they might.
+  // The font and the shortcuts come a moment after the buttons, so it's measured again whenever a button or the room for them changes size.
+  let fits = $state(0), fonts = $state(0)
   const tight = $derived(flat && wide < fits)
-  const sizes = $derived([settings.look, settings.text, lang.code, shown.length, update.version, update.state, near.on].join())
+  const sizes = $derived([settings.look, settings.text, lang.code, shown.length, update.version, update.state, near.on, settings.keys.save, settings.keys.record, fonts].join())
+  document.fonts.onloadingdone = () => fonts++
   $effect.pre(() => { void sizes; fits = 0 })
   $effect(() => {
-    void [sizes, wide, settings.keys.save, settings.keys.record]
-    if (!flat || tight || !nav) return
-    const list = nav.querySelector<HTMLElement>('.scroll'), over = list ? list.scrollWidth - list.clientWidth : 0
-    if (over > 1) fits = wide + over
+    void [sizes, groups]
+    const list = flat ? nav?.querySelector<HTMLElement>('.scroll') : null
+    if (!list) return
+    const room = new ResizeObserver(() => { const over = list.scrollWidth - list.clientWidth; if (over > 1 && !tight) fits = wide + over })
+    for (const e of [list, ...list.querySelectorAll('button')]) room.observe(e)
+    return () => room.disconnect()
   })
   const Back = $derived(isWorld(settings.look) ? kit.back[settings.look] : undefined)
   const Front = $derived(isWorld(settings.look) ? kit.front[settings.look] : undefined)
