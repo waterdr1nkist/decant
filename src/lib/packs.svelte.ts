@@ -26,8 +26,6 @@ export const ABOUT: Record<string, [name: string, about: string]> = {
 const WAS: Record<string, LookId> = { 'e-ink': 'plain' }
 /** No longer there. Whoever wore one is told what happened to it. */
 const RETIRED: Record<string, string> = { 'blueprint': 'Blueprint', 'crt-terminal': 'CRT Terminal' }
-/** Whose icons it has, for showing them: a look's, or a family's. */
-export const shownAs = (p: Pack): string => (p.icons === 'lucide' ? 'glass' : p.icons ?? p.base)
 /** What its name is written in: its own letters, or those of the world it's based on. */
 export const lettersOf = (p: Pack) => (p.letters ? LETTERS[p.letters] : isWorld(p.base) ? WORLDS[p.base].display : undefined)
 /** Everything that has to be fetched before it can be worn. */

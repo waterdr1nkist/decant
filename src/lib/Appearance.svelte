@@ -3,17 +3,18 @@
   import { onMount } from 'svelte'
   import { t } from '../lang/index.svelte'
   import { everyFont } from '../look/fonts'
-  import { Check, Crop, FolderOpen, Plus, RefreshCw, Scissors } from '../look/icons'
+  import { Check, FolderOpen, Plus, RefreshCw } from '../look/icons'
   import { ALL, LOOKS, type OwnLook } from '../look/looks'
   import { audition } from '../look/sound'
   import { TILE_IDS, TILES } from '../look/tiles'
   import { BLENDS, COLOURED, QUIET, type ThemeId } from '../look/themes'
+  import { kit } from '../look/worlds/kit.svelte'
   import { picture } from '../look/worlds/pictures'
   import { isWorld } from '../look/worlds/worlds'
   import { spread } from './feel'
-  import Jar from './Jar.svelte'
+  import Logo from './Logo.svelte'
   import { addons } from './addons.svelte'
-  import { lettersOf, packs, shownAs } from './packs.svelte'
+  import { lettersOf, packs } from './packs.svelte'
   import { fits, sift } from './sift.svelte'
   import { autoTone, look, modeColours, MODES, OLEDS, pack, paint, settings, theme, tone, type Glass, type Mode } from './settings.svelte'
   let { few = false }: { few?: boolean } = $props()
@@ -29,6 +30,8 @@
   onMount(() => { void everyFont(); void packs.refresh() })
   /** In Setup, Decant's own styles are pictures, whether they've been used or not. In Settings they're with the other looks once they have, and the gallery has the rest. */
   const tiles = $derived(few ? packs.here.filter((p) => !p.own) : packs.here)
+  // Each tile has Decant's name the way that style draws it.
+  $effect(() => { for (const p of tiles) if (isWorld(p.base)) void kit.logo(p.base) })
   const more = () => { addons.filter = 'styles'; sift.typed = ''; sift.tab = 'addons' }
   /** The theme's own pour first, then the rest. */
   const picked = $derived(settings.pour ?? theme().pour)
@@ -43,14 +46,14 @@
     {#each Object.entries(LOOKS) as [id, l]}
       {const on = $derived(settings.look === id && !pack())}
       <button class={['look', `as-${id}`, { here: on }]} aria-pressed={on} title={t(l.about)} onclick={() => { packs.look(id as OwnLook); if (settings.sounds) audition(id as OwnLook) }}>
-        <span class="taste"><Jar size={28} level={0.6} look={id as OwnLook} /><Scissors size={16} look={id} /><Crop size={16} look={id} /></span>
+        <span class="taste"><Logo look={id as OwnLook} level={0.55} height="min(1.7em, 19cqi)" /></span>
         <span class="called">{t(l.name)}</span>
       </button>
     {/each}
     {#each tiles as p (p.id)}
       {const on = $derived(pack()?.id === p.id)}
       <button class={['look', `as-${p.base}`, { here: on }]} aria-pressed={on} title={t(p.about)} onclick={() => packs.wear(p)}>
-        <span class="taste"><Jar size={28} level={0.6} look={p.base} vessel={p.vessel} /><Scissors size={16} look={shownAs(p)} /><Crop size={16} look={shownAs(p)} /></span>
+        <span class="taste"><Logo look={p.base} level={0.55} height="min(1.7em, 19cqi)" /></span>
         <span class="called" style:font-family={lettersOf(p)}>{t(p.name)}</span>
       </button>
     {/each}
@@ -133,7 +136,7 @@
   .worlds button { position: relative; display: grid; gap: 0.3em; min-width: 0; padding: 0; border: 0; background: none; font-size: 0.92em; font-weight: 500; text-align: center; transition: scale 0.2s var(--spring); } .worlds button:active { scale: 0.96; transition-duration: 0.04s; }
   .seen { display: block; aspect-ratio: 1180 / 780; border-radius: calc(var(--round) * 0.5); overflow: clip; box-shadow: 0 0 0 1px var(--edge); } .seen img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .worlds button:hover .seen { box-shadow: 0 0 0 1px var(--ink); } .worlds .on .seen { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus); }
-  .taste { display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .taste { container-type: inline-size; display: grid; place-items: center; min-height: 1.9em; } .taste :global(.logo) { color: var(--ink); }
   .called { font: 600 1.05em/1.2 var(--display); } .look.here .called { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--pour); }
   /* Each name in its own look's letters, with Windows' own behind them for the languages those don't have. See looks.css. */
   .as-glass .called { font-family: 'Familjen Grotesk Variable', var(--cjk), sans-serif; } .as-deck .called { font-family: Bahnschrift, var(--cjk), sans-serif; } .as-plain .called { font-family: 'Segoe UI Variable Display', 'Segoe UI', var(--cjk), sans-serif; } .as-paper .called { font-family: 'Literata Variable', Georgia, var(--cjk), serif; }
