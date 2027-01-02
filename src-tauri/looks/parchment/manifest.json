@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "id": "parchment",
+  "name": "Parchment",
+  "about": "An open book, drawn and written by hand",
+  "author": "Decant",
+  "license": "CC0-1.0",
+  "base": "parchment",
+  "round": 3,
+  "pour": "#a5352b"
+}

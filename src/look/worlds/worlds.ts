@@ -25,6 +25,12 @@ export const WORLDS = {
     // A float from a fishing net: round, with a short neck.
     vessel: { d: 'M15.500 3.500h9c1.200 0 2 .8 1.900 2l-.5 5.100c0 1.200.6 2 1.700 2.600 5.600 2.800 9 8 9 14.800C36.600 38 29.300 46 20 46S3.400 38 3.400 28c0-6.800 3.400-12 9-14.800 1.100-.6 1.700-1.400 1.700-2.600l-.5-5.100c-.1-1.200.7-2 1.900-2z', surface: 'wave' },
   },
+  parchment: {
+    name: 'Parchment', round: 3, layout: 'side', icons: 'pen',
+    display: "'Segoe Script', 'Segoe Print', var(--cjk), cursive", ui: "'Segoe Print', var(--cjk), 'Segoe UI', cursive",
+    // An apothecary's bottle, drawn by hand.
+    vessel: { d: 'M13.800 3.300C17.900 2.700 22 3.400 26.300 3.100 27.700 3.100 28.100 4.400 27.800 5.500 27.500 6.700 26 6.800 25.400 7.700 24.700 9.500 25.300 11.400 25 13.400 30.200 14.900 34.900 17.200 35.100 22.800 35.500 28.700 34.800 34.800 35.300 40.800 35.300 43.900 33.300 45.700 30.200 45.600 23.500 45.900 16.700 45.400 10 45.800 6.800 45.800 4.900 44 4.900 40.900 5.200 34.700 4.600 28.600 4.900 22.500 5.300 17 10.200 15 15 13.500 14.700 11.500 15.200 9.500 14.600 7.800 14 6.800 12.500 6.800 12.200 5.600 11.900 4.400 12.500 3.500 13.800 3.300z', surface: 'wave' },
+  },
 } satisfies Record<string, World>
 export type WorldId = keyof typeof WORLDS
 export const WORLD_IDS = Object.keys(WORLDS) as WorldId[]
