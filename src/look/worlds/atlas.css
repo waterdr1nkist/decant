@@ -8,7 +8,7 @@
 @property --atlas-x { syntax: '<length>'; inherits: true; initial-value: 60px; }
 
 /* ---- midnight ink and gold leaf on cream, a plate at dusk, gold on midnight, and points of gold and silver on black */
-:root[data-look='atlas'] { --a-side: calc(16em + 46px); --heavy: linear(0, 0.015 3%, 0.08 8%, 0.36 20%, 0.74 33%, 0.98 45%, 1.04 54%, 1.045 60%, 1.016 73%, 0.997 86%, 1); --detent: linear(0, 0.5 16%, 0.55 30%, 0.53 42%, 1.06 66%, 0.99 84%, 1);
+:root[data-look='atlas'] { --long-name: 7.8; --a-side: calc(16em + 46px); --heavy: linear(0, 0.015 3%, 0.08 8%, 0.36 20%, 0.74 33%, 0.98 45%, 1.04 54%, 1.045 60%, 1.016 73%, 0.997 86%, 1); --detent: linear(0, 0.5 16%, 0.55 30%, 0.53 42%, 1.06 66%, 0.99 84%, 1);
   --a-rule: var(--edge); --a-hair: color-mix(in oklab, var(--edge) 40%, var(--surface)); --a-warm: color-mix(in oklab, var(--surface), var(--pour) 12%); --a-well: color-mix(in oklab, var(--sunk) 62%, var(--surface)); --a-throw: color-mix(in oklab, var(--a-ink) 24%, #0000); --a-engrave: color-mix(in oklab, var(--pour), var(--on-pour) 48%);
   --shadow: 3px 3px 0 -1px var(--a-throw); --lg: var(--surface); --lg-thick: var(--surface); --lg-rim: #0000; --lg-low: #0000; --lg-edge: #0000; --fit: 0.5; --side: #0000; --pour-side: #0000; --gloss: none !important; --shine: 0 0 #0000; --latched: 0 0 #0000; --cap: #0000;
   --a-four: polygon(50.0% 0.0%, 55.0% 38.0%, 59.9% 40.1%, 62.0% 45.0%, 100.0% 50.0%, 62.0% 55.0%, 59.9% 59.9%, 55.0% 62.0%, 50.0% 100.0%, 45.0% 62.0%, 40.1% 59.9%, 38.0% 55.0%, 0.0% 50.0%, 38.0% 45.0%, 40.1% 40.1%, 45.0% 38.0%); --a-eight: polygon(50.0% 0.0%, 59.9% 26.0%, 78.3% 21.7%, 74.0% 40.1%, 100.0% 50.0%, 74.0% 59.9%, 78.3% 78.3%, 59.9% 74.0%, 50.0% 100.0%, 40.1% 74.0%, 21.7% 78.3%, 26.0% 59.9%, 0.0% 50.0%, 26.0% 40.1%, 21.7% 21.7%, 40.1% 26.0%); }
@@ -35,8 +35,8 @@
   nav button:focus-visible { outline: 0; } nav button:focus-visible > :is(svg, span) { outline: 2px solid var(--a-gleam); outline-offset: 3px; border-radius: 4px; }
   .brand { margin-inline-end: 5.3em; padding: 2px 0 8px 1.5em; } nav .seek { border: 1px solid color-mix(in oklab, var(--a-leaf) 60%, #0000); border-radius: 50%; } nav .seek:hover { border-color: var(--a-leaf); }
 
-  .tray.files { flex: 1 1 0; min-height: 7em; display: flex; flex-direction: column; }
-  .scroll { flex: 1; min-height: 0; margin: 0; padding: 0; gap: 0; container-type: size; display: flex; flex-direction: column; justify-content: safe center; scrollbar-width: none; }
+  .tray.files { flex: 1 1 0; align-self: stretch; width: 100%; min-height: 5em; display: flex; flex-direction: column; }
+  .scroll { flex: 1; align-self: stretch; width: 100%; min-height: 0; margin: 0; padding: 0; gap: 0; container-type: size; display: flex; flex-direction: column; justify-content: safe center; scrollbar-width: none; }
   /* A row's place on the ring: how far it is from the middle of the list gives how far the ring has curved back there. It works for any number of tools, and while the list scrolls. */
   .scroll :is(.head, button) { animation: atlas-rim linear both !important; animation-timeline: view() !important; --a-head: calc(1.85 * var(--atlas-em)); --a-row: clamp(2.3 * var(--atlas-em), 7cqh, 2.9 * var(--atlas-em)); --a-tall: var(--a-row); --a-step: var(--a-row);
     --atlas-y: calc((0.5 - var(--atlas-p)) * (100cqh + var(--a-tall))); --atlas-x: max(1.8 * var(--atlas-em), -39.4 * var(--atlas-em) + 44 * var(--atlas-em) * cos(asin(tan(atan2(var(--atlas-y), 44 * var(--atlas-em)))))); }
@@ -54,7 +54,7 @@
   nav :is(.scroll, .last) button > span::after { content: ''; position: absolute; inset-inline: -1.9em -0.5em; bottom: -0.3em; height: 1px; background: var(--a-leaf); scale: 0 1; transform-origin: calc(50% - 50% * var(--way)) 50%; transition: scale 0.17s var(--ease); } nav :is(.scroll, .last) button:is(:hover, .aim):not(.here) > span::after { scale: 1 1; }
   /* The one you're in blazes, with its icon in the heart of it. */
   .scroll button.here { --a-big: 3.5em; z-index: 1; color: var(--a-gleam); } .scroll button.here::before, .scroll button.here:hover::before { background: var(--pour); clip-path: var(--a-eight); scale: 1; } .scroll button.here::after { padding-block-start: 1.7em; }
-  nav .scroll button.here > svg { color: var(--on-pour); translate: calc((var(--a-j) - 1.75) * 1em * var(--way)) 0; } nav .scroll button.here > span { scale: 1.13; translate: calc(-0.35em * var(--way)) 0; }
+  nav .scroll button.here > svg { color: var(--on-pour); transition: translate 0.22s var(--spring), color 0.05s 0.15s; translate: calc((var(--a-j) - 1.75) * 1em * var(--way)) 0; } nav .scroll button.here > span { scale: 1.13; translate: calc(-0.35em * var(--way)) 0; }
   nav .head { flex: none; display: flex; align-items: center; height: var(--a-head); --a-tall: var(--a-head); margin: 0; padding: 0; padding-inline-start: calc(var(--atlas-x) + 1.1 * var(--atlas-em)); font: italic 400 0.98em/1 var(--display); letter-spacing: 0.05em; color: color-mix(in oklab, var(--nav-soft) 82%, var(--nav)); }
   nav i.num, nav b { flex: none; margin-inline-start: -0.1em; }
 
@@ -72,8 +72,9 @@
   nav .new { border: 1px solid var(--a-leaf); border-radius: 6px; corner-shape: scoop; outline: 0; }
 
   /* ---- with names put away, only the stars and their lines are left */
-  .slim .scroll button, .slim .head { --atlas-x: calc((var(--a-side) - 30px) / 2); width: 100%; } .slim .scroll button { padding-inline: calc(var(--atlas-x) + var(--a-j) * 1em - 0.65em) 0; } .slim .scroll button:not(.here)::before { scale: 0; } .slim .scroll button::after { --a-dx: calc((var(--a-k) - var(--a-j)) * 1em); padding-block: 0.95em; }
-  nav:is(.slim *) .scroll button.here > svg { translate: 0 0; } .slim .head { background: none; } .slim .head > * { display: none; }
+  .slim .scroll { container-type: normal; } .slim .scroll :is(.head, button) { --a-head: calc(0.6 * var(--atlas-em)); --a-row: calc(2.5 * var(--atlas-em)); } .slim .scroll button.here { --a-big: 3em; }
+  .slim .scroll button, .slim .scroll .head { --atlas-x: calc((var(--a-side) - 30px) / 2); width: 100%; } .slim .scroll button { padding-inline: calc(var(--atlas-x) + var(--a-j) * 1em - 0.65em) 0; } .slim .scroll button:not(.here)::before { scale: 0; } .slim .scroll button::after { --a-dx: calc((var(--a-k) - var(--a-j)) * 1em); padding-block: 0.95em; }
+  nav:is(.slim *) .scroll button.here > svg { translate: 0 0; } .slim .scroll .head { overflow: hidden; background: none; font-size: 0; color: #0000; } .slim .handy .caps { display: none; } .slim .seek { flex: none; align-self: center; width: 2.3em; height: 2.3em; padding: 0; }
   .slim .brand { margin-inline-end: 30px; padding-inline: 0; justify-content: center; } .slim .studio .tray, .slim .tray.end { margin-inline: 0 30px; padding-inline: 0; align-items: center; } .slim .studio .tray button { width: 3.3em; min-height: 3.3em; padding: 0; justify-content: center; } .slim .studio .tray button::before, .slim .studio .tray button::after { width: 3.3em; height: 3.3em; }
 
   /* ---- a title, with its line drawn from a star */
@@ -109,10 +110,11 @@
   ::-webkit-scrollbar-thumb { background-color: color-mix(in oklab, var(--edge) 72%, #0000); }
 
   /* ---- plates */
+  .presets > .btn { padding-inline: 0; }
   .card, .lg, .lg-thick, .look { border: 1px solid var(--a-rule); border-radius: 12px; corner-shape: scoop; background: var(--surface); box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--a-hair); backdrop-filter: none; } .lg, .lg-thick { box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--a-hair), var(--shadow); }
   .marks label { border: 1px solid var(--a-rule); border-radius: 7px; corner-shape: scoop; background: var(--surface); } .marks label:hover { background: var(--a-warm); } .marks label.here { background: var(--pour); border-color: var(--a-engrave); box-shadow: none; }
   /* Nothing in it yet: the middle of a great dial. What you bring over it sets the inner ring turning, until its stars meet the ones outside and are whole. */
-  div.drop { position: relative; isolation: isolate; border-color: #0000; background: none; box-shadow: none; } div.drop h2 { font-size: 1.8em; max-width: 12em; text-wrap: balance; } div.drop p { max-width: 24em; text-wrap: balance; }
+  div.drop { position: relative; isolation: isolate; overflow: clip; border-color: #0000; background: none; box-shadow: none; } div.drop h2 { font-size: 1.8em; max-width: 12em; text-wrap: balance; } div.drop p { max-width: 24em; text-wrap: balance; }
   div.drop::before, div.drop::after, div.drop .go::before { content: ''; position: absolute; z-index: -1; inset: 0; margin: auto; max-width: 43em; max-height: 43em; background: var(--i-dial) center / contain no-repeat; pointer-events: none; } div.drop::after { background-image: var(--i-turner); rotate: 12deg; transition: rotate 0.6s var(--heavy); } div.drop .go::before { background-image: var(--i-whole); opacity: 0; transition: opacity 0.2s; }
   div.drop.over::after { animation: atlas-align 1.05s var(--heavy) forwards; } div.drop.over .go::before { opacity: 1; transition: opacity 0.25s 0.72s; }
 
@@ -121,13 +123,18 @@
   .keys button:is(:active, .down) span { scale: 0.9; box-shadow: inset 0 0 0 1px var(--a-rule), inset 1px 1px 0 1px var(--a-rule); }
 
   /* The start-up sheet is the same blue as the instrument it turns into, with the ring of a dial round the name. */
-  .splash { background: radial-gradient(circle at 35% 10%, var(--nav-light), var(--nav) 75%); } .splash::before, .splash::after { content: ''; position: absolute; inset: 0; margin: auto; width: 32em; height: 32em; border-radius: 50%; } .splash::before { background: repeating-conic-gradient(from -0.3deg, var(--a-leaf) 0 0.6deg, #0000 0 5deg); mask: radial-gradient(closest-side, #0000 calc(100% - 9px), #000 calc(100% - 8.5px)); } .splash::after { border: 1px solid var(--a-leaf); outline: 1px solid var(--a-leaf); outline-offset: 3px; }
+  .splash { background: radial-gradient(circle at 35% 10%, var(--nav-light), var(--nav) 75%); } .splash::before, .splash::after { content: ''; position: absolute; inset: 0; margin: auto; width: 32em; height: 32em; border-radius: 50%; } .splash::before { background: repeating-conic-gradient(from -0.3deg, var(--a-leaf) 0 0.6deg, #0000 0 5deg); mask: radial-gradient(closest-side, #0000 calc(100% - 9px), #000 calc(100% - 8.5px)); } .splash::after { border: 1px solid var(--a-leaf); outline: 1px solid var(--a-leaf); outline-offset: 3px; } &[data-lite] .splash::before { content: none; }
 }
 @keyframes atlas-rim { from { --atlas-p: 0; } to { --atlas-p: 1; } }
 @keyframes atlas-draw { from { scale: 0 1; } }
 @keyframes atlas-swing { from { rotate: calc(var(--from, 1) * var(--way) * 1.1deg); } }
 @keyframes atlas-align { from { rotate: 12deg; } to { rotate: 360deg; } }
+/* Where there's no room for words inside a dial, they stand on a plain plate instead. */
+@media (height < 680px), (width < 860px) { :root[data-look='atlas'][data-mode][data-mode][data-mode] { div.drop { border: 1px solid var(--a-rule); border-radius: 14px; corner-shape: scoop; background: var(--i-speck) 50% 9px / 11px no-repeat, var(--i-speck) 50% calc(100% - 9px) / 11px no-repeat, var(--a-dial); box-shadow: inset 0 0 0 3px var(--a-dial), inset 0 0 0 4px var(--a-hair); transition: box-shadow 0.2s, border-color 0.2s; } div.drop.over { border-color: var(--pour); box-shadow: inset 0 0 0 3px var(--a-dial), inset 0 0 0 6px var(--pour); } div.drop::before, div.drop::after, div.drop .go::before { content: none; } div.drop h2 { font-size: 1.5em; } } }
 /* In the narrowest windows everything makes room for the page. */
-@media (width < 660px) { :root[data-look='atlas']:has(.frame.slim) { --a-side: calc(4.1em + 26px); } :root[data-look='atlas'][data-mode][data-mode][data-mode] { section > header h1 { font-size: 1.6em; } section > header > :not(h1) { min-width: 0; flex-shrink: 1; } .card:not(aside, section, .panel) .btn { padding-inline: 0.35em; } } }
+@media (width < 660px) { :root[data-look='atlas']:has(.frame.slim) { --a-side: calc(3.5em + 24px); } :root[data-look='atlas'][data-mode][data-mode][data-mode] { .neat { display: none; } main { margin-inline-end: 6px; --keys: 7.2em; } .keys { inset-inline-end: 6px; } .keys button { width: 2.2em; } .keys .shut { width: 2.5em; padding-inline-end: 0.3em; }
+  section > header { gap: 0.4em; } section > header h1 { font-size: 1.35em; } section > header > * { flex-shrink: 0; } section > header > :is(.input, :has(.input)) { flex-shrink: 1; min-width: 0; } section > header .input { width: 100%; min-width: 2.2em; max-width: 12em; } section > header select { max-width: 6.5em; } section > header :is(.btn, select) { font-size: 0.88em; padding-inline: 0.5em; }
+  .card:not(aside, section, .panel) .btn { padding-inline: 0.3em; font-size: 0.88em; } } }
+@media (height < 640px) { :root[data-look='atlas'][data-mode][data-mode][data-mode] .slim .handy { display: none; } }
 /* In a low window the sun and the moon are small, with their names beside them. */
 @media (height < 760px) { :root[data-look='atlas'][data-mode][data-mode][data-mode] .frame:not(.slim) .studio .tray button { width: auto; min-height: 2.7em; flex-direction: row; gap: 0.95em; padding: 0 0.6em 0 0.78em; } :root[data-look='atlas'][data-mode][data-mode][data-mode] .frame:not(.slim) .studio .tray button::before, :root[data-look='atlas'][data-mode][data-mode][data-mode] .frame:not(.slim) .studio .tray button::after { inset: 0 auto auto 0; margin: 0; width: 2.7em; height: 2.7em; } }

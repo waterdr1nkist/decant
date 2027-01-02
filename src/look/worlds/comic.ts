@@ -1,7 +1,8 @@
 import type { World } from './worlds.ts'
-
+// A page of a printed comic. See comic.css.
 export default {
   name: 'Comic', round: 4, layout: 'side', icons: 'print',
   display: "'Segoe UI Black', 'Segoe UI', var(--cjk), sans-serif", ui: "'Trebuchet MS', 'Segoe UI', var(--cjk), sans-serif",
-  vessel: { d: 'M13 3h14a2 2 0 0 1 2 2v3.500c0 1-.6 1.600-1.200 2.200C30 13 34 15 34 21v20a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5V21c0-6 4-8 6.200-10.300C11.600 10.100 11 9.500 11 8.500V5a2 2 0 0 1 2-2z', surface: 'wave' },
+  // A flask, as on the desk of every inventor in every comic.
+  vessel: { d: 'M14 3h12a2 2 0 0 1 2 2.200l-.700 10.300 9.200 21.200c2 4.700-.700 9.300-5.500 9.300H9c-4.800 0-7.500-4.600-5.500-9.300l9.200-21.200L12 5.200A2 2 0 0 1 14 3z', surface: 'wave' },
 } satisfies World

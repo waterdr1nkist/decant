@@ -28,8 +28,8 @@
 <div class="fan" bind:this={fan}>{#each { length: BLADES } as _, i}<i class={{ odd: i % 2 }}></i>{/each}</div>
 
 <style>
-  /* The veins are faint behind the page's name, and come out further down. */
-  .marble { position: absolute; inset: 0; background: linear-gradient(var(--bg) calc(var(--deco-bar) + 2em), #0000 calc(var(--deco-bar) + 16em)), var(--i-veins) 50% 0 / cover no-repeat; }
+  /* The veins keep clear of the page's name, and of the middle, where there's text on the bare stone. */
+  .marble { position: absolute; inset: 0; background: radial-gradient(50% 50% at 50% 62%, var(--bg) 48%, #0000), linear-gradient(var(--bg) calc(var(--deco-bar) + 2em), #0000 calc(var(--deco-bar) + 16em)), var(--i-veins) 50% 0 / cover no-repeat; }
   /* As deep as the lintel is thick, so the stone looks set back. */
   .way { position: absolute; inset: var(--deco-bar) 0 0; border: 1px solid #0000; border-image: var(--f-portal); border-image-repeat: stretch; }
   .way::before { content: ''; position: absolute; inset: 0 12px 12px; background: linear-gradient(var(--depth), #0000 14px); }

@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "id": "comic",
+  "name": "Comic",
+  "about": "A printed page, in ink and dots, and tools that leap out of it",
+  "author": "Decant",
+  "license": "CC0-1.0",
+  "base": "comic",
+  "round": 4,
+  "pour": "#e02d26"
+}

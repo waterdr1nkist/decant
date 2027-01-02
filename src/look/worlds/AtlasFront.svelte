@@ -51,7 +51,7 @@
     if (list.includes(was)) was.animate([{ scale: 3.4 }, { scale: 1 }], { pseudoElement: '::before', duration: 190, easing: 'ease-out' })
   })
   // The falling star in Atlas.svelte ends here, and the star of the tool flares up once.
-  ondone(() => void nav().querySelector('.here')?.animate([{ scale: 1, rotate: '0deg' }, { scale: 1.3, rotate: '22deg', offset: 0.35 }, { scale: 1, rotate: '45deg' }], { pseudoElement: '::before', delay: 620, duration: 620, easing: 'ease-out' }))
+  ondone(() => void nav().querySelector('.here')?.animate([{ scale: 1, rotate: '0deg' }, { scale: 1.3, rotate: '45deg', offset: 0.4 }, { scale: 1, rotate: '90deg' }], { pseudoElement: '::before', delay: 620, duration: 620, easing: 'ease-out' }))
 </script>
 
 <div class="all" bind:this={box}>
@@ -60,11 +60,12 @@
     <path class="shade" d={arc(R + 5)} />
     <path fill="url(#atlas-lit)" d="M-40 -40L{cx + R * Math.cos(half)} {h / 2 - R * Math.sin(half)}{arc(R).slice(arc(R).indexOf('A'))}L-40 {h + 40}z" />
     <path class="band" d={arc(R - 9)} /><path class="line" d={arc(R - 18)} />
-    {#each marks as m}<path class="mark" d={arc(m.r)} style="stroke-width:{m.long}px;stroke-dasharray:{m.dash};--go:{m.turn}px" />{/each}
     <path class="line far" d={arc(R - 22)} />
     <circle class="road" cx={at} cy={mid} r={road} /><circle class="road ticks" cx={at} cy={mid} r={road - 4} style="stroke-dasharray:0.8 {em * 0.72}" />
     <path class="rim" d={arc(R)} /><path class="line" d={arc(R + 3.5)} />
   </svg>
+  <!-- On their own, so that only they are drawn again while they turn. -->
+  <svg width={w} height={h}>{#each marks as m}<path class="mark" d={arc(m.r)} style="stroke-width:{m.long}px;stroke-dasharray:{m.dash};--go:{m.turn}px" />{/each}</svg>
   <i class="index" style="transform-origin:{cx}px 50%;transform:rotate({Math.asin(Math.max(-1, Math.min(1, (y - h / 2) / (R - 18))))}rad)"></i>
   <i class="light" bind:this={light}></i>
 </div>
@@ -78,7 +79,7 @@
   /* The shadow it throws on the page is cut with a burin too. */
   .shade { stroke: var(--a-ink); stroke-width: 9; stroke-dasharray: 0.7 2.3; opacity: 0.34; }
   .mark { stroke: var(--a-leaf); stroke-dashoffset: calc(var(--turn) * var(--go)); transition: stroke-dashoffset 1s var(--heavy); }
-  .road { stroke: var(--a-leaf); stroke-width: 0.9; opacity: 0.42; } .ticks { stroke-width: 5; opacity: 0.26; }
+  .road { stroke: var(--a-leaf); stroke-width: 0.9; opacity: 0.42; } :global(.slim) .road { display: none; } .ticks { stroke-width: 5; opacity: 0.26; }
   /* What the light points at on the scale. */
   .index { position: absolute; inset: 0; transition: transform 0.55s var(--heavy); } .index::before { content: ''; position: absolute; inset-inline-end: 1px; top: calc(50% - 7px); width: 34px; height: 14px; background: var(--pour); clip-path: polygon(0 50%, 40% 34%, 52% 0, 62% 38%, 100% 50%, 62% 62%, 52% 100%, 40% 66%); }
   .light { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; } .light::before { content: ''; position: absolute; right: 0; top: -1.5px; width: 58px; height: 3px; background: linear-gradient(90deg, #0000, var(--a-gleam)); } .light::after { content: ''; position: absolute; inset: -11px; background: var(--a-gleam); clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%); }

@@ -82,6 +82,8 @@
     look(); measure()
     return () => { sizes.disconnect(); watch.disconnect(); slides.forEach((a) => a.cancel()); nav.removeEventListener('pointerover', over); nav.removeEventListener('pointerleave', away); nav.removeEventListener('pointerdown', down); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); glass.cut = null }
   })
+  /** How many panes are lower than this one, which is when the light gets to it. */
+  const below = (cut: Cut, p: Cut['panes'][number]) => { const y = (q: typeof p) => q.y + (q.listed ? cut.plan.list!.box.y : 0); return cut.panes.filter((q) => y(q) > y(p) + 4 || (Math.abs(y(q) - y(p)) <= 4 && q.x > p.x)).length }
 </script>
 
 {#snippet lights(listed: boolean, v: string)}
@@ -93,7 +95,7 @@
       <path class="full" d={p.d} /><path d={p.d} fill="url(#{u}g1)" /><path d={p.d} fill="url(#{v}core)" /><path class="low" d={p.d} /><path class="high" d={p.d} /></g>{/each}
     {#if glint && glint.listed === listed}{#key glint.k}<clipPath id="{v}glint"><path d={glint.d} /></clipPath><g clip-path="url(#{v}glint)" out:fade={{ duration: still() ? 0 : 160 }}><path class="hint" d={glint.d} /><path class="glint" d="M{glint.x - glint.w / 2 - glint.h - 52} {glint.y + glint.h / 2 + 8}l{glint.h + 16} {-glint.h - 16}h24l{-glint.h - 16} {glint.h + 16}z" style="--far:{glint.w + glint.h + 90}px" /></g>{/key}{/if}
     {#if fog && fog.listed === listed}{#key fog.k}<clipPath id="{v}press"><path d={fog.d} /></clipPath><g clip-path="url(#{v}press)" class={['press', { off: fog.off }]}><path class="dull" d={fog.d} /><circle class="breath" cx={fog.px} cy={fog.py} r="42" fill="url(#{v}fog)" /></g>{/key}{/if}
-    {#if chase && cut}{#key chase}{#each cut.panes as p, i (p.id)}{#if p.listed === listed}<path class="chase" d={p.d} style="--i:{cut.panes.length - 1 - i}" />{/if}{/each}{#if !listed}<circle class="chase" cx={cut.plan.eye.x} cy={cut.plan.eye.y} r={cut.plan.eye.r + 22} style="--i:{cut.panes.length};fill:url(#{v}fog)" />{/if}{/key}{/if}
+    {#if chase && cut}{#key chase}{#each cut.panes as p (p.id)}{#if p.listed === listed}<path class="chase" d={p.d} style="--i:{below(cut, p)}" />{/if}{/each}{#if !listed}<circle class="chase" cx={cut.plan.eye.x} cy={cut.plan.eye.y} r={cut.plan.eye.r + 22} style="--i:{cut.panes.length};fill:url(#{v}fog)" />{/if}{/key}{/if}
   </svg>
 {/snippet}
 

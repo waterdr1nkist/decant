@@ -93,8 +93,8 @@
   .tight .studio .tray { --disc: 3.1em; } .tight .studio .tray button { width: 3.3em; height: var(--disc); } .tight .studio .tray button > svg { top: calc(50% - 9px); width: 18px; height: 18px; }
   .tight .handy.handy { height: 2.75em; gap: 3px; } .tight .handy button { padding: 0 0.6em; font-size: 0.7em; } @media (width < 760px) { .handy.handy { display: none; } }
 
-  /* A name in Japanese can break after any letter, so a plate would shrink to one letter's width. In a narrow window the room that centres the dial is better used for plates. */
-  .frame:not(.tight) nav .tray.files button { min-width: 3.4em; }
+  /* A plate is never narrower than its longest word. A name in Japanese can break after any letter, so there's a least width too. In a narrow window the room that centres the dial is better used for plates. */
+  .frame:not(.tight) nav .tray.files button { min-width: calc-size(min-content, max(size, 3.4em)); }
   @media (width < 900px) { nav::after { display: none; } }
 
   /* ---- the window's own buttons */
@@ -138,8 +138,8 @@
   .flood:not(i) .tint { display: none; } .flood:not(i)::before { content: ''; position: absolute; inset: 30% -20% 0; transform-origin: 50% 100%; background: repeating-conic-gradient(from -2.5deg at 50% 100%, color-mix(in oklch, var(--brass) 46%, #0000) 0 5deg, #0000 5.100deg 9.900deg, color-mix(in oklch, var(--brass) 46%, #0000) 10deg); mask: linear-gradient(#0000, #000); opacity: 0.55; animation: deco-dawn 0.3s var(--settle); }
 
   /* ---- cut crystal: facets on the glass, and a stopper like a fan */
-  .in-deco .bars { display: block; d: path('M16.400 10.800L12 22.500v17L14.500 46M23.600 10.800L28 22.500v17L25.500 46M3.800 24.500L12 22.500h16l8.200 2M3.800 38l8.200 1.500h16l8.200-1.500M12 39.500L20 46l8-6.500'); fill: none; stroke: color-mix(in oklch, var(--high), var(--soft) 40%); stroke-width: 0.7; opacity: 0.55; }
-  .in-deco .edge { stroke: color-mix(in oklch, var(--soft), var(--inlay) 45%); stroke-width: 1.4; stroke-linejoin: bevel; opacity: 1; } .in-deco .shine { d: path('M5.300 26.500L10.600 25v13.300L5.300 37z'); fill: #fff; stroke: none; opacity: 0.24; } .in-deco .shine.thin { d: path('M24.600 12.600L32 18.900l2 3.900-5.400-1.300z'); fill: #fff; stroke: none; opacity: 0.2; }
+  .in-deco .bars { display: block; d: path('M16.400 10.800L12 22.500v17L14.500 46M23.600 10.800L28 22.500v17L25.500 46M3.800 24.500L12 22.500h16l8.200 2M3.800 38l8.200 1.500h16l8.200-1.500M12 39.500L20 46l8-6.500'); fill: none; stroke: color-mix(in oklab, var(--high), var(--soft) 40%); stroke-width: 0.7; opacity: 0.55; }
+  .in-deco .edge { stroke: color-mix(in oklab, var(--soft), var(--inlay) 45%); stroke-width: 1.4; stroke-linejoin: bevel; opacity: 1; } .in-deco .shine { d: path('M5.300 26.500L10.600 25v13.300L5.300 37z'); fill: #fff; stroke: none; opacity: 0.24; } .in-deco .shine.thin { d: path('M24.600 12.600L32 18.900l2 3.900-5.400-1.300z'); fill: #fff; stroke: none; opacity: 0.2; }
   .in-deco .lid rect { x: 16.800px; y: 0.400px; width: 6.400px; height: 3.600px; rx: 0; fill: var(--brass); stroke: var(--low); stroke-width: 0.7; } .in-deco .lid path { d: path('M20 1.200L11.800-3.800l2.300-2.300 2.900-1.300 3-.5 3 .5 2.900 1.300 2.300 2.300zM20 1.200L14.100-6.100M20 1.200L17-7.400M20 1.200V-7.900M20 1.200L23-7.400M20 1.200L25.900-6.100'); fill: var(--pale); stroke: var(--low); stroke-width: 0.7; stroke-linejoin: bevel; opacity: 1; }
   .failed.in-deco .edge { stroke: var(--bad); }
 
