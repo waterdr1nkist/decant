@@ -3,6 +3,7 @@
   import { onMount, tick } from 'svelte'
   import { lang, t } from '../lang/index.svelte'
   import { still } from './feel'
+  import { layout } from './settings.svelte'
   let { done: over }: { done: () => void } = $props()
   let ended = false
   const done = () => { if (!ended) { ended = true; over() } }
@@ -38,10 +39,14 @@
     // Back goes on the first stop, and would take the keyboard with it.
     if (!card!.contains(document.activeElement) || document.activeElement === card) card!.querySelector<HTMLElement>('.pour')?.focus()
   }
-  // Beside what it's about, and always inside the window.
+  /** The tools are in a row, along the top or the bottom. */
+  const bar = $derived(layout() !== 'side')
+  // Beside what it's about. Some styles have the tools along the top or the bottom, and then it goes under or over them. Always inside the window.
   const spot = $derived.by(() => {
-    const after = lang.rtl ? box.x - 16 - size.w : box.x + box.w + 16, beside = after > 0 && after + size.w < view.w
-    const x = beside ? after : box.x + (box.w - size.w) / 2, y = beside ? box.y + Math.min(24, box.h / 2) : box.y + 20
+    const after = lang.rtl ? box.x - 16 - size.w : box.x + box.w + 16, beside = (!bar || STOPS[at][0].startsWith('main')) && after > 0 && after + size.w < view.w
+    const under = box.y + box.h + 16, over = box.y - 16 - size.h
+    const x = beside ? after : box.x + (box.w - size.w) / 2
+    const y = beside ? box.y + Math.min(24, box.h / 2) : under + size.h < view.h - 12 ? under : over > 12 ? over : box.y + 20
     return { x: Math.max(12, Math.min(view.w - size.w - 12, x)), y: Math.max(12, Math.min(view.h - size.h - 12, y)) }
   })
   // Closing it puts the keyboard back where it was.
