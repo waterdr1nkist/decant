@@ -75,6 +75,8 @@
   .slim .scroll { container-type: normal; } .slim .scroll :is(.head, button) { --a-head: calc(0.6 * var(--atlas-em)); --a-row: calc(2.5 * var(--atlas-em)); } .slim .scroll button.here { --a-big: 3em; }
   .slim .scroll button, .slim .scroll .head { --atlas-x: calc((var(--a-side) - 30px) / 2); width: 100%; } .slim .scroll button { padding-inline: calc(var(--atlas-x) + var(--a-j) * 1em - 0.65em) 0; } .slim .scroll button:not(.here)::before { scale: 0; } .slim .scroll button::after { --a-dx: calc((var(--a-k) - var(--a-j)) * 1em); padding-block: 0.95em; }
   nav:is(.slim *) .scroll button.here > svg { translate: 0 0; } .slim .scroll .head { overflow: hidden; background: none; font-size: 0; color: #0000; } .slim .handy .caps { display: none; } .slim .seek { flex: none; align-self: center; width: 2.3em; height: 2.3em; padding: 0; }
+  /* Each icon stands on the line itself, where its star would be. */
+  .slim .scroll button { justify-content: flex-start; } .slim .scroll button::after { padding-block: 0.85em; }
   .slim .brand { margin-inline-end: 30px; padding-inline: 0; justify-content: center; } .slim .studio .tray, .slim .tray.end { margin-inline: 0 30px; padding-inline: 0; align-items: center; } .slim .studio .tray button { width: 3.3em; min-height: 3.3em; padding: 0; justify-content: center; } .slim .studio .tray button::before, .slim .studio .tray button::after { width: 3.3em; height: 3.3em; }
 
   /* ---- a title, with its line drawn from a star */
@@ -124,6 +126,8 @@
 
   /* The start-up sheet is the same blue as the instrument it turns into, with the ring of a dial round the name. */
   .splash { background: radial-gradient(circle at 35% 10%, var(--nav-light), var(--nav) 75%); } .splash::before, .splash::after { content: ''; position: absolute; inset: 0; margin: auto; width: 32em; height: 32em; border-radius: 50%; } .splash::before { background: repeating-conic-gradient(from -0.3deg, var(--a-leaf) 0 0.6deg, #0000 0 5deg); mask: radial-gradient(closest-side, #0000 calc(100% - 9px), #000 calc(100% - 8.5px)); } .splash::after { border: 1px solid var(--a-leaf); outline: 1px solid var(--a-leaf); outline-offset: 3px; } &[data-lite] .splash::before { content: none; }
+  /* The board the jars stand on is brass as well. */
+  .plank { fill: color-mix(in oklab, var(--a-gold) 74%, var(--a-dial)); }
 }
 @keyframes atlas-rim { from { --atlas-p: 0; } to { --atlas-p: 1; } }
 @keyframes atlas-draw { from { scale: 0 1; } }
@@ -134,6 +138,7 @@
 /* In the narrowest windows everything makes room for the page. */
 @media (width < 660px) { :root[data-look='atlas']:has(.frame.slim) { --a-side: calc(3.5em + 24px); } :root[data-look='atlas'][data-mode][data-mode][data-mode] { .neat { display: none; } main { margin-inline-end: 6px; --keys: 7.2em; } .keys { inset-inline-end: 6px; } .keys button { width: 2.2em; } .keys .shut { width: 2.5em; padding-inline-end: 0.3em; }
   section > header { gap: 0.4em; } section > header h1 { flex: 0 1 auto !important; min-width: 2.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.25em; } section > header > * { flex-shrink: 0; } section > header > :is(.input, :has(.input)) { flex-shrink: 1; min-width: 0; } section > header .input { width: 100%; min-width: 2.2em; max-width: 12em; } section > header select { max-width: 6.5em; } section > header :is(.btn, select) { font-size: 0.88em; padding-inline: 0.5em; }
+  section.card .btn { padding-inline: 0.6em; font-size: 0.9em; } footer.lg .btn.bare:has(> svg) { width: 36px; height: 36px; min-height: 0; padding: 0; gap: 0; font-size: 0; } footer.lg .btn.bare > svg { width: 18px; height: 18px; }
   .card:not(aside, section, .panel) { flex-wrap: wrap; } .card:not(aside, section, .panel) .btn { padding-inline: 0.25em; font-size: 0.8em; } } }
 @media (height < 640px) { :root[data-look='atlas'][data-mode][data-mode][data-mode] .slim .handy { display: none; } }
 /* In a low window the sun and the moon are small, with their names beside them. */

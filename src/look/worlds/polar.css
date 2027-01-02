@@ -11,8 +11,8 @@
   --p-rime: #7fabd6b8; --p-vein: #9dbfdf; --p-stone: #b9c4d1; --p-grip: #7d8da1; --p-rink: #c8daec; --p-plate: #bcd5ee; --p-scratch: #1d3f63; --p-cut: #ffffff; --p-cut-2: #a8c5e2; --p-lip: #d3e3f3; --p-sheen: #ffffff; --p-well: #f4f9fe; --shadow: 0 1px 2px #2f5f9224, 0 10px 26px -6px #2f5f9238;
 }
 :root[data-look='polar'][data-tone='slate'] {
-  --p-sky: linear-gradient(#465165, #59657b 52%, #717b8f 76%); --p-stars: 0; --p-falls: 0.62; --p-corner: 0.5; --p-pane: 0.6; --p-veil: 62%; --p-flake: #dfe8f6;
-  --p-far: #5f6a7e; --p-far-lit: #667186; --p-hill: #566276; --p-hill-lit: #6a758a; --p-hill-rock: #525d71; --p-hill-gleam: #616c81; --p-field: #68748a; --p-slope: #5f6b81; --p-tree: #3d495b; --p-tree-near: #334051; --p-tree-snow: #8591a6; --p-tree-shade: #697589;
+  --p-sky: linear-gradient(#3a4458, #4a566c 52%, #626e83 76%); --p-stars: 0; --p-falls: 0.62; --p-corner: 0.32; --p-pane: 0.46; --p-veil: 66%; --p-flake: #dfe8f6;
+  --p-far: #5f6a7e; --p-far-lit: #667186; --p-hill: #566276; --p-hill-lit: #6a758a; --p-hill-rock: #525d71; --p-hill-gleam: #616c81; --p-field: #68748a; --p-slope: #5f6b81; --p-tree: #3d495b; --p-tree-near: #334051; --p-tree-snow: #77839a; --p-tree-shade: #5f6b80;
   --p-snow: #3c475a; --p-rise: #4a566b; --p-fall: #323c4d; --p-crest: #8a97ad; --p-drift: #4b576c; --p-drift-2: #566378; --p-cap: #c9d3e2; --p-under: #8f9db4; --p-wall: #aab6c9; --p-groove: #5b6880; --p-door: #242d3c; --p-metal: #222b39; --p-edge: #eef4ff; --p-ice: #6d83a3; --p-deep: #2a374b;
   --p-rime: #dbe7f880; --p-vein: #8d9cb3; --p-stone: #aeb9c8; --p-grip: #5d697b; --p-rink: #37414f; --p-plate: #a9b7cb; --p-scratch: #1a2433; --p-cut: #aab8ce; --p-cut-2: #39445680; --p-lip: #ffffff14; --p-sheen: #ffffff1c; --p-well: #414c60; --shadow: 0 1px 2px #10182433, 0 12px 28px -6px #10182466;
 }
@@ -29,7 +29,7 @@
   --p-rime: #b0dcf873; --p-vein: #2f5678; --p-stone: #8fa6bd; --p-grip: #3a4d63; --p-rink: #0a1524; --p-plate: #6489ab; --p-scratch: #000a14; --p-cut: #4b7ba3; --p-cut-2: #12263c; --p-lip: #cfeaff0f; --p-sheen: #cfeaff0d; --p-well: #04080f; --shadow: 0 0 0 1px #0b1826;
 }
 :root[data-look='polar'] {
-  --p-glow: var(--pour); --p-lit: color-mix(in oklch, var(--pour) 36%, #fff); --p-ember: color-mix(in oklch, var(--pour) 72%, #6b2210); --p-thaw: color-mix(in oklch, var(--pour) 52%, var(--p-snow));
+  --p-glow: var(--pour); --p-lit: color-mix(in oklch, var(--pour) 36%, #fff); --p-ember: color-mix(in oklch, var(--pour) 72%, #6b2210); --p-thaw: color-mix(in srgb, var(--pour) 52%, var(--p-snow));
   --bank: calc(var(--text) * 6.6); --lg-rim: #0000; --lg-low: #0000; --lg-edge: var(--p-cut-2); --fit: none; --side: var(--p-cut-2); --gloss: radial-gradient(ellipse 60% 90% at 50% 118%, color-mix(in oklch, var(--p-lit) 85%, #0000), #0000), linear-gradient(#ffffff2e, #ffffff00 46%) !important; --shine: inset 1px 1px 0 #ffffff8c, inset -1px -1px 0 #0000001f;
 }
 
@@ -49,7 +49,7 @@
   .scroll { margin-block-start: calc(-0.8em - var(--stand)); padding-block-start: calc(0.8em + var(--stand)); pointer-events: none; } .scroll button { pointer-events: auto; }
   nav .tray button {
     --sink: 0px; --push: var(--sink); --lies: var(--lying, 0.8); --z: calc(1.5 * var(--u));
-    flex: 0 1 calc(4.75 * var(--u)); width: calc(4.75 * var(--u)); min-width: min-content; margin-block-start: calc(var(--stand) * -1); padding: calc(5.1 * var(--u)) 1px 0; justify-content: flex-start; gap: 0; border-radius: 0; isolation: isolate; color: var(--on-glass-soft); font-weight: 400; box-shadow: none;
+    flex: 0 1 calc(4.75 * var(--u)); width: calc(4.75 * var(--u)); min-width: min-content; margin-block-start: calc(var(--stand) * -1); padding: calc(5.1 * var(--u)) 3px 0; justify-content: flex-start; gap: 0; border-radius: 0; isolation: isolate; color: var(--on-glass-soft); font-weight: 400; box-shadow: none;
     background: var(--b) 50% calc(var(--t) + var(--sink)) / var(--w) var(--h) no-repeat; transition: color 0.15s, background-position 0.3s var(--spring);
   }
   nav .tray button::before, nav .tray button::after { content: ''; position: absolute; top: var(--t); left: calc(50% - var(--w) / 2); width: var(--w); height: var(--h); pointer-events: none; }
@@ -67,6 +67,8 @@
   /* The lantern's light. It goes behind the blocks, and they let it through. On the snow it stops short of what's written there. */
   nav::before { inset: auto; top: calc(anchor(top) - 2.6 * var(--u)); left: calc(anchor(center) - 5.5 * var(--u)); width: calc(11 * var(--u)); height: calc(var(--bank) + var(--stand) + 2.6 * var(--u)); border-radius: 0; box-shadow: none; background: radial-gradient(ellipse calc(3.5 * var(--u)) calc(0.42 * var(--u)) at 50% calc(7.08 * var(--u)), color-mix(in oklch, var(--p-lit) 85%, #0000), #0000), radial-gradient(ellipse calc(5 * var(--u)) calc(0.8 * var(--u)) at 50% calc(7 * var(--u)), color-mix(in oklch, var(--pour) 60%, #0000), #0000), radial-gradient(ellipse calc(5.5 * var(--u)) calc(4.8 * var(--u)) at 50% calc(4.6 * var(--u)), color-mix(in oklch, var(--pour) 58%, #0000), color-mix(in oklch, var(--pour) 17%, #0000) 50%, #0000 86%); transition: left 0.34s var(--settle), top 0.34s var(--settle); }
   nav .last .help { --w: calc(2.9 * var(--u)); --h: calc(3.52 * var(--u)); --t: calc(1.22 * var(--u)); --iy: calc(2 * var(--u)); --ix: calc(-0.1 * var(--u)); flex: none; width: calc(3 * var(--u)); min-width: 0; } nav .last .help::after { background: var(--f) 0 0 / 100% 100% no-repeat; } nav .last .help strong { line-height: calc(3.1 * var(--u)); text-align: center; color: var(--on-glass); }
+  /* Drilled a little into the ice, or a pale sign on pale ice would be hard to see. */
+  &:not([data-tone='light']) nav .last .help strong { background: radial-gradient(closest-side, color-mix(in srgb, var(--p-deep) 82%, #0000) 30%, #0000 80%); }
   nav .tray b, nav .tray i { top: 0.3em; inset-inline-end: 0.35em; z-index: 2; } nav .tray b { background: var(--pour); box-shadow: 0 0 0 2px var(--p-snow); } nav b.live { background: #ff5247; } nav .tray i { background: var(--p-scratch); color: #fff; } nav .new { outline: 0; }
   nav .seek { corner-shape: bevel; border-radius: 0.75em; background: linear-gradient(150deg, color-mix(in oklch, var(--p-edge) 42%, #0000), color-mix(in oklch, var(--p-ice) 34%, #0000)); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--p-edge) 62%, #0000), 0 2px 0 var(--p-fall); color: var(--on-glass); } nav .seek:hover { background: color-mix(in oklch, var(--p-ice) 60%, #0000); box-shadow: inset 0 0 0 1px var(--p-edge), 0 2px 0 var(--p-fall); } nav .seek:active { translate: 0 2px; box-shadow: inset 0 0 0 1px var(--p-edge); }
   /* Two lines scratched in a frosted plate. */
@@ -74,8 +76,20 @@
   .handy button { justify-content: flex-start; gap: 0.5em; width: auto; flex-direction: row; padding: 0 0.4em; border-radius: 0.5em; corner-shape: bevel; background: none; box-shadow: none; color: inherit; font-weight: 600; } .handy button:hover { background: color-mix(in oklch, var(--p-edge) 50%, #0000); color: inherit; box-shadow: none; } .handy button:active { background: color-mix(in oklch, var(--p-edge) 80%, #0000); } .handy .caps { flex-direction: row; } @media (width < 1420px) { .handy .clip { display: none; } }
   .handy kbd { border-radius: 0.35em; corner-shape: bevel; background: none; box-shadow: inset 0 0 0 1.2px color-mix(in oklch, currentColor 62%, #0000); color: inherit; font-weight: 600; line-height: 1.5; } .handy .off { opacity: 1; } .handy .off kbd { box-shadow: none; }
   .tight nav .tray button { flex: none; width: calc(4.3 * var(--u)); min-width: 0; padding-block-start: 0; } .tight .handy.handy { margin-block-start: 0.2em; padding: 0.25em; font-size: 0.74em; }
-  /* Where there's hardly any room, the tools matter more than the name: its D stays. */
-  @media (width < 760px) { .tight .brand .logo { clip-path: inset(-30% 76% -30% -5%); margin-inline-end: -5.1em; } .handy .caps { gap: 1px; } .handy kbd { padding-inline: 0.15em; } }
+  /* App.svelte finds out by measuring whether the tools fit, but not again once this sheet is in. So a window that opens narrow is tight by its width. */
+  @media (width < 960px) {
+    & { --bank: calc(var(--text) * 4); --rise: calc(var(--text) * 0.3 + 6px); }
+    nav { --u: 0.78em; --stand: 0.3em; --apart: 5px; padding-inline: 12px 8px; gap: 7px; } .brand { padding-block-start: 0.3em; } .studio { gap: 5px; }
+    nav .tray button { flex: none; width: calc(4.3 * var(--u)); min-width: 0; padding-block-start: 0; } nav .tray button > span { display: none; } .handy.handy { margin-block-start: 0.2em; padding: 0.25em; font-size: 0.74em; }
+  }
+  /* Where there's hardly any room, the tools matter more than the name, of which the D stays, and than the marks in the frost. */
+  @media (width < 760px) { .brand .logo { clip-path: inset(-30% 76% -30% -5%); margin-right: -5.4em; } .handy .caps { gap: 1px; } .handy kbd { padding-inline: 0.15em; } }
+  @media (width < 600px) { .handy.handy { display: none; } main li .btn { padding-inline: 0.5em; } }
+  /* In the lowest window there is, the pane's picture and words get smaller, so that its button stays inside. */
+  @media (height < 490px) { .drop { zoom: 0.8; } }
+  /* The list beside the settings is written straight on the sky, where the snow on a tree would swallow it. So it has a thin pane of its own. */
+  main :has(> [id^='tab-']) { align-self: start; padding: 0.45em; corner-shape: bevel; border-radius: calc(var(--round) * 1.6); background: color-mix(in oklch, var(--bg) 74%, transparent); box-shadow: inset 0 0 0 1px var(--p-lip); }
+  [role='option'] { corner-shape: bevel; border-radius: calc(var(--round) * 1.2); }
 
   /* ---- cut ice: a bright edge where the light comes in, and a dark one where it leaves */
   --cut: calc(var(--round) * 1.5 + 1px);

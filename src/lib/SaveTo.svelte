@@ -23,4 +23,6 @@
   .to > .soft { flex: none; }
   .link { font-weight: 600; max-width: 26em; }
   .reset { font-weight: 400; }
+  /* In a tiny window with large letters, Reset goes under the folder's name instead of under the next button. */
+  @container page (width < 30em) { .to { flex-wrap: wrap; row-gap: 0; } }
 </style>

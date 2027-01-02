@@ -1,15 +1,11 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "e-ink",
   "name": "E-Ink",
-  "about": "Black on paper white, and very still",
+  "about": "Like an e-reader: paper-white, crisp and very still",
   "author": "Decant",
   "license": "CC0-1.0",
-  "base": "plain",
+  "base": "eink",
   "round": 3,
-  "icons": "paper",
-  "letters": "serif",
-  "page": "plain",
-  "surface": "flat",
   "pour": "#5a5a54"
 }

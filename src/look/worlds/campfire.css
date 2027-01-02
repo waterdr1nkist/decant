@@ -37,10 +37,10 @@
   --spring: linear(0, 0.07, 0.24, 0.45, 0.66, 0.84, 0.97, 1.05, 1.085, 1.085, 1.06, 1.03, 1.005, 0.99, 0.985, 0.99, 1);
   --side: var(--peg-side); --pour-side: color-mix(in oklab, var(--pour), #000 46%); --latched: inset 0 2px 4px color-mix(in oklab, var(--pour), #000 55%);
   body { background: var(--bg); } h1, h2 { font-weight: 700; letter-spacing: -0.005em; } h1 { font-size: 2.2em; } h2 { font-size: 1.5em; }
-  .behind:has(+ .slim) { --nav-w: calc(4.7em + 22px); }
+  .behind:has(+ .slim) { --nav-w: min(4.7em + 22px, 92px); }
 
   /* ---- the signpost */
-  .frame { grid-template-columns: var(--nav-w) 1fr; } .frame.slim { --nav-w: calc(4.7em + 22px); --post-x: calc(50% - 13px); --post-w: 26px; }
+  .frame { grid-template-columns: var(--nav-w) 1fr; } .frame.slim { --nav-w: min(4.7em + 22px, 92px); --post-x: calc(50% - 13px); --post-w: 26px; }
   nav { margin: 0; padding: var(--roof) 12px 13px; gap: 0; overflow: visible clip; border-radius: 0; background: none; box-shadow: none; }
   nav::before { z-index: -1; inset: calc(anchor(top) - 20px) calc(anchor(right) - 34px) calc(anchor(bottom) - 20px) calc(anchor(left) - 26px); border-radius: 0; background: radial-gradient(closest-side, var(--lantern), #0000); box-shadow: none; }
   nav::after { inset: 0 0 0 -10px; mask: linear-gradient(90deg, #000 calc(100% - 46px), #0000); background: radial-gradient(24em 30em at 112% 91%, var(--glow-1), var(--glow-2) 44%, #0000 76%), linear-gradient(var(--gloam), #0000 50%); animation: campfire-flicker 5.3s linear infinite; }
@@ -126,11 +126,13 @@
 }
 :root[data-look='campfire'][data-lite] nav::after { animation: none; }
 @media (height < 900px) { :root[data-look='campfire'][data-mode][data-mode][data-mode] .own { display: none; } }
-/* A fire that's only smoking lights nothing, until files over the window make it flare. */
-:root[data-look='campfire'][data-tone='light'] .behind:not(:has(+ .frame :is(.drop.over, .flood))) :is(.glow, .pool) { visibility: hidden; }
 /* The narrow sidebar has no room for a note with every key under the other. It keeps the buttons, and the help sheet has the keys. */
 @media (height < 900px) { :root[data-look='campfire'] .slim .handy .caps { display: none; } }
 @media (width < 700px) { :root[data-look='campfire'][data-mode][data-mode][data-mode] h1 { font-size: 1.850em; } }
+/* In the smallest windows the sign comes closer to the edges, and what stands on its log is a little smaller. */
+@media (width < 600px) { :root[data-look='campfire'][data-mode][data-mode][data-mode] { main :has(> .scene) { width: calc(100% - 20px); padding-inline: 1.5em; } main .scene { scale: 0.82; transform-origin: 50% 100%; } } }
+/* At large text the bar under the page is too short for everything in it. */
+@media (width < 600px) { :root[data-look='campfire'][data-mode][data-mode][data-mode] main footer.lg { gap: 0.35em; padding-inline: 0.8em; } :root[data-look='campfire'][data-mode][data-mode][data-mode] main footer.lg .btn.big { padding-inline: 0.9em; } :root[data-look='campfire'][data-mode][data-mode][data-mode] main footer.lg .btn.bare { padding-inline: 0.35em; } }
 /* In a small window the fire is right behind the work, and flames between two rows catch the eye. */
 @media (width < 900px) { :root[data-look='campfire'] .behind { --burning: 0.25; } :root[data-look='campfire'] .behind:has(+ .frame main .scene) { --burning: 1; } }
 @media (height > 950px) { :root[data-look='campfire'] { --camp: 1.3; } }

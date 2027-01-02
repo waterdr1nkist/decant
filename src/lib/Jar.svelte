@@ -67,7 +67,8 @@
     --deep: oklch(from var(--pour) calc(l * 0.74) calc(c * 1.05) calc(h - 20));
   }
   .art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .tank { position: absolute; inset: 0; }
+  /* The waves are three times as wide as the jar. The outline hides the rest, but only this keeps it from making the page wider. */
+  .tank { position: absolute; inset: 0; overflow: clip; }
   .liquid, .light, .wave { position: absolute; left: 0; top: 0; }
   .wave { left: calc(var(--u) * -40); top: calc(var(--u) * -4); width: calc(var(--u) * 120); height: calc(var(--u) * 64); }
   .light { left: calc(var(--u) * -14); top: 0; width: calc(var(--u) * 68); height: calc(var(--u) * 60);

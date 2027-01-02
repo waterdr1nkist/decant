@@ -1,0 +1,198 @@
+/* E-Ink: an e-reader, made by people who love books. Black on a matte white, hairlines and heavy rules, tools set as a table of contents, and whatever would be
+   a tint or a shadow elsewhere is made of dots. It changes the way such a screen does: in a few steps, with a trace of what was there. Nothing moves by itself.
+   The dots and the foot of the page are in Eink.svelte, and the pictures in eink.art.css. */
+@import './flat.css';
+@import './eink.art.css';
+
+:root[data-look='eink'] {
+  --top: 2.9em; --keys: 9.2em; --foot: 2.2em; --shadow: 0 0 #0000; --shine: 0 0 #0000; --gloss: linear-gradient(#0000, #0000) !important; --latched: 0 0 #0000; --centre: #0000; --pour-side: #0000;
+  --lg-rim: #0000; --lg-low: #0000; --lg-edge: var(--line); --lg-light: 0 0 #0000; --lg-frost: none; --pour-line: var(--ink) !important; --pour-ink: var(--ink) !important;
+  /* The page's own ink and paper, for what's turned inside out. */
+  --eink-a: var(--ink); --eink-b: var(--bg); --eink-c: var(--soft); --eink-d: var(--edge); --eink-mark: currentColor;
+  /* Colour on such a screen is pale, and its dots can be seen. */
+  --eink-pour: oklch(from var(--pour) l calc(c * 0.6) h); --eink-grain: oklch(from var(--on-pour) clamp(0, (0.6 - l) * 99, 1) 0 h / 0.3);
+  --eink-dot: 1px; --eink-tile: 0 0 / calc(64 * var(--eink-dot)) calc(64 * var(--eink-dot));
+  /* Something that's gone is still there at a seventh of its strength, then at half that. */
+  --eink-ghost: linear(0.86, 0.86 55%, 0.93 55%, 0.93 99.9%, 1);
+}
+/* The grey of the screen itself, without its front light. It's lighter than what the other styles have here, so its ink is dark. */
+:root[data-look='eink'][data-tone='slate']:not([data-more]) {
+  --bg: #b3b2aa !important; --sunk: #a6a59d !important; --surface: #b9b8b0 !important; --line: #85847b !important; --edge: #474641 !important; --ink: #0d0d0c !important; --soft: #2b2a27 !important; --focus: #0d0d0c !important;
+  --nav: #b3b2aa !important; --nav-light: #b3b2aa !important; --nav-hover: #a6a59d !important; --nav-held: #9a9991 !important; --nav-line: #0d0d0c !important; --nav-ink: #0d0d0c !important; --nav-soft: #2b2a27 !important;
+  --bad: #6e120c !important; --bad-bg: #bfa9a3 !important; --good: #0f3d24 !important; --warn: #4a3000 !important; --warn-bg: #bdb296 !important; --calm: #1c5a45; --warm: #7a4a00; --hot: #8a1a10; --knob: var(--surface); color-scheme: light;
+  /* What's meant for a dark page here is pale. On this one it has to be dark. */
+  --eink-pour: oklch(from var(--pour) 0.42 calc(c * 0.75) h); --on-pour: #f4f3ee !important;
+}
+
+:root[data-look='eink'][data-mode][data-mode][data-mode] {
+  body { background: var(--bg); font-variant-numeric: oldstyle-nums; font-optical-sizing: auto; }
+  ::selection { background: var(--ink); color: var(--bg); }
+  h1, h2 { letter-spacing: -0.012em; } .num, kbd, input, select { font-variant-numeric: lining-nums tabular-nums; }
+  .frame { padding-block-end: var(--foot); }
+
+  /* ---- the head of the book: its title, then what's in it */
+  nav { container: eink-bar / inline-size; display: grid; grid-template: var(--top) auto / auto minmax(0, 1fr); column-gap: 2.2em; row-gap: 0.75em; padding: 0 1.9em calc(0.85em + 6px); color: var(--ink);
+    background: linear-gradient(var(--ink), var(--ink)) 50% var(--top) / calc(100% - 3.8em) 1px no-repeat; }
+  /* A thick rule with a thin one under it. */
+  nav::after { content: ''; display: block; position: absolute; inset: auto 1.9em 0; height: 6px; border: solid var(--ink); border-width: 3px 0 1px; background: none; }
+  nav::before { display: none; }
+  /* A container keeps its counters to itself, so they start inside it. */
+  nav .brand { counter-reset: page; grid-area: 1 / 1 / 2 / -1; place-self: center; position: relative; padding: 0; gap: 0; }
+  nav .seek { position: absolute; inset-inline-start: calc(100% + 0.5em); width: 2em; height: 2em; margin: 0; }
+  nav button, nav .seek, .handy button { border-radius: 2px; background: none; box-shadow: none; color: var(--ink); transition: none; } nav button > * { translate: none; transition: none; }
+  nav button:hover { background: none; color: var(--ink); box-shadow: none; } nav button:not(.here):hover > span:not(.caps) { text-decoration: underline 2px; text-underline-offset: 0.28em; } nav :is(.seek, .help):hover, .frame:is(.tight, :has(> nav[data-words='none'])) nav .tray button:not(.here):hover { box-shadow: inset 0 0 0 1px var(--ink); }
+  nav button:is(:active, .aim), nav button.aim:hover { background: var(--ink); color: var(--bg); box-shadow: none; }
+  .studio { display: contents; }
+  .handy.handy { grid-area: 1 / 1 / 2 / -1; place-self: center start; display: flex; gap: 0.9em; margin: 0; padding: 0; font-size: 0.86em; color: var(--ink); }
+  .handy button { flex-direction: row; width: auto; min-height: 1.9em; gap: 0.5em; padding: 0 0.35em; } .handy button .clip { font-style: italic; } .handy .caps { flex-direction: row; gap: 2px; }
+  kbd, .handy kbd, .caps kbd { border: 1px solid currentColor; border-radius: 2px; background: none; box-shadow: none; color: inherit; font: 500 0.86em/1.45 var(--ui); }
+  .handy button :is(.save, .flag, .rec) { color: inherit; stroke: currentColor; stroke-width: 2; } .handy button .rec { stroke: none; }
+  @container eink-bar (width < 74em) { .handy .clip { display: none; } } @container eink-bar (width < 60em) { .handy .caps { display: none; } } @container eink-bar (width < 41em) { nav .brand { place-self: center start; } .handy.handy { display: none; } }
+
+  nav .tray button { flex: none; flex-direction: row; justify-content: flex-start; gap: 0.5em; width: auto; min-width: 0; min-height: 0; height: 1.95em; padding: 0 0.55em; font-weight: 500; color: var(--ink); transition: background-color 0.7s var(--eink-ghost); }
+  nav .tray button > svg { display: none; } nav .tray button > span { display: block; max-width: none; overflow: visible; font-size: 1em; line-height: 1.3; white-space: nowrap; }
+  nav .tray button.here, nav .tray button.here:hover { background: var(--ink); color: var(--bg); font-weight: 500; transition: none; }
+  nav .tray button.here { animation: eink-tab 0.24s step-end; image-rendering: pixelated; }
+  .tray.end { grid-area: 1 / 1 / 2 / -1; place-self: center end; margin-inline-end: calc(var(--keys) - 1.5em); gap: 0.3em; } nav .last { gap: 0.2em; } nav .last .help { justify-content: center; width: 1.95em; padding: 0; }
+  nav .new { outline: 0; border: 1px solid var(--ink); }
+
+  /* Clips and Record are plates, each with its name under it. */
+  .studio .tray { grid-area: 2 / 1; gap: 0.75em; }
+  .studio .tray button { --pic: var(--day); display: grid; grid-template-rows: auto 1.75em; place-items: center; gap: 0; width: calc(124 * var(--eink-dot) + 2px); height: auto; padding: 0; border: 1px solid var(--ink); overflow: hidden; }
+  .studio .tray button::before { content: ''; width: calc(124 * var(--eink-dot)); height: calc(54 * var(--eink-dot)); background: currentColor; mask: var(--pic) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+  .studio .tray button > span { width: 100%; max-width: 100%; border-block-start: 1px solid currentColor; overflow: hidden; text-align: center; text-overflow: ellipsis; font-weight: 600; line-height: 1.75em; }
+  .studio .tray button:is(.here, :active, .aim) { --pic: var(--night); } .studio .tray button:hover:not(.here) { outline: 1px solid var(--ink); outline-offset: 0; }
+  nav .tray b { top: 6px; inset-inline-end: 6px; width: 9px; height: 9px; border: 2px solid var(--bg); box-sizing: content-box; background: var(--ink); } nav b.live, .live .rec { animation: none; background: var(--bad); box-shadow: none; }
+
+  /* The rest is set like a table of contents, with the number of its page after each. That's also its number with Ctrl. */
+  .tray.files { grid-area: 2 / 2; display: flex; min-width: 0; } nav .scroll { flex: 1; min-width: 0; gap: 2em; }
+  nav .group { flex: 1 1 auto; position: relative; display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 1.95em); align-content: end; gap: 2px 0.5em; padding-block-start: 1.7em; }
+  nav .group + .group > button:first-of-type { margin: 0; }
+  nav .head { display: flex; align-items: center; gap: 0.8em; position: absolute; inset: 0 0 auto; padding: 0; padding-inline-start: 0.7em; font-size: 0.8em; font-weight: 500; font-variant-caps: all-small-caps; letter-spacing: 0.09em; line-height: 1.5; white-space: nowrap; color: var(--soft); } nav .head::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  nav button[data-tool] { counter-increment: page; }
+  nav .files button { min-width: min-content; }
+  /* A number that there's no room for goes to a second line, and that can't be seen. */
+  .files button::after { content: '\200B' counter(page); flex: 0 1 1.6em; width: 0; min-width: 0; height: 1.4em; margin-inline-start: auto; overflow: hidden; line-height: 1.4em; white-space: normal; font-size: 0.86em; font-weight: 400; text-align: end; color: var(--soft); } .files button:is(.here, :active, .aim)::after { color: inherit; }
+  nav .files i { top: 50%; inset-inline-end: 0.3em; translate: 0 -50%; min-width: 1.5em; border-radius: 2px; background: var(--ink); color: var(--bg); } nav .files .here i { background: var(--bg); color: var(--ink); }
+
+  /* Too narrow for words, or too low for pictures. */
+  @media (height < 660px) {
+    nav { row-gap: 0.45em; padding-block-end: calc(0.5em + 6px); } nav .group { padding-block-start: 0; } nav .head { display: none; }
+    .studio .tray button { display: flex; gap: 0.5em; width: auto; height: 100%; padding: 0 0.8em; } .studio .tray button::before { content: none; } .studio .tray button > svg { display: block; } .studio .tray button > span { border: 0; }
+  }
+  .frame:is(.tight, :has(> nav[data-words='none'])) {
+    nav .tray:not(.end) button > span { position: absolute; width: 1px; height: 1px; border: 0; clip-path: inset(50%); }
+    nav { column-gap: 0.8em; } nav .scroll { gap: 0.7em; } nav .group { flex: 0 0 auto; grid-template-rows: 2.5em; gap: 2px; padding-block-start: 0; } nav .head, .tray .new span { display: none; }
+    nav .tray button { justify-content: center; width: 2.5em; height: 2.5em; padding: 0; } nav .tray button > svg { display: block; } .files button::after { content: none; }
+    .studio .tray { gap: 3px; } .studio .tray button { display: flex; width: 3em; } .studio .tray button::before { content: none; } .tray.end button { width: 2.1em; height: 2.1em; } nav .files i { top: 0; inset-inline-end: -2px; translate: none; font-size: 0.72em; }
+  }
+
+  /* ---- the page */
+  main { --top: 4.1em; } :is(nav, main, dialog, .splash, .toast) { --pour: var(--eink-pour); }
+  .arrive { animation: none; }
+  @container page (width >= 40em) { section { --centre: max(0.7em, (100cqi - 104em) / 2); } section.wide { --centre: 0.7em; } section > header, section > .body { padding-inline-end: calc(1.2em + var(--centre)); } section > footer.lg { inset-inline: calc(1.2em + var(--centre)); } }
+  @container page (width < 34em) { section li:has(.jar) { gap: 0.4em; padding-inline: 0; } section li:has(.jar) .btn:not(.icon) { padding-inline: 0.55em; } }
+  section > header h1 { font-size: 2.05em; }
+  /* The new page comes up through what's left of the old: fewer specks of paper over it every time. */
+  main::before, main::after { content: none; position: absolute; z-index: 26; inset: 0; pointer-events: none; image-rendering: pixelated; }
+  main[data-turn='odd']::after { content: ''; animation: eink-fill 0.29s step-end both; } main[data-turn='even']::after { content: ''; animation: eink-fill-2 0.29s step-end both; }
+  main[data-turn='wipe']:is(&::before, &::after) { content: ''; }
+  main[data-turn='wipe']::before { content: ''; inset-inline: 0 auto; width: 20%; background: var(--eink-ink-25) var(--eink-tile); animation: eink-wipe 0.44s steps(11, end) both; }
+  main[data-turn='wipe']::after { content: ''; inset-inline: 0 auto; width: 20%; clip-path: inset(0 32%); background: var(--eink-ink-75) var(--eink-tile); animation: eink-wipe 0.44s steps(11, end) both; }
+
+  /* ---- an empty page: a picture, as on a reader that's asleep. Specks can't be made smaller, so there are two sizes of it: the large one where there's room,
+     or else the small one, or none. What doesn't fit comes out as no size at all. */
+  .drop:not(i) { position: relative; isolation: isolate; overflow: clip; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.5em 1.5em 1em; border: 0; border-radius: 0; background: none; transition: none; } .drop > :not(.scene) { flex: none; }
+  .scene { --dot: var(--eink-dot); --a: var(--day); --a-s: var(--day-s); --a-p: var(--day-p); --a-p-s: var(--day-p-s); --b: var(--night); --b-s: var(--night-s); --b-p: var(--night-p); --b-p-s: var(--night-p-s); --pic: var(--a); --pic-s: var(--a-s); --pic-p: var(--a-p); --pic-p-s: var(--a-p-s);
+    position: relative; container: eink-scene / size; width: 100%; height: calc(236 * var(--dot)); min-height: 0; } .scene > * { display: none; }
+  @media (height < 745px) { .scene { height: calc(130 * var(--dot)); } } .drop > .scene { flex: 1 1 0; height: auto; max-height: calc(236 * var(--dot)); }
+  .scene::before, .scene::after { --large: clamp(0px, (100cqh - 235 * var(--dot)) * 999, 600 * var(--dot)); --small: min(clamp(0px, (235 * var(--dot) - 100cqh) * 999, 330 * var(--dot)), max(0px, (100cqh - 129 * var(--dot)) * 999));
+    content: ''; position: absolute; inset: 0; background: var(--ink); mask: var(--pic) 50% 100% / var(--large) calc(236 * var(--dot)) no-repeat, var(--pic-s) 50% 100% / var(--small) calc(130 * var(--dot)) no-repeat; image-rendering: pixelated; }
+  .scene::after { background: var(--eink-pour); mask-image: var(--pic-p), var(--pic-p-s); }
+  .drop h2 { margin-top: 0.35em; font-size: 1.85em; } .drop p { margin-block: 0.5em 1.3em; } @media (height < 745px) { .drop h2 { font-size: 1.6em; } }
+  /* While files are held over it, it turns inside out, from the bottom up and with a ragged edge. That makes a negative of the picture, so once it's done the one by night takes its place. */
+  .drop.over { --ink: var(--eink-b); --bg: var(--eink-a); --surface: var(--eink-a); --sunk: var(--eink-a); --soft: var(--eink-b); --edge: var(--eink-b); background: var(--eink-b); color: var(--eink-b); animation: eink-turn 0.32s step-end; }
+  .drop.over .scene { --pic: var(--b); --pic-s: var(--b-s); --pic-p: var(--b-p); --pic-p-s: var(--b-p-s); animation: eink-turn-picture 0.32s step-end; }
+  .drop.over:not(i)::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--eink-a); animation: eink-later 0.32s step-end; }
+  .drop.over:not(i)::after { content: ''; position: absolute; z-index: 3; inset: calc(-64 * var(--eink-dot)) 0 0; background: var(--eink-flip) 0 0 / calc(64 * var(--eink-dot)) calc(64 * var(--eink-dot)) repeat-x, linear-gradient(#fff, #fff) 0 calc(64 * var(--eink-dot)) / 100% 100% no-repeat; image-rendering: pixelated;
+    mix-blend-mode: difference; opacity: 0; pointer-events: none; animation: eink-sweep 0.32s steps(6, start); }
+  .flood .tint { display: none; } .flood:not(i) { inset: 0.4em; border: 2px solid var(--ink); } .flood + p { outline: 2px solid var(--bg); padding: 0.5em 1.2em; border-radius: 2px; background: var(--ink); color: var(--bg); animation: none; }
+
+  /* ---- jars: a line, and dots for what's in them */
+  .jar { --pour: var(--eink-pour); } .jar .glass { fill: none; } .jar .edge { stroke: var(--ink); stroke-width: 1.7; opacity: 1; } .jar :is(.shine, .light, .far, .bubble, .lid, .stream, .drop) { display: none; }
+  .jar :is(.top, .low) { stop-color: var(--pour); } .jar .near { animation: none; } .jar .skin { stroke: var(--ink); stroke-width: 1.3; }
+  .jar .tank::after { content: ''; position: absolute; inset: 0; background: var(--eink-bg-40) var(--eink-tile); image-rendering: pixelated; }
+  .jar text { font-weight: 700; } .jar .part text, .jar.part text, .jar.done text { fill: var(--ink); stroke: var(--bg); stroke-width: 3px; }
+  .jar .tick { display: block; transform-box: fill-box; transform-origin: center; rotate: -11deg; scale: 1.45; } .jar .tick circle { fill: var(--bg); stroke: var(--ink); stroke-width: 1.5; } .jar .tick path { stroke: var(--ink); stroke-width: 2.1; stroke-linecap: square; stroke-linejoin: miter; }
+  .jar.now-done .tick { animation: eink-stamp 0.5s 0.12s step-end both; } .jar.now-failed { animation: none; }
+
+  /* ---- controls: lines, and ink where they're pressed */
+  .btn, .input, select { border: 1px solid var(--ink); border-radius: 3px; background: var(--bg); box-shadow: none; transition: none; }
+  .btn:hover:not(:disabled), select:hover { background: var(--bg); box-shadow: inset 0 0 0 1px var(--ink); }
+  .btn:active:not(:disabled), .btn.pour:active:not(:disabled), .btn.bare:active:not(:disabled), select:active { translate: none; border-color: var(--ink); background: var(--ink); color: var(--bg); box-shadow: none; }
+  .btn.bare { border-color: #0000; background: none; } .btn.bare:hover:not(:disabled) { background: none; }
+  .btn.pour, .btn.pour:hover:not(:disabled) { border-color: var(--ink); background: repeating-conic-gradient(var(--eink-grain) 0 25%, #0000 0 50%) 0 0 / calc(4 * var(--eink-dot)) calc(4 * var(--eink-dot)), var(--eink-pour); color: var(--on-pour); box-shadow: inset 0 0 0 1px var(--bg); } .btn.pour:hover:not(:disabled) { outline: 1px solid var(--ink); }
+  .btn[aria-pressed='true'], .btn[aria-pressed='true']:hover:not(:disabled), .glide.fill .btn.here, .glide.fill .btn.here:hover:not(:disabled) { border-color: var(--ink); background: var(--ink); color: var(--bg); box-shadow: none; }
+  .btn:disabled, .btn.pour:disabled { border: 1px dashed var(--edge); background: none; color: var(--soft); box-shadow: none; opacity: 1; } .btn.bare:disabled { border-color: #0000; }
+  .btn.harm, .btn.harm:hover:not(:disabled) { border: 2px solid var(--bad); background: var(--bg); color: var(--bad); }
+  /* The name of a preset goes on a second line before any of it is left out. */
+  aside .btn:has(.clip) { padding-inline: 0.45em; } aside .btn .clip { white-space: normal; }
+  .glide.fill::before, .glide.fill > .btn.here::before { display: none; } .glide.fill .here, .seg .here { background: var(--ink); color: var(--bg); animation: eink-tab 0.2s step-end; image-rendering: pixelated; }
+  .seg { padding: 2px; border: 1px solid var(--ink); border-radius: 3px; background: none; box-shadow: none; } .seg::before { display: none; } .seg button { border-radius: 1px; color: var(--ink); } .seg button.here { color: var(--bg); } .seg button:not(.here):hover { background: none; text-decoration: underline 2px; text-underline-offset: 0.28em; }
+  select { padding-inline-end: 0; overflow: clip; } select::picker-icon { align-self: stretch; width: 1.9em; height: auto; min-height: 2.3em; margin-inline-start: auto; border: 0; rotate: none; translate: none; background: conic-gradient(from -45deg at 50% 78%, var(--bg) 90deg, #0000 0) 50% 52% / 0.85em 0.5em no-repeat, var(--ink); }
+  .menu, ::picker(select), .lg-thick, dialog { border: 1px solid #0000; border-radius: 0; background: var(--bg); box-shadow: none; backdrop-filter: none; border-image: var(--eink-frame) 7 / calc(7 * var(--eink-dot)) / 0 calc(6 * var(--eink-dot)) calc(6 * var(--eink-dot)) 0 repeat; image-rendering: pixelated; }
+  .menu:popover-open { animation: none; } .menu button, option { border-radius: 0; } .menu button:is(:hover, :focus-visible):not(:disabled), option:hover, option:focus-visible { background: var(--ink); color: var(--bg); outline: 0; } .menu button:hover small { color: inherit; }
+  dialog ul::before { border-radius: 0; background: var(--ink); transition: none; } dialog li.here { color: var(--bg); } dialog li.here small { color: inherit; }
+  dialog::backdrop { background: var(--eink-bg-60) var(--eink-tile); image-rendering: pixelated; backdrop-filter: none; }
+  .switch { width: 42px; height: 22px; border: 1.5px solid var(--ink); border-radius: 11px; background: none; box-shadow: none; transition: none; } .switch::after { inset-block: 3px; inset-inline: 3px auto; width: 13px; background: var(--ink); box-shadow: none; transition: translate 0.12s steps(3, end); } .switch:checked { background: var(--ink); box-shadow: none; } .switch:checked::after { translate: calc(var(--way) * 20px) 0; background: var(--bg); } .switch:active:not(:disabled)::after { scale: none; outline: 2px solid currentColor; }
+  input[type='range']::-webkit-slider-runnable-track, input[type='range']:dir(rtl)::-webkit-slider-runnable-track { height: 3px; border-radius: 0; background: linear-gradient(to right, var(--ink) var(--at, 50%), #0000 0), repeating-linear-gradient(90deg, var(--edge) 0 1px, #0000 0 3px); } input[type='range']:dir(rtl)::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--ink) var(--at, 50%), #0000 0), repeating-linear-gradient(90deg, var(--edge) 0 1px, #0000 0 3px); }
+  input[type='range']::-webkit-slider-thumb, input[type='range']:active::-webkit-slider-thumb { width: 11px; height: 21px; margin-top: -9px; border: 0; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--bg); scale: none; transition: none; }
+  ::-webkit-scrollbar-thumb, ::-webkit-scrollbar-thumb:hover { border: 4px solid #0000; border-inline-width: 4px 5px; border-radius: 0; background-color: var(--ink); }
+  .link { text-decoration-thickness: 1px; text-decoration-color: currentColor; } .found { animation: eink-found 1.6s step-end; }
+
+  /* ---- lists and panels: rules instead of boxes */
+  .card { border: 0; border-block-end: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
+  aside.card { border: 0; } @container page (width >= 54em) { aside.card { border-inline-start: 1px solid var(--line); padding-inline: 1.15em 0.9em; } }
+  .lg { border-radius: 2px; background: var(--bg); box-shadow: 0 0 0 1px var(--ink); backdrop-filter: none; --soft: inherit; }
+  section > footer.lg { inset-block-end: 0; padding-inline: 0; border-radius: 0; box-shadow: 0 -1px 0 var(--ink); }
+  .toast, .toast.bad { border: 0; border-image-source: none; border-radius: 2px; background: var(--ink); color: var(--bg); --soft: var(--eink-b); } .toast .do { color: inherit; border-color: currentColor; background: none; } .toast.bad { outline: 2px solid var(--bad); outline-offset: 2px; }
+
+  /* A clip that's watched lies on plain paper. */
+  .scrim { background: var(--bg); backdrop-filter: none; animation: none; } .scrim ~ .film, .scrim ~ * .film { border-radius: 2px; box-shadow: 0 0 0 1px var(--ink); } .start { border-radius: 50%; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--ink); }
+
+  /* Small boxes that say or offer something: a thin line, and ink for the one that's chosen. */
+  .marks label { border-radius: 3px; background: none; box-shadow: inset 0 0 0 1px var(--edge); color: var(--ink); } .marks label:hover { background: none; box-shadow: inset 0 0 0 2px var(--edge); } .marks label:is(.here, .on, :has(:checked)), .marks label:active { background: var(--ink); color: var(--bg); box-shadow: none; scale: none; }
+  .look:has(.called) { border-color: var(--edge); background: var(--bg); } .look:has(.called):hover { border-color: var(--ink); background: var(--bg); box-shadow: inset 0 0 0 1px var(--ink); } .look:has(.called):active { scale: none; background: var(--ink); color: var(--bg); } .look.here:has(.called) { border-color: var(--ink); outline: 2px solid var(--ink); outline-offset: 1px; }
+  .game, .lack, .offer, .png, ul > li.chip { border-radius: 3px; background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+  .bar:has(> i:only-child), .shrunk, progress { border-radius: 0; background: none; box-shadow: inset 0 0 0 1px var(--edge); } .bar > i:only-child, .shrunk i { border-radius: 0; background: var(--ink); } progress::-webkit-progress-bar { background: none; } progress::-webkit-progress-value { border-radius: 0; background: var(--ink); }
+  .jar .liquid { transition-timing-function: steps(4, end); }
+
+  /* ---- the window's own buttons */
+  .keys button { width: 2.8em; } .keys .shut { width: 3.1em; padding-inline-end: 0.3em; } .keys .fill { display: none; } .keys span { width: 2em; height: 2em; border-radius: 2px; background: none; box-shadow: none; transition: none; } .keys .mark { width: 1.1em; height: 1.1em; transition: none; }
+  .keys button:is(:hover, .over, .down) span { background: var(--ink); } .keys button:is(:hover, .over, .down) .mark { color: var(--bg); } .keys button:active span, .keys .down span { scale: none; outline: 2px solid var(--ink); }
+
+  /* ---- starting up: the reader wakes from its picture */
+  .splash { --pic: var(--day); background: var(--bg); }
+  .splash::before { content: ''; position: absolute; bottom: 7vh; left: calc(50% - 300 * var(--eink-dot)); width: calc(600 * var(--eink-dot)); height: calc(236 * var(--eink-dot)); background: var(--ink); mask: var(--pic) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+  .splash .mark { animation: eink-wake 0.36s step-end both; translate: 0 -9vh; }
+  .splash .letters { translate: none; transition: clip-path 0.3s steps(5, end), opacity 0.05s; } .splash .liquid { transition-duration: 0.6s; } @media (height < 620px) { .splash::before { display: none; } .splash .mark { translate: none; } }
+}
+/* By night it's light that's drawn, and the page's ink is pale. What's turned inside out there is the page by day. */
+:root[data-look='eink'][data-mode][data-mode][data-mode]:is([data-tone='dark'], [data-tone='oled'], [data-tone='slate'][data-more]) {
+  .scene { --a: var(--night); --a-s: var(--night-s); --a-p: var(--night-p); --a-p-s: var(--night-p-s); --b: var(--day); --b-s: var(--day-s); --b-p: var(--day-p); --b-p-s: var(--day-p-s); } .splash { --pic: var(--night); }
+  .studio .tray button { --pic: var(--night); } .studio .tray button:is(.here, :active, .aim) { --pic: var(--day); }
+}
+@media (height > 1240px) and (width > 1900px) { :root[data-look='eink'] .scene.scene.scene.scene.scene { --dot: calc(2 * var(--eink-dot)); } }
+@media (height < 620px) { :root[data-look='eink'] { --foot: 0px; } }
+
+@keyframes eink-tab { 0% { background: var(--eink-ink-25) var(--eink-tile); color: var(--ink); } 34% { background: var(--eink-ink-50) var(--eink-tile); color: var(--ink); } 67% { background: var(--eink-ink-75) var(--eink-tile); } }
+@keyframes eink-fill { 0% { background: var(--eink-bg-80) var(--eink-tile); } 25% { background: var(--eink-bg-60) var(--eink-tile); } 50% { background: var(--eink-bg-40) var(--eink-tile); } 75% { background: var(--eink-bg-20) var(--eink-tile); } 100% { background: none; } }
+@keyframes eink-fill-2 { 0% { background: var(--eink-bg-80) var(--eink-tile); } 25% { background: var(--eink-bg-60) var(--eink-tile); } 50% { background: var(--eink-bg-40) var(--eink-tile); } 75% { background: var(--eink-bg-20) var(--eink-tile); } 100% { background: none; } }
+@keyframes eink-turn { 0% { --ink: var(--eink-a); --bg: var(--eink-b); --surface: var(--eink-b); --sunk: var(--eink-b); --soft: var(--eink-c); --edge: var(--eink-d); color: var(--eink-a); } }
+@keyframes eink-turn-picture { 0% { --pic: var(--a); --pic-s: var(--a-s); --pic-p: var(--a-p); --pic-p-s: var(--a-p-s); } }
+@keyframes eink-later { 0% { opacity: 0; } }
+@keyframes eink-sweep { from { opacity: 1; translate: 0 100%; } to { opacity: 1; translate: 0 0; } }
+@keyframes eink-wipe { from { translate: calc(var(--way) * -100%) 0; } to { translate: calc(var(--way) * 500%) 0; } }
+@keyframes eink-stamp { 0% { opacity: 0; } 20% { opacity: 0.4; scale: 2.1; } 60% { opacity: 1; scale: 1.45; } }
+@keyframes eink-wake { 0% { opacity: 0; } 25% { opacity: 0.3; } 50% { opacity: 0.6; } 75% { opacity: 0.85; } 100% { opacity: 1; } }
+@keyframes eink-found { 0%, 45% { background: var(--eink-ink-25) var(--eink-tile); } 60% { background: var(--eink-ink-10) var(--eink-tile); } }
