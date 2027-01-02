@@ -3,11 +3,13 @@
 @import './flat.css';
 @import './ocean.art.css';
 
-/* ---- a lagoon, a northern sea, the deep, and the deepest part of it */
-:root[data-look='ocean'][data-tone='light'] { --pearl: #fdfbfc, #f3e6ef 38%, #cfe2ea 68%, #9fbccb; --in-pearl: #173f4f; --s-sky: #f1fbfa; --s-sky-2: #e2f5f6; --s-sky-3: #c9eaee; --s-ray: #ffffffc2; --s-light: #ffffff; --s-gleam: #ffffff; --s-rim: #8fcdd6; --s-fish: #b5dfe4; --s-fish-2: #a3d5dc; --s-eye: #6fb0bb; --s-weed: #b9e0d3; --s-weed-2: #a9d8ca; --s-weed-3: #9bd0c2; --s-coral: #f6cfc4; --s-coral-2: #efbdb1; --s-jelly: #0000; --s-jelly-2: #0000; --w-1: #a8dde4; --w-2: #55b4c4; --w-3: #157a92; --w-4: #0b5670; --drop: #0d4a5c1c; --bub: #ffffff2e; --bub-2: #ffffff8c; }
-:root[data-look='ocean'][data-tone='slate'] { --glint: 46%; --pearl: #f4f1f5, #ddd2dd 38%, #b4c6d1 68%, #8299a8; --in-pearl: #1c3441; --s-sky: #4c626c; --s-sky-2: #455a65; --s-sky-3: #3b4f5b; --s-ray: #86a3ad38; --s-light: #5f7882; --s-gleam: #a9c1c9; --s-rim: #6f8a94; --s-fish: #5f7a84; --s-fish-2: #56707a; --s-eye: #3a4f59; --s-weed: #3d5a58; --s-weed-2: #365250; --s-weed-3: #304a49; --s-coral: #6b5a5b; --s-coral-2: #5d4f52; --s-jelly: #0000; --s-jelly-2: #0000; --w-1: #55707b; --w-2: #3a5460; --w-3: #2b424e; --w-4: #1f323d; --drop: #0e1b2233; --bub: #ffffff17; --bub-2: #ffffff55; }
-:root[data-look='ocean'][data-tone='dark'] { --glint: 42%; --pearl: #e9e6ee, #cbbfd0 38%, #93aebf 68%, #5c7d93; --in-pearl: #0a2231; --s-sky: #0f3044; --s-sky-2: #0a2234; --s-sky-3: #071827; --s-ray: #2f6b8530; --s-light: #17475d; --s-gleam: #6fb2c8; --s-rim: #2c5f75; --s-fish: #143a4e; --s-fish-2: #113245; --s-eye: #4d8ea6; --s-weed: #0e3340; --s-weed-2: #0b2a36; --s-weed-3: #0a2430; --s-coral: #3b2c40; --s-coral-2: #2f2437; --s-jelly: #1f4c6b; --s-jelly-2: #3c7893; --w-1: #0f3a50; --w-2: #0b2c40; --w-3: #082131; --w-4: #04131e; --drop: #0006; --bub: #ffffff12; --bub-2: #bfeaff4d; }
-:root[data-look='ocean'][data-tone='oled'] { --glint: 38%; --pearl: #d3dbe2, #a99fb6 38%, #6f93a5 68%, #3b6175; --in-pearl: #04141c; --s-sky: #000; --s-sky-2: #000; --s-sky-3: #000; --s-ray: #0000; --s-light: #04171f; --s-gleam: #46b8c9; --s-rim: #1a5563; --s-fish: #07202a; --s-fish-2: #061a22; --s-eye: #2c8494; --s-weed: #051a1c; --s-weed-2: #041517; --s-weed-3: #031113; --s-coral: #1f1222; --s-coral-2: #190f1c; --s-jelly: #0b3040; --s-jelly-2: #256f82; --w-1: #06222c; --w-2: #041820; --w-3: #020d12; --w-4: #000; --drop: #000; --bub: #ffffff0d; --bub-2: #9beaff40; }
+/* ---- a lagoon, a northern sea, the deep, and the deepest part of it.
+   --s-... is the scenery, --w-1 to --w-4 are the rows of waves from the far one to the near one, --bub is a small bubble and --bub-2 its rim,
+   --window and --window-big are the light on a bubble, --film the colours in the skin of a large one, and --flood the water that comes up when files are dragged in. */
+:root[data-look='ocean'][data-tone='light'] { --pearl: #fdfbfc, #f3e6ef 38%, #cfe2ea 68%, #9fbccb; --in-pearl: #173f4f; --s-sky: #effbfa; --s-sky-2: #ddf4f5; --s-sky-3: #bfe7ec; --s-ray: #ffffffc2; --s-light: #ffffff; --s-gleam: #ffffff; --s-rim: #8fcdd6; --s-dip: #ffffffb8; --s-silver: linear-gradient(#25758a, #7fbecb 50%, #fff 78%); --s-fish: #b5dfe4; --s-fish-2: #a3d5dc; --s-eye: #6fb0bb; --s-weed: #b9e0d3; --s-weed-2: #a9d8ca; --s-weed-3: #9bd0c2; --s-coral: #f6cfc4; --s-coral-2: #efbdb1; --w-1: #a8dde4; --w-2: #55b4c4; --w-3: #157a92; --w-4: #0b5670; --drop: #0d4a5c1c; --bub: #ffffff2e; --bub-2: #ffffff8c; --window: var(--gleam); --window-big: var(--sheen); --film: #ffbfe066, #b9ecff66 20%, #fff3b866 40%, #bfd2ff66 60%, #ecc4ff66 80%, #ffbfe066; --flood: #3aa7ba; }
+:root[data-look='ocean'][data-tone='slate'] { --pearl: #f4f1f5, #ddd2dd 38%, #b4c6d1 68%, #8299a8; --in-pearl: #1c3441; --s-sky: #4f6670; --s-sky-2: #455a65; --s-sky-3: #394d59; --s-gleam: #a9c1c9; --s-rim: #6f8a94; --s-dip: #9db6bf66; --s-silver: linear-gradient(#7d97a2, #dbe7eb 48%, #fff 72%); --s-fish: #5f7a84; --s-fish-2: #56707a; --s-eye: #3a4f59; --s-weed: #3d5a58; --s-weed-2: #365250; --s-weed-3: #304a49; --s-coral: #6b5a5b; --s-coral-2: #5d4f52; --w-1: #55707b; --w-2: #3a5460; --w-3: #2b424e; --w-4: #1f323d; --drop: #0e1b2233; --bub: #ffffff17; --bub-2: #ffffff66; --window: var(--gleam); --window-big: var(--sheen-dim); --film: #ffbfe024, #b9ecff24 20%, #fff3b824 40%, #bfd2ff24 60%, #ecc4ff24 80%, #ffbfe024; --flood: #8fb0bc; }
+:root[data-look='ocean'][data-tone='dark'] { --pearl: #e9e6ee, #cbbfd0 38%, #93aebf 68%, #5c7d93; --in-pearl: #0a2231; --s-sky: #0f3447; --s-sky-2: #0a2435; --s-sky-3: #071827; --s-ray: #3a7f9b2b; --s-light: #1c566e70; --s-gleam: #6fb2c8; --s-rim: #2c5f75; --s-dip: #2f7a964d; --s-silver: linear-gradient(#5f9fb6, #d9f2f9 50%, #fff 74%); --s-whale: #0c2c3f; --s-whale-2: #0b2738; --s-eye: #4d8ea6; --s-weed: #0e3340; --s-weed-2: #0b2a36; --s-weed-3: #0a2430; --s-coral: #3b2c40; --s-coral-2: #2f2437; --s-jelly: #1f4c6b; --s-jelly-2: #3c7893; --s-halo: #2f8fb01f; --w-1: #0f3a50; --w-2: #0b2c40; --w-3: #082131; --w-4: #04131e; --drop: #0006; --bub: #ffffff12; --bub-2: #bfeaff4d; --window: var(--gleam-dim); --window-big: var(--sheen-dim); --film: #ff9fd01c, #8fdcff1c 20%, #fff3b814 40%, #9fb9ff1c 60%, #dfa8ff1c 80%, #ff9fd01c; --flood: #2c86a5; }
+:root[data-look='ocean'][data-tone='oled'] { --pearl: #d3dbe2, #a99fb6 38%, #6f93a5 68%, #3b6175; --in-pearl: #04141c; --s-sky: #000; --s-sky-2: #000; --s-sky-3: #000; --s-gleam: #46b8c9; --s-rim: #1a5563; --s-dip: #1b7f934d; --s-silver: linear-gradient(#2a8fa3, #b6f3fb 52%, #effeff 74%); --s-eye: #2c8494; --s-weed: #05201f; --s-weed-2: #041a1a; --s-weed-3: #031515; --s-coral: #261428; --s-coral-2: #1d1021; --s-jelly: #0c3a4b; --s-jelly-2: #2f8ea3; --s-halo: #2fd0e62e; --w-1: #06222c; --w-2: #041820; --w-3: #020d12; --w-4: #000; --drop: #000; --bub: #ffffff0d; --bub-2: #9beaff47; --window: var(--gleam-dim); --window-big: var(--sheen-dim); --film: #ff9fd014, #8fdcff1c 20%, #a8ffe014 40%, #9fb9ff1c 60%, #dfa8ff14 80%, #ff9fd014; --flood: #1b8ba0; }
 
 :root[data-look='ocean'] { --shadow: 0 1px 2px var(--drop), 0 10px 28px var(--drop); --lg-rim: #0000; --lg-low: #0000; --lg-edge: var(--line); --fit: 0.5; --side: #0000; --pour-side: #0000; --gloss: radial-gradient(ellipse 46% 30% at 50% 104%, #ffffff52, #0000), linear-gradient(#ffffff3d, #ffffff00 58%) !important; --shine: inset 0 0 0 1px #ffffff30; }
 
@@ -16,68 +18,126 @@
   h1, h2 { font-weight: 700; letter-spacing: -0.01em; font-size-adjust: 0.5; }
 
   /* ---- the waves and what floats on them */
-  --rise: 24px;
+  --rise: 24px; .frame { overflow: clip; }
   nav { --between: 1px; --apart: 7px; align-items: stretch; height: 6.7em; padding-inline: 20px 16px; gap: 12px; }
-  .brand { gap: 0.3em; padding-block-start: 12px; } nav .seek { background: none; box-shadow: none; color: var(--on-glass-soft); border-radius: 50%; } nav .seek:hover { background: var(--bub); color: var(--on-glass); box-shadow: inset 0 0 0 1px var(--bub-2); }
-  .tray, .scroll { align-items: stretch; } .scroll { margin-block-start: -24px; padding-block-start: 24px; } .studio { align-items: stretch; gap: 10px; }
+  .brand { gap: 0.3em; padding-block-start: 12px; } nav .seek { background: none; box-shadow: none; color: var(--on-glass-soft); border-radius: 50%; } nav .seek:hover { background: var(--bub); color: var(--on-glass); box-shadow: inset 0 0 0 1px var(--bub-2); --wob: 0.07; animation: ocean-jelly 0.5s; }
+  .tray, .scroll { align-items: stretch; } .scroll { margin-block-start: -24px; padding-block-start: 24px; pointer-events: none; } .scroll button { pointer-events: auto; } .studio { align-items: stretch; gap: 10px; }
   nav .tray button {
-    --push: 0px; flex: 0 1 4.9em; width: 4.9em; min-width: max(3.4em, min-content); padding: 8px 0.1em 0; justify-content: flex-start; gap: 0.95em; border-radius: 1.4em; background: none; box-shadow: none; color: var(--on-glass-soft); font-weight: 500; isolation: isolate;
+    --push: 0px; flex: 0 1 4.9em; width: 4.9em; min-width: min-content; padding: 8px 0.1em 0; justify-content: flex-start; gap: 0.95em; border-radius: 1.4em; background: none; box-shadow: none; color: var(--on-glass-soft); font-weight: 500; isolation: isolate;
   }
   .studio .tray button { flex: none; width: 4.5em; padding: 8px 0.1em 0; color: var(--on-glass); font-weight: 600; }
-  nav .tray button > svg { position: relative; margin-top: 0.72em; transition: translate 0.36s var(--spring), scale 0.3s var(--spring); }
+  /* The room beside the picture keeps a tool at least as wide as its bubble. */
+  nav .tray button > svg { position: relative; margin: 0.72em calc(1.65em - 10px) 0; transition: translate 0.36s var(--spring), scale 0.3s var(--spring); }
   /* A bubble: clear in the middle, bright at the rim, with a window reflected in it. */
   nav .tray button::before {
     content: ''; position: absolute; z-index: -1; top: 7px; left: 50%; width: 3.05em; height: 3.05em; margin-left: -1.525em; border-radius: 50%;
-    background: radial-gradient(circle at 31% 25%, var(--bub-2) 0 7%, #0000 21%), radial-gradient(circle at 70% 82%, #ffffff24, #0000 30%), radial-gradient(circle, var(--bub) 40%, #0000 62%, var(--bub-2) 104%), var(--key); box-shadow: inset 0 0 0 1px var(--bub-2), 0 3px 6px #0000002b; transition: translate 0.36s var(--spring), scale 0.34s var(--spring), opacity 0.12s;
+    background: var(--window) 0 0 / 100% 100%, radial-gradient(circle, var(--bub) 40%, #0000 62%, var(--bub-2) 104%), var(--key); box-shadow: inset 0 0 0 1px var(--bub-2), 0 3px 6px #0000002b; transition: translate 0.36s var(--spring), scale 0.34s var(--spring), opacity 0.1s;
   }
   /* Clips and Record are the two pearls among them. */
   .studio .tray button::before { background: radial-gradient(circle at 33% 26%, #fff 0 9%, #ffffff00 30%), radial-gradient(circle at 36% 30%, var(--pearl)); box-shadow: inset 0 0 0 1px #ffffff80, inset -3px -4px 8px #5b7a944d, 0 3px 8px #0000003d; scale: 1.06; }
   .studio .tray button:not(.here) > svg { color: var(--in-pearl); }
-  nav .tray button:hover { background: none; box-shadow: none; color: var(--on-glass); } nav .tray button:hover::before, nav .tray button:hover > svg { translate: 0 -5px; } nav .tray button:hover::before { scale: 1.06 1.02; }
-  nav .tray button:is(:active, .aim) { background: none; box-shadow: none; } nav .tray button:is(:active, .aim)::before { translate: 0 4px; scale: 1.1 0.88; transition-duration: 0.05s; } nav .tray button:is(:active, .aim) > svg { translate: 0 4px; transition-duration: 0.05s; }
-  nav .tray button.here { color: var(--on-glass); font-weight: 700; } nav .tray button.here::before { opacity: 0; translate: 0 -18px; } nav .tray button.here > svg { color: var(--on-pour); translate: 0 -19px; scale: 1.2; }
+  /* Pointed at, it lifts off the water and wobbles. Pressed, it's squashed flat. Let go, it wobbles again. */
+  nav .tray button:hover { background: none; box-shadow: none; color: var(--on-glass); } nav .tray button:hover::before, nav .tray button:hover > svg { translate: 0 -5px; } nav .tray button:not(.here):hover::before { scale: 1.06; animation: ocean-jelly 0.56s; }
+  nav .tray button:is(:active, .aim) { background: none; box-shadow: none; } nav .tray button:is(:active, .aim):not(.here)::before { translate: 0 4px; scale: 1.14 0.84; animation: none; transition-duration: 0.045s; } nav .tray button:is(:active, .aim) > svg { translate: 0 5px; scale: 1.06 0.9; transition-duration: 0.045s; }
+  /* The one you're in. Its own bubble is gone while the large one is up, and grows back from nothing once that has burst. */
+  nav .tray button.here { color: var(--on-glass); font-weight: 700; } nav .tray button.here::before { opacity: 0; translate: 0 7px; scale: 0.35; transition-duration: 0s; } nav .tray button.here > svg { color: var(--on-pour); translate: 0 -19px; scale: 1.2; }
   nav .tray button.here:active > svg { translate: 0 -15px; }
   nav .tray button:focus-visible { outline-offset: -3px; }
+  /* It doesn't travel along the bar: it bursts in one place and comes up in the other. See OceanFront.svelte. */
   nav::before {
     inset: auto; top: calc(anchor(top) - 14px); left: calc(anchor(center) - 1.85em); width: 3.7em; height: 3.7em; border-radius: 50%; box-shadow: inset 0 0 0 1.500px #ffffff5c, inset -4px -6px 12px #0000002e, 0 5px 14px -2px color-mix(in oklch, var(--pour) 65%, #0000), 0 0 0 6px color-mix(in oklch, var(--pour) 16%, transparent);
-    background: radial-gradient(circle at 30% 23%, #ffffffd9 0 6%, #ffffff00 22%), radial-gradient(circle at 70% 84%, #ffffff3d, #0000 34%), var(--pour); transition: left 0.3s var(--settle), top 0.3s var(--spring), scale 0.3s var(--spring);
+    background: var(--gleam) 0 0 / 100% 100%, radial-gradient(circle at 50% 96%, #ffffff3d, #0000 42%), var(--pour); transition: scale 0.3s var(--spring);
   }
-  nav:has(.tray .here:active)::before { scale: 1.07 0.9; transition-duration: 0.3s, 0.3s, 0.05s; }
-  nav .last .help { flex: none; width: 2.5em; min-width: 2.5em; } nav .last .help::before { scale: 0.74; } nav .last .help strong { margin-top: 0.68em; }
+  nav:has(.tray .here:active)::before { scale: 1.09 0.87; transition-duration: 0.045s; }
+  nav .last .help { flex: none; width: 2.5em; min-width: 2.5em; } nav .last .help::before { scale: 0.74; } nav .last .help:hover::before { scale: 0.79; } nav .last .help strong { margin-top: 0.68em; }
   nav .tray b, nav .tray i { top: 6px; inset-inline-end: 4px; } nav .tray b { background: var(--pour); box-shadow: 0 0 0 2px var(--w-3); } nav b.live { background: #ff5247; } nav .tray i { background: var(--w-4); color: var(--on-glass); }
   nav .new { outline: 0; }
   .handy.handy { order: 9; align-self: center; margin-block-start: 8px; color: var(--on-glass); } .handy button { justify-content: flex-start; gap: 0.5em; width: auto; flex-direction: row; padding: 0 0.5em; border-radius: 1em; } .handy .caps { flex-direction: row; } .handy button:hover { background: var(--bub); } @media (width < 1340px) { .handy .clip { display: none; } }
-  .handy kbd { border-radius: 0.8em; background: var(--bub); box-shadow: inset 0 0 0 1px var(--bub-2); line-height: 1.55; }
-  .tray.files { margin-inline: auto; } .tray.end { margin-inline-start: 0; }
+  /* Sunk into the water instead of lying on it: white on dark can be read over every row of waves. */
+  .handy kbd { border-radius: 0.8em; background: color-mix(in oklch, var(--w-4) 84%, #000); box-shadow: inset 0 1px 3px #0006, 0 1px 0 #ffffff24; color: var(--on-glass); line-height: 1.55; }
+  /* Once the names run on past the edge, as in German, a little more room between them costs nothing. */
+  .scroll.long { gap: 7px; } .tray.files { margin-inline: auto; } .tray.end { margin-inline-start: 0; }
   .tight nav { height: 5em; }
+  /* In a narrow window the files' tools need the room more than the logo's letters and the shortcuts do. Those are behind the question mark as well. */
+  @media (width < 700px) {
+    nav { --apart: 4px; padding-inline: 10px 8px; gap: 6px; } .handy.handy { display: none; } .brand .logo { margin-right: -6.4em; pointer-events: none; } .brand .letters { visibility: hidden; }
+    .studio { gap: 4px; } .studio .tray button, nav .last button:first-child { width: 3.6em; min-width: 3.6em; } nav .last .help { width: 2.2em; min-width: 2.2em; }
+  }
+
+  /* ---- a page arrives as if we'd sunk to it. Its name is nearer, so it has less far to come. */
+  .arrive { animation: arrive-fade 0.12s ease-out, ocean-sink 0.32s var(--settle); --sink: 26px; } header.arrive { --sink: 13px; }
 
   /* ---- bubbles and pearls */
   .btn { border-radius: 1.4em; } .btn.icon { border-radius: 50%; } .btn.big { border-radius: 1.7em; padding-inline: 1.7em; }
-  .btn:active:not(:disabled), .btn.pour:active:not(:disabled) { translate: 0 1px; scale: 1.02 0.93; } .btn { transition: background-color 0.12s, border-color 0.12s, box-shadow 0.2s, translate 0.3s var(--spring), scale 0.34s var(--spring); }
+  .btn { transition: background-color 0.12s, border-color 0.12s, box-shadow 0.2s, translate 0.3s var(--spring), scale 0.34s var(--spring); } .btn:active:not(:disabled), .btn.pour:active:not(:disabled) { translate: 0 1px; scale: 1.03 0.91; animation: none; transition-duration: 0.04s; }
+  .btn:is(.pour, .icon):hover:not(:disabled) { animation: ocean-jelly 0.5s; --wob: 0.022; } .btn.icon:hover:not(:disabled) { --wob: 0.07; }
   .btn.pour { box-shadow: var(--shine), 0 4px 12px -3px color-mix(in oklch, var(--pour) 60%, transparent); } .btn.pour:hover:not(:disabled) { box-shadow: var(--shine), 0 7px 18px -3px color-mix(in oklch, var(--pour) 70%, transparent); translate: 0 -1px; }
   .btn.pour:disabled { background: color-mix(in oklch, var(--ink) 8%, transparent); box-shadow: none; color: var(--mute); }
   .input, select { border-radius: 1.2em; box-shadow: none; } .input:not([role='searchbox'], textarea), select { padding-inline-start: 1.05em; } textarea.input { border-radius: 1em; }
-  .switch { box-shadow: inset 0 1px 4px var(--drop); }
-  .switch::after, .seg::before { background: radial-gradient(circle at 34% 28%, #fff, #f6eef4 42%, #cfe3ea 74%, #b9c9dc); }
-  .switch::after { box-shadow: 0 1px 3px #0005; } .switch:checked::after { background: radial-gradient(circle at 34% 28%, #fff, #fff3ee 42%, #ffd9cb 78%, #f1b7a5); }
-  input[type='range']::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -7px; border: 0; background: radial-gradient(circle at 34% 28%, #fff, #f6eef4 42%, #cfe3ea 74%, #b9c9dc); box-shadow: 0 1px 4px #0006, 0 0 0 3px color-mix(in oklch, var(--pour) 50%, transparent); }
-  input[type='range']:active::-webkit-slider-thumb { scale: 1.3 1.16; border: 0; background: radial-gradient(circle at 34% 28%, #fff, #f6eef4 42%, #cfe3ea 74%, #b9c9dc); box-shadow: 0 2px 8px #0006, 0 0 0 3px color-mix(in oklch, var(--pour) 70%, transparent); }
-  .seg { border-radius: 1.5em; } .seg label { border-radius: 1.3em; } .seg::before { border-radius: 1.3em; background: var(--surface); box-shadow: 0 1px 4px var(--drop), inset 0 0 0 1px var(--line); }
+  /* A switch is a tube of water with one bubble of air in it. The water takes on the pour from the end that the bubble leaves. */
+  .switch { background: linear-gradient(#ffffff4d, #fff0 46%), linear-gradient(var(--pour), var(--pour)) 0 0 / 0% 100% no-repeat, var(--edge); box-shadow: inset 0 1px 3px #0000004d, inset 0 0 0 1px #0000001a; transition: background-size 0.26s var(--settle); } .switch:checked { background: linear-gradient(#ffffff4d, #fff0 46%), linear-gradient(var(--pour), var(--pour)) 0 0 / 100% 100% no-repeat, var(--edge); box-shadow: inset 0 1px 3px #0000004d, inset 0 0 0 1px #0000001a; } .switch:dir(rtl) { background-position: 0 0, 100% 0, 0 0; }
+  .switch::after, .switch:checked::after { background: var(--gleam) 0 0 / 100% 100%, radial-gradient(circle at 50% 42%, #f4fafb 34%, #cfe3ea 74%, #b3c9d6); box-shadow: 0 1px 3px #0000006b; transition: translate 0.34s var(--spring), scale 0.3s var(--spring); } .switch:active:not(:disabled)::after { scale: 1.26 0.8; transition-duration: 0.045s; }
+  /* A slider is a fisherman's float on its line: it rocks when it's pointed at, and sinks a little when it's held. */
+  input[type='range']::-webkit-slider-runnable-track { box-shadow: inset 0 1px 2px #0003; }
+  input[type='range']::-webkit-slider-thumb, input[type='range']:active::-webkit-slider-thumb, &[data-solid] input[type='range']:active::-webkit-slider-thumb {
+    width: 24px; height: 28px; margin-top: -13px; border: 0; border-radius: 0; transform-origin: 50% 16px; box-shadow: none; filter: drop-shadow(0 1.500px 1.500px #0004); transition: translate 0.3s var(--spring), scale 0.3s var(--spring);
+    background: radial-gradient(circle at 9px 11.500px, #ffffffe6 1.400px, #fff0 3px), radial-gradient(circle at 12px 0, #fbfeff 8.200px, #fff0 8.800px) 0 17px / 24px 11px no-repeat, linear-gradient(#00000038, #00000038) 50% 15.500px / 16px 1.500px no-repeat, radial-gradient(circle at 12px 16px, var(--pour) 8.200px, #0000 8.800px), linear-gradient(var(--pour), var(--pour)) 50% 1px / 2.500px 8px no-repeat, radial-gradient(circle at 12px 16px, var(--surface) 10.200px, #0000 10.800px);
+  }
+  input[type='range']:active::-webkit-slider-thumb { translate: 0 2px; scale: 1.14; transition-duration: 0.045s; }
+  &:not([data-still], [data-lite]) input[type='range']:hover::-webkit-slider-thumb { animation: ocean-rock 1.1s ease-in-out; }
+  .seg { border-radius: 1.5em; } .seg label { border-radius: 1.3em; } .seg::before { border-radius: 1.3em; background: var(--surface); box-shadow: 0 1px 4px var(--drop), inset 0 0 0 1px var(--line); } .seg label:active { scale: 1.03 0.88; }
   main .glide.fill::before { border-radius: 1.3em; background: var(--gloss), var(--pour); }
 
   /* ---- sea glass */
   .card { border-color: color-mix(in oklch, var(--line), var(--surface) 30%); background: linear-gradient(165deg, color-mix(in oklch, var(--surface), #fff var(--frost, 0%)), var(--surface) 40%); box-shadow: inset 1px 1px 0 var(--lip, #ffffffb0), var(--shadow); } &:is([data-mode='dark']) .card { --lip: #ffffff12; }
   .card.failed { background: var(--bad-bg); }
-  /* Nothing in it yet: one large bubble, with what there is to say inside. */
-  .drop { position: relative; isolation: isolate; border-color: #0000; } .drop:not(.over) { background: none; }
-  .drop::before { content: ''; position: absolute; z-index: -1; inset: 50% auto auto 50%; width: min(33em, 94cqi, calc(100vh - 17em)); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(ellipse 17% 9% at 29% 17%, var(--bub-rim), #0000), radial-gradient(ellipse 9% 5% at 72% 88%, var(--bub-rim), #0000), radial-gradient(circle, color-mix(in oklch, var(--surface) 62%, transparent) 52%, color-mix(in oklch, var(--s-rim) 18%, transparent) 62%, color-mix(in oklch, var(--s-rim) 52%, transparent) 70.500%); box-shadow: inset 0 0 0 1.500px var(--bub-rim), inset 0 0 34px color-mix(in oklch, var(--s-rim) 45%, transparent); --bub-rim: color-mix(in oklch, var(--s-gleam) var(--glint, 90%), transparent); animation: bob 7s ease-in-out infinite alternate; transition: scale 0.4s var(--spring); }
-  &:is([data-idle], [data-lite]) .drop::before { animation-play-state: paused; }
-  .drop h2 { max-width: 13em; text-wrap: balance; } .drop.over { border-color: var(--pour); } .drop.over::before { scale: 1.06; }
-  .toast { border-radius: 1.8em; padding-inline-start: 1.4em; } .toast .do { border-radius: 1.2em; }
+  /* With large text in the smallest window, a row in History only just has room for its buttons. */
+  @container (max-width: 32em) { main li { gap: 0.45em; } main li > .btn:not(.icon) { padding-inline: 0.65em; } }
+  /* So that a preset's name fits on its button, and the last line of the panel into the panel. */
+  aside.card:has(> .presets) { gap: 0.95em; padding-block: 1em; } .presets.presets { gap: 0.6em 0.4em; } .presets.presets > .btn { padding-inline: 0; }
+  .menu:popover-open { animation: ocean-swell 0.24s var(--spring); transform-origin: 80% 0; } .toast { border-radius: 1.8em; padding-inline-start: 1.4em; } .toast .do { border-radius: 1.2em; }
+
+  /* ---- nothing in it yet: one large bubble, with what there is to say inside */
+  --ball: min(33em, 94cqi, max(22em, 100vh - 17em)); :is(.drop, .empty, .none):has(> .scene) { position: relative; isolation: isolate; } :is(.empty, .none) { --ball-h: min(var(--ball), 108%); } :has(> .empty > .scene) > :not(.empty) { position: relative; z-index: 1; }
+  .drop, .drop.over { border-color: #0000; background: none; } .drop h2 { max-width: 13em; text-wrap: balance; }
+  :is(.drop, .empty, .none):has(> .scene)::before {
+    content: ''; position: absolute; z-index: -1; inset: 50% auto auto 50%; height: var(--ball-h, var(--ball)); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; pointer-events: none; animation: ocean-bob 7s ease-in-out infinite alternate; transition: transform 0.26s var(--settle);
+    background: var(--window-big) 0 0 / 100% 100%, radial-gradient(circle closest-side, color-mix(in oklch, var(--surface) 86%, transparent) 78%, color-mix(in oklch, var(--surface) 45%, transparent) 92%, #0000), conic-gradient(from 205deg, var(--film)); box-shadow: inset 0 0 0 1.500px color-mix(in oklch, var(--s-gleam) 62%, var(--s-rim)), inset 0 0 30px color-mix(in oklch, var(--s-rim) 60%, transparent), 0 22px 44px -22px var(--drop);
+  }
+  &:is([data-idle], [data-lite]) :is(.drop, .empty, .none)::before { animation-play-state: paused; }
+  /* In a low window there's only room for the words and the button, and those matter more than the picture. */
+  @media (height < 540px) { --ball: min(20em, 94cqi); :is(.drop, .empty, .none) > .scene { display: none; } .drop { padding-block: 0; } .drop h2 { margin-top: 0; } .drop p { margin-block: 0.35em 0.8em; } }
+  /* Files are held over it: it stretches towards them, as far as --sa, --sb and --sd say, and rings run out from it. */
+  .drop > * { transition: transform 0.3s var(--settle); } .drop.over > * { transform: translate(calc(var(--to-x, 0px) * 0.45), calc(var(--to-y, 0px) * 0.45)); }
+  .drop.over::before { animation: none; transform: translate(var(--to-x, 0px), var(--to-y, 0px)) matrix(var(--sa, 1.04), var(--sb, 0), var(--sb, 0), var(--sd, 1.04), 0, 0); }
+  .drop.over::after { content: ''; position: absolute; z-index: -2; inset: 50% auto auto 50%; height: var(--ball-h, var(--ball)); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; pointer-events: none; border: 2px solid var(--pour); outline: 1.500px solid var(--pour); outline-offset: 15px; opacity: 0.4; scale: 1.05; animation: ocean-ring 1.5s cubic-bezier(0.2, 0.6, 0.4, 1) infinite; } &[data-lite] .drop.over::after { animation: none; }
+  /* The page's own buttons at the foot of a PDF's thumbnails, and the end of its last sheet, stay clear of the waves. */
+  .pageacts { margin-block-end: var(--rise); } .sheets { padding-block-end: calc(80px + var(--rise)); }
+  .flood .sea > i { background: var(--flood); } .flood + p { border-radius: 1.8em; }
 
   /* ---- the window's own buttons: three bubbles, and one of them pops */
-  .keys span { border-radius: 50%; background: radial-gradient(circle at 31% 25%, var(--s-gleam) 0 7%, #0000 22%), color-mix(in oklch, var(--surface) 60%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--edge) 55%, transparent); }
-  .keys button:is(:hover, .over) span { scale: 1.1; }
+  .keys span { border-radius: 50%; background: var(--window) 0 0 / 100% 100%, color-mix(in oklch, var(--surface) 60%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--edge) 55%, transparent); }
+  .keys button:is(:hover, .over) span { scale: 1.1; animation: ocean-jelly 0.5s; } .keys button:active span, .keys .down span { scale: 1.16 0.84; animation: none; }
+
+  /* ---- starting up: we're looking into the sea that the tools float on, and it's drawn so that the bar at the bottom of it is the bar */
+  .splash { background: linear-gradient(color-mix(in oklch, var(--w-2), var(--w-3) 45%), var(--w-3) 52%, var(--w-3) calc(100% - 6.7em), var(--w-4)); }
+  .splash::before, .splash::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
+  .splash::before { background: linear-gradient(104deg, #0000 10%, var(--w-1) 15% 21%, #0000 27% 37%, var(--w-1) 43% 52%, #0000 58% 68%, var(--w-1) 72% 76%, #0000 82%); opacity: 0.3; mask: linear-gradient(#000, #0000 72%); }
+  .splash::after { inset: 0 0 -60vh; animation: ocean-rise 1.5s cubic-bezier(0.2, 0.55, 0.5, 1) both; --r: var(--bub-2);
+    background: radial-gradient(circle at 24% 52%, #0000 9px, var(--r) 9.500px 10.500px, #0000 11px), radial-gradient(circle at 31% 67%, #0000 4px, var(--r) 4.500px 5.500px, #0000 6px), radial-gradient(circle at 42% 74%, #0000 6px, var(--r) 6.500px 7.500px, #0000 8px), radial-gradient(circle at 57% 61%, #0000 4px, var(--r) 4.500px 5.500px, #0000 6px), radial-gradient(circle at 66% 78%, #0000 11px, var(--r) 11.500px 12.500px, #0000 13px), radial-gradient(circle at 72% 55%, #0000 6px, var(--r) 6.500px 7.500px, #0000 8px), radial-gradient(circle at 81% 69%, #0000 3px, var(--r) 3.500px 4.500px, #0000 5px); }
+  /* The letters come up one after another and settle on the water. */
+  .splash .letters :is(.e, .c, .a, .n, .t) { transform-box: fill-box; transform-origin: 50% 50%; animation: ocean-float 0.64s 0.28s ease-in-out backwards; } .splash .letters .c { animation-delay: 0.34s; } .splash .letters .a { animation-delay: 0.4s; } .splash .letters .n { animation-delay: 0.46s; } .splash .letters .t { animation-delay: 0.52s; }
 }
-@keyframes bob { from { border-radius: 50% 50% 50% 50% / 51% 50% 50% 49%; transform: translateY(-4px) scale(1.006, 0.994); } to { border-radius: 50% 50% 50% 50% / 49% 50% 50% 51%; transform: translateY(4px) scale(0.994, 1.006); } }
+@keyframes ocean-rise { from { transform: none; opacity: 0; } 20% { opacity: 1; } to { transform: translateY(-58vh); opacity: 0; } }
+@keyframes ocean-float { from { transform: translateY(70px) rotate(5deg); } 45% { transform: translateY(-15px) rotate(-2.500deg); } 75% { transform: translateY(5px) rotate(1deg); } }
+@keyframes ocean-jelly {
+  20% { transform: scale(calc(1 + var(--wob, 0.08)), calc(1 - var(--wob, 0.08))); } 42% { transform: scale(calc(1 - var(--wob, 0.08) * 0.7), calc(1 + var(--wob, 0.08) * 0.7)); }
+  63% { transform: scale(calc(1 + var(--wob, 0.08) * 0.4), calc(1 - var(--wob, 0.08) * 0.4)); } 82% { transform: scale(calc(1 - var(--wob, 0.08) * 0.15), calc(1 + var(--wob, 0.08) * 0.15)); }
+}
+@keyframes ocean-bob { from { border-radius: 50% 50% 50% 50% / 51% 50% 50% 49%; transform: translateY(-4px) scale(1.006, 0.994); } to { border-radius: 50% 50% 50% 50% / 49% 50% 50% 51%; transform: translateY(4px) scale(0.994, 1.006); } }
+@keyframes ocean-sink { from { translate: calc(var(--from, 1) * var(--way) * 7px) var(--sink, 26px); } }
+@keyframes ocean-swell { from { opacity: 0; scale: 0.9 0.8; } }
+@keyframes ocean-rock { 18% { rotate: 11deg; } 42% { rotate: -8deg; } 64% { rotate: 5deg; } 84% { rotate: -2deg; } }
+@keyframes ocean-ring { from { scale: 1; opacity: 0.85; } to { scale: 1.24; opacity: 0; } }
+/* With nothing see-through, there's nothing behind the page to see. */
 :root[data-look='ocean'][data-solid]:not([data-lite]) :is(.behind) { display: none; }
