@@ -1,0 +1,182 @@
+/* An underground railway. The sidebar is its map: every group of tools is a line of its own colour, and every tool a stop on it. The track is drawn by the
+   rows themselves, so it's one line whichever tools are shown and in whatever order, and the train that stands on it is in MetroFront.svelte.
+   The page is the wall of a station, and everything on it a sign or a key. Metro.svelte says which line you're on. */
+@import './metro.art.css';
+@property --metro-u { syntax: '<length>'; inherits: true; initial-value: 14px; }
+@property --metro-x { syntax: '<length>'; inherits: true; initial-value: 13px; }
+@property --metro-low { syntax: '<length>'; inherits: true; initial-value: 15px; }
+@property --metro-bend { syntax: '<length>'; inherits: true; initial-value: 14px; }
+@property --metro-ring { syntax: '<length>'; inherits: true; initial-value: 9px; }
+@property --metro-train { syntax: '<length>'; inherits: true; initial-value: 40px; }
+@property --metro-jog { syntax: '<length>'; inherits: true; initial-value: 17px; }
+@property --metro-band { syntax: '<color>'; inherits: false; initial-value: #0000; }
+
+/* l: the lines on the map. f: the same where white letters stand on them. 1 process, 2 edit, 3 organise, 4 the trunk, 0 the depot. */
+:root[data-look='metro'] { --route: var(--l1); --route-fill: var(--f1); --lamp: #ffe08a; --strip: #f2bd0c; --beside: calc(16em + 20px); --f1: #d1291f; --f2: #0a5bc4; --f3: #0a7d43; --f4: #7a3fa8; --f0: #565f67; }
+:root[data-look='metro'][data-metro-line='two'] { --route: var(--l2); --route-fill: var(--f2); }
+:root[data-look='metro'][data-metro-line='three'] { --route: var(--l3); --route-fill: var(--f3); }
+:root[data-look='metro'][data-metro-line='main'] { --route: var(--l4); --route-fill: var(--f4); }
+:root[data-look='metro'][data-metro-line='depot'] { --route: var(--l0); --route-fill: var(--f0); }
+:root[data-look='metro']:has(.frame.slim) { --beside: calc(4.6em + 20px); }
+:root[data-look='metro'][data-tone='light'] {
+  --l1: #d1291f; --l2: #0a5bc4; --l3: #0a7d43; --l4: #7a3fa8; --l0: #7b858d; --siding: #bac2c7; --tile: #f5f7f7; --joint: #d9dfe0; --gleam: #ffffff; --shade: #e6ebec; --daylight: linear-gradient(#fff6, #fff0 40%, #b7c4ca33); --passing: #fffc; --signal: #f2bd0c;
+  --plate: #ffffff; --plate-ink: #14181d; --plate-line: #aeb7bc; --plate-glow: 0 1px 2px #14181d2e; --side-key: #a3adb3; --floor: #e3e7e8; --board: #14181d;
+}
+:root[data-look='metro'][data-tone='slate'] {
+  --l1: #ff7a6c; --l2: #6db0ff; --l3: #55cf8e; --l4: #cb9bef; --l0: #a5afb6; --siding: #5b646c; --tile: #4b4e50; --joint: #393c3e; --gleam: #686c6f; --shade: #404345; --daylight: linear-gradient(#ffffff0d, #0000 45%, #0000002b); --passing: #ffffff12; --signal: #ffd34d;
+  --plate: #f3f3ee; --plate-ink: #15181b; --plate-line: #26292c; --plate-glow: 0 2px 5px #0006; --side-key: #2f3234; --floor: #36393b; --board: #0c0e10; --strip: #e0b012;
+}
+:root[data-look='metro'][data-tone='dark'] {
+  --l1: #fb5346; --l2: #4d9dff; --l3: #35bd79; --l4: #b985e6; --l0: #8d98a2; --siding: #3d464f; --tile: #141a1f; --joint: #090c0f; --gleam: #242c34; --shade: #0e1317; --daylight: radial-gradient(70em 26em at 62% -6em, #ffeec014, #0000); --passing: #ffe9a814; --signal: #ffc94d;
+  --plate: #f7f2e2; --plate-ink: #15181b; --plate-line: #fffaf0; --plate-glow: 0 0 1.6em #ffeab02e, 0 0 3px #ffeab05c; --side-key: #06080a; --floor: #1b2127; --board: #000000; --strip: #c39608;
+}
+:root[data-look='metro'][data-tone='oled'] {
+  --l1: #f5483b; --l2: #3f95ff; --l3: #2fb872; --l4: #b077e0; --l0: #87929c; --siding: #363e46; --tile: #0a0d0f; --joint: #171c20; --gleam: #252c32; --shade: #000000; --daylight: none; --passing: #ffe9a80d; --signal: #ffb13d;
+  --plate: #0d1013; --plate-ink: #f4f6f7; --plate-line: #707b86; --plate-glow: 0 0 #0000; --side-key: #23292f; --floor: #0d1013; --board: #0d1013; --strip: #a37c04;
+}
+
+:root[data-look='metro'][data-mode][data-mode][data-mode] {
+  --gloss: none !important; --shine: 0 0 #0000; --latched: inset 0 2px 0 #00000038; --fit: 0.5; --knob: #ffffff; --lg: var(--surface); --lg-thick: var(--surface); --lg-rim: #0000; --lg-low: #0000; --lg-edge: #0000;
+
+  /* ---- the map */
+  nav {
+    --metro-u: 1em; --metro-x: round(0.95em, 1px); --metro-low: round(1.12em, 1px); --metro-bend: round(1em, 1px); --metro-ring: round(0.64em, 1px); --metro-train: round(2.7em, 2px); --metro-jog: round(1.2em, 1px); --t: round(0.5em, 2px); --half: calc(var(--t) / 2); --k: calc(var(--half) * 0.4142);
+    margin: 0; padding: 0.75em 0.8em 0.7em; border-radius: 0; background: var(--nav); box-shadow: inset calc(var(--way) * -1px) 0 0 var(--nav-line); gap: 0;
+  }
+  nav::before, nav::after { display: none; } .trim { display: contents; }
+  .brand { padding: 0.5em 0.15em 1.15em 0.3em; }
+  nav button, nav button:is(:hover, :active, .aim, .here) { background: none; box-shadow: none; } nav button { border-radius: 3px; color: var(--nav-ink); outline-offset: -2px; }
+  nav .seek:hover { background: var(--nav-hover); } nav .seek:active { background: var(--nav-held); }
+  .tray, .studio, .scroll { margin-inline: 0; margin-bottom: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; gap: 0; } .scroll { margin-top: 0; }
+
+  /* Rows: the track with its tick, and a plate beside it that lights up. */
+  :is(.files button, .last > :first-child, .studio .tray button) { position: relative; z-index: 0; }
+  :is(.files button, .last > :first-child, .studio .tray button)::before, :is(.files button, .last > :first-child, .studio .tray button)::after { content: ''; position: absolute; z-index: -1; pointer-events: none; }
+  :is(.files button, .last > :first-child) { gap: 0.6em; padding-inline: calc(var(--metro-x) + 1.62em) 0.5em; font-weight: 500; }
+  :is(.files button, .last > :first-child)::after { inset-block: 2px; inset-inline: calc(var(--metro-x) + 1.1em) 0; border-radius: 3px; background: color-mix(in srgb, var(--tr) 50%, var(--nav)); opacity: 0; translate: 0 var(--push, 0px); transition: opacity 0.1s, translate 0.2s var(--spring); }
+  :is(.files button, .last > :first-child):hover::after { background: var(--nav-hover); opacity: 1; } :is(.files button, .last > :first-child):is(:active, .aim)::after { background: var(--nav-held); opacity: 1; box-shadow: inset 0 2px 0 #0000001f; transition-duration: 0.04s; }
+  :is(.files button, .last > :first-child).here { color: #fff; font-weight: 600; } :is(.files button, .last > :first-child).here::after { background: var(--fl); opacity: 1; box-shadow: inset 0 2px 0 #00000038; }
+  .files { --tr: var(--l1); --fl: var(--f1); --tr0: var(--l4); }
+  .files button::before { inset: 0 0 -1px; scale: var(--way) 1; background: linear-gradient(var(--tr) 0 0) calc(var(--metro-x) - var(--half)) 0 / var(--t) 100% no-repeat, linear-gradient(var(--tr) 0 0) var(--metro-x) 50% / 0.85em round(0.3em, 2px) no-repeat; }
+  /* The last stop has a bar across, and from there a siding runs on to the depot. */
+  .group:last-child > button:last-child { anchor-name: --metro-last; } .group:last-child > button:last-child.here { anchor-name: --here, --metro-last; }
+  .group:last-child > button:last-child::before { background: linear-gradient(var(--tr) 0 0) calc(var(--metro-x) - var(--half)) 0 / var(--t) 50% no-repeat, linear-gradient(var(--tr) 0 0) calc(var(--metro-x) - 0.85em) 50% / 1.7em round(0.36em, 2px) no-repeat, linear-gradient(var(--siding) 0 0) calc(var(--metro-x) - 2px) 100% / 4px 50% no-repeat; }
+
+  /* One line after another: each starts where the one before ends, in a ring, and steps aside at 45 degrees. */
+  .group { --jog: 0px; --s: 0; --bend: 0px; --x1: calc(var(--metro-x) + var(--metro-jog)); --x0: var(--x1); } .group > * { margin-inline-start: var(--jog); }
+  .group:not(:first-child) { --bend: var(--metro-jog); --s: -1; --x0: calc(var(--metro-x) + 2 * var(--metro-jog)); } .group:nth-child(even) { --jog: var(--metro-jog); --s: 1; --x0: var(--metro-x); }
+  .group:has(> .head):has([data-tool='video'], [data-tool='sound'], [data-tool='photo'], [data-tool='pdf']) { --tr: var(--l2); --fl: var(--f2); + .group { --tr0: var(--l2); } }
+  .group:has(> .head):has([data-tool='rename'], [data-tool='history']) { --tr: var(--l3); --fl: var(--f3); + .group { --tr0: var(--l3); } }
+  .group:has(> .head):has([data-tool='convert'], [data-tool='download'], [data-tool='compress'], [data-tool='clean']) { --tr: var(--l1); --fl: var(--f1); + .group { --tr0: var(--l1); } }
+  &:not(:has(.studio [data-tool])) .group:first-child { --tr0: var(--tr); }
+  .group .head, .group + .group .head {
+    position: relative; z-index: 0; height: calc(2.05 * var(--metro-u)); margin-block: 0; padding: calc(var(--metro-ring) - 0.67em) 0.3em 0 calc(var(--x0) - var(--metro-jog) + 1.02 * var(--metro-u)); overflow: visible; background: none; color: var(--tr); font-weight: 700; letter-spacing: 0.01em; white-space: nowrap;
+    &:dir(rtl) { padding-inline: calc(var(--x0) - var(--metro-jog) + 1.02 * var(--metro-u)) 0.3em; }
+  }
+  .group:first-child .head { height: calc(1.75 * var(--metro-u)); }
+  .head::before { content: ''; position: absolute; z-index: -1; inset-block: -1px; inset-inline: calc(-1 * var(--metro-jog)) 0; background: linear-gradient(var(--tr0) calc(var(--metro-ring) + 1px), var(--tr) 0); --turn: calc(var(--metro-ring) + 1px); }
+  .head::after { content: ''; position: absolute; z-index: -1; box-sizing: border-box; top: calc(var(--metro-ring) - 0.6 * var(--metro-u)); inset-inline-start: calc(var(--x0) - var(--metro-jog) - 0.6 * var(--metro-u)); width: calc(1.2 * var(--metro-u)); height: calc(1.2 * var(--metro-u)); border: calc(0.21 * var(--metro-u)) solid var(--nav-ink); border-radius: 50%; background: var(--nav); }
+  /* The siding, from the last stop to the depot. */
+  .tray.end { --bend: 0px; --s: 0; --x1: var(--metro-x); --x0: var(--metro-x); --half: 2px; --k: 0.83px; --turn: 0.3em; --tr: var(--siding); --fl: var(--f0); position: static; margin-top: auto; }
+  nav:has(.group:last-child:nth-child(even)) .tray.end { --bend: var(--metro-jog); --s: -1; --x0: calc(var(--metro-x) + var(--metro-jog)); }
+  .tray.end::before { content: ''; position: absolute; z-index: -1; inset-inline: 0.8em; top: anchor(--metro-last bottom, 100%); bottom: anchor(--metro-yard top, 0%); background: var(--siding); }
+  .last > :first-child { anchor-name: --metro-yard; } .last > :first-child.here { anchor-name: --here, --metro-yard; }
+  .last > :first-child::before { inset-block: 0; inset-inline-start: calc(var(--metro-x) - 0.97em); width: 1.94em; background: var(--siding); mask: var(--m-yard) center / 100% 100% no-repeat; }
+  .head::before, .tray.end::before {
+    scale: var(--way) 1;
+    clip-path: polygon(calc(var(--x0) - var(--half)) 0, calc(var(--x0) + var(--half)) 0, calc(var(--x0) + var(--half)) calc(var(--turn) - var(--s) * var(--k)), calc(var(--x1) + var(--half)) calc(var(--turn) + var(--bend) - var(--s) * var(--k)), calc(var(--x1) + var(--half)) 100%, calc(var(--x1) - var(--half)) 100%, calc(var(--x1) - var(--half)) calc(var(--turn) + var(--bend) + var(--s) * var(--k)), calc(var(--x0) - var(--half)) calc(var(--turn) + var(--s) * var(--k)));
+  }
+  .last { gap: 0.4em; } .last .help { border-radius: 50%; width: 2.3em; box-shadow: inset 0 0 0 1.5px var(--nav-line); } .last .help:hover { background: var(--nav-hover); } .last .help:active { background: var(--nav-held); }
+
+  /* The two termini: enamel signs, each on a post above the trunk line. */
+  .studio { position: relative; --end: 50%; } .studio:has(.tray > button + button) { --end: calc(75% + 0.13em); }
+  .studio .tray { gap: 0.52em; margin-bottom: calc(var(--metro-low) + 0.9em); anchor-name: --metro-tray; }
+  .studio .tray button, .studio .tray button:hover { --push: 0px; min-height: 4.5em; padding: 0.5em 0.3em 0; color: var(--plate-ink); font-weight: 600; } .studio .tray button:active { --push: 3px; } .studio .tray button.here { --push: 2px; color: #fff; }
+  .studio .tray button::after { inset: 0; border-radius: 4px; background: linear-gradient(var(--f4) 0.5em, var(--plate) 0); box-shadow: inset 0 0 0 1.5px var(--plate-line), inset 0 0.5em 0 var(--f4), 0 calc(3px - var(--push)) 0 var(--side-key); translate: 0 var(--push); transition: translate 0.2s var(--spring), box-shadow 0.2s var(--spring); }
+  .studio .tray button:active::after { transition-duration: 0.04s; } .studio .tray button:hover:not(.here)::after { background: linear-gradient(var(--f4) 0.5em, color-mix(in srgb, var(--plate), var(--f4) 9%) 0); }
+  .studio .tray button.here::after { background: var(--f4); box-shadow: inset 0 3px 0 #0000003d, 0 1px 0 var(--side-key); }
+  .studio .tray button::before { top: 100%; left: calc(50% - 0.6em); width: 1.2em; height: calc(var(--metro-low) + 0.6em); background: radial-gradient(circle at 50% calc(100% - 0.6em), var(--nav) 0.37em, var(--nav-ink) 0.4em 0.58em, #0000 0.61em), linear-gradient(var(--l4) 0 0) 50% 0 / var(--t) calc(100% - 0.6em) no-repeat; }
+  .studio:has(.tray > button)::before {
+    content: ''; position: absolute; z-index: -1; inset-inline: 0; top: anchor(--metro-tray bottom); bottom: -1em; background: var(--l4); scale: var(--way) 1;
+    clip-path: polygon(var(--end) calc(var(--metro-low) - var(--half)), calc(var(--metro-x) + var(--metro-bend) - var(--k)) calc(var(--metro-low) - var(--half)), calc(var(--metro-x) - var(--half)) calc(var(--metro-low) + var(--metro-bend) - var(--k)), calc(var(--metro-x) - var(--half)) 100%, calc(var(--metro-x) + var(--half)) 100%, calc(var(--metro-x) + var(--half)) calc(var(--metro-low) + var(--metro-bend) + var(--k)), calc(var(--metro-x) + var(--metro-bend) + var(--k)) calc(var(--metro-low) + var(--half)), var(--end) calc(var(--metro-low) + var(--half)));
+  }
+  /* The shortcuts are platform signs. */
+  nav .handy { --on-glass: #ffffff; --on-glass-soft: #d5dbdf; margin-inline-start: calc(var(--metro-x) + 0.95 * var(--metro-u)); margin-bottom: calc(0.75 * var(--metro-u)); padding: 0.35em 0.25em; border-radius: 4px; background: var(--board); box-shadow: inset 0 0 0 1px #ffffff2b; color: #eef1f3; }
+  nav .handy :is(button, p) { color: inherit; } nav .handy .clip { font-stretch: 75%; } nav .handy button:hover { background: #ffffff21; } nav .handy button:active { background: #ffffff12; } nav .handy kbd { border-radius: 2px; background: #eef1f2; color: #14181d; box-shadow: 0 1.5px 0 #8a949b; font-weight: 600; } nav .handy .off kbd { background: none; color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
+
+  @media (height < 900px) { nav .handy.own { display: none; } }
+
+  /* The narrow one: one straight line down the side, and the pictograms beside it. */
+  .frame.slim nav { --metro-jog: 0px; --metro-x: round(0.62em, 1px); padding-inline: 0.5em; }
+  .frame.slim :is(.studio, .files, .scroll, .tray.end) { align-self: stretch; }
+  .frame.slim :is(.files button, .last > :first-child, .studio .tray button) { width: auto; justify-content: center; padding-inline: calc(var(--metro-x) + 1em) 0; } .frame.slim :is(.files button, .last > :first-child, .studio .tray button)::after { inset-inline-start: calc(var(--metro-x) + 1em); }
+  .frame.slim .studio .tray { gap: 0.45em; margin-bottom: 0.6em; } .frame.slim .studio .tray button { min-height: 2.7em; padding-top: 0.4em; } .frame.slim .studio .tray button::after { background: linear-gradient(var(--f4) 0.3em, var(--plate) 0); box-shadow: inset 0 0 0 1.5px var(--plate-line), inset 0 0.3em 0 var(--f4), 0 calc(3px - var(--push)) 0 var(--side-key); } .frame.slim .studio .tray button.here::after { background: var(--f4); box-shadow: inset 0 3px 0 #0000003d; }
+  .frame.slim .studio .tray button::before { top: 0; left: 0; width: 100%; height: 100%; scale: var(--way) 1; background: linear-gradient(var(--l4) 0 0) var(--metro-x) 50% / 0.8em round(0.3em, 2px) no-repeat; }
+  .frame.slim .studio:has(.tray > button)::before { inset-inline: calc(var(--metro-x) - var(--half)) auto; top: 1.35em; width: var(--t); clip-path: none; }
+  .frame.slim .group .head, .frame.slim .group:first-child .head.head { display: block; align-self: stretch; width: auto; height: calc(1.25 * var(--metro-u)); margin: 0; padding: 0; background: none; text-indent: -99em; overflow: clip; overflow-clip-margin: 2px; }
+  .frame.slim nav .handy { margin-inline-start: calc(var(--metro-x) + 0.9 * var(--metro-u)); } .frame.slim .last { gap: 0.3em; } .frame.slim .last .help { margin-inline-start: calc(var(--metro-x) + 1.5em); width: 2em; min-height: 2em; }
+
+  /* ---- the page: a sign with the name of the stop, and under it the line along the wall */
+  main section > header h1 {
+    position: relative; display: flex; align-items: center; box-sizing: border-box; min-height: 1.95em; padding-inline: 2.6em 0.9em; border-radius: 3px; background: var(--plate); color: var(--plate-ink); box-shadow: inset 0 0 0 1.5px var(--plate-line), var(--plate-glow); font-size: 1.32em !important; font-weight: 600; line-height: 1.1 !important; letter-spacing: 0;
+    &::before, &::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 1.95em; } &::before { border-start-start-radius: 3px; border-end-start-radius: 3px; background: var(--route-fill); } &::after { background: #fff; mask: var(--m-sign) center / 1.25em no-repeat; }
+  }
+  main section > header.arrive { animation: none; } main section > .body { padding-top: 0.95em; } .body.arrive { animation: metro-brake 0.28s cubic-bezier(0.12, 0.75, 0.25, 1); }
+  /* The edge of the platform, with the strip you stand behind. */
+  main section > footer.lg { inset-inline: 0; bottom: var(--rise, 0px); border-radius: 0; background: var(--floor); box-shadow: none; backdrop-filter: none; padding-inline: 1.2em 1.9em; &::before { content: ''; position: absolute; inset-inline: 0; bottom: 100%; height: 12px; background: radial-gradient(circle, #0000003b 1.6px, #0000 2.1px) 2px 2px / 8px 8px, var(--strip); } }
+
+  .card { --metro-band: var(--route); border: 1px solid var(--line); border-radius: 4px; background: linear-gradient(var(--metro-band) 5px, #0000 0), var(--surface); box-shadow: 0 1px 2px #0000001a; transition: --metro-band 0.3s; }
+  :is(.row, li, article).card { background: linear-gradient(calc(var(--way) * 90deg), var(--metro-band) 7px, #0000 0), var(--surface); } li.card:has(.shot) { background: var(--surface); & .shot { box-shadow: 0 4px 0 var(--route); } } .row.card.done { --metro-band: var(--good); } .row.card.failed { --metro-band: var(--bad); } .row.card.cancelled { --metro-band: var(--edge); }
+
+  /* ---- keys of a ticket machine */
+  .btn { border: 1px solid var(--edge); border-radius: 4px; box-shadow: 0 3px 0 var(--side-key); font-weight: 600; }
+  .btn:active:not(:disabled) { box-shadow: 0 1px 0 var(--side-key), inset 0 2px 0 #0000001f; }
+  .btn:not(.bare)::before { content: ''; position: absolute; inset: auto 0 0; height: 3px; border-radius: 0 0 3px 3px; background: var(--route); transform: scaleX(0); transition: transform 0.16s var(--settle); } .btn:not(.bare):hover:not(:disabled)::before { transform: none; }
+  .btn.pour { border-color: color-mix(in oklch, var(--pour), #000 32%); box-shadow: 0 3px 0 color-mix(in oklch, var(--pour), #000 42%); } .btn.pour::before { background: var(--on-pour); } .btn.pour:hover:not(:disabled) { box-shadow: 0 3px 0 color-mix(in oklch, var(--pour), #000 42%); } .btn.pour:active:not(:disabled) { box-shadow: 0 1px 0 color-mix(in oklch, var(--pour), #000 42%), inset 0 2px 0 #0000002e; }
+  .btn.harm { box-shadow: 0 3px 0 color-mix(in oklch, var(--bad), #000 42%); } .btn.bare { border-color: #0000; box-shadow: none; } .btn:disabled { box-shadow: none; } .btn[aria-pressed='true'] { box-shadow: inset 0 3px 0 #0000002e; &::before { display: none; } }
+  .input, select { border: 1px solid var(--edge); border-radius: 4px; } .input { box-shadow: inset 0 2px 0 #00000014; } select { box-shadow: 0 3px 0 var(--side-key); } select:active, select:open { box-shadow: 0 1px 0 var(--side-key), inset 0 2px 0 #0000001f; }
+  .seg.glide { border-radius: 5px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--edge), inset 0 3px 0 #0000001a; &::before { border-radius: 3px; background: var(--surface); box-shadow: inset 0 -3px 0 var(--route), 0 0 0 1px var(--edge), 0 2px 2px #0003; } .here { color: var(--ink); } }
+  /* A set of points: the ring is thrown from one track over to the other. */
+  .switch {
+    width: 44px; height: 24px; border-radius: 4px; background: var(--i-points-off) center / 44px 24px no-repeat, var(--sunk); box-shadow: inset 0 0 0 1.5px var(--edge); &:dir(rtl) { scale: -1 1; }
+    &::after { box-sizing: border-box; inset: 0 auto auto 0; width: 13px; height: 13px; border: 3px solid var(--ink); background: var(--surface); box-shadow: none; translate: none; offset-path: path('M10 16.5H17.5L26.5 7.5H34'); offset-distance: 0%; offset-rotate: 0deg; transition: offset-distance 0.19s var(--settle), scale 0.1s; }
+    &:checked { background: var(--i-points-on) center / 44px 24px no-repeat, var(--pour); box-shadow: inset 0 0 0 1.5px #0000002e; } &:checked::after { border-color: var(--on-pour); background: var(--pour); translate: none; offset-distance: 100%; }
+  }
+  .time .heads { background: var(--nav); }
+  /* A train on its track. */
+  input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 0; background: linear-gradient(to right, var(--route) var(--at, 50%), var(--edge) var(--at, 50%)); } input[type='range']:dir(rtl)::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--route) var(--at, 50%), var(--edge) var(--at, 50%)); }
+  input[type='range']::-webkit-slider-thumb, input[type='range']:active::-webkit-slider-thumb { width: 37px; height: 22px; margin-top: -8px; border: 0; border-radius: 0; background: var(--i-car) center / 100% 100% no-repeat; box-shadow: none; } input[type='range']:active::-webkit-slider-thumb { scale: 1.06; }
+
+  .rail { border-radius: 2px; background: var(--surface); box-shadow: 0 0 0 5px var(--surface), 0 0 0 6px var(--line); }
+
+  /* Where there's little room, the letters are the narrow ones, as on a sign with a long name. */
+  @media (width < 720px) { :is(.btn, .link, select, label) { font-stretch: 75%; } li .btn:not(.icon) { padding-inline: 0.6em; } main section > footer.lg { padding-inline: 0.9em; } main section > header h1 { font-size: 1.18em !important; padding-inline: 2.45em 0.7em; } }
+
+  /* ---- the empty page is a poster frame with a lit band across the top, whose lamps run when files are over it */
+  .drop { position: relative; border: 0; border-radius: 5px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--edge), 0 2px 6px #00000024; outline: 0; }
+  .drop::before, .drop::after { content: ''; position: absolute; inset: 2px 2px auto; height: 1.7em; pointer-events: none; } .drop::before { border-radius: 3px 3px 0 0; background: var(--route-fill); }
+  .drop::after { background: radial-gradient(circle, #ffffff6b 3px, #0000 3.6px) 50% 50% / 22px 100% repeat-x; }
+  .drop.over { background: color-mix(in srgb, var(--surface), var(--route) 9%); box-shadow: inset 0 0 0 4px var(--route), 0 0 2em color-mix(in srgb, var(--route) 45%, #0000); } .drop.over::after { background: radial-gradient(circle, #fff 4px, #0000 4.6px) 50% 50% / 66px 100% repeat-x, radial-gradient(circle, #ffffff6b 3px, #0000 3.6px) 50% 50% / 22px 100% repeat-x; animation: metro-lamps 0.6s steps(3) infinite; }
+
+  /* ---- what comes up over the page opens like the doors of a train */
+  .lg, .lg-thick { backdrop-filter: none; } .lg-thick { border: 1px solid var(--edge); border-radius: 6px; background: linear-gradient(var(--route) 5px, #0000 0), var(--surface); box-shadow: 0 14px 44px #00000052; }
+  .menu { padding-top: 10px; } .menu:popover-open { animation: metro-doors 0.16s var(--settle); } dialog.lg-thick[open] { animation: metro-doors 0.2s var(--settle); }
+  /* Notices are on the board that says what's coming. */
+  .toast.lg-thick { --ink: #ffc04a; --soft: #ffc04a; --surface: #17191a; --edge: #80601f; --sunk: #000; --line: #3a2f17; --side-key: #000; border-color: #000; border-radius: 4px; background: radial-gradient(circle, #ffffff12 0.9px, #0000 1.3px) 0 0 / 4px 4px, #0c0e0f; color: var(--ink); box-shadow: inset 0 0 0 1px #ffffff24, 0 10px 30px #0006; } .toast.lg-thick.bad { --ink: #ff9d8b; --soft: #ff9d8b; --edge: #8a3e33; }
+
+  /* Opening: the four lines are laid across the sheet and round a bend, and lifted again before it draws in to become the sidebar. */
+  .splash {
+    background: var(--nav);
+    &::before, &::after { content: ''; position: absolute; z-index: -1; top: calc(50% + 5.5em); height: 55px; background: linear-gradient(var(--l4) 0 10px, #0000 0 15px, var(--l1) 0 25px, #0000 0 30px, var(--l2) 0 40px, #0000 0 45px, var(--l3) 0); }
+    &::before { left: 0; width: calc(50% + 12em + 12.2px); clip-path: polygon(0 0, calc(100% - 22.8px) 0, 100% 100%, 0 100%); transform-origin: 0 50%; animation: metro-lay 0.34s 0.05s cubic-bezier(0.5, 0, 0.75, 0.7) both, metro-lift 0.16s 1s both; }
+    &::after { left: calc(50% + 12em - 11.4px); width: 150vmax; clip-path: polygon(22.8px 0, 100% 0, 100% 100%, 0 100%); rotate: -45deg; transform-origin: 11.4px 50%; animation: metro-lay 0.34s 0.38s cubic-bezier(0.2, 0.5, 0.3, 1) both, metro-lift 0.16s 1s both; }
+  }
+}
+:root[data-look='metro'] .metro-board { position: fixed; inset: 0; z-index: 9; pointer-events: none; white-space: pre; & i { position: absolute; text-align: center; font-style: normal; background: linear-gradient(var(--plate) calc(50% - 0.5px), color-mix(in srgb, var(--plate), var(--plate-ink) 34%) 0 calc(50% + 0.5px), var(--plate) 0); } & .up { clip-path: inset(0 0 50%); } & .low { clip-path: inset(50% 0 0); } }
+/* The train from above, on the map and on the wall. --hull is what's behind it, so that it stands clear of its own track. */
+:root[data-look='metro'] .metro-car { overflow: visible; & .metro-body { fill: var(--route-fill); stroke: var(--hull); stroke-width: 5; paint-order: stroke; stroke-linejoin: round; transition: fill 0.2s 0.05s; } & .metro-roof { fill: #000; opacity: 0.34; } & .metro-lit { fill: var(--lamp); } & .metro-screen { fill: #fff; opacity: 0.85; } }
+@keyframes metro-brake { from { opacity: 0; transform: translateX(calc(var(--from, 1) * var(--way, 1) * 44px)); } 45% { opacity: 1; } }
+@keyframes metro-lay { from { transform: scaleX(0); } }
+@keyframes metro-lift { to { opacity: 0; } }
+@keyframes metro-doors { from { clip-path: inset(-60px 50%); } to { clip-path: inset(-60px); } }
+@keyframes metro-lamps { to { background-position: calc(50% + 66px) 50%, 50% 50%; } }

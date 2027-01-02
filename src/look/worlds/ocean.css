@@ -11,7 +11,7 @@
 :root[data-look='ocean'][data-tone='dark'] { --pearl: #e9e6ee, #cbbfd0 38%, #93aebf 68%, #5c7d93; --in-pearl: #0a2231; --s-sky: #0f3447; --s-sky-2: #0a2435; --s-sky-3: #071827; --s-ray: #3a7f9b2b; --s-light: #1c566e70; --s-gleam: #6fb2c8; --s-rim: #2c5f75; --s-dip: #2f7a964d; --s-silver: linear-gradient(#5f9fb6, #d9f2f9 50%, #fff 74%); --s-whale: #0c2c3f; --s-whale-2: #0b2738; --s-eye: #4d8ea6; --s-weed: #0e3340; --s-weed-2: #0b2a36; --s-weed-3: #0a2430; --s-coral: #3b2c40; --s-coral-2: #2f2437; --s-jelly: #1f4c6b; --s-jelly-2: #3c7893; --s-halo: #2f8fb01f; --w-1: #0f3a50; --w-2: #0b2c40; --w-3: #082131; --w-4: #04131e; --drop: #0006; --bub: #ffffff12; --bub-2: #bfeaff4d; --window: var(--gleam-dim); --window-big: var(--sheen-dim); --film: #ff9fd01c, #8fdcff1c 20%, #fff3b814 40%, #9fb9ff1c 60%, #dfa8ff1c 80%, #ff9fd01c; --flood: #2c86a5; }
 :root[data-look='ocean'][data-tone='oled'] { --pearl: #d3dbe2, #a99fb6 38%, #6f93a5 68%, #3b6175; --in-pearl: #04141c; --s-sky: #000; --s-sky-2: #000; --s-sky-3: #000; --s-gleam: #46b8c9; --s-rim: #1a5563; --s-dip: #1b7f934d; --s-silver: linear-gradient(#2a8fa3, #b6f3fb 52%, #effeff 74%); --s-eye: #2c8494; --s-weed: #05201f; --s-weed-2: #041a1a; --s-weed-3: #031515; --s-coral: #261428; --s-coral-2: #1d1021; --s-jelly: #0c3a4b; --s-jelly-2: #2f8ea3; --s-halo: #2fd0e62e; --w-1: #06222c; --w-2: #041820; --w-3: #020d12; --w-4: #000; --drop: #000; --bub: #ffffff0d; --bub-2: #9beaff47; --window: var(--gleam-dim); --window-big: var(--sheen-dim); --film: #ff9fd014, #8fdcff1c 20%, #a8ffe014 40%, #9fb9ff1c 60%, #dfa8ff14 80%, #ff9fd014; --flood: #1b8ba0; }
 
-:root[data-look='ocean'] { --shadow: 0 1px 2px var(--drop), 0 10px 28px var(--drop); --lg-rim: #0000; --lg-low: #0000; --lg-edge: var(--line); --fit: 0.5; --side: #0000; --pour-side: #0000; --gloss: radial-gradient(ellipse 46% 30% at 50% 104%, #ffffff52, #0000), linear-gradient(#ffffff3d, #ffffff00 58%) !important; --shine: inset 0 0 0 1px #ffffff30; }
+:root[data-look='ocean'] { --shadow: 0 1px 2px var(--drop), 0 10px 28px var(--drop); --lg-rim: #0000; --lg-low: #0000; --lg-edge: var(--line); --fit: 0.5; --side: #0000; --pour-side: #0000; --gloss: radial-gradient(ellipse 46% 22% at 50% 104%, #ffffff47, #0000), linear-gradient(#ffffff38, #ffffff00 27%) !important; --shine: inset 0 0 0 1px #ffffff30; }
 
 :root[data-look='ocean'][data-mode][data-mode][data-mode] {
   body { background: linear-gradient(var(--s-sky), var(--s-sky-2) 50%, var(--s-sky-3)); font-feature-settings: 'lnum'; }
@@ -26,6 +26,8 @@
     --push: 0px; flex: 0 1 4.9em; width: 4.9em; min-width: min-content; padding: 8px 0.1em 0; justify-content: flex-start; gap: 0.95em; border-radius: 1.4em; background: none; box-shadow: none; color: var(--on-glass-soft); font-weight: 500; isolation: isolate;
   }
   .studio .tray button { flex: none; width: 4.5em; padding: 8px 0.1em 0; color: var(--on-glass); font-weight: 600; }
+  /* The pictures on the pearls stay as large in a low window, so the names under them stay clear of the pearls. */
+  @media (height <= 760px) { .studio .tray button { font-size: 1em; } .studio .tray button > svg { width: 21px; height: 21px; } }
   /* The room beside the picture keeps a tool at least as wide as its bubble. */
   nav .tray button > svg { position: relative; margin: 0.72em calc(1.65em - 10px) 0; transition: translate 0.36s var(--spring), scale 0.3s var(--spring); }
   /* A bubble: clear in the middle, bright at the rim, with a window reflected in it. */
@@ -49,7 +51,7 @@
     background: var(--gleam) 0 0 / 100% 100%, radial-gradient(circle at 50% 96%, #ffffff3d, #0000 42%), var(--pour); transition: scale 0.3s var(--spring);
   }
   nav:has(.tray .here:active)::before { scale: 1.09 0.87; transition-duration: 0.045s; }
-  nav .last .help { flex: none; width: 2.5em; min-width: 2.5em; } nav .last .help::before { scale: 0.74; } nav .last .help:hover::before { scale: 0.79; } nav .last .help strong { margin-top: 0.68em; }
+  nav .last .help { flex: none; width: 2.5em; min-width: 2.5em; } nav .last .help::before { scale: 0.74; } nav .last .help:hover::before { scale: 0.79; } nav .last .help strong { margin-top: 0.68em; color: var(--on-glass); } nav .last .help { --bub: #0000; }
   nav .tray b, nav .tray i { top: 6px; inset-inline-end: 4px; } nav .tray b { background: var(--pour); box-shadow: 0 0 0 2px var(--w-3); } nav b.live { background: #ff5247; } nav .tray i { background: var(--w-4); color: var(--on-glass); }
   nav .new { outline: 0; }
   .handy.handy { order: 9; align-self: center; margin-block-start: 8px; color: var(--on-glass); } .handy button { justify-content: flex-start; gap: 0.5em; width: auto; flex-direction: row; padding: 0 0.5em; border-radius: 1em; } .handy .caps { flex-direction: row; } .handy button:hover { background: var(--bub); } @media (width < 1340px) { .handy .clip { display: none; } }

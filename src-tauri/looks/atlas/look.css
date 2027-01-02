@@ -1,0 +1,20 @@
+/* Ivory paper and midnight ink, with a painted sky let into it. */
+:root[data-tone='light'] {
+  --bg: #f6f0e1; --sunk: #eae2cd; --surface: #fdfaf1; --line: #d6caac; --edge: #8a7037; --ink: #14203f; --soft: #465070; --focus: #24529e;
+  --nav: #17264f; --nav-light: #213567; --nav-hover: #1d2e5c; --nav-held: #101c3c; --nav-line: #b08f4c; --nav-ink: #fdf5e0; --nav-soft: #c5cde4;
+}
+/* The same plate at dusk. */
+:root[data-tone='slate'] {
+  --bg: #37435f; --sunk: #2d3750; --surface: #414e6d; --line: #586689; --edge: #c3b07f; --ink: #f8f2e2; --soft: #d2d8e7; --focus: #f2d28b;
+  --nav: #242f4b; --nav-light: #324060; --nav-hover: #2c3957; --nav-held: #1a2339; --nav-line: #9b8a5f; --nav-ink: #fcf5e3; --nav-soft: #cad1e3;
+}
+/* Midnight, and gold leaf. */
+:root[data-tone='dark'] {
+  --bg: #0c142d; --sunk: #080e21; --surface: #141e3c; --line: #2b3961; --edge: #a38c58; --ink: #f5ecd5; --soft: #bac2d8; --focus: #f3cf7d;
+  --nav: #111b3b; --nav-light: #1c2953; --nav-hover: #172347; --nav-held: #0a1127; --nav-line: #8d7543; --nav-ink: #fbf3de; --nav-soft: #bdc5dd;
+}
+/* No plate at all: gold and silver points on black. */
+:root[data-tone='oled'] {
+  --bg: #000000; --sunk: #000000; --surface: #0b0d15; --line: #2a2e3b; --edge: #8f7d52; --ink: #f4f0e4; --soft: #b8bac6; --focus: #f0cc7a;
+  --nav: #000000; --nav-light: #12151f; --nav-hover: #0d0f17; --nav-held: #000000; --nav-line: #7d6c45; --nav-ink: #fbf7ea; --nav-soft: #c0c3cf;
+}

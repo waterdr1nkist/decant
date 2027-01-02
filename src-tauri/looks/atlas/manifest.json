@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "id": "atlas",
+  "name": "Star Atlas",
+  "about": "An engraved star chart, with your tools as a constellation on its rim",
+  "author": "Decant",
+  "license": "CC0-1.0",
+  "base": "atlas",
+  "round": 2,
+  "pour": "#e2a73b"
+}

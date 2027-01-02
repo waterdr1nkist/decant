@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "id": "metro",
+  "name": "Metro",
+  "about": "Every tool is a station on the map",
+  "author": "Decant",
+  "license": "CC0-1.0",
+  "base": "metro",
+  "round": 5,
+  "pour": "#ffc21a"
+}
