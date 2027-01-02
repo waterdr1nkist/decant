@@ -208,10 +208,10 @@
 <div class={['time', edit.kind, { glides, cutting: edit.cutting, busy: !!held, tall: edit.tracks.length > 4, filmed: edit.kind === 'video', heard: edit.heard }]}>
   <div class="heads" bind:this={heads} onscroll={follow}>
     <div class="ruler"></div>
-    {#if edit.kind === 'video'}<div class="head film"><span class="clip">Video</span></div>{/if}
-    {#if edit.heard}<div class="head voices"><span class="clip">{edit.kind === 'video' ? 'Captions' : 'Voices'}</span></div>{/if}
+    {#if edit.kind === 'video'}<div class="lane-head film"><span class="clip">Video</span></div>{/if}
+    {#if edit.heard}<div class="lane-head voices"><span class="clip">{edit.kind === 'video' ? 'Captions' : 'Voices'}</span></div>{/if}
     {#each edit.tracks as track (track.key)}
-      <div class={['head sound', { on: edit.row === track.key, mute: track.row.mute }]}>
+      <div class={['lane-head sound', { on: edit.row === track.key, mute: track.row.mute }]}>
         <button class="name clip" title={track.name} aria-pressed={edit.row === track.key} onclick={() => (edit.row = track.key)}>{track.name}</button>
         <button class="btn bare icon" aria-label={track.row.mute ? 'Unmute' : 'Mute'} title={track.row.mute ? 'Unmute' : 'Mute'} aria-pressed={track.row.mute} onclick={() => edit.do(() => edit.tune(track, { mute: !track.row.mute }))}>{#if track.row.mute}<VolumeX size={16} />{:else}<Volume2 size={16} />{/if}</button>
         <i class="meter" style="--up:{meter(track)}"></i>
@@ -266,7 +266,7 @@
         {const i = $derived(edit.pick.clip ? edit.clips.indexOf(edit.pick.clip) : -1)}
         {const left = $derived(edit.pick.extra ? px(edit.pick.extra.at) : place(i, p.id))}
         {const lane = $derived(edit.pick.lane ? edit.tracks.findIndex((t) => t.lane?.id === edit.pick!.lane!.id) : -1)}
-        <div class={['frame', { extra: lane >= 0, strip: edit.kind === 'video' }]} data-id={p.id} style="left:{PAD + left}px;width:{px(lasts(p))}px;--n:{lane >= 0 ? lane : own}">
+        <div class={['piece-ring', { extra: lane >= 0, strip: edit.kind === 'video' }]} data-id={p.id} style="left:{PAD + left}px;width:{px(lasts(p))}px;--n:{lane >= 0 ? lane : own}">
           {#each ['start', 'end'] as const as side}
             <div class="grip {side}" data-side={side} role="slider" tabindex="0" aria-label={side === 'start' ? 'Start' : 'End'} aria-valuemin={0} aria-valuemax={edit.pick.source.info.duration} aria-valuenow={p[side]} aria-valuetext={precise(p[side])} onkeydown={(e) => nudge(e, p, side)}></div>
           {/each}
@@ -300,10 +300,10 @@
   .film { height: var(--strip); } .sound { height: var(--row); } .voices { height: var(--said); }
   .time.sound { height: auto; }
   .lane { position: relative; flex: none; }
-  .head { flex: none; display: flex; align-items: center; gap: 2px; padding-block: 0; padding-inline: 12px 4px; position: relative; font-weight: 500; }
-  .head .name { flex: 1; border: 0; background: none; text-align: start; padding: 0.3em 0; font-weight: inherit; }
-  .head.on .name { font-weight: 650; } .head.on::before { content: ''; position: absolute; inset-inline-start: 0; inset-block: 18%; width: 3px; border-radius: 3px; background: var(--pour); }
-  .head .icon { width: 2em; min-height: 2em; } .head.mute .name { color: var(--soft); }
+  .lane-head { flex: none; display: flex; align-items: center; gap: 2px; padding-block: 0; padding-inline: 12px 4px; position: relative; font-weight: 500; }
+  .lane-head .name { flex: 1; border: 0; background: none; text-align: start; padding: 0.3em 0; font-weight: inherit; }
+  .lane-head.on .name { font-weight: 650; } .lane-head.on::before { content: ''; position: absolute; inset-inline-start: 0; inset-block: 18%; width: 3px; border-radius: 3px; background: var(--pour); }
+  .lane-head .icon { width: 2em; min-height: 2em; } .lane-head.mute .name { color: var(--soft); }
   .meter { position: absolute; inset-inline-start: 12px; inset-inline-end: 10px; bottom: 5px; height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--calm) 55%, var(--warm) 82%, var(--hot) 97%); clip-path: inset(0 calc(100% - 100% * var(--up)) 0 0 round 4px); }
   .more { display: flex; align-items: center; gap: 0.35em; align-self: start; margin-block: 2px 0; margin-inline: 10px 4px; max-width: calc(100% - 14px); font-size: 0.92em; white-space: nowrap; } .more :global(svg) { flex: none; }
   .piece { position: absolute; inset-block: 0; border-radius: calc(var(--round) * 0.6); overflow: clip; background: color-mix(in oklch, var(--pour) 13%, var(--surface)); box-shadow: inset 0 0 0 1px var(--line); }
@@ -318,27 +318,27 @@
   .said { position: absolute; inset-block: 1px; border: 0; border-radius: 6px; padding: 0 5px; text-align: start; font-size: 0.82em; background: color-mix(in oklch, var(--ink) 10%, var(--surface)); transition: background 0.15s; }
   .said.now { background: var(--pour); color: var(--on-pour); }
   /* A clip's handles are on its picture. Without one they span its own sound, never sounds that were added. */
-  .frame { position: absolute; top: calc(var(--rule) + var(--gap2)); height: calc(var(--n, 1) * (var(--row) + var(--gap2)) - var(--gap2)); pointer-events: none; }
-  .frame.strip { height: var(--strip); } 
+  .piece-ring { position: absolute; top: calc(var(--rule) + var(--gap2)); height: calc(var(--n, 1) * (var(--row) + var(--gap2)) - var(--gap2)); pointer-events: none; }
+  .piece-ring.strip { height: var(--strip); } 
   .sound .piece.chosen { box-shadow: inset 0 0 0 1.5px var(--pour); }
-  .frame::before { content: ''; position: absolute; inset: 0; border-radius: calc(var(--round) * 0.6); box-shadow: inset 0 0 0 2px var(--pour); }
+  .piece-ring::before { content: ''; position: absolute; inset: 0; border-radius: calc(var(--round) * 0.6); box-shadow: inset 0 0 0 2px var(--pour); }
   .grip { position: absolute; inset-block: 0; width: 11px; background: var(--pour); cursor: ew-resize; pointer-events: auto; display: grid; place-items: center; touch-action: none; }
   .grip::after { content: ''; width: 2px; height: min(40%, 22px); border-radius: 2px; background: var(--on-pour); opacity: 0.75; }
   .grip::before { content: ''; position: absolute; inset: 0 -5px; }
   .grip.start { left: -9px; border-radius: 6px 0 0 6px; } .grip.end { right: -9px; border-radius: 0 6px 6px 0; }
-  .glides .frame { transition: left 0.2s var(--settle), width 0.2s var(--settle); } .busy .frame { transition: none; } :global([data-sizing]) .frame.frame { transition: none; }
+  .glides .piece-ring { transition: left 0.2s var(--settle), width 0.2s var(--settle); } .busy .piece-ring { transition: none; } :global([data-sizing]) .piece-ring.piece-ring { transition: none; }
   .now { position: absolute; z-index: 6; left: -1px; top: calc(0.35em + var(--low)); bottom: 0; width: 2px; background: var(--ink); pointer-events: none; }
   .now::before { content: ''; position: absolute; left: -5px; top: 0; width: 12px; height: 12px; border-radius: 4px 4px 6px 6px; background: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%); }
   /* The cutting tool: a dotted line down through every track, with the moment it would cut at. */
   .cutting .sheet { cursor: none; } .cutting .ruler { cursor: ew-resize; }
-  .cutting .frame { opacity: 0; }
+  .cutting .piece-ring { opacity: 0; }
   .cutter { position: absolute; z-index: 7; left: -1px; top: var(--low); bottom: 0; width: 2px; pointer-events: none; background: repeating-linear-gradient(var(--cutline) 0 5px, transparent 5px 9px); filter: drop-shadow(0 0 1px var(--bg)); --cutline: var(--hot); }
   .cutter b { position: absolute; left: 50%; top: 1px; translate: -50% 0; display: flex; align-items: center; gap: 4px; padding: 0.12em 0.55em; border-radius: 99px; background: var(--hot); color: #fff; font-size: 0.82em; font-weight: 600; white-space: nowrap; }
   .aimed { box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--hot) 75%, transparent); }
   .gone { position: absolute; z-index: 4; --top: calc(var(--rule) + var(--gap2)); top: var(--top); height: calc(var(--above) + var(--n) * (var(--row) + var(--gap2)) - var(--gap2) - var(--top)); border-radius: 6px; pointer-events: none; display: grid; place-items: center;
     background: repeating-linear-gradient(-45deg, color-mix(in oklch, var(--hot) 46%, transparent) 0 7px, color-mix(in oklch, var(--hot) 28%, transparent) 7px 14px); box-shadow: inset 0 0 0 1.5px var(--hot); }
-  .frame.extra, .gone.extra { top: calc(var(--above) + var(--n) * (var(--row) + var(--gap2))); height: var(--row); }
+  .piece-ring.extra, .gone.extra { top: calc(var(--above) + var(--n) * (var(--row) + var(--gap2))); height: var(--row); }
   .gone b { padding: 0.15em 0.6em; border-radius: 99px; background: var(--hot); color: #fff; font-weight: 600; }
   @container (width < 560px) { .more span { display: none; } }
-  @container page (width < 46em) { .time { grid-template-columns: 6.2em minmax(0, 1fr); } .head { padding-inline-start: 9px; } .meter { inset-inline-start: 9px; } .more span { display: none; } }
+  @container page (width < 46em) { .time { grid-template-columns: 6.2em minmax(0, 1fr); } .lane-head { padding-inline-start: 9px; } .meter { inset-inline-start: 9px; } .more span { display: none; } }
 </style>

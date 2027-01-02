@@ -389,7 +389,7 @@
 {/snippet}
 
 {#if Back}<div class="behind" aria-hidden="true"><Back /></div>{/if}
-<div class={['frame', { slim, tight, up: trip.up, near: trip.near, leap: trip.leap }]}>
+<div class={['frame', { slim, tight, up: trip.up, beside: trip.near, leap: trip.leap }]}>
   <nav class="glide fill" aria-label="Tools" inert={watching} data-tauri-drag-region style:--turn={trip.turn} bind:this={nav} onpointermove={shine} onpointerleave={() => nav!.style.removeProperty('--mx')}>
     {#if Front}<div class="trim" aria-hidden="true"><Front /></div>{/if}
     <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} working={queue.overall !== null} {slim} />
@@ -496,7 +496,7 @@
     transition: 0.2s var(--settle); transition-property: top, bottom, left, right; transition-duration: 0.23s, 0.17s, 0.2s, 0.2s;
   }
   .up nav::before { transition-duration: 0.17s, 0.23s, 0.2s, 0.2s; }
-  .near nav::before { transition-timing-function: var(--spring); }
+  .beside nav::before { transition-timing-function: var(--spring); }
   .leap nav::before { transition: none; }
   .frame { --from: 1; } .up { --from: -1; }
   :global([data-tone='oled']) nav { background: #000; box-shadow: inset 0 0 0 1px oklch(from var(--glass) 0.42 calc(c * 2) h); }

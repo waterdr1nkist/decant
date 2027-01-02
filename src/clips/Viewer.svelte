@@ -221,7 +221,7 @@
   </div>
 
   <div class="line">
-    <div class="head">
+    <div class="clip-head">
       <button class="btn icon" aria-label={playing ? 'Pause' : 'Play'} title="{playing ? 'Pause' : 'Play'} (Space)" onclick={toggle}>{#if playing}<Pause size={17} fill="currentColor" />{:else}<Play size={17} fill="currentColor" />{/if}</button>
       <b class="num">{precise(now)}</b>
     </div>
@@ -231,7 +231,7 @@
       <div class="out" style="left:0;width:{pct(start)}"></div><div class="out" style="right:0;width:{pct(long - end)}"></div>
       <div class="keep" style="left:{pct(start)};right:{pct(long - end)}"></div>
       <div class="grip" style="left:{pct(start)}" role="slider" tabindex="0" aria-label="Start" title="Start (I)" aria-valuemin={0} aria-valuemax={long} aria-valuenow={start} aria-valuetext={precise(start)} onpointerdown={(e) => grab(e, 'start')} onkeydown={(e) => nudge(e, setStart, start)}></div>
-      <div class="grip last" style="left:{pct(end)}" role="slider" tabindex="0" aria-label="End" title="End (O)" aria-valuemin={0} aria-valuemax={long} aria-valuenow={end} aria-valuetext={precise(end)} onpointerdown={(e) => grab(e, 'end')} onkeydown={(e) => nudge(e, setEnd, end)}></div>
+      <div class="grip tail" style="left:{pct(end)}" role="slider" tabindex="0" aria-label="End" title="End (O)" aria-valuemin={0} aria-valuemax={long} aria-valuenow={end} aria-valuetext={precise(end)} onpointerdown={(e) => grab(e, 'end')} onkeydown={(e) => nudge(e, setEnd, end)}></div>
       {#if long}<div class="mark" style="left:{pct(now)}"></div>
         {#each marks as m (m.at)}<button class={['pin', { auto: m.auto }]} style="left:{pct(m.at)}" title={m.auto ? `Loud moment at ${precise(m.at)}` : `Marked at ${precise(m.at)}`} aria-label={m.auto ? `Loud moment at ${precise(m.at)}` : `Marked at ${precise(m.at)}`} onpointerdown={(e) => e.stopPropagation()} onclick={() => { pause(); seek(m.at) }} {@attach context(pinned(m.at))}></button>{/each}{/if}
     </div>
@@ -275,14 +275,14 @@
   .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em 0.5em; } .wide { grid-column: 1 / -1; } .acts .btn { justify-content: flex-start; padding: 0 0.7em; white-space: normal; text-align: start; line-height: 1.15; }
   .slow { display: grid; gap: 0.6em; padding: 0.8em; border-radius: var(--round); background: var(--sunk); animation: come 0.18s ease-out; } .slow p { line-height: 1.4; } @keyframes come { from { opacity: 0; translate: 0 -4px; } }
   .line { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 0.55em 0.9em; align-items: center; flex: none; padding-inline-end: 8px; }
-  .head { display: flex; align-items: center; gap: 0.7em; }
+  .clip-head { display: flex; align-items: center; gap: 0.7em; }
   .bar { position: relative; height: 4.1em; touch-action: none; }
   .film { position: absolute; inset: 0; border-radius: calc(var(--round) * 0.6); overflow: hidden; }
   .out { position: absolute; top: 0; bottom: 0; background: color-mix(in oklch, var(--bg) 78%, transparent); pointer-events: none; }
   .keep { position: absolute; inset: 0; border: 3px solid var(--pour); border-width: 3px 0; pointer-events: none; }
   /* The part that can be grabbed is wider than what's drawn. */
-  .grip { position: absolute; top: 0; bottom: 0; width: 24px; translate: -18px 0; cursor: ew-resize; } .grip.last { translate: -6px 0; }
-  .grip::before { content: ''; position: absolute; inset: 0 6px; border-radius: 5px 0 0 5px; background: linear-gradient(var(--on-pour) 0 0) center / 2px 38% no-repeat var(--pour); } .last::before { border-radius: 0 5px 5px 0; }
+  .grip { position: absolute; top: 0; bottom: 0; width: 24px; translate: -18px 0; cursor: ew-resize; } .grip.tail { translate: -6px 0; }
+  .grip::before { content: ''; position: absolute; inset: 0 6px; border-radius: 5px 0 0 5px; background: linear-gradient(var(--on-pour) 0 0) center / 2px 38% no-repeat var(--pour); } .tail::before { border-radius: 0 5px 5px 0; }
   .grip:focus-visible { outline: 0; } .grip:focus-visible::before { outline: 2px solid var(--focus); outline-offset: 2px; }
   .mark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 1px var(--bg); pointer-events: none; } .sound .mark { top: 0; bottom: 0; }
   /* A flag hanging from the top edge. What was only loud is smaller and hollow. */

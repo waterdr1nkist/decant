@@ -271,7 +271,7 @@
             <button class="btn bare icon" aria-label="Zoom in" title="Zoom in (+ or Ctrl+scroll)" disabled={!p.pic || zoom >= 8} onclick={() => closer(1.4)}><ZoomIn size={17} /></button></div>
         </div>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class={['stage', { near: zoom > 1, brushing: brush.on && !before && !blunt }]} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheel={wheel} onpointerdown={press} onpointermove={move} onpointerup={lift} onpointercancel={lift} onpointerleave={() => (tip = null)}>
+        <div class={['stage', { zoomed: zoom > 1, brushing: brush.on && !before && !blunt }]} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheel={wheel} onpointerdown={press} onpointermove={move} onpointerup={lift} onpointercancel={lift} onpointerleave={() => (tip = null)}>
           <div class={['picture', { clear: cutting && o.back === 'clear' && p.alone && !before }]} bind:this={frame} style="width:{fit.w}px;height:{fit.h}px;translate:{shift.x}px {shift.y}px">
             <canvas bind:this={canvas}></canvas>
             {#if p.crop && p.pic && !before}<div class={{ idle: brush.on }}><CropBox bind:area={p.crop} w={fit.w} h={fit.h} ratio={ratioOf(p.look.shape)} begin={() => p.hold()} end={() => p.release()} /></div>{/if}
@@ -304,11 +304,11 @@
           <div class="get"><p>This needs the magic eraser, a one-time {eraser ? mb(toGet(eraser, addons.all).size) : ''} download. After that it works offline. Your photos stay on this PC.</p>
             {#if fetching}<button class="btn" onclick={() => addons.cancel(eraser!)}>Cancel</button><small class="soft" role="status">{t(fetching.text)}</small>{:else}<button class="btn pour" onclick={() => eraser && addons.install(eraser)}>Download</button><button class="btn" onclick={() => (o.eraser = 'basic')}>Use basic method</button>{/if}</div>
         {:else if brush.on && brush.erase}
-          <div class="group"><Seg label="Method" bind:value={o.eraser} options={[['ai', 'AI model'], ['basic', 'Basic']]} />
+          <div class="knobs"><Seg label="Method" bind:value={o.eraser} options={[['ai', 'AI model'], ['basic', 'Basic']]} />
             <label><span>Brush size</span><input type="range" min="2" max="30" bind:value={brush.size} style="--at:{((brush.size - 2) / 28) * 100}%" /></label>
             <p class="soft">{o.eraser === 'ai' ? 'Brush over the whole thing, and its shadow. The AI model draws what could be behind it.' : 'Brush over something small. The basic method blends in the colours around it.'}</p></div>
         {:else if brush.on}
-          <div class="group"><Seg label="Privacy brush" bind:value={() => (brush.pixels ? 'pixels' : 'blur'), (v) => (brush.pixels = v === 'pixels')} options={[['blur', 'Blur'], ['pixels', 'Pixelate']]} />
+          <div class="knobs"><Seg label="Privacy brush" bind:value={() => (brush.pixels ? 'pixels' : 'blur'), (v) => (brush.pixels = v === 'pixels')} options={[['blur', 'Blur'], ['pixels', 'Pixelate']]} />
             <label><span>Brush size</span><input type="range" min="2" max="30" bind:value={brush.size} style="--at:{((brush.size - 2) / 28) * 100}%" /></label>
             <p class="soft">Brush over what nobody should see. It can’t be brought back from the saved photo.</p></div>
         {/if}
@@ -316,7 +316,7 @@
           <div class="get"><p>This needs the face finder, a one-time {finder ? mb(toGet(finder, addons.all).size) : ''} download from GitHub. After that it works offline. Your photos stay on this PC.</p>
             {#if getting}<button class="btn" onclick={() => addons.cancel(finder!)}>Cancel</button><small class="soft" role="status">{t(getting.text)}</small>{:else}<button class="btn pour" onclick={() => finder && addons.install(finder)}>Download</button><button class="btn" onclick={byHand}>Use the privacy brush</button>{/if}</div>
         {:else if found}
-          <div class="group"><Seg label={spots === 'faces' ? 'Blur faces' : 'Blur text'} bind:value={() => (brush.pixels ? 'pixels' : 'blur'), (v) => style(v === 'pixels')} options={[['blur', 'Blur'], ['pixels', 'Pixelate']]} />
+          <div class="knobs"><Seg label={spots === 'faces' ? 'Blur faces' : 'Blur text'} bind:value={() => (brush.pixels ? 'pixels' : 'blur'), (v) => style(v === 'pixels')} options={[['blur', 'Blur'], ['pixels', 'Pixelate']]} />
             {#if found.length}
               <div class="count"><b>{count} of {found.length} hidden</b>{#if count < found.length}<button class="link" onclick={() => all(true)}>Hide all</button>{/if}{#if count}<button class="link" onclick={() => all(false)}>Show all</button>{/if}</div>
               <p class="soft">Click a box on the photo to hide or show it. Look it over before you share it: some may have been missed.</p>
@@ -380,14 +380,14 @@
   .left { min-width: 0; min-height: 0; overflow: hidden auto; padding-bottom: var(--under); display: flex; flex-direction: column; gap: 0.6em; }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; padding-bottom: 3px; } .tools .btn:not(.icon) { padding-inline: 0.8em; } .tools label { flex-direction: row; align-items: center; gap: 0.5em; margin-inline-start: 0.4em; }
   .stage { position: relative; flex: 1 0 14em; display: grid; grid-template: 100% / 100%; place-items: center; overflow: hidden; border-radius: var(--round); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
-  .near { cursor: grab; } .near:active { cursor: grabbing; } .brushing, .brushing:active { cursor: none; touch-action: none; } .idle { pointer-events: none; }
+  .zoomed { cursor: grab; } .zoomed:active { cursor: grabbing; } .brushing, .brushing:active { cursor: none; touch-action: none; } .idle { pointer-events: none; }
   .spot { position: absolute; z-index: 1; padding: 0; border: 0; border-radius: 4px; background: none; outline: 2px dashed #fff; outline-offset: 0; box-shadow: 0 0 0 3px #0008, inset 0 0 0 1px #0006; transition: scale 0.18s var(--spring), background 0.1s; }
   .spot.on { outline: 2px solid var(--pour); } .spot:hover { background: #fff3; } .spot:active { scale: 0.94; transition-duration: 0.04s; } .spot:focus-visible { outline: 3px solid var(--pour); background: #fff3; } .brushing .spot { pointer-events: none; }
   .tip { position: absolute; z-index: 2; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1.5px #000a, inset 0 0 0 1px #0006; pointer-events: none; }
   .then { position: absolute; top: 0.7em; inset-inline-start: 0.7em; padding: 0.2em 0.8em; border-radius: 99px; background: #000b; color: #fff; font-weight: 600; pointer-events: none; }
   .see { display: flex; align-items: center; gap: 0.3em; margin-inline-start: auto; } .see .soft { margin-inline-end: 0.4em; }
   .made { display: flex; align-items: center; padding-top: 0.4em; } .made h2 { flex: 1; }
-  .group { display: grid; gap: 0.9em; padding: 0.9em; border-radius: var(--round); background: var(--sunk); } .group :global(.seg) { background: var(--surface); }
+  .knobs { display: grid; gap: 0.9em; padding: 0.9em; border-radius: var(--round); background: var(--sunk); } .knobs :global(.seg) { background: var(--surface); }
   .count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3em 0.9em; } .count b { flex: 1 0 auto; }
   .png { align-self: start; padding: 0.15em 0.7em; border-radius: 99px; background: color-mix(in oklch, var(--pour) 22%, var(--surface)); font-weight: 600; }
   .picture { position: relative; } canvas { display: block; width: 100%; height: 100%; }

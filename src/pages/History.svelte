@@ -127,7 +127,7 @@
               <button class="btn" title="Show in folder" aria-label="Show {p.name} in folder" onclick={() => reveal(files[0]).catch(fail)}><FolderOpen size={16} /><span>Show</span></button>
             {/if}
             <button class="btn bare icon" aria-label="Remove {p.name} from history" title="Remove from history. The file isn’t deleted." onclick={() => past.remove(p)}><X size={16} /></button>
-            {#if open === p.id}<ul class="files">
+            {#if open === p.id}<ul class="made">
               {#each p.outputs as o}
                 {const lost = $derived(there.get(o) === false)}
                 <li class={{ gone: lost }}><span class="name clip" title={o}>{fileName(o)}</span>
@@ -156,8 +156,8 @@
   li { display: flex; align-items: center; gap: 0.8em; padding-block: calc(0.6em * var(--gap)); padding-inline: 1em 0.6em; border-radius: var(--round); background: var(--surface); border: 1px solid var(--line); content-visibility: auto; contain-intrinsic-height: auto 4em; }
   .bar { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; } .bar .btn { margin-inline-start: auto; }
   li.wide { flex-wrap: wrap; content-visibility: visible; }
-  .files { flex: 1 0 100%; gap: 0; margin: 0; max-height: 18em; overflow: auto; animation: down 0.16s var(--settle); }
-  .files li { padding-block: 0; padding-inline: 0.9em 0.3em; min-height: 2.5em; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; } .files .name { flex: 1; font-weight: 500; }
+  .made { flex: 1 0 100%; gap: 0; margin: 0; max-height: 18em; overflow: auto; animation: down 0.16s var(--settle); }
+  .made li { padding-block: 0; padding-inline: 0.9em 0.3em; min-height: 2.5em; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; } .made .name { flex: 1; font-weight: 500; }
   @keyframes down { from { opacity: 0; translate: 0 -6px; } }
   .what { flex: 1; min-width: 6em; } .name { font-weight: 600; } .gone .name { color: var(--soft); text-decoration: line-through; } .what .soft { font-size: 0.93em; }
   .input { width: 14em; }

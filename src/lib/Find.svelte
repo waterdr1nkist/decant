@@ -153,7 +153,7 @@
         aria-label={find.files.length ? 'Choose what to do' : 'Search'} placeholder={find.files.length ? 'What do you want to do?' : 'Search tools, settings, clips and files'} bind:value={typed} onkeydown={keys} />
       {#if find.files.length}<span class="held clip" title={title}>{title}</span>{/if}
     </div>
-    <div class="scroll" bind:this={list}>
+    <div class="finds" bind:this={list}>
       <ul class="glide" id="{id}-list" role="listbox" aria-label={find.files.length ? 'Choose what to do' : 'Results'}>
         {#each hits as h, i}
           {const Icon = $derived(h.icon)}
@@ -179,8 +179,8 @@
   .ask { display: flex; align-items: center; gap: 0.8em; padding: 0 1.1em; border-bottom: 1px solid var(--line); }
   .ask input { flex: 1; min-width: 0; height: 3.3em; border: 0; background: none; outline: 0; font-size: 1.1em; user-select: text; cursor: text; } .ask input::placeholder { color: var(--soft); opacity: 1; }
   .held { max-width: 45%; padding: 0.3em 0.7em; border-radius: calc(var(--round) * 0.6); background: color-mix(in oklch, var(--ink) 9%, transparent); font-weight: 600; }
-  .scroll { overflow: hidden auto; max-height: min(27em, 60vh); padding: 6px; }
-  .scroll::-webkit-scrollbar-thumb { background-color: color-mix(in oklch, var(--ink) 30%, transparent); }
+  .finds { overflow: hidden auto; max-height: min(27em, 60vh); padding: 6px; }
+  .finds::-webkit-scrollbar-thumb { background-color: color-mix(in oklch, var(--ink) 30%, transparent); }
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: flex; align-items: center; gap: 0.8em; min-height: 2.6em; padding: 0 0.8em; border-radius: calc(var(--round) * 0.7); }
   li.here { color: var(--on-pour); } li.here small { color: inherit; }

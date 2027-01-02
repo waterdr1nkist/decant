@@ -295,7 +295,7 @@
         {#if video}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <div class="picture" style="width:{fit.w}px;height:{fit.h}px" onclick={() => player.toggle()}>
-            <div class={['screen', { off: here?.source && !here.source.plays }]} bind:this={screen}></div>
+            <div class={['screen', { blank: here?.source && !here.source.plays }]} bind:this={screen}></div>
             {#if here?.source && !here.source.plays && still}<img src={still} alt="" draggable="false" />{/if}
             {#if edit.finish.lut}<Grade {player} lut={edit.finish.lut} still={here?.source && !here.source.plays ? still : ''} now={edit.playing || edit.now} />{/if}
             {#if here?.clip.crop && !edit.playing}<CropBox bind:area={here.clip.crop} w={fit.w} h={fit.h} ratio={ratioOf(here.clip.shape)} begin={() => edit.hold()} end={() => edit.release()} />
@@ -316,16 +316,16 @@
       <button class="btn pour icon play" aria-label={edit.playing ? 'Pause' : 'Play'} title="Play (Space)" onclick={() => player.toggle()}>{#if edit.playing}<Pause size={18} />{:else}<Play size={18} />{/if}</button>
       <span class="num at">{precise(edit.now)}<small class="soft">{` / ${precise(edit.length)}`}</small></span>
       {#if video}<div class="mini"><Bars {player} playing={edit.playing} /></div>{/if}
-      <div class="group">
+      <div class="knobs">
         <button class="btn" title="Split at playhead (S)" onclick={() => edit.split()}><SquareSplitHorizontal size={16} /><span>Split</span></button>
         <button class="btn" title="Click the timeline to split it there. Drag across it to cut a part out. (C)" aria-pressed={edit.cutting} onclick={() => (edit.cutting = !edit.cutting)}><Scissors size={16} /><span>Cut tool</span></button>
         <button class="btn icon" aria-label="Remove" title="Remove what’s selected (Delete)" disabled={edit.chosen === null} onclick={() => edit.remove()}><Trash2 size={16} /></button>
       </div>
-      {#if edit.marks.length}<div class="group">
+      {#if edit.marks.length}<div class="knobs">
         <button class="btn" title="Jump to next marker (])" onclick={() => { player.pause(); edit.toMark() }}><ArrowRight size={16} /><span>Next marker</span></button>
         <button class="btn" title="Keeps 10 seconds on both sides of the nearest marker" aria-label="Trim around marker (±10 s)" onclick={() => { player.pause(); edit.trimAround() }}><Scissors size={16} /><span>Trim around marker (±10 s)</span></button>
       </div>{/if}
-      <div class="group end">
+      <div class="knobs rest">
         <button class="btn bare icon" aria-label="Zoom out" title="Zoom out (−)" onclick={() => line?.closer(0.7)}><ZoomOut size={17} /></button>
         <button class="btn bare icon" aria-label="Zoom in" title="Zoom in (+ or Ctrl+scroll)" onclick={() => line?.closer(1.4)}><ZoomIn size={17} /></button>
       </div>
@@ -338,7 +338,7 @@
       {#if pick}
         {const p = $derived(pick.piece)}
         {const at = $derived(pick.extra ? pick.extra.at : edit.starts[edit.clips.indexOf(pick.clip!)])}
-        <div class="group">
+        <div class="knobs">
           <b class="clip what" title={pick.source.name}>{pick.source.name}</b>
           <TimeBox label="Start" value={p.start} title="Start at current position (I)" set={(v) => { edit.do(() => edit.trim(p, 'start', v)); edit.now = at }} />
           <TimeBox label="End" value={p.end} title="End at current position (O)" set={(v) => edit.do(() => edit.trim(p, 'end', v))} />
@@ -351,7 +351,7 @@
       {#if edit.tracks.length > 1}<i class="turn"></i>{/if}
       {#if track}
         {const r = $derived(track.row)}
-        <div class="group">
+        <div class="knobs">
           {#if edit.tracks.length > 1}<b class="clip what" title={track.name}><Music size={15} />{t(track.name)}</b>
             <label>Track volume<input type="range" min="-24" max="18" step="1" value={r.gain} onpointerdown={() => edit.hold()} oninput={(e) => edit.tune(track!, { gain: +e.currentTarget.value })} onchange={() => edit.release()} style="--at:{((r.gain + 24) / 42) * 100}%" /><span class="num soft db">{r.gain > 0 ? '+' : ''}{r.gain} dB</span></label>{/if}
           {const [what, how] = $derived(r.keep.split(' '))}
@@ -452,7 +452,7 @@
   .stage { flex: 1; min-width: 0; position: relative; display: grid; place-items: center; overflow: hidden; border-radius: calc(var(--round) * 1.3); background: #0b0d0c; }
   .view:not(.video) .stage { background: var(--surface); border: 1px solid var(--line); }
   .picture { position: relative; overflow: clip; }
-  .screen { position: absolute; inset: 0; } .screen.off { visibility: hidden; }
+  .screen { position: absolute; inset: 0; } .screen.blank { visibility: hidden; }
   .screen :global(video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   .picture > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   .cropped { position: absolute; box-shadow: 0 0 0 200vmax #0b0d0c; pointer-events: none; }
@@ -475,11 +475,11 @@
   .play { border-radius: 50%; width: 2.7em; min-height: 2.7em; }
   .at { min-width: 9.4em; font: 600 1.15em/1 var(--display); } .at small { font: 500 0.8em/1 var(--ui); }
   .mini { width: 9.5em; height: 2em; flex: 0 1 auto; min-width: 4em; }
-  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 0.9em; min-width: 0; } .tools .group { gap: 0.4em; } .end { margin-inline-start: auto; }
+  .knobs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 0.9em; min-width: 0; } .tools .knobs { gap: 0.4em; } .rest { margin-inline-start: auto; }
   .tip { font-size: 0.92em; } .wide { flex-basis: 100%; }
   /* Close enough together that a clip's controls share one row in a window of the usual size. */
   .panel { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7em 1.05em; padding: 0.75em 1em 0.9em; border-radius: calc(var(--round) * 1.3); background: var(--surface); border: 1px solid var(--line); }
-  .panel label { display: flex; align-items: center; gap: 0.55em; font-weight: 500; } .panel input[type='range'] { width: 6em; } .panel .group { column-gap: 0.75em; } .db { min-width: 3.4em; font-weight: 400; }
+  .panel label { display: flex; align-items: center; gap: 0.55em; font-weight: 500; } .panel input[type='range'] { width: 6em; } .panel .knobs { column-gap: 0.75em; } .db { min-width: 3.4em; font-weight: 400; }
   .what { display: flex; align-items: center; gap: 0.4em; max-width: 13em; font-weight: 650; }
   .busy { display: flex; align-items: center; gap: 0.5em; } .busy :global(.spin) { animation: turn 1s linear infinite; } @keyframes turn { to { rotate: 360deg; } }
   .turn { flex-basis: 100%; height: 0; margin-top: -0.7em; }
@@ -489,5 +489,5 @@
   .zones div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35em; text-align: center; border-radius: calc(var(--round) * 1.6); border: 2px dashed color-mix(in oklch, var(--pour) 70%, var(--ink)); background: color-mix(in oklch, var(--bg) 88%, transparent); transition: background 0.15s, scale 0.2s var(--spring), color 0.1s; }
   .zones .on { background: var(--pour); color: var(--on-pour); border-style: solid; border-color: transparent; scale: 1.01; } .zones b { font: 600 1.35em/1.2 var(--display); }
   @container page (width < 58em) { .mini { display: none; } }
-  @container page (width < 48em) { .view { flex-direction: column; } .view :global(aside) { width: auto; max-height: 15em; } .tools .group .btn span { display: none; } }
+  @container page (width < 48em) { .view { flex-direction: column; } .view :global(aside) { width: auto; max-height: 15em; } .tools .knobs .btn span { display: none; } }
 </style>

@@ -68,3 +68,27 @@ test('every style draws the whole name, and a D that the liquid can rise in', ()
     drawn.add(l.letters)
   }
 })
+
+/** Every class an element in this markup can have. */
+function classes(markup: string) {
+  const all = new Set<string>()
+  for (const [, plain, sum, , direct] of markup.matchAll(/class="([^"]*)"|class=\{((\[|\{).*?[\]}])\}|class:([\w-]+)/g)) {
+    if (direct) all.add(direct)
+    for (const word of (plain ?? '').replace(/\{[^}]*\}/g, ' ').split(/\s+/)) all.add(word)
+    for (const [, name] of (sum ?? '').matchAll(/[{,]\s*([a-z][\w-]*)(?=\s*[:,}])/g)) all.add(name)
+    for (const [, words] of (sum ?? '').matchAll(/'([^']*)'/g)) for (const word of words.split(/\s+/)) all.add(word)
+  }
+  all.delete('')
+  return all
+}
+// The styles draw the bar with the tools by its class names. A page with the same name would be drawn, moved or hidden with it, as the editor's track names once were.
+test('no page shares a class name with the bar the tools are on', () => {
+  const src = new URL('../src/', import.meta.url), file = (name: string) => readFileSync(new URL(name, src), 'utf8')
+  const app = file('App.svelte'), bar = classes(app.slice(app.indexOf('<button data-tool='), app.indexOf('</nav>')) + file('lib/Keys.svelte').split('<style>')[0])
+  // These mean the same thing wherever they are.
+  const everywhere = new Set(['btn', 'glide', 'fill', 'here', 'num', 'clip', 'live', 'on', 'caps', 'sign', 'lg', 'new'])
+  assert.ok(['tray', 'files', 'group', 'head', 'scroll', 'seek', 'last', 'handy', 'own'].every((name) => bar.has(name)), [...bar].join(' '))
+  const clashes = readdirSync(src, { recursive: true, encoding: 'utf8' }).map((f) => f.replaceAll('\\', '/')).filter((f) => f.endsWith('.svelte') && f !== 'App.svelte' && f !== 'lib/Keys.svelte' && !f.startsWith('look/'))
+    .flatMap((f) => [...classes(file(f).split('<style>')[0])].filter((c) => bar.has(c) && !everywhere.has(c)).map((c) => `${f}: ${c}`))
+  assert.deepEqual(clashes, [])
+})

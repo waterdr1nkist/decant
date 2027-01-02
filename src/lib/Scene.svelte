@@ -42,7 +42,7 @@
   {:else if set === 'photo'}
     <svg class="snap" viewBox="0 0 150 122" width="150" height="122" aria-hidden="true">
       <rect class="paper" x="2" y="2" width="146" height="118" rx="7" /><rect class="sky" x="12" y="12" width="126" height="84" rx="3" /><circle class="sun" cx="104" cy="36" r="11" />
-      <path class="hill" d="M12 96V74l30-26 26 24 18-14 52 34v4z" /><path class="frame" d="M34 40V26h16M116 26h0M34 70v14h16" />
+      <path class="hill" d="M12 96V74l30-26 26 24 18-14 52 34v4z" /><path class="corners" d="M34 40V26h16M116 26h0M34 70v14h16" />
     </svg>
     <Jar size={78} level={live ? 0.85 : 0.55} state={mood} label="JPG" />
   {:else if set === 'clean'}
@@ -80,7 +80,7 @@
   .funnel { margin-bottom: 38px; rotate: -8deg; } .cup { fill: var(--sunk); stroke: var(--soft); stroke-width: 1.8; stroke-linejoin: round; } .fill { fill: var(--pour); }
   .video, .sound { align-items: center; }
   .wavy rect { fill: color-mix(in oklch, var(--soft) 45%, transparent); transform-box: fill-box; transform-origin: center; animation: swell 0.36s var(--spring) backwards; } .wavy .kept { fill: color-mix(in srgb, var(--pour), var(--surface) 12%); } @keyframes swell { from { transform: scaleY(0.1); } }
-  .sky { fill: color-mix(in oklch, var(--glass), var(--surface) 62%); } .hill { fill: color-mix(in oklch, var(--glass), var(--surface) 22%); } .sun { fill: var(--pour); } .frame { fill: none; stroke: var(--pour); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .sky { fill: color-mix(in oklch, var(--glass), var(--surface) 62%); } .hill { fill: color-mix(in oklch, var(--glass), var(--surface) 22%); } .sun { fill: var(--pour); } .corners { fill: none; stroke: var(--pour); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
   .sieve { margin-bottom: 26px; } .sieve circle { fill: var(--soft); } .drops { fill: none; stroke: var(--pour); stroke-width: 4; stroke-linecap: round; } .strip { fill: color-mix(in oklch, var(--ink), var(--glass) 40%); } :global([data-mode='dark']) .strip { fill: color-mix(in oklch, var(--line), var(--surface) 20%); }
   .cell { fill: color-mix(in oklch, var(--soft) 45%, transparent); } .kept { fill: color-mix(in srgb, var(--pour), var(--surface) 22%); } .hole { fill: var(--bg); opacity: 0.8; }
   .cut rect { fill: var(--pour); stroke: var(--surface); stroke-width: 2; } .cut { animation: trim 0.5s 0.15s var(--settle) backwards; } .a { --go: -47px; } .b { --go: 47px; }

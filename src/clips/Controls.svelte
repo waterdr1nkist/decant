@@ -17,8 +17,8 @@
   <button class="btn bare icon" aria-label={playing ? 'Pause' : 'Play'} title="{playing ? 'Pause' : 'Play'} (Space)" onclick={toggle}>{#if playing}<Pause size={19} fill="currentColor" />{:else}<Play size={19} fill="currentColor" />{/if}</button>
   <span class="num">{clock(now) || '0:00'}</span>
   <div class="track" dir="ltr">
-    <input class="seek" type="range" min="0" max={long || 1} step="any" value={now} aria-label="Position" aria-valuetext={precise(now)} style:--at="{pct(now)}%" oninput={(e) => seek(+e.currentTarget.value)} />
-    {#each marks as m (m.at)}<button class={['flag', { auto: m.auto }]} style:left="calc(9px + (100% - 18px) * {pct(m.at) / 100})" title={m.auto ? `Loud moment at ${precise(m.at)}` : `Marked at ${precise(m.at)}`} aria-label={m.auto ? `Loud moment at ${precise(m.at)}` : `Marked at ${precise(m.at)}`} onclick={() => seek(m.at)}></button>{/each}
+    <input class="scrub" type="range" min="0" max={long || 1} step="any" value={now} aria-label="Position" aria-valuetext={precise(now)} style:--at="{pct(now)}%" oninput={(e) => seek(+e.currentTarget.value)} />
+    {#each marks as m (m.at)}<button class={['moment', { auto: m.auto }]} style:left="calc(9px + (100% - 18px) * {pct(m.at) / 100})" title={m.auto ? `Loud moment at ${precise(m.at)}` : `Marked at ${precise(m.at)}`} aria-label={m.auto ? `Loud moment at ${precise(m.at)}` : `Marked at ${precise(m.at)}`} onclick={() => seek(m.at)}></button>{/each}
   </div>
   <span class="num">{clock(long) || '0:00'}</span>
   <span class="loud"><button class="btn bare icon" aria-label={silent ? 'Unmute' : 'Mute'} title="{silent ? 'Unmute' : 'Mute'} (M)" onclick={mute}>{#if silent}<VolumeX size={19} />{:else}<Volume2 size={19} />{/if}</button>
@@ -32,8 +32,8 @@
   .track { position: relative; flex: 1; min-width: 3em; display: grid; } .track input { cursor: pointer; }
   .loud { display: flex; align-items: center; } .loud input { width: 5.5em; }
   /* Flags stand on the line they belong to. */
-  .flag { position: absolute; bottom: calc(50% + 3px); width: 18px; height: 16px; padding: 0; translate: -50% 0; border: 0; background: none; } .flag::before { content: ''; position: absolute; inset: 2px 5px 1px; background: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); transition: translate 0.2s var(--spring); } .flag:hover::before { translate: 0 -2px; }
-  .flag.auto::before { inset: 7px 6px 1px; opacity: 0.6; }
+  .moment { position: absolute; bottom: calc(50% + 3px); width: 18px; height: 16px; padding: 0; translate: -50% 0; border: 0; background: none; } .moment::before { content: ''; position: absolute; inset: 2px 5px 1px; background: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); transition: translate 0.2s var(--spring); } .moment:hover::before { translate: 0 -2px; }
+  .moment.auto::before { inset: 7px 6px 1px; opacity: 0.6; }
   @container film (width < 34em) { .loud input { display: none; } }
   @container film (width < 24em) { .controls { inset-inline: 0.4em; bottom: 0.4em; } .num { display: none; } }
 </style>
