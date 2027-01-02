@@ -2,19 +2,22 @@
    Every line here is a pen's. The frames come from ink.ts as --f-..., the book and the map are in Parchment.svelte, and the masks are in parchment.art.css. */
 @import './parchment.art.css';
 
-/* ---- by day, in the shade, by candlelight, and white ink on black */
-:root[data-look='parchment'] { --k-ink: color-mix(in oklab, var(--ink) 84%, var(--bg)); --k-pale: color-mix(in oklab, var(--ink) 42%, var(--bg)); --k-soft: color-mix(in oklab, var(--ink) 60%, var(--bg)); --k-wash: var(--sunk); --k-sheet: var(--surface); --k-shade: color-mix(in oklab, var(--sunk), var(--ink) 7%); --k-deep: oklch(from var(--pour) calc(l * 0.52) calc(c * 0.85) h); --k-glint: oklch(from var(--pour) calc(l + 0.24) calc(c * 0.7) h); --b-page: var(--bg); --b-way: color-mix(in oklab, var(--pour) var(--b-much, 52%), var(--bg)); }
-:root[data-look='parchment'][data-tone='light'] { --b-cover: #6f432a; --b-cover-2: #50301d; --b-map: #c9ae82; --b-under: #e2cfa4; --b-fold: #6b4a2438; --b-crease: #4b331a8c; --b-fleck: #7c5a2e38; --b-stain: #b98d4a2e; }
-:root[data-look='parchment'][data-tone='slate'] { --b-cover: #2c2119; --b-cover-2: #1e1610; --b-map: #6d6250; --b-under: #3a3328; --b-fold: #1b140c66; --b-crease: #120d07b3; --b-fleck: #e9d7b21c; --b-stain: #1e170d33; --b-much: 46%; }
-:root[data-look='parchment'][data-tone='dark'] { --b-cover: #140d08; --b-cover-2: #0c0704; --b-map: #4c3b27; --b-under: #1b130b; --b-fold: #00000070; --b-crease: #000000c0; --b-fleck: #f3dcae14; --b-stain: #c9822d1f; --b-much: 44%; }
-:root[data-look='parchment'][data-tone='oled'] { --b-cover: #000; --b-cover-2: #000; --b-map: #3a2c1a; --b-under: #000; --b-fold: #0000; --b-crease: #5b4629; --b-fleck: #0000; --b-stain: #0000; --b-much: 50%; }
+/* ---- by day, in the shade, by candlelight, and white and gold on black */
+:root[data-look='parchment'] { --k-pour: var(--pour); --k-badly: oklch(from var(--bad) calc(l * 0.52) calc(c * 0.85) h); --k-badlit: oklch(from var(--bad) calc(l + 0.2) calc(c * 0.7) h); --k-ink: color-mix(in oklab, var(--ink) 84%, var(--bg)); --k-pale: color-mix(in oklab, var(--ink) 42%, var(--bg)); --k-soft: color-mix(in oklab, var(--ink) 60%, var(--bg)); --k-wash: var(--sunk); --k-sheet: var(--surface); --k-shade: color-mix(in oklab, var(--sunk), var(--ink) 7%); --k-deep: oklch(from var(--k-pour) calc(l * 0.52) calc(c * 0.85) h); --k-glint: oklch(from var(--k-pour) calc(l + 0.24) calc(c * 0.7) h); --b-page: var(--bg); --b-way: color-mix(in oklab, var(--k-pour) var(--b-much, 52%), var(--bg)); }
+:root[data-look='parchment'][data-tone='light'] { --b-cover: #6f432a; --b-cover-2: #50301d; --b-map: #c9ae82; --b-under: #e2cfa4; --b-fold: #6b4a2438; --b-crease: #4b331a8c; --b-stain: #b98d4a2e; }
+:root[data-look='parchment'][data-tone='slate'] { --b-cover: #2c2119; --b-cover-2: #1e1610; --b-map: #6d6250; --b-under: #3a3328; --b-fold: #1b140c66; --b-crease: #120d07b3; --b-stain: #1e170d33; --b-much: 62%; }
+/* On brown paper a light red turns pink. The paper's ochre shows through the ink there, which brings it back to terracotta. */
+:root[data-look='parchment'][data-tone='slate'] { --k-pour: color-mix(in oklab, var(--pour), #d99a45 28%); --k-line: color-mix(in oklab, var(--pour-line), #d99a45 28%); --k-word: color-mix(in oklab, var(--pour-ink), #d99a45 28%); }
+:root[data-look='parchment'][data-tone='slate'] body { --pour: var(--k-pour); --pour-line: var(--k-line); --pour-ink: var(--k-word); }
+:root[data-look='parchment'][data-tone='dark'] { --b-cover: #140d08; --b-cover-2: #0c0704; --b-map: #4c3b27; --b-under: #1b130b; --b-fold: #00000070; --b-crease: #000000c0; --b-stain: #c9822d1f; --b-much: 44%; }
+:root[data-look='parchment'][data-tone='oled'] { --k-ink: #c9a052; --k-pale: #6f5729; --k-soft: #a8864a; --b-cover: #000; --b-cover-2: #000; --b-map: #4f3d1f; --b-under: #000; --b-fold: #0000; --b-crease: #7a5f30; --b-stain: #0000; --b-much: 50%; }
 
 :root[data-look='parchment'] { --spine: calc(16em + 24px); --shadow: 0 1px 2px #0002; --lg: var(--surface); --lg-thick: var(--surface); --lg-rim: #0000; --lg-low: #0000; --lg-edge: #0000; --fit: 0.5; --side: #0000; --pour-side: #0000; --gloss: none !important; --shine: 0 0 #0000; --latched: 0 0 #0000; --cap: #0000; }
 :root[data-look='parchment']:has(.frame.slim) { --spine: calc(4.6em + 24px); }
 
 :root[data-look='parchment'][data-mode][data-mode][data-mode] {
   body { background: linear-gradient(100deg, var(--b-cover), var(--b-cover-2)); font-feature-settings: 'lnum'; }
-  .leaf { background: radial-gradient(34% 26% at 84% 8%, var(--b-stain), #0000), radial-gradient(30% 40% at 6% 92%, var(--b-stain), #0000), radial-gradient(20% 16% at 52% 60%, var(--b-stain), #0000), var(--bg); }
+  .leaf { background: radial-gradient(34% 26% at 84% 8%, var(--b-stain), #0000), radial-gradient(30% 40% at 6% 92%, var(--b-stain), #0000), var(--bg); }
   h1, h2, h3 { letter-spacing: 0; } h1, h2 { font-weight: 700; font-size-adjust: 0.5; line-height: 1.2; }
   .frame { grid-template-columns: var(--spine) 1fr; }
   main { margin-block: 9px 12px; margin-inline: 0 12px; --top: 3.9em; }
@@ -23,10 +26,10 @@
   .behind { display: block; }
 
   /* ---- the contents */
-  nav { margin: 0; padding: 18px 16px 18px 24px; border-radius: 0; background: none; box-shadow: none; gap: 2px; counter-reset: leaf; } nav::after { display: none; }
+  nav { margin: 0; padding: 18px 16px 18px 24px; border-radius: 0; background: none; box-shadow: none; gap: 2px; counter-reset: leaf; } 
   &:dir(rtl) nav { padding-inline: 24px 16px; }
   .brand { padding: 0.5em 0.4em 1em 0.5em; }
-  nav button, nav button:hover, nav button:is(:active, .aim) { background: none; box-shadow: none; } nav button { --push: 0px; border-radius: 0; color: var(--on-glass-soft); gap: 0.65em; padding: 0 0.5em; } nav button:is(:hover, .aim) { color: var(--on-glass); } nav button:active { --push: 1.500px; }
+  nav button, nav button:hover, nav button:is(:active, .aim) { background: none; box-shadow: none; } nav button { --push: 0px; border-radius: 0; color: var(--on-glass-soft); gap: 0.65em; padding: 0 0.5em; } nav button:is(:hover, .aim) { color: var(--on-glass); } nav button:active { --push: 1.500px; } nav .tray button:active { scale: 0.975; transition-duration: 0.04s; } .brand .logo .fine { display: none; } .brand .logo .ground { opacity: 0.14; }
   .tray { margin: 0; padding: 0; gap: 0; background: none; box-shadow: none; } .scroll { margin: 0; padding: 0; }
   nav .scroll button { counter-increment: leaf; position: relative; } nav .tray .scroll button.here { z-index: 1; }
   /* Chapter, a row of dots, and its number. */
@@ -34,59 +37,107 @@
   nav .scroll button::after { content: counter(leaf, upper-roman); min-width: 1.5em; font-size: 0.84em; text-align: end; color: inherit; } nav .scroll button:is(.here, :has(> i, > b))::after { content: none; } nav .scroll button.here > span::after { border-color: #0000; }
   /* A line under the one you point at. */
   nav .scroll button::before, nav .last button:first-child::before { content: ''; position: absolute; inset-inline: 2.4em 30%; bottom: 0.1em; height: 6px; background: var(--pour); mask: var(--scrawl) 0 0 / 100% 100%; clip-path: inset(0 100% 0 0); transition: clip-path 0.24s var(--ease); } nav :is(.scroll, .last) button:is(:hover, .aim):not(.here)::before { clip-path: inset(0 -2% 0 0); } nav .last button:first-child { position: relative; }
-  nav button.here { color: var(--on-pour); font-weight: 700; } nav :is(.scroll, .last) button.here { padding-inline-end: 1.5em; }
+  /* And a hand in the margin, the way a scribe would mark a line that matters. */
+  nav .scroll button:is(:hover, .aim):not(.here) { anchor-name: --parchment-at; }
+  nav::after { inset: calc(anchor(--parchment-at center, -60px) - 6px) auto auto 13px; width: 17px; height: 12px; border-radius: 0; background: var(--k-ink); box-shadow: none; mask: var(--hand) center / contain no-repeat; opacity: 0; translate: -8px 0; transition: opacity 0.1s, translate 0.24s var(--spring); } nav:has(.scroll button:is(:hover, .aim):not(.here))::after { opacity: 0.9; translate: 0 0; } &:dir(rtl) nav::after { display: none; }
+  nav button.here { color: var(--on-pour); font-weight: 700; } nav .scroll button.here > svg { animation: parchment-dip 0.34s var(--spring); } nav :is(.scroll, .last) button.here { padding-inline-end: 1.5em; }
   nav .head { display: flex; align-items: center; justify-content: center; gap: 0.6em; padding-inline: 0; font: 700 0.94em/1.3 var(--display); color: var(--on-glass-soft); } nav .head::before, nav .head::after { content: ''; width: 46px; height: 12px; background: currentColor; mask: var(--curl) center / contain no-repeat; opacity: 0.75; } nav .head::after { scale: -1 1; }
   /* A bookmark, tucked round the edge of the page. */
-  nav::before { inset: anchor(top) calc(anchor(right) - 2px) anchor(bottom) 7px; border-radius: 0; background: none; box-shadow: none; border: 1px solid #0000; border-image: var(--f-mark); } &:dir(rtl) nav::before { inset: anchor(top) 7px anchor(bottom) calc(anchor(left) - 2px); scale: -1 1; }
-  nav:has(.studio .here)::before { inset: anchor(top) anchor(right) anchor(bottom) anchor(left); border-image: var(--f-pour-down); }
+  nav::before { transform-origin: 0 50%; inset: anchor(top) calc(anchor(right) - 2px) anchor(bottom) 7px; border-radius: 0; background: linear-gradient(var(--pour) 0 0) 10px 50% / calc(100% - 34px) 74% no-repeat; box-shadow: none; border: 1px solid #0000; border-image: var(--f-mark); border-image-repeat: stretch; } &:dir(rtl) nav::before { inset: anchor(top) 7px anchor(bottom) calc(anchor(left) - 2px); scale: -1 1; }
+  nav:has(.studio .here)::before { inset: anchor(top) anchor(right) anchor(bottom) anchor(left); background: none; border-image: var(--f-pour-down); }
   nav button:focus-visible { outline-color: var(--focus); outline-offset: -2px; } nav .seek { border: 1px solid #0000; } nav .seek:hover { border-image: var(--f-pill); }
   nav i { background: color-mix(in oklab, currentColor 16%, transparent); border-radius: 50% 46% 52% 48%; } nav .tray b { background: var(--pour); } nav .tray .here b { background: currentColor; } nav b.live { background: #d8342a; box-shadow: none; }
   /* Clips and Record, on plates of their own. */
   .studio { margin: 0 0 0.6em; padding: 0; background: none; box-shadow: none; } .studio .tray { gap: 10px; padding: 2px 4px 5px; } .studio .tray button { color: var(--on-glass); border: 1px solid #0000; border-image: var(--f-btn0); } .studio .tray button + button { border-image: var(--f-btn1); }
   .studio .tray button:is(:hover, .aim) { border-image: var(--f-over0); } .studio .tray button:active { border-image: var(--f-down0); } .studio .tray button.here { border-image-source: none; color: var(--on-pour); }
   kbd { border: 1px solid #0000; border-image: var(--f-cap); background: none; box-shadow: none; }
-  .slim .scroll button::after, .slim .head::before, .slim .head::after { content: none; } .slim nav { padding-inline: 13px 6px; } .slim .head { border-radius: 2px; } .slim nav::before { inset: anchor(top) calc(anchor(right) - 6px) anchor(bottom) 7px; }
+  .slim .scroll button::after, .slim .head::before, .slim .head::after, .slim nav::after { content: none; } .slim nav { padding-inline: 13px 6px; } .slim .head { border-radius: 2px; } .slim nav::before { inset: anchor(top) calc(anchor(right) - 6px) anchor(bottom) 7px; }
   nav .new { outline: 0; border: 1px solid #0000; border-image: var(--f-pill); }
 
   /* ---- the chapter's title, with its first letter in red and a flourish under it */
-  section > header h1 { position: relative; padding-block: 0 0.1em; } section > header h1::first-letter { color: var(--pour-line, var(--pour)); font-size: 1.28em; }
-  section > header h1::after { content: ''; position: absolute; inset-inline: 0.1em -1.2em; bottom: -0.34em; height: 0.5em; background: var(--k-soft); mask: var(--swash) 0 50% / 100% 100%; animation: sign 0.42s 0.05s var(--ease) backwards; } &:dir(rtl) section > header h1::after { scale: -1 1; }
+  section > header h1 { position: relative; padding-block: 0 0.1em; animation: parchment-write 0.3s 0.09s var(--ease) backwards; } section > header h1::first-letter { color: var(--pour-line, var(--pour)); font-size: 1.28em; }
+  section > header h1::after { content: ''; position: absolute; inset-inline: 0.1em -1.2em; bottom: -0.34em; height: 0.5em; background: var(--k-soft); mask: var(--swash) 0 50% / 100% 100%; animation: parchment-sign 0.4s 0.2s var(--ease) backwards; } &:dir(rtl) section > header h1::after { scale: -1 1; }
 
   /* ---- keys with a side to them, shaded in ink */
   .btn { border: 1px solid #0000; border-radius: 2px; background: none; box-shadow: none; border-image: var(--f-btn0); } .btn:nth-child(3n + 2) { border-image: var(--f-btn1); } .btn:nth-child(3n) { border-image: var(--f-btn2); }
   .btn:hover:not(:disabled) { background: none; border-image: var(--f-over0); } .btn:nth-child(3n + 2):hover:not(:disabled) { border-image: var(--f-over1); } .btn:nth-child(3n):hover:not(:disabled) { border-image: var(--f-over2); }
-  .btn:active:not(:disabled), .btn:nth-child(n):active:not(:disabled) { background: none; box-shadow: none; border-image: var(--f-down0); translate: 0 2px; }
-  .btn.pour, .btn.pour:nth-child(n), .btn.pour:nth-child(n):hover:not(:disabled) { background: none; box-shadow: none; border-image: var(--f-pour); } .btn.pour:nth-child(n):hover:not(:disabled) { filter: brightness(1.1); } .btn.pour:nth-child(n):active:not(:disabled) { border-image: var(--f-pour-down); box-shadow: none; filter: none; translate: 0 3px; }
+  .btn:active:not(:disabled), .btn:nth-child(n):active:not(:disabled) { background: none; box-shadow: none; border-image: var(--f-down0); translate: 0 2px; scale: 1.015 0.94; transition-duration: 0.04s; }
+  .btn.pour, .btn.pour:nth-child(n), .btn.pour:nth-child(n):hover:not(:disabled) { background: none; box-shadow: none; border-image: var(--f-pour); } .btn.pour:nth-child(n):hover:not(:disabled) { filter: brightness(1.1); } .btn.pour:nth-child(n):active:not(:disabled) { border-image: var(--f-pour-down); box-shadow: none; filter: none; translate: 0 3px; scale: 1.02 0.94; }
   .btn.pour:disabled, .btn.pour:nth-child(n):disabled { border-image: var(--f-down1); color: var(--mute); }
   .btn.bare, .btn.bare:nth-child(n) { border-image-source: none; } .btn.bare:nth-child(n):hover:not(:disabled) { background: none; border-image: var(--f-over1); } .btn.bare:nth-child(n):active:not(:disabled) { background: none; box-shadow: none; border-image: var(--f-down1); }
   .btn[aria-pressed='true'], .btn[aria-pressed='true']:nth-child(n), .btn[aria-pressed='true']:nth-child(n):hover:not(:disabled), .btn.harm { background: none; box-shadow: none; border-image: var(--f-pour-down); }
-  .btn.harm { --pour: var(--bad); } .btn:focus-visible { outline-style: dashed; outline-offset: 5px; }
+  .btn.harm, .btn.harm:nth-child(n), .btn.harm:nth-child(n):hover:not(:disabled) { --pour: var(--bad); border-image: var(--f-harm); } .btn.harm:nth-child(n):active:not(:disabled) { border-image: var(--f-harm-down); }
+  /* What you point at is shaded with a few quick strokes. */
+  .btn { isolation: isolate; } .btn:not(.pour, .harm, .here)::before { content: ''; position: absolute; z-index: -1; inset: 2px 3px 5px; pointer-events: none; background: color-mix(in oklab, var(--k-ink) 17%, transparent); mask: var(--scribble) 0 0 / auto 100% repeat-x; clip-path: inset(0 100% 0 0); transition: clip-path 0.2s var(--ease); } .btn:not(.pour, .harm, .here):hover:not(:disabled)::before { clip-path: inset(0 0 0 0); }
+  :focus-visible { outline-style: dashed; } .btn:focus-visible { outline: 0; } .btn:nth-child(n):focus-visible::before { content: ''; position: absolute; z-index: 1; inset: -4px; pointer-events: none; background: none; mask: none; clip-path: none; border: 1px solid #0000; border-image: var(--f-ring); }
   .glide .btn.here:nth-child(n), .glide .btn.here:nth-child(n):hover:not(:disabled) { border-image-source: none; } main .glide.fill::before { background: none; box-shadow: none; outline: 0; border: 1px solid #0000; border-image: var(--f-pour-down); }
 
   /* ---- places to write, pick, switch and slide */
-  .input, select { border: 1px solid #0000; border-radius: 2px; background: color-mix(in oklab, var(--surface) 72%, transparent); box-shadow: none; border-image: var(--f-input0); } select { border-image: var(--f-input1); } .input:focus-visible, select:focus-visible { outline: 0; border-image: var(--f-focus0); } select:hover { background: var(--surface); } select:is(:active, :open) { translate: 0 1px; box-shadow: none; }
-  select::picker-icon { border-color: var(--k-ink); border-radius: 0 0 2px 0; rotate: 41deg; }
-  ::picker(select), .menu, .toast { border: 1px solid #0000; border-radius: 2px; background: var(--surface); box-shadow: none; backdrop-filter: none; border-image: var(--f-plate1); } option, .menu button { border-radius: 2px; }
-  .switch { width: 42px; border: 1px solid #0000; border-radius: 22px; background: color-mix(in oklab, var(--sunk), var(--ink) 9%); box-shadow: none; border-image: var(--f-pill); } .switch:checked { background: color-mix(in oklab, var(--pour) 34%, var(--surface)); box-shadow: none; }
-  .switch::after { inset-block: 0; inset-inline: 0 auto; width: 20px; border-radius: 0; background: var(--i-knob) center / contain no-repeat; box-shadow: none; } .switch:checked::after { translate: calc(var(--way) * 20px) 0; background: var(--i-knob-on) center / contain no-repeat; }
-  input[type='range']::-webkit-slider-runnable-track { height: 8px; border-radius: 0; background: var(--i-rule-ink) 0 50% / 240px 8px repeat-x; }
-  input[type='range']::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -8px; border: 0; border-radius: 0; background: var(--i-knob-on) center / contain no-repeat; box-shadow: none; } input[type='range']:active::-webkit-slider-thumb { scale: 1.2; border: 0; background: var(--i-knob-on) center / contain no-repeat; box-shadow: none; }
-  .seg { border-radius: 2px; background: color-mix(in oklab, var(--sunk) 60%, transparent); border: 1px solid #0000; border-image: var(--f-input1); } .seg::before { background: none; border: 1px solid #0000; box-shadow: none; border-image: var(--f-over2); }
-  ::-webkit-scrollbar-thumb { background-color: color-mix(in oklab, var(--ink) 42%, transparent); border: 4px solid #0000; border-radius: 9px 7px 10px 6px / 22px 14px 20px 12px; }
+  .input, select { border: 1px solid #0000; border-radius: 2px; background: var(--surface); box-shadow: none; border-image: var(--f-input0); } select { border-image: var(--f-input1); } .input:focus-visible, select:focus-visible { outline: 0; border-image: var(--f-focus0); } select:hover { background: var(--surface); } select:is(:active, :open) { translate: 0 1px; box-shadow: none; }
+  select::picker-icon { content: ''; width: 12px; height: 8px; border: 0; border-radius: 0; background: var(--k-ink); mask: var(--chevron) center / contain no-repeat; rotate: 0deg; transition: rotate 0.2s var(--spring); } select:open::picker-icon { rotate: 180deg; }
+  option::checkmark { content: ''; width: 15px; height: 15px; background: var(--pour-line, var(--pour)); mask: var(--tick) center / contain no-repeat; }
+  ::picker(select), .menu, .toast { border: 1px solid #0000; border-radius: 2px; background: var(--surface); box-shadow: none; backdrop-filter: none; border-image: var(--f-plate1); } option, .menu button { border: 1px solid #0000; border-radius: 2px; } :is(option, .menu button):is(:hover, :focus-visible) { background: none; outline: 0; border-image: var(--f-chip); } .menu hr { height: 9px; margin: 0 4px; border: 0; border-image: var(--f-under); }
+  /* A switch is a blot that runs along a groove, and the groove is scribbled full behind it. */
+  .switch { width: 42px; border: 1px solid #0000; border-radius: 22px; background: color-mix(in oklab, var(--sunk), var(--ink) 7%); box-shadow: none; border-image: var(--f-pill); } .switch:checked { background: color-mix(in oklab, var(--pour) 20%, var(--surface)); box-shadow: none; }
+  .switch::before { content: ''; position: absolute; inset: 2px; border-radius: 12px; background: color-mix(in oklab, var(--pour) 75%, var(--surface)); mask: var(--scribble) 0 0 / auto 100% repeat-x; clip-path: inset(0 100% 0 0); transition: clip-path 0.24s var(--ease); } .switch:checked::before { clip-path: inset(0 0 0 0); }
+  .switch::after { inset-block: 0; inset-inline: 0 auto; width: 20px; border-radius: 0; background: var(--i-knob) center / contain no-repeat; box-shadow: none; transition: translate 0.26s var(--spring), scale 0.26s var(--spring); } .switch:checked::after { translate: calc(var(--way) * 20px) 0; background: var(--i-knob-on) center / contain no-repeat; } .switch:active::after { scale: 1.3 0.8; transition-duration: 0.05s; }
+  /* A slider is a ruled line, with a blot that draws a red one along behind it. */
+  input[type='range'] { overflow: clip visible; } input[type='range']::-webkit-slider-runnable-track { height: 8px; border-radius: 0; background: var(--i-rule) 0 50% / 240px 8px repeat-x; }
+  input[type='range']::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -8px; border: 0; border-radius: 0; background: var(--i-knob-on) center / contain no-repeat; box-shadow: none; border-image: var(--f-pull); transition: scale 0.18s var(--spring); } input[type='range']:active::-webkit-slider-thumb { scale: 1 0.82; border: 0; background: var(--i-knob-on) center / contain no-repeat; box-shadow: none; border-image: var(--f-pull); }
+  .seg { border-radius: 2px; background: color-mix(in oklab, var(--sunk) 60%, var(--bg)); border: 1px solid #0000; border-image: var(--f-input1); } .seg::before { background: none; border: 1px solid #0000; box-shadow: none; border-image: var(--f-over2); }
+  ::-webkit-scrollbar-thumb { background: none; border: 0; border-radius: 0; border-image: var(--f-thumb); } ::-webkit-scrollbar-thumb:horizontal { border-image: var(--f-thumb-across); }
 
   /* ---- what's kept: slips of paper, and a shadow in pen strokes under the larger ones */
   .card { border: 1px solid #0000; border-radius: 2px; box-shadow: none; border-image: var(--f-card0); } .card:nth-child(3n + 2) { border-image: var(--f-card1); } .card:nth-child(3n) { border-image: var(--f-card2); } aside.card, section.card, .panel.card { border-image: var(--f-plate0) !important; }
   .lg { border: 1px solid #0000; border-radius: 2px; box-shadow: none; backdrop-filter: none; border-image: var(--f-plate1); background: var(--surface); } .lg-thick { border: 1px solid #0000; box-shadow: none; backdrop-filter: none; border-image: var(--f-plate0); background: var(--surface); }
-  .look { border-color: #0000; border-image: var(--f-btn0); background: none; } .look:nth-child(3n + 2) { border-image: var(--f-btn1); } .look:nth-child(3n) { border-image: var(--f-btn2); }
-  .marks label { border-radius: 2px; border: 1px solid #0000; background: none; border-image: var(--f-input0); } .marks label:hover { background: none; border-image: var(--f-over1); } .marks label.here { background: none; box-shadow: none; border-image: var(--f-pour-down); }
-  /* Nothing in it yet: a scroll, unrolled. */
-  .drop { align-self: center; width: 100%; max-width: 47em; margin-inline: auto; padding: 66px 56px; border: 1px solid #0000; border-radius: 0; background: none; border-image: var(--f-scroll); overflow: hidden; animation: unroll 0.36s var(--settle); }
-  .drop.over { filter: brightness(1.05) saturate(1.3); scale: 1.01; } .drop > .scene { filter: url(#by-hand); }
-  .drop h2 { text-wrap: balance; }
+  .looks .look { border-color: #0000; border-image: var(--f-btn0); background: none; } .looks .look:nth-child(3n + 2) { border-image: var(--f-btn1); } .looks .look:nth-child(3n) { border-image: var(--f-btn2); } .looks .look.here .called { text-decoration-color: #0000; }
+  .marks label { padding-inline: 0.45em 0.3em; gap: 0.35em; font-size: 0.95em; border-radius: 2px; border: 1px solid #0000; background: none; border-image: var(--f-input0); } .marks label:hover { background: none; border-image: var(--f-over1); } .marks label.here { background: none; box-shadow: none; border-image: var(--f-pour-down); }
+  /* Nothing in it yet: a scroll. It unrolls as the page opens, and its two ends are pulled apart when files are held over it. */
+  .drop:has(> .scene) { position: relative; flex: 0 1 auto; align-self: center; width: 100%; max-width: 47em; margin: auto; padding: 62px 54px 64px; border: 0; border-radius: 0; background: none; border-image: var(--f-sheet); animation: parchment-open 0.31s 0.05s var(--ease) backwards; }
+  .drop:has(> .scene)::before, .drop:has(> .scene)::after { content: ''; position: absolute; z-index: 1; inset: -14px -5px auto; height: 50px; border-image: var(--f-roll); pointer-events: none; transition: translate 0.32s var(--spring); } .drop:has(> .scene)::after { inset: auto -5px -24px; animation: parchment-down 0.31s 0.05s var(--ease) backwards; }
+  .drop:has(> .scene).over { background: none; } .drop:has(> .scene).over::before { translate: 0 -19px; } .drop:has(> .scene).over::after { translate: 0 19px; } .drop:has(> .scene).over h2 { color: var(--pour-ink, var(--pour)); } .drop:has(> .scene) h2 { text-wrap: balance; }
+  /* The pictures on it, in ink. */
+  .scene :is(.film, .wavy, .snap, .sieve, .funnel, .tap, .plank), .scene svg.page { background: center / contain no-repeat; } .scene :is(.film > :not(.cut), .wavy > *, .snap > *, .sieve > *, .funnel > *, .tap > *, .plank > *, svg.page > *) { display: none; }
+  .scene .film { background-image: var(--i-film); } .scene .wavy { background-image: var(--i-wave); } .scene .snap { background-image: var(--i-snap); } .scene svg.page { background-image: var(--i-page); } .scene .tap { background-image: var(--i-tap); } .scene .funnel { background-image: var(--i-funnel); } .scene .sieve { background-image: var(--i-sieve); } .scene .plank { height: 16px; background-image: var(--i-plank); }
+  .scene .cut rect { stroke: var(--k-ink); stroke-width: 1.3; rx: 1.5px; }
+  /* A bottle of ink, with its name on a slip of paper. */
+  .jar.in-parchment :is(.light, .far) { display: none; } .jar.in-parchment :is(.top, .mid, .low) { stop-color: var(--pour); } .jar.in-parchment .glass { fill: var(--k-sheet); } .jar.in-parchment .edge { stroke: var(--k-ink); stroke-width: 1.6; opacity: 1; } .jar.in-parchment.failed .edge { stroke: var(--bad); } .jar.in-parchment .skin { stroke: oklch(from var(--pour) calc(l * 0.58) c h); stroke-width: 1.4; }
+  .jar.in-parchment .bars { display: block; fill: none; stroke: var(--k-ink); stroke-width: 0.9; opacity: 0.6; d: path('M35.500 26L31 30.500M35.500 30L29.500 36M35.500 34L27 42.500M35.500 38L28 45.500M35.500 42L32 45.500M25.500 7.500L23.500 9.500M25.500 11L23.500 13M33 19.500L30.500 22'); }
+  .jar.in-parchment .shine { display: none; } .jar.in-parchment:has(text) .thin { display: block; d: path('M8.300 25.200C16 24.300 25 25 31.900 24.600C32.200 29 31.600 33 32 37.600C24 38.200 16 37.400 8.100 37.900C8.500 33.500 7.900 29.500 8.300 25.200z'); fill: var(--k-sheet); stroke: var(--k-soft); stroke-width: 0.9; opacity: 1; } .jar.in-parchment text { fill: var(--ink); stroke: none; }
+  .jar.in-parchment .lid rect { x: 14.600px; y: -3.400px; width: 10.800px; height: 7.600px; rx: 1.200px; fill: #c79a5e; stroke: var(--k-ink); stroke-width: 1.200; } .jar.in-parchment .lid path { d: path('M17-1l1.500.6M21 .6l1.800-.5M19 2l1.300.4'); stroke: #6b4a22; stroke-width: 0.9; opacity: 1; }
+  /* Ticked off. */
+  .jar.in-parchment .tick { display: block; } .jar.in-parchment .tick circle { display: none; } .jar.in-parchment .tick path { d: path('M24.500 9.500C26 10.500 27.500 12.500 28.500 15C30.500 9 34.500 3.500 40-.5C36 5.500 32.500 12 30 19.500C29.500 20.300 28.300 20.400 27.800 19.500C26.800 16 25.600 12.500 24.500 9.500z'); fill: var(--ink); stroke: var(--surface); stroke-width: 2; paint-order: stroke; } .jar.in-parchment.now-done .tick path { animation: parchment-tick 0.24s 0.5s var(--ease) backwards; }
+
+  /* ---- everything else a ruler would have drawn */
+  .thumb:is(img), .shot { -webkit-mask-box-image: var(--deckle) 14 / 14px stretch; }
+  li :is(.long, .marks, .star, .pick) { border: 1px solid #0000; border-radius: 0; background: none; color: var(--ink); border-image: var(--f-tag); } .star.star.on { color: var(--pour-line, var(--pour)); } .pick::after { inset: 0.35em; border: 0; border-radius: 0; background: none; } .pick:checked::after { background: var(--pour-line, var(--pour)); box-shadow: none; mask: var(--tick) center / contain no-repeat; }
+  .badge:not(.sq .badge, img, :has(img)), .held, .game, .cards .what li { border: 1px solid #0000; border-radius: 0; background: none; border-image: var(--f-chip); }
+  .sq .face:not(img) { border-radius: 0; corner-shape: round; box-shadow: none; mask: var(--blot0) center / 100% 100% no-repeat; } .sq:nth-child(3n + 2) .face:not(img) { mask-image: var(--blot1); } .sq:nth-child(3n) .face:not(img) { mask-image: var(--blot2); }
+  .sq::before { content: ''; position: absolute; inset: -4px; background: var(--k-soft); mask: var(--hoop) center / 100% 100% no-repeat; } .sq.on, .sq:focus-visible { outline: 0; } .sq.on::before { inset: -7px; background: var(--k-ink); } .sq:focus-visible::before { inset: -8px; background: var(--focus); rotate: 40deg; } .sq:has(> img)::before { content: none; } .sq.on:has(> img) { outline: 2px dashed var(--k-ink); outline-offset: 3px; }
+  .sq .badge { top: -9px; inset-inline-end: -9px; width: 22px; height: 22px; border-radius: 0; background: var(--pour-line, var(--pour)); color: #0000; box-shadow: none; mask: var(--tick) center / contain no-repeat; }
+  .pours .dot, .custom input[type='color'] { border: 0; border-radius: 0; mask: var(--blot1) center / 100% 100% no-repeat; } .pours .dot:nth-child(even) { mask-image: var(--blot2); }
+  .glide.ring::before { outline: 0; border: 1px solid #0000; border-radius: 0; border-image: var(--f-hold); } .pours.glide.ring::before { margin: -5px; border: 0; border-image: none 0; background: var(--k-ink); mask: var(--hoop) center / 100% 100% no-repeat; }
+  dialog .scroll ul.glide::before { border: 0; border-radius: 0; background: none; border-image: var(--f-slip); border-image-repeat: stretch; } .ask { border-bottom: 0; border-image: var(--f-under); }
+  .bar:has(> i), progress::-webkit-progress-bar { border-radius: 0; background: none; overflow: visible; border-image: var(--f-trough); } .bar > i, progress::-webkit-progress-value { border-radius: 0; background: none; border-image: var(--f-run); }
+  .discord { border: 1px solid #0000; border-radius: 2px; background: none; border-image: var(--f-input1); } .target input { border: 0; border-image: var(--f-score); } .presets .btn { padding-inline: 0.3em; font-size: 0.94em; }
+  .stage { border: 1px solid #0000; border-radius: 1px; border-image: var(--f-leaf); } section > footer:nth-child(n):nth-child(n) { box-shadow: 0 16px 0 -1px var(--bg); }
+  /* The editors: a strip of film and its sounds on ruled paper, and a book of pages beside the one you're on. */
+  .time { border: 1px solid #0000; border-radius: 2px; border-image: var(--f-down0); } .heads { border-inline-end: 1.500px dashed var(--k-pale); } .ruler span { border-left: 1.500px solid var(--k-soft); } .piece { border-radius: 2px; box-shadow: none; border-image: var(--f-input0); } .sound .piece.chosen, .piece.lifted { box-shadow: none; border-image: var(--f-hold); } .film .piece { background: var(--k-shade); } .film b { border-radius: 2px 5px 3px 4px; background: #000c; }
+  .time .frame::before { border: 1px solid #0000; border-radius: 0; box-shadow: none; border-image: var(--f-hold); } .grip.start { border-radius: 9px 1px 2px 7px / 14px 2px 2px 11px; } .grip.end { border-radius: 1px 8px 10px 2px / 2px 11px 14px 2px; } .time .now { border-radius: 50%; background: var(--k-ink); } .time .now::before { left: -7px; top: -2px; width: 16px; height: 16px; border-radius: 0; clip-path: none; background: var(--i-knob-on) center / contain no-repeat; }
+  .bar.top { border-bottom: 0; background: none; border-image: var(--f-under); } .side { border-inline-end: 1.500px dashed var(--k-pale); background: none; } .thumb:not(img):is(:hover, .picked) { background: none; border-image: var(--f-chip); } .mini { box-shadow: none; border-image: var(--f-input1); } .strip::before { outline: 0; border: 1px solid #0000; border-radius: 0; border-image: var(--f-hold); }
+
+  /* ---- opening the book: both its pages, still empty, which is where the contents and the map then are */
+  .splash { background: linear-gradient(90deg, #0000 calc(var(--spine) - 46px), var(--b-fold) calc(var(--spine) - 2px), var(--b-crease) calc(var(--spine) - 1px), var(--b-fold) calc(var(--spine) + 3px), #0000 calc(var(--spine) + 54px)), radial-gradient(34% 26% at 84% 8%, var(--b-stain), #0000), radial-gradient(30% 40% at 6% 92%, var(--b-stain), #0000), var(--bg); box-shadow: inset 0 0 0 10px var(--b-cover); } .splash::before { content: ''; position: absolute; inset: 9px 12px 12px 11px; border: 1px solid #0000; border-image: var(--f-leaf); }
 
   /* ---- the window's own buttons, in the corner of the page */
-  .keys { top: 8px; inset-inline-end: 12px; } .keys span { background: none; box-shadow: none; } .keys .fill { display: none; } .keys button:is(:hover, .over) span { border: 1px solid #0000; border-image: var(--f-pill); }
+  .keys { top: 8px; height: 3.9em; inset-inline-end: 12px; } .keys span { background: none; box-shadow: none; } .keys .fill { display: none; } .keys button:is(:hover, .over) span { border: 1px solid #0000; border-image: var(--f-pill); }
 }
-@keyframes sign { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes unroll { from { max-height: 9em; } to { max-height: 60em; } }
-@media (height < 660px) { :root[data-look='parchment'][data-mode][data-mode][data-mode] .drop { padding: 1.2em 2em; border-image: var(--f-plate0); } }
+/* The title is written, and then the flourish under it. */
+@keyframes parchment-write { from { clip-path: inset(-30% 100% -60% -5%); } to { clip-path: inset(-30% -20% -60% -5%); } }
+@keyframes parchment-sign { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+/* The paper appears just above the lower roll, so the two go down together. */
+@keyframes parchment-open { from { clip-path: inset(-20px -20px calc(100% - 50px) -20px); } to { clip-path: inset(-20px -20px -24px -20px); } }
+@keyframes parchment-down { from { bottom: calc(100% - 50px); } to { bottom: -24px; } }
+@keyframes parchment-tick { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes parchment-dip { from { rotate: -24deg; translate: 0 2px; } }
+@media (height < 660px) { :root[data-look='parchment'][data-mode][data-mode][data-mode] .drop:has(> .scene) { padding: 1.2em 2em; border: 1px solid #0000; border-image: var(--f-plate0); animation: none; } :root[data-look='parchment'][data-mode][data-mode][data-mode] .drop:has(> .scene)::before, :root[data-look='parchment'][data-mode][data-mode][data-mode] .drop:has(> .scene)::after { content: none; } }

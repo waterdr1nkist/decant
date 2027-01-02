@@ -1,101 +1,165 @@
-/* Sakura: a shop front in spring. The tools are a split curtain, a noren, hanging from a pole along the top. The one you're in is dyed and hangs lower,
-   and buttons are single strokes of a wide brush. What's behind it is in Sakura.svelte, and everything drawn is in sakura.art.css. */
+/* Sakura: a shop front in spring. The tools are a split curtain, a noren, hanging from a bamboo pole along the top. The one you're in is dyed and hangs lower.
+   Buttons are strokes of a wide brush, and what's kept is on paper with an inked edge. What's behind it all is in Sakura.svelte, what makes the cloth swing is in
+   SakuraFront.svelte, and everything drawn is in sakura.art.css. This sheet stays once another style is put on, so the names of what moves start with sakura-. */
 @import './flat.css';
 @import './sakura.art.css';
 
-/* ---- what the scenery is painted with. Words go over it, so everything here stays close to the page: tests/worlds.test.ts holds it to that. */
-:root[data-look='sakura'][data-tone='light'] { --s-sky: #fdf1ee; --s-sky-2: #fdf7f3; --s-sky-3: #fbeae8; --s-disc: #f9d3cb; --s-halo: #f9d3cb; --s-mountain: #f2dde4; --s-snow: #fffaf9; --s-far: #f4e0e4; --s-close: #eed3da; --s-bark: #d9b9b6; --s-leaf: #dfc2ae; --s-petal: #fdebee; --s-petal-2: #f8ccd7; --s-petal-3: #e9a0b4; --pole: #c98f78; --pole-2: #96604f; --pole-3: #e6bba8; --hem: #f3c3cd; --wash: #5a1f3314; }
-:root[data-look='sakura'][data-tone='slate'] { --s-sky: #4a4257; --s-sky-2: #544759; --s-sky-3: #634e59; --s-disc: #7a5c62; --s-halo: #7a5c62; --s-mountain: #4c4760; --s-snow: #675d72; --s-far: #4b4357; --s-close: #433c4e; --s-bark: #3b3242; --s-leaf: #5c5058; --s-petal: #84687a; --s-petal-2: #765a6d; --s-petal-3: #8d6a7e; --pole: #6d4a4e; --pole-2: #4b3138; --pole-3: #93696a; --hem: #7c4d65; --wash: #1d122033; }
-:root[data-look='sakura'][data-tone='dark'] { --s-sky: #14172a; --s-sky-2: #1b1d33; --s-sky-3: #2a2138; --s-disc: #3e3852; --s-halo: #4c4462; --s-mountain: #232744; --s-snow: #343a5c; --s-far: #1f223c; --s-close: #191b30; --s-bark: #3b2c3c; --s-leaf: #3f3242; --s-petal: #7d5069; --s-petal-2: #5f3b52; --s-petal-3: #8e5a72; --pole: #55323c; --pole-2: #331d26; --pole-3: #7a4a53; --hem: #6b3452; --wash: #05060f66; }
-:root[data-look='sakura'][data-tone='oled'] { --s-sky: #000; --s-sky-2: #000; --s-sky-3: #000; --s-disc: #000; --s-halo: #574653; --s-mountain: #10111c; --s-snow: #1b1d2e; --s-far: #0c0d16; --s-close: #08090f; --s-bark: #33252f; --s-leaf: #2f2530; --s-petal: #6d4359; --s-petal-2: #4d2e41; --s-petal-3: #7c4b62; --pole: #40262d; --pole-2: #24141a; --pole-3: #60393f; --hem: #55283f; --wash: #000; }
+/* ---- what the scenery is painted with: a morning, an overcast dusk, the blue hour with its lanterns lit, and the night.
+   Words go over it, so everything called --s-... stays close to the page: tests/worlds.test.ts holds it to that. */
+:root[data-look='sakura'][data-tone='light'] { --s-sky: #fdf1ee; --s-sky-2: #fdf7f3; --s-sky-3: #fbeae8; --s-disc: #f9d0c4; --s-halo: #fbe2d9; --s-mountain: #f1dbe3; --s-snow: #fffaf9; --s-ridge: #e4c4cf; --s-far: #f4e0e4; --s-close: #eed3da; --s-pine: #e7ccd3; --s-mist: #fffaf7; --s-bark: #d9b9b6; --s-leaf: #dfc2ae; --s-petal: #fdebee; --s-petal-2: #f8ccd7; --s-petal-3: #e9a0b4; --pole: #c98f78; --pole-2: #96604f; --pole-3: #ecc6b4; --linen: #fffaf6; --linen-2: #f2b9c7; --seam: #c9899a80; --wash: #5a1f3317; --w-fibre: #f7ece8; --w-grain: #96604f21; --w-frame: #b98791; }
+:root[data-look='sakura'][data-tone='slate'] { --s-sky: #4a4257; --s-sky-2: #544759; --s-sky-3: #634e59; --s-disc: #73575f; --s-halo: #664f5c; --s-mountain: #4c4760; --s-snow: #675d72; --s-ridge: #635770; --s-far: #4b4357; --s-close: #433c4e; --s-pine: #3b3445; --s-mist: #5d5064; --s-goose: #393141; --s-bark: #3b3242; --s-leaf: #5c5058; --s-petal: #84687a; --s-petal-2: #765a6d; --s-petal-3: #8d6a7e; --pole: #6d4a4e; --pole-2: #472e35; --pole-3: #93696a; --linen: #5e5068; --linen-2: #85526b; --seam: #2a223359; --wash: #1d122040; --w-fibre: #5f5469; --w-grain: #2b1c242b; --w-frame: #a790a4; }
+:root[data-look='sakura'][data-tone='dark'] { --s-sky: #14172a; --s-sky-2: #1b1d33; --s-sky-3: #2a2138; --s-mountain: #232744; --s-snow: #343a5c; --s-ridge: #30355a; --s-far: #1f223c; --s-close: #191b30; --s-pine: #131527; --s-mist: #262a47; --s-star: #565b83; --s-lamp: #9a5c38; --s-lamp-2: #6b3c2b; --s-bark: #3b2c3c; --s-leaf: #3f3242; --s-petal: #7d5069; --s-petal-2: #5f3b52; --s-petal-3: #8e5a72; --pole: #55323c; --pole-2: #301b24; --pole-3: #7a4a53; --linen: #2c3054; --linen-2: #703455; --seam: #0a0c1a73; --wash: #05060f66; --w-fibre: #262a43; --w-grain: #0b0c1840; --w-frame: #716e95; }
+:root[data-look='sakura'][data-tone='oled'] { --s-sky: #000; --s-sky-2: #000; --s-sky-3: #000; --s-moon: #2d2733; --s-halo: #3d323f; --s-mountain: #10111c; --s-snow: #1b1d2e; --s-ridge: #1d2033; --s-far: #0c0d16; --s-close: #08090f; --s-pine: #05050a; --s-mist: #0d0e18; --s-star: #63668c; --s-lamp: #7d4a2c; --s-bark: #33252f; --s-leaf: #2f2530; --s-petal: #6d4359; --s-petal-2: #4d2e41; --s-petal-3: #7c4b62; --pole: #40262d; --pole-2: #24141a; --pole-3: #60393f; --linen: #1b1d33; --linen-2: #5a2943; --drape: #090a12; --seam: #00000080; --wash: #000; --w-fibre: #151725; --w-grain: #0000; --w-frame: #5a5578; }
 
-:root[data-look='sakura'] { --top: 3.9em; --shadow: 0 1px 2px var(--wash), 0 9px 26px var(--wash); --lg-rim: #0000; --lg-low: #0000; --lg-edge: var(--line); --shine: 0 0 #0000; --gloss: linear-gradient(#0000, #0000) !important; --fit: 0.5; --side: #0000; --pour-side: #0000; }
+/* Gabriola has one weight, and a made-up bold of it is a smudge. */
+:root[data-look='sakura'] { --top: 3.9em; font-synthesis-weight: none; --shadow: 0 1px 2px var(--wash), 0 9px 26px var(--wash); --lg: var(--surface); --lg-thick: var(--surface); --lg-rim: #0000; --lg-low: #0000; --lg-edge: #0000; --lg-frost: none; --shine: 0 0 #0000; --latched: 0 0 #0000; --gloss: linear-gradient(#0000, #0000) !important; --fit: 0.5; --side: #0000; --pour-side: #0000; }
 
 :root[data-look='sakura'][data-mode][data-mode][data-mode] {
-  body { background: linear-gradient(var(--s-sky), var(--s-sky-2) 46%, var(--s-sky-3)); }
-  body { font-feature-settings: 'lnum'; }
+  body { background: linear-gradient(var(--s-sky), var(--s-sky-2) 46%, var(--s-sky-3)); font-feature-settings: 'lnum'; }
   h1, h2 { font-weight: 400; letter-spacing: 0; font-size-adjust: 0.46; line-height: 1; }
-  main { --top: 3.7em; }
+  main { --top: 3.7em; } .keep { --keys: 0.9em; }
+  /* Small labels that the app sets in its title face are in the letters of the interface here, and large figures are a size up. */
+  .target { font: 500 1.06em/1 var(--ui); font-size-adjust: var(--fit); } .target input { font: 400 2.3em/1.15 var(--ui); font-feature-settings: 'lnum'; letter-spacing: 0; } .presets > .btn { padding-inline: 0.15em; }
+  main .at:has(> small) { font: 600 1.08em/1 var(--ui); font-size-adjust: var(--fit); font-feature-settings: 'lnum', 'tnum'; } main .at:has(> small) small { font-feature-settings: 'lnum', 'tnum'; } .called { font: 600 1em/1.25 var(--ui); font-size-adjust: var(--fit); }
+  .zones b { font: 400 1.6em/1.1 var(--display); font-size-adjust: 0.46; } .jar text { font-family: var(--ui); font-weight: 700; }
 
   /* ---- the pole and the curtain */
-  nav { --between: 4px; --apart: 6px; --long: 5.05em; align-items: flex-start; height: calc(var(--long) + 24px); padding-block: 15px 0; padding-inline: 16px calc(var(--keys) - 1em); gap: 8px; }
-  nav::after { display: block; inset: 8px 0 auto; z-index: -2; height: 8px; background: linear-gradient(var(--pole-3), var(--pole) 30%, var(--pole-2)); box-shadow: 0 2px 4px -1px var(--wash); }
-  .brand { align-self: center; flex-direction: column; align-items: flex-start; gap: 3px; margin-block-start: 1px; }
-  nav .seek { display: flex; gap: 0.45em; width: auto; height: 1.9em; margin: 0 0 0 -0.55em; padding: 0 0.6em; border-radius: 1em; background: none; box-shadow: none; color: var(--soft); } nav .seek:hover { color: var(--ink); background: color-mix(in oklch, var(--ink) 9%, transparent); box-shadow: none; }
+  nav { --between: 1px; --apart: 7px; --long: 5.35em; align-items: flex-start; height: calc(var(--long) + 28px); padding-block: 16px 0; padding-inline: 8px calc(var(--keys) - 1.15em); gap: 7px; }
+  nav::after { display: block; inset: 6px 0 auto; z-index: -2; height: 10px; background: linear-gradient(90deg, #0000 207px, var(--pole-2) 0 208.500px, var(--pole-3) 0 211px, #0000 0) 42px 0 / 236px 100%, linear-gradient(var(--pole-3), var(--pole) 32%, var(--pole-2)); box-shadow: 0 2px 4px -1px var(--wash); }
+  .tray { filter: drop-shadow(0 1px 1px var(--wash)) drop-shadow(0 5px 6px var(--wash)); }
+  nav :is(.tray button, .brand) { --cloth-1: var(--linen); --cloth-2: var(--linen-2); --stitch: color-mix(in oklch, var(--on-glass) 38%, transparent); }
+  /* The shop's name has a panel of its own. */
+  .brand { position: relative; isolation: isolate; align-self: flex-start; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; height: var(--long); padding: 0 9px 7px; --cloth-2: color-mix(in oklch, var(--linen), var(--linen-2) 55%); }
+  nav .seek { display: flex; gap: 0.45em; width: auto; height: 1.9em; margin: 0 0 0 -0.35em; padding: 0 0.5em; border-radius: 1em; background: none; box-shadow: none; color: var(--on-glass-soft); } nav .seek:hover { color: var(--on-glass); background: color-mix(in oklch, var(--on-glass) 10%, transparent); box-shadow: none; }
   nav .seek::after { content: 'Ctrl K'; font-size: 0.82em; font-weight: 500; } .tight .seek::after { content: none; }
-  nav :is(.tray button) {
-    --cloth-1: var(--key); --cloth-2: color-mix(in oklch, var(--key), var(--hem) 46%);
-    align-self: flex-start; align-items: center; justify-content: flex-start; gap: 0.32em; flex: 0 1 4.9em; width: 4.9em; min-width: max(3.2em, min-content); height: var(--long); padding: 0.62em 0.15em 0; background: none; box-shadow: none; color: var(--on-glass-soft); font-weight: 500;
-    transform-origin: 50% -3px; transition: transform 0.42s var(--spring), color 0.12s;
+  nav .tray button {
+    isolation: isolate; align-self: flex-start; align-items: center; justify-content: flex-start; gap: 0.34em; flex: 0 1 5em; width: 5em; min-width: max(3.2em, min-content); height: var(--long); padding: 0.72em 0.15em 0; border-radius: 3px; background: none; box-shadow: none; color: var(--on-glass-soft); font-weight: 500; transition: color 0.12s;
   }
-  &[data-tone='oled'] .tray button { --cloth-1: #1a1c31; } &[data-tone='oled'] .studio .tray button { --cloth-1: #2b1a2c; --cloth-2: #57223c; } &[data-tone='oled'] .tray button.here { --cloth-1: var(--pour); }
-  .studio .tray button { flex-basis: 5em; width: 5em; min-width: 4.3em; color: var(--on-glass); font-weight: 600; --cloth-1: color-mix(in oklch, var(--key), var(--pour) 17%); --cloth-2: color-mix(in oklch, var(--key), var(--pour) 40%); }
-  /* The cloth: folds, a hem that's been dipped in dye, and the running stitch along it. Dye soaks down from the pole when it's chosen. */
-  .tray button::before {
-    content: ''; position: absolute; z-index: -1; inset: 0 0 0; mask: var(--cloth) 0 0 / 100% 100%;
-    background: linear-gradient(90deg, #0000000f, #0000 13%, #ffffff26 30%, #0000 46%, #0000000b 66%, #0000 84%, #00000012), repeating-linear-gradient(90deg, color-mix(in oklch, var(--on-glass) 42%, transparent) 0 4px, #0000 4px 7px) 2px calc(100% - 9px) / calc(100% - 4px) 1px no-repeat, linear-gradient(var(--pour), var(--pour)) 0 0 / 100% 0% no-repeat, linear-gradient(var(--cloth-1) 35%, var(--cloth-2));
-    transition: inset 0.34s var(--spring), background-size 0.3s var(--ease);
+  nav .tray button > span { font-size: 0.86em; } @media (width < 1340px) { nav .tray button > span { font-size: 0.8em; } }
+  /* What's on the cloth goes with it: --sway is how many degrees the strip leans, from SakuraFront.svelte, and what's further down it goes further. */
+  nav .tray button > * { --hang: 0.42px; transform: translateX(calc(var(--sway, 0) * var(--hang))) skewX(calc(var(--sway, 0) * 1deg)); } nav .tray button > span { --hang: 0.95px; }
+  .studio .tray button { flex-basis: 4.7em; width: 4.7em; min-width: 4.3em; color: var(--on-glass); font-weight: 600; } .studio .tray button:not(.here) { --cloth-1: color-mix(in oklch, var(--linen), var(--pour) 14%); --cloth-2: color-mix(in oklch, var(--linen-2), var(--pour) 24%); }
+  /* A strip of cloth: two hems, folds, a running stitch, and a foot that's been dipped in dye. When it's chosen, more dye soaks down into it from the pole. */
+  nav :is(.tray button, .brand)::before {
+    content: ''; position: absolute; z-index: -1; inset: 0; transform-origin: 50% 0; transform: skewX(calc(var(--sway, 0) * 1deg));
+    background: linear-gradient(90deg, var(--seam) 1px, #0000 0 calc(100% - 1px), var(--seam) 0), linear-gradient(90deg, #00000012, #0000 13%, #ffffff2e 30%, #0000 46%, #0000000d 66%, #0000 84%, #00000014), repeating-linear-gradient(90deg, var(--stitch) 0 4px, #0000 4px 7px) 4px calc(100% - 7px) / calc(100% - 8px) 1px no-repeat, linear-gradient(var(--pour), var(--pour)) 0 0 / 100% 0% no-repeat, linear-gradient(var(--cloth-1) 30%, var(--cloth-2));
+    transition: inset 0.32s var(--spring), background-size 0.28s var(--ease);
   }
-  /* The loops it hangs by. */
-  .tray button::after { content: ''; position: absolute; z-index: -1; inset: -8px 7% auto; height: 9px; background: linear-gradient(90deg, #0000000f, #0000 30% 70%, #00000014) 0 0 / 34% 100%, linear-gradient(90deg, var(--cloth-1) 23%, #0000 0 38.5%, var(--cloth-1) 0 61.5%, #0000 0 77%, var(--cloth-1) 0); border-radius: 2px 2px 0 0; transition: background-color 0.1s; }
-  .tray button:hover { color: var(--on-glass); background: none; box-shadow: none; transform: perspective(210px) rotateX(-15deg); }
-  .tray button:is(:active, .aim) { transform: perspective(210px) rotateX(-30deg); transition-duration: 0.07s; }
-  .tray button.here { color: var(--on-pour); font-weight: 600; --push: 3px; --cloth-1: var(--pour); }
-  .tray button.here::before { inset-block-end: -9px; background-size: auto, 0% 1px, 100% 100%, auto; }
-  .tray button.here:hover { transform: perspective(210px) rotateX(-9deg); }
-  .tray button:focus-visible { outline-color: var(--focus); outline-offset: 0; }
-  nav .tray .last button:first-child { flex: 0 1 4.1em; width: 4.1em; } nav .last .help { flex-basis: 2.3em; width: 2.3em; min-width: 2.3em; padding-top: 0.8em; }
+  /* --bend is how far its middle is left behind, in pixels. */
+  @supports (clip-path: shape(from 0 0, hline to 100%, close)) { nav :is(.tray button, .brand)::before { clip-path: shape(from 0 0, hline to 100%, curve to calc(100% - 1.500px) calc(100% - 2.500px) with calc(100% + var(--bend, 0) * 1px) 55%, curve to 50% calc(100% - 1.500px) with 76% calc(100% + 1px), curve to 1.500px calc(100% - 2.500px) with 25% calc(100% - 5px), curve to 0 0 with calc(var(--bend, 0) * 1px) 55%, close); } }
+  @supports not (clip-path: shape(from 0 0, hline to 100%, close)) { nav :is(.tray button, .brand)::before { mask: var(--cloth) 0 0 / 100% 100%; } }
+  /* The loops it hangs by, wrapped round the pole. */
+  nav :is(.tray button, .brand)::after { content: ''; position: absolute; z-index: -1; inset: -12px 0 auto; height: 13px; background: linear-gradient(#ffffff3d, #0000 42%, #00000024 94%), var(--cloth-1); mask: linear-gradient(90deg, #0000 22%, #000 0 78%, #0000 0) 0 0 / 19px 100% round; transition: background-color 0.1s; }
+  nav .tray button:hover { color: var(--on-glass); background: none; box-shadow: none; } nav .tray button:hover::before { inset-block-end: 3px; }
+  nav .tray button:is(:active, .aim) { --push: 1px; background: none; box-shadow: none; } nav .tray button:is(:active, .aim)::before { inset-block-end: 9px; transition-duration: 0.05s; }
+  nav .tray button.here { --push: 2px; --cloth-1: var(--pour); --cloth-2: var(--pour); --stitch: color-mix(in oklch, var(--on-pour) 60%, transparent); color: var(--on-pour); } nav .tray button.here::before { inset-block-end: -9px; background-size: auto, auto, calc(100% - 8px) 1px, 100% 100%, auto; }
+  nav .tray button.here:hover::before { inset-block-end: -7px; } nav .tray button.here:active::before { inset-block-end: -3px; }
+  nav .tray button:focus-visible { outline-color: var(--focus); outline-offset: 0; }
+  nav .tray .last button:first-child { flex: 0 1 4.4em; width: 4.4em; } nav .tray .last .help { flex: none; width: 2.5em; min-width: 2.5em; padding-top: 0.9em; }
   .tray.end { margin-inline-start: auto; }
-  /* Room for the loops above it, and for the one that hangs lower. */
-  .scroll { margin-block: -9px -14px; padding-block: 9px 14px; }
-  nav .new { outline: 0; --cloth-2: var(--pour); color: var(--on-glass); } nav .tray b { background: var(--pour); } nav .tray .here b { background: currentColor; } nav b.live { background: #e5392f; }
+  /* Room for the loops above them, for the one that hangs lower, and for the ones at the ends to swing. */
+  .scroll { margin: -13px -7px -14px; padding: 13px 7px 14px; }
+  nav .new { outline: 0; --cloth-2: color-mix(in oklch, var(--linen-2), var(--pour) 50%); color: var(--on-glass); } nav .tray b { background: var(--pour); } nav .tray .here b { background: currentColor; } nav .tray b.live { background: #e5392f; }
   /* A blossom rolls along the hem to the tool you've chosen. A turn of 72 degrees looks the same again, so it always comes to rest the right way up. */
   nav::before {
-    inset: auto; top: calc(anchor(bottom) - 11px); left: calc(anchor(center) - 8px); z-index: 3; width: 16px; height: 16px; border-radius: 0; background: #fff6f8; box-shadow: none; mask: var(--blossom) center / contain no-repeat;
-    rotate: calc(var(--turn, 0) * 72deg); transition: top 0.3s var(--spring), left 0.34s var(--settle), rotate 0.42s var(--settle);
+    inset: auto; top: calc(anchor(bottom) - 10px); left: calc(anchor(center) - 9px); z-index: 3; width: 18px; height: 18px; border-radius: 0; background: radial-gradient(circle, color-mix(in oklch, var(--pour), #fff 40%) 12%, #fff5f7 32%); box-shadow: none; mask: var(--blossom) center / contain no-repeat;
+    translate: calc(var(--blown, 0) * 1.450px) 0; rotate: calc(var(--turn, 0) * 72deg); transition: top 0.3s var(--spring), left 0.32s var(--settle), rotate 0.38s var(--settle);
   }
-  .tight nav { --long: 3.1em; } .tight .tray button, .tight .studio .tray button { flex-basis: 2.9em; width: 2.9em; min-width: 2.7em; padding-top: 0.7em; } .tight .last .help { padding-top: 0.55em; }
+  .tight nav { --long: 3.4em; } .tight .brand { flex-direction: row; align-items: center; gap: 4px; padding-bottom: 3px; } .tight .seek { margin: 0; } .tight nav .tray button, .tight nav .studio .tray button { flex-basis: 3em; width: 3em; min-width: 2.7em; padding-top: 0.78em; } .tight nav .tray .last button:first-child { flex-basis: 3em; width: 3em; } .tight nav .tray .last .help { padding-top: 0.62em; }
+  /* In the smallest window, the mark stands for the name, and the list of shortcuts is in Settings. */
+  @media (width < 660px) { nav { gap: 7px; padding-inline-start: 6px; } .brand { padding-inline: 7px; } .brand .logo { margin-inline-end: calc(var(--u) * -900); } .brand .letters { display: none; } .studio { gap: 7px; } .handy.handy { font-size: min(0.84em, 12px); } .tight nav .tray button, .tight nav .studio .tray button, .tight nav .tray .last button:first-child { flex-basis: min(3em, 42px); width: min(3em, 42px); min-width: min(2.7em, 38px); } nav .tray .last .help { display: none; } }
+  @media (width < 560px) { .brand .logo { display: none; } .handy kbd { min-width: 1.4em; padding: 0 0.25em; } }
 
-  /* ---- the two shortcuts, on a small votive board hung from the same pole */
+  /* ---- the two shortcuts, on a votive board with a little roof, hung from the same pole by a red cord */
   .studio { align-items: flex-start; gap: 9px; }
-  .handy.handy { position: relative; align-self: flex-start; margin: 3px 0 0; padding: 0.75em 0.45em 0.35em; color: var(--ink); background: linear-gradient(100deg, #ffffff1f, #0000 40%, #0000000d), color-mix(in oklch, var(--surface), var(--pole) 22%); clip-path: polygon(50% 0, 100% 0.7em, 100% 100%, 0 100%, 0 0.7em); }
+  .handy.handy { position: relative; isolation: isolate; align-self: flex-start; margin: 5px 0 0; padding: 0.95em 0.5em 0.4em; color: var(--ink); }
+  .handy.handy::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--i-grain, linear-gradient(#0000, #0000)), linear-gradient(100deg, #ffffff24, #0000 45%, #00000012), color-mix(in oklch, var(--surface), var(--pole) 30%); clip-path: polygon(50% 0, 100% 0.8em, 100% 100%, 0 100%, 0 0.8em); }
+  .handy.handy::after { content: ''; position: absolute; inset: -9px -2px auto; height: calc(0.8em + 13px); pointer-events: none; background: linear-gradient(var(--pour) 9px, var(--pole-2) 0); clip-path: polygon(calc(50% - 1px) 0, calc(50% + 1px) 0, calc(50% + 1px) 8px, 100% calc(0.8em + 8px), 100% calc(0.8em + 12px), 50% 12.500px, 0 calc(0.8em + 12px), 0 calc(0.8em + 8px), calc(50% - 1px) 8px); }
   .handy button { gap: 0.4em; min-height: 1.7em; padding: 0 0.3em; flex-direction: row; width: auto; justify-content: flex-start; } @media (width < 1340px) { .handy .clip { display: none; } } .handy button:hover { background: color-mix(in oklch, var(--ink) 9%, transparent); color: inherit; } .handy .caps { flex-direction: row; gap: 2px; }
   .handy kbd { background: color-mix(in oklch, var(--surface), #0000 20%); color: var(--ink); box-shadow: 0 0 0 1px color-mix(in oklch, var(--ink) 26%, transparent); font-size: 0.82em; line-height: 1.5; }
   .handy button :is(.save) { color: color-mix(in oklch, #2f8f5b, var(--ink) 12%); } .handy button .rec { color: #d92f2a; stroke: none; }
 
-  /* ---- painted controls */
-  .btn { border-color: var(--edge); border-radius: 4px 7px 5px 8px / 7px 5px 8px 4px; }
-  .btn.pour:not(:disabled) { isolation: isolate; border-color: #0000; background: none; box-shadow: none; }
-  .btn.pour:not(:disabled)::before { content: ''; position: absolute; z-index: -1; inset: -3px -9px -4px -7px; background: linear-gradient(90deg, oklch(from var(--pour) calc(l - 0.035) c h), var(--pour) 30%); -webkit-mask-box-image: var(--stroke) 0 26 0 12 fill / 0 26px 0 12px stretch; transition: inset 0.22s var(--spring), opacity 0.1s; }
-  .btn.pour:hover:not(:disabled)::before { inset: -5px -13px -6px -9px; }
-  .btn.pour:active:not(:disabled) { translate: 0 1px; box-shadow: none; } .btn.pour:active:not(:disabled)::before { inset: -1px -5px -2px -4px; transition-duration: 0.04s; }
-  .btn.pour:disabled { background: color-mix(in oklch, var(--ink) 9%, transparent); }
-  /* Blossoms turn as they're switched on or dragged along. */
-  .switch { background: color-mix(in oklch, var(--edge), #0000 8%); box-shadow: inset 0 1px 2px var(--wash); } .switch:checked { background: var(--pour); box-shadow: none; }
-  .switch::after { inset-block: 2px; inset-inline: 2px auto; width: 18px; border-radius: 0; box-shadow: none; mask: var(--blossom) center / contain no-repeat; transition: translate 0.26s var(--spring), rotate 0.34s var(--settle); } .switch:checked::after { rotate: 144deg; } .switch:active:not(:disabled)::after { scale: 1.12; }
-  input[type='range']::-webkit-slider-runnable-track { height: 4px; }
-  input[type='range']::-webkit-slider-thumb { width: 23px; height: 23px; margin-top: -9.500px; border: 0; border-radius: 0; background: var(--pour); box-shadow: none; mask: var(--blossom) center / contain no-repeat; rotate: calc(var(--at, 50%) * 3.6 / 1% * 1deg); }
-  input[type='range']:active::-webkit-slider-thumb { scale: 1.25; border: 0; background: var(--pour); box-shadow: none; }
+  /* ---- keys on paper, with an inked edge. Where one is pressed, ink soaks in: --wet-x and --wet-y are where, from Sakura.svelte. */
+  .btn { border-color: #0000; border-radius: 3px; border-image: var(--f-btn0); background: color-mix(in oklch, var(--surface) 88%, transparent); box-shadow: none; } .btn:nth-child(even) { border-image: var(--f-btn1); }
+  .btn:hover:not(:disabled) { border-image: var(--f-over); background: var(--surface); } .btn:active:not(:disabled) { translate: 0 1px; background: var(--surface); box-shadow: none; }
+  .btn.bare { border-image-source: none; background: none; } .btn.bare:hover:not(:disabled) { border-image-source: none; background: color-mix(in oklch, var(--ink) 8%, transparent); } .btn.bare:active:not(:disabled) { background: color-mix(in oklch, var(--ink) 8%, transparent); box-shadow: none; }
+  .btn:disabled { border-image: var(--f-btn0); opacity: 0.75; } .btn.bare:disabled { border-image-source: none; }
+  .btn::after { --blot: color-mix(in oklch, var(--ink) 20%, transparent); content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; background: radial-gradient(circle at var(--wet-x, 50%) var(--wet-y, 50%), var(--blot) calc(var(--sakura-soak) - 5px), color-mix(in oklch, var(--blot), var(--ink) 9%) calc(var(--sakura-soak) - 2px), #0000 var(--sakura-soak)); background-clip: padding-box; transition: opacity 0.34s ease-out, --sakura-soak 0s 0.34s; }
+  .btn:active:not(:disabled)::after { inset: -5px -1px; border: solid #0000; border-width: 5px 1px; pointer-events: auto; opacity: 1; --sakura-soak: 150px; transition: --sakura-soak 0.34s cubic-bezier(0.25, 0.55, 0.45, 1); }
+  /* The main one, and whatever's been chosen, is a stroke of a wide brush that runs dry. */
+  .btn:is(.pour, .harm, [aria-pressed='true']:not(.here)):not(:disabled), .btn:is(.pour, .harm, [aria-pressed='true']:not(.here)):hover:not(:disabled) { isolation: isolate; border-image-source: none; background: none; box-shadow: none; } .btn.harm:not(:disabled) { --pour: var(--bad); }
+  .btn:is(.pour, .harm, [aria-pressed='true']:not(.here)):not(:disabled)::before, .toast .do::before, .marks .here::before { content: ''; position: absolute; z-index: -1; inset: -3px -9px -4px -7px; background: linear-gradient(90deg, oklch(from var(--pour) calc(l - 0.035) c h), var(--pour) 30%); -webkit-mask-box-image: var(--stroke) 0 34 0 14 fill / 0 34px 0 14px stretch; transition: inset 0.22s var(--spring); }
+  .btn:is(.pour, [aria-pressed='true']):nth-child(even):not(:disabled)::before { -webkit-mask-box-image-source: var(--stroke-2); }
+  .btn.pour:hover:not(:disabled)::before { inset: -5px -14px -6px -9px; } .btn.pour:active:not(:disabled)::before { inset: -1px -5px -2px -4px; transition-duration: 0.04s; }
+  .btn:is(.pour, .harm, [aria-pressed='true']:not(.here)):not(:disabled)::after { --blot: #0000003b; inset: -3px -9px -4px -7px; border: 0; border-radius: 0; -webkit-mask-box-image: var(--stroke) 0 34 0 14 fill / 0 34px 0 14px stretch; }
+  .btn.pour:active:not(:disabled)::after { inset: -1px -5px -2px -4px; }
+  /* The brush goes a little past its button, so the one beside it stands a little further off. */
+  .btn + .btn.pour, .btn.pour + .btn { margin-inline-start: 7px; }
+  .btn.pour:disabled { isolation: isolate; background: none; color: var(--mute); border-image-source: none; opacity: 1; } .btn.pour:disabled::before { content: ''; position: absolute; z-index: -1; inset: -3px -9px -4px -7px; background: color-mix(in oklch, var(--ink) 13%, transparent); -webkit-mask-box-image: var(--stroke) 0 34 0 14 fill / 0 34px 0 14px stretch; }
+  .glide.fill .btn.here { border-image-source: none; }
+  main .glide.fill::before, dialog ul.glide::before { border-radius: 0; box-shadow: none; outline: 0; background: linear-gradient(90deg, oklch(from var(--pour) calc(l - 0.035) c h), var(--pour) 30%); -webkit-mask-box-image: var(--stroke) 0 34 0 14 fill / 0 26px 0 11px stretch; }
+  main .glide.fill::before { margin: -2px -5px -3px -4px; width: calc(anchor-size(width) + 9px); height: calc(anchor-size(height) + 5px); }
+  &:dir(rtl) :is(.btn:is(.pour, .harm, [aria-pressed='true']), .toast .do, .marks .here)::before, &:dir(rtl) main .glide.fill::before, &:dir(rtl) dialog ul.glide::before { scale: -1 1; }
 
-  /* ---- paper */
-  .card { box-shadow: var(--shadow); }
-  /* Nothing in it yet: the whole view, and one circle round what there is to say. */
-  .drop { position: relative; isolation: isolate; border-color: #0000; } .drop:not(.over) { background: none; }
-  .drop::before { content: ''; position: absolute; z-index: -1; inset: 50% auto auto 50%; width: min(34em, 96cqi, calc(100vh - 17em)); aspect-ratio: 1; translate: -50% -50%; background: color-mix(in oklch, var(--pour) var(--enso-ink, 22%), transparent); mask: var(--enso) center / contain no-repeat; transition: rotate 0.6s var(--settle); }
+  /* A bud while it's off. It opens into a blossom as it's switched on, and the one on a slider turns as it's rolled along. */
+  .switch { background: color-mix(in oklch, var(--edge), #0000 8%); box-shadow: inset 0 1px 2px var(--wash); } .switch:checked { background: var(--pour); box-shadow: none; }
+  .switch::before, .switch::after { content: ''; position: absolute; inset-block: 2px; inset-inline: 2px auto; width: 18px; border-radius: 0; background: var(--knob); box-shadow: none; mask: var(--bud) center / contain no-repeat; transition: translate 0.24s var(--spring), rotate 0.34s var(--settle), scale 0.26s var(--spring), opacity 0.1s; }
+  .switch::after { mask-image: var(--blossom); opacity: 0; scale: 0.3; rotate: calc(var(--way) * -144deg); } .switch:checked::before, .switch:checked::after { translate: calc(var(--way) * 18px) 0; } .switch:checked::before { opacity: 0; } .switch:checked::after { background: var(--on-pour); opacity: 1; scale: 1.06; rotate: 0deg; }
+  .switch:active:not(:disabled)::before { scale: 1.12; } .switch:active:not(:disabled):checked::after { scale: 1.2; }
+  input[type='range']::-webkit-slider-runnable-track { height: 5px; border-radius: 4px 7px 5px 8px; }
+  input[type='range']::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9.500px; border: 0; border-radius: 0; background: radial-gradient(circle, color-mix(in oklch, var(--pour), #fff 62%) 10%, var(--pour) 30%); box-shadow: none; mask: var(--blossom) center / contain no-repeat; rotate: calc(var(--at, 50%) * 3.6 / 1% * 1deg); }
+  input[type='range']:active::-webkit-slider-thumb { scale: 1.25; border: 0; background: radial-gradient(circle, color-mix(in oklch, var(--pour), #fff 62%) 10%, var(--pour) 30%); box-shadow: none; }
+  .input, select { border-color: #0000; border-radius: 3px; border-image: var(--f-btn1); background: color-mix(in oklch, var(--surface) 90%, transparent); box-shadow: none; } .input:focus-visible { outline: 0; border-image: var(--f-over); box-shadow: inset 0 -2px 0 var(--pour); } select:hover { border-image: var(--f-over); background: var(--surface); } select:is(:active, :open) { translate: 0 1px; box-shadow: none; }
+  .seg { border: 1px solid #0000; border-radius: 3px; border-image: var(--f-btn1); background: color-mix(in oklch, var(--sunk) 60%, transparent); } .seg label { border-radius: 2px; }
+  .seg::before { border-radius: 0; box-shadow: none; background: var(--pour); mask: var(--brushed) 50% 100% / calc(100% - 8px) 6px no-repeat, linear-gradient(#00000026, #00000026); }
+  .marks label { isolation: isolate; background: none; border-radius: 3px; box-shadow: none; } .marks label:not(.here) { border: 1px solid #0000; border-image: var(--f-btn0); } .marks label:not(.here):hover { background: none; border-image: var(--f-over); } .marks .here, .marks .here:hover { background: none; box-shadow: none; }
+
+  .look { border-color: #0000; border-radius: 3px; border-image: var(--f-btn0); background: color-mix(in oklch, var(--linen-2) 16%, transparent); } .look:hover { border-image: var(--f-over); }
+
+  /* ---- paper: cards, rows, menus and notes are sheets of it, and the bar at the foot of a page is a counter of plain wood */
+  .card, .row:has(.what) { border-color: #0000; border-radius: 3px; border-image: var(--f-sheet); background-image: var(--i-fibre); } .card { box-shadow: var(--shadow); }
+  .lg-thick, .menu, ::picker(select) { border: 1px solid #0000; border-radius: 4px; border-image: var(--f-sheet); background-image: var(--i-fibre); backdrop-filter: none; box-shadow: var(--shadow); } dialog.lg-thick { border-image: var(--f-door); } option, .menu button { border-radius: 2px; }
+  .lg { border: 1px solid #0000; border-radius: 4px; border-image: var(--f-sheet); backdrop-filter: none; box-shadow: var(--shadow); } section > footer.lg { background: var(--i-grain, linear-gradient(#0000, #0000)), color-mix(in oklch, var(--surface), var(--pole) 15%); }
+  .toast::before { content: ''; flex: none; width: 17px; height: 17px; margin-inline-end: -0.2em; background: currentColor; mask: var(--blossom) center / contain no-repeat; opacity: 0.85; } .toast:not(.bad)::before { background: var(--pour-line); opacity: 1; }
+  .toast .do { position: relative; isolation: isolate; margin-inline: 0.5em 0.3em; background: none; box-shadow: none; }
+  /* A blossom comes down beside the title. */
+  section > header h1 { padding-block-start: 0.18em; } section > header h1::after { content: ''; display: inline-block; width: 0.5em; height: 0.5em; margin-inline-start: 0.42em; vertical-align: 0.16em; background: var(--pour); mask: var(--blossom) center / contain no-repeat; rotate: 18deg; opacity: 0.9; animation: sakura-land 0.44s var(--settle); }
+  /* Through the curtain: a page steps forward from behind the strip that was parted for it. --door is where that is. */
+  .arrive { transform-origin: var(--door, 50%) 0; animation: sakura-in 0.09s linear, sakura-through 0.27s var(--settle); } .body.arrive { transform-origin: var(--door, 50%) calc(-1 * var(--top)); }
+
+  /* ---- nothing in it yet: the whole view, and one breath of a brush round what there is to say. Its hairs are in three parts, and the outer ones lag behind.
+     It's painted as the page opens, and again in full colour while files are held over it. */
+  .drop { position: relative; isolation: isolate; border-color: #0000; background: none; }
+  .drop::before, .drop::after {
+    content: ''; position: absolute; z-index: -1; inset: 50% auto auto 50%; width: min(34em, 96cqi, calc(100vh - 17em)); aspect-ratio: 1; translate: -50% -50%; pointer-events: none; background: var(--pour);
+    mask: conic-gradient(from 208deg, #000 calc(var(--sakura-painted) - 16deg), #0000 var(--sakura-painted)), var(--enso-1) center / contain no-repeat, conic-gradient(from 208deg, #000 calc(var(--sakura-painted) * 0.965 - 16deg), #0000 calc(var(--sakura-painted) * 0.965)), var(--enso-2) center / contain no-repeat, conic-gradient(from 208deg, #000 calc(var(--sakura-painted) * 0.93 - 16deg), #0000 calc(var(--sakura-painted) * 0.93)), var(--enso-3) center / contain no-repeat; mask-composite: intersect, add, intersect, add, intersect, add;
+  }
+  .drop::before { opacity: 0.22; animation: sakura-brushed 0.4s cubic-bezier(0.4, 0.1, 0.3, 1); } .drop::after { opacity: 0; --sakura-painted: 0deg; transition: opacity 0.2s, --sakura-painted 0s 0.2s; }
+  .drop.over { border-color: #0000; background: none; } .drop.over::after { opacity: 0.95; --sakura-painted: 380deg; transition: opacity 0.04s, --sakura-painted 0.44s cubic-bezier(0.42, 0.06, 0.3, 1); }
   .drop h2 { max-width: 13em; text-wrap: balance; }
-  .drop.over { border-color: var(--pour); } .drop.over::before { rotate: 40deg; --enso-ink: 55%; }
-  main .glide.fill::before { border-radius: 0; box-shadow: none; -webkit-mask-box-image: var(--stroke) 0 26 0 12 fill / 0 20px 0 10px stretch; outline: 0; margin: -2px -5px -3px -4px; width: calc(anchor-size(width) + 9px); height: calc(anchor-size(height) + 5px); }
-  .seg::before { background: var(--surface); box-shadow: inset 0 -2px 0 var(--pour), 0 1px 3px var(--wash); }
-  .toast::before { content: ''; flex: none; width: 17px; height: 17px; margin-inline-end: -0.2em; background: currentColor; mask: var(--blossom) center / contain no-repeat; opacity: 0.85; }
-  .toast:not(.bad)::before { background: var(--pour-line); opacity: 1; }
-  section > header h1 { padding-block-start: 0.18em; } section > header h1::after { content: ''; display: inline-block; width: 0.5em; height: 0.5em; margin-inline-start: 0.42em; vertical-align: 0.16em; background: var(--pour); mask: var(--blossom) center / contain no-repeat; rotate: 18deg; opacity: 0.9; }
+  /* The shelf under the jars is a length of the same bamboo as the pole, and so is the pipe the water comes out of. The flasks have wooden stoppers. */
+  .plank { height: 12px; border-radius: 4px 3px 5px 3px; background: linear-gradient(90deg, #0000 69px, var(--pole-2) 0 70.500px, var(--pole-3) 0 73px, #0000 0) 22px 0 / 92px 100%, linear-gradient(var(--pole-3), var(--pole) 34%, var(--pole-2)); box-shadow: 0 4px 6px -2px var(--wash); } .plank > * { display: none; } .scene .metal { fill: var(--pole); }
+  .in-sakura .lid rect { x: 14px; y: -2.500px; width: 12px; height: 7px; rx: 1.800px; fill: var(--pole); stroke: var(--pole-2); } .in-sakura .lid path { d: path('M16.500 -.6h7'); }
 
   /* ---- the window's own buttons, inked. A circle is drawn round the one you point at. */
   .keys span { background: none; box-shadow: none; overflow: visible; } .keys .fill { display: none; }
   .keys button { padding-top: 15px; width: 2.6em; } .keys .shut { width: 3.3em; --pour: #c8372d; }
-  .keys span::before { content: ''; position: absolute; inset: -0.2em; background: var(--pour); mask: conic-gradient(from 208deg, #000 var(--drawn), #0000 0), var(--ring) center / contain no-repeat; mask-composite: intersect; --drawn: 0deg; transition: --drawn 0.34s var(--ease); }
-  .keys button:is(:hover, .over, .down) span::before { --drawn: 360deg; } .keys button:is(:hover, .over, .down) .mark { color: var(--ink); }
+  .keys span::before { content: ''; position: absolute; inset: -0.2em; background: var(--pour); mask: conic-gradient(from 208deg, #000 var(--sakura-drawn), #0000 0), var(--ring) center / contain no-repeat; mask-composite: intersect; transition: --sakura-drawn 0.3s var(--ease); }
+  .keys button:is(:hover, .over, .down) span::before { --sakura-drawn: 360deg; } .keys button:is(:hover, .over, .down) .mark { color: var(--ink); }
+
+  /* ---- starting up: one wide curtain over the whole window, which is drawn up into the bar */
+  .splash { color: var(--on-glass); background: linear-gradient(90deg, #0000 22%, var(--drape, var(--linen)) 0 78%, #0000 0) 0 4px / 42px 14px repeat-x, linear-gradient(var(--pole-3), var(--pole) 32%, var(--pole-2)) 0 6px / 100% 10px no-repeat, linear-gradient(90deg, var(--seam) 2px, #0000 0) 0 100% / 20% 32% repeat-x, linear-gradient(90deg, #0000000d, #0000 14%, #ffffff24 32%, #0000 50%, #0000000d 70%, #0000 86%, #00000012) 0 16px / 10% 100% repeat-x, linear-gradient(var(--drape, var(--linen)) 42%, var(--linen-2)) 0 16px / 100% 100% no-repeat, var(--s-sky); }
+
+  &[data-lite] { .tray { filter: none; } .drop::before { animation: none; } .drop.over::after { transition: none; } }
+  &[data-solid] { .btn:not(.bare, .pour, .harm, [aria-pressed='true']), .input, select { background: var(--surface); } }
 }
-@property --drawn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@property --sakura-drawn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+/* A little more than a full turn, so that none of the brush's soft tip is left over at the end. */
+@property --sakura-painted { syntax: '<angle>'; inherits: false; initial-value: 380deg; }
+@property --sakura-soak { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes sakura-in { from { opacity: 0; } }
+@keyframes sakura-through { from { transform: translateY(-8px) scale(0.974); } }
+@keyframes sakura-brushed { from { --sakura-painted: 0deg; } }
+@keyframes sakura-land { from { opacity: 0; transform: translate(calc(var(--way) * 16px), -30px) rotate(-220deg) scale(0.5); } 35% { opacity: 0.9; } }
 /* With less to see through, or more contrast asked for, there's only paper. */
 :root[data-look='sakura'][data-solid]:not([data-lite]) .behind { display: none; }

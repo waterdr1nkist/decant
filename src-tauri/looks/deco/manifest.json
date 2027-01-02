@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "id": "deco",
+  "name": "Art Deco",
+  "about": "The lobby of a 1930s tower, in brass and black lacquer",
+  "author": "Decant",
+  "license": "CC0-1.0",
+  "base": "deco",
+  "round": 7,
+  "pour": "#0e7f66"
+}

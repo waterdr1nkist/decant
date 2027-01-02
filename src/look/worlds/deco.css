@@ -1,0 +1,184 @@
+/* Art Deco: the way into a lift in the lobby of a 1930s tower. The bar along the top is its lintel, in black lacquer, with a floor indicator let into it: the
+   tools are brass plates in a skyline under the dial, and DecoFront.svelte points its needle at the one you're in. The page is the slab of marble behind the
+   doors, and they part on every floor. Frames come from ink.ts as --f-..., the marble and the fan from Deco.svelte. */
+@import './flat.css';
+
+/* ---- brass and stone, at four hours of the day. --high, --brass and --low are one piece of metal in three lights. --inlay is the same let into the page, and
+   has to show up on it. --pale and --mid are as light and as dark as a plate with words cut into it gets. */
+:root[data-look='deco'][data-tone='light'] { --high: #f5e1b0; --brass: #c49d54; --low: #7c5c28; --pale: #ecd49a; --mid: #c09850; --cut: #1c1508; --inlay: #a57f3a; --lacquer: #13110d; --gloss-1: #ffffff14; --dial: #1d1912; --glow: #ffedc2; --leaf: #1b1812; --leaf-shade: #ffffff08; --vein: #ab966c66; --panel: #faf5ea; --ray-1: #f3ead7; --ray-2: #fcf9f1; --ray-3: #dcc89b; --depth: #2a1f0a38; --fall: #3a2c1230; --hole: #2a1f0a40; }
+:root[data-look='deco'][data-tone='slate'] { --high: #eef4f4; --brass: #aebcbe; --low: #6b7c80; --pale: #dbe4e5; --mid: #aab8ba; --cut: #0d1c1f; --inlay: #98a8ab; --lacquer: #0f3337; --gloss-1: #ffffff12; --dial: #0c2a2e; --glow: #e6fbf6; --leaf: #123a3e; --leaf-shade: #ffffff06; --vein: #5f6b6e; --panel: #485154; --ray-1: #4f595c; --ray-2: #454e51; --ray-3: #66757a; --depth: #0a141666; --fall: #0a141655; --hole: #0a141666; }
+:root[data-look='deco'][data-tone='dark'] { --high: #f4dfac; --brass: #bf9850; --low: #74562a; --pale: #e8cf95; --mid: #ba924b; --cut: #181106; --inlay: #a8843f; --lacquer: #0a0906; --gloss-1: #ffffff10; --dial: #15120c; --glow: #ffe7b0; --leaf: #14110c; --leaf-shade: #ffffff05; --vein: #6b563070; --panel: #191611; --ray-1: #221d14; --ray-2: #15120d; --ray-3: #4d3f22; --depth: #000000aa; --fall: #0009; --hole: #000a; }
+:root[data-look='deco'][data-tone='oled'] { --high: #e9d199; --brass: #a78342; --low: #5d4623; --pale: #d9bf85; --mid: #a98444; --cut: #120d05; --inlay: #8a6c35; --lacquer: #000; --gloss-1: #0000; --dial: #000; --glow: #ffe2a3; --leaf: #000; --leaf-shade: #0000; --vein: #2c2312; --panel: #000; --ray-1: #0f0c07; --ray-2: #000; --ray-3: #332914; --depth: #0000; --fall: #0000; --hole: #0000; }
+
+:root[data-look='deco'] {
+  --deco-bar: 7.9em; --top: 3em; --fit: 0.48;
+  --satin: linear-gradient(100deg, var(--low), var(--brass) 14%, var(--high) 27%, var(--brass) 41%, var(--low) 55%, var(--brass) 69%, var(--high) 82%, var(--brass) 92%, var(--low));
+  --turned: conic-gradient(from 30deg, var(--low), var(--high) 9%, var(--brass) 20%, var(--low) 34%, var(--brass) 46%, var(--high) 58%, var(--brass) 68%, var(--low) 84%, var(--brass) 93%, var(--low));
+  --swing: linear(0, 0.021, 0.08, 0.17, 0.283, 0.411, 0.545, 0.678, 0.801, 0.909, 0.996, 1.058, 1.094, 1.104, 1.092, 1.064, 1.028, 0.993, 0.967, 0.955, 0.958, 0.973, 0.993, 1.011, 1.021, 1.021, 1.013, 1.002, 0.993, 0.99, 0.993, 0.999, 1.004, 1.005, 1.002, 1);
+  --shadow: 0 1px 2px var(--fall), 0 8px 24px -4px var(--fall); --lg: var(--surface); --lg-thick: var(--surface); --lg-rim: #0000; --lg-low: #0000; --lg-edge: #0000; --shine: 0 0 #0000; --gloss: linear-gradient(#0000, #0000) !important; --side: var(--low); --pour-side: var(--low); --latched: inset 0 2px 4px #0005;
+}
+:root[data-look='deco']:has(.frame.tight) { --deco-bar: 5.4em; --top: 2.5em; }
+
+:root[data-look='deco'][data-mode][data-mode][data-mode] {
+  /* Every corner that would be round is cut instead, and as far as people have set it. */
+  *, ::before, ::after { corner-shape: bevel; font-feature-settings: 'lnum'; }
+  body { background: var(--bg); font-feature-settings: 'lnum'; }
+  h1, h2 { font-weight: 400; letter-spacing: 0.1em; line-height: 1.2; text-transform: uppercase; font-size-adjust: none; }
+  &:lang(ja, ko, zh) :is(h1, h2) { letter-spacing: 0.06em; }
+
+  /* ---- the lintel */
+  nav {
+    --between: 4px; --apart: 10px; align-items: flex-end; height: var(--deco-bar); padding-block: 0 9px; padding-inline: 20px 14px; gap: 12px; reading-flow: flex-visual;
+    background: linear-gradient(var(--gloss-1), #0000 55%), var(--lacquer);
+  }
+  nav::before { display: none; }
+  .brand { order: 0; align-self: center; flex-direction: column; align-items: flex-start; gap: 5px; }
+  nav .seek { display: flex; gap: 0.45em; width: auto; height: 1.7em; margin: 0 0 0 -0.4em; padding: 0 0.4em; background: none; box-shadow: none; color: var(--on-glass-soft); } nav .seek:hover { color: var(--high); background: none; box-shadow: none; }
+  nav .seek::after { content: 'Ctrl K'; font-size: 0.82em; font-weight: 500; letter-spacing: 0.04em; } .tight .seek::after { content: none; }
+  .studio { display: contents; } .studio .tray { order: 1; align-self: center; gap: 2px; } .tray.files { order: 2; margin-inline: auto; } .handy.handy { order: 4; } .tray.end { order: 5; }
+  /* As wide as the left side is wider than the right, so that the dial is over the middle of the page. */
+  nav::after { content: ''; display: block; position: static; order: 3; flex: none; width: 2.38em; height: 0; background: none; }
+
+  /* ---- the floors: plates in lacquer, inlaid with brass. They sink when they're pressed, and the light runs along the inlay when they're pointed at. */
+  nav :is(.files, .end) button {
+    --face: var(--nav-light); align-self: flex-end; isolation: isolate; flex: 0 1 4.4em; width: 4.4em; min-width: max(3em, min-content); height: 4.1em; padding: 0.5em 0.15em 0; gap: 0.3em; justify-content: flex-start; border-radius: 0;
+    background: none; box-shadow: none; color: var(--on-glass-soft); font-weight: 400; transition: translate 0.22s var(--spring), color 0.12s;
+  }
+  nav :is(.files, .end) button::before {
+    content: ''; position: absolute; z-index: -2; inset: 0; border: 1px solid #0000; border-radius: 5px 5px 3px 3px; corner-top-left-shape: notch; corner-top-right-shape: notch;
+    background: linear-gradient(#ffffff0d, #0000 45%) padding-box, linear-gradient(var(--face), var(--face)) padding-box, linear-gradient(105deg, var(--low) 42%, #fff 50%, var(--low) 58%) 100% 0 / 320% 100% border-box;
+    box-shadow: inset 0 0 0 2px var(--face), inset 0 0 0 3px color-mix(in oklch, var(--brass) 26%, #0000);
+  }
+  nav :is(.files, .end) button > svg { color: var(--brass); transition: color 0.12s; }
+  nav :is(.files, .end) button > span { font-size: 0.82em; line-height: 1.06; }
+  nav :is(.files, .end) button:hover { background: none; box-shadow: none; color: var(--on-glass); --face: var(--nav-hover); --push: 0px; } nav :is(.files, .end) button:hover > svg { color: var(--high); }
+  nav :is(.files, .end) button:hover::before { background-position: 0 0, 0 0, 0% 0; transition: background-position 0.55s cubic-bezier(0.3, 0, 0.3, 1); }
+  nav :is(.files, .end) button:is(:active, .aim) { translate: 0 2px; --face: var(--nav-held); --push: 0px; background: none; box-shadow: none; transition-duration: 0.04s; }
+  nav :is(.files, .end) button:is(:active, .aim)::before { box-shadow: inset 0 3px 6px #0009, inset 0 0 0 3px color-mix(in oklch, var(--brass) 26%, #0000); }
+  /* The one you're on: enamel, set in polished brass. It opens from the middle, as the doors do. */
+  nav :is(.files, .end) button::after {
+    content: ''; position: absolute; z-index: -1; inset: 0; border: 2px solid #0000; border-radius: 5px 5px 3px 3px; corner-top-left-shape: notch; corner-top-right-shape: notch; clip-path: inset(0 50%);
+    background: linear-gradient(#ffffff2e, #0000 50%) padding-box, linear-gradient(var(--pour), var(--pour)) padding-box, var(--satin) border-box; box-shadow: inset 0 0 0 1px #0005; transition: clip-path 0.12s ease-in;
+  }
+  nav :is(.files, .end) button.here::after { clip-path: inset(0); transition: clip-path 0.3s 0.1s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  nav :is(.files, .end) button.here { color: var(--on-pour); font-weight: 600; transition: translate 0.22s var(--spring), color 0.1s 0.14s; } nav :is(.files, .end) button.here > svg { color: inherit; transition-delay: 0.14s; }
+  nav button:focus-visible { outline-color: var(--high); outline-offset: 1px; }
+  .scroll { margin-block: -6px; padding-block: 6px; }
+  nav .tray b { background: var(--brass); } nav .tray .here b { background: currentColor; } nav b.live { background: #ff5a48; } nav i { font-size: 0.76em; background: var(--high); color: var(--cut); font-weight: 700; }
+  .last button:first-child { flex: 0 1 auto; } nav .last .help { flex: none; width: 2.3em; min-width: 0; padding: 0; justify-content: center; } .help strong { font-weight: 400; font-size: 1.2em; color: var(--brass); }
+  nav .new { outline: 0; }
+
+  /* ---- Clips and Record: two medallions, turned on a lathe */
+  .studio .tray { --disc: 4.2em; }
+  .studio .tray button { --push: 0px; isolation: isolate; flex: none; width: 4.5em; height: calc(var(--disc) + 1.2em); padding: 0; gap: 0; justify-content: flex-end; border-radius: 0; background: none; box-shadow: none; color: var(--on-glass); font-weight: 500; transition: translate 0.22s var(--spring), color 0.12s; }
+  .studio .tray button::before, .studio .tray button::after { content: ''; position: absolute; z-index: -1; top: 0; left: calc(50% - var(--disc) / 2); width: var(--disc); height: var(--disc); border: 2.5px solid #0000; border-radius: 50%; corner-shape: round; }
+  .studio .tray button::before { background: radial-gradient(circle at 50% 20%, var(--nav-light), var(--nav) 75%) padding-box, var(--turned) border-box; box-shadow: inset 0 0 0 2px var(--nav), inset 0 0 0 3px color-mix(in oklch, var(--brass) 45%, #0000), 0 2px 5px #0006; transition: rotate 0.5s var(--settle); }
+  .studio .tray button::after { top: 2.5px; left: calc(50% - var(--disc) / 2 + 2.5px); width: calc(var(--disc) - 5px); height: calc(var(--disc) - 5px); border: 0; background: linear-gradient(#ffffff2e, #0000 55%), var(--pour); box-shadow: inset 0 0 0 1px #0005, inset 0 0 0 3px #0000, inset 0 0 0 4px #ffffff38; clip-path: inset(0 50%); transition: clip-path 0.12s ease-in; }
+  .studio .tray button > svg { position: absolute; top: calc(var(--disc) / 2 - 11.5px); width: 23px; height: 23px; color: var(--high); } .studio .tray button > span { font-size: 0.84em; line-height: 1.1; -webkit-line-clamp: 1; line-clamp: 1; }
+  .studio .tray button:is(:hover, .aim) { background: none; box-shadow: none; } .studio .tray button:hover::before { rotate: 60deg; } .studio .tray button:active { translate: 0 2px; background: none; box-shadow: none; transition-duration: 0.04s; }
+  .studio .tray button.here::after { clip-path: inset(0); transition: clip-path 0.3s 0.1s cubic-bezier(0.2, 0.7, 0.2, 1); } .studio .tray button.here > svg { color: var(--on-pour); } .studio .tray button.here { color: var(--high); }
+
+  /* ---- the two shortcuts, cut into plates of brass */
+  .handy.handy { align-self: flex-end; height: 4.1em; align-content: stretch; gap: 4px; margin: 0; padding: 0; font-size: 1em; color: var(--cut); }
+  .handy button { flex-direction: row; gap: 0.5em; width: auto; min-height: 0; padding: 0 0.8em; border-radius: 4px; color: var(--cut); background: linear-gradient(#ffffff3d, #0000 30%, #0000 70%, #00000030), linear-gradient(100deg, var(--mid), var(--pale) 30%, var(--mid) 62%, var(--pale)); box-shadow: inset 0 0 0 1px #0003, inset 0 0 0 2px #ffffff30, 0 1px 2px #0008; font-size: 0.84em; transition: translate 0.22s var(--spring), filter 0.14s; }
+  .handy button:hover { background: linear-gradient(#ffffff3d, #0000 30%, #0000 70%, #00000030), linear-gradient(100deg, var(--mid), var(--pale) 30%, var(--mid) 62%, var(--pale)); color: var(--cut); filter: brightness(1.08); } .handy button:active { translate: 0 1.500px; transition-duration: 0.04s; }
+  .handy .caps { flex-direction: row; gap: 3px; } .handy kbd { padding: 0 0.3em; min-width: 1.6em; background: none; color: inherit; box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--cut) 55%, #0000); border-radius: 3px; font-size: 0.88em; line-height: 1.55; }
+  .handy button .save { color: #0b4a32; } .handy button .rec { color: #b0141a; stroke: none; } .handy .off .save { color: inherit; }
+  @media (width < 1500px) { .handy .clip { display: none; } }
+
+  /* ---- with no room for names: smaller plates, and a lower lintel */
+  .tight nav { padding-block-end: 7px; padding-inline: 14px 10px; gap: 8px; } .tight nav::after { display: none; } .tight .brand { gap: 1px; }
+  .tight nav :is(.files, .end) button { flex: none; width: 2.75em; min-width: 0; height: 2.75em; padding: 0; justify-content: center; } .tight nav .last .help { width: 1.9em; }
+  .tight .studio .tray { --disc: 3.1em; } .tight .studio .tray button { width: 3.3em; height: var(--disc); } .tight .studio .tray button > svg { top: calc(50% - 9px); width: 18px; height: 18px; }
+  .tight .handy.handy { height: 2.75em; gap: 3px; } .tight .handy button { padding: 0 0.6em; font-size: 0.7em; } @media (width < 760px) { .handy.handy { display: none; } }
+
+  /* ---- the window's own buttons */
+  .keys span { border-radius: 5px; background: none; box-shadow: none; overflow: visible; } .keys .fill { display: none; } .keys button { color: var(--on-glass); } .keys .mark { stroke-width: 1.3; stroke-linecap: butt; stroke-linejoin: miter; }
+  .keys button:is(:hover, .over, .down) span { box-shadow: inset 0 0 0 1px var(--brass), inset 0 0 0 3px var(--nav), inset 0 0 0 4px color-mix(in oklch, var(--brass) 40%, #0000); } .keys button:is(:hover, .over, .down) .mark { color: var(--high); } .keys .shut:hover span { background: #a3251c; } .keys .shut:hover .mark { color: #fff; }
+  .keys.away button:not(:hover) .mark { color: var(--on-glass-soft); }
+
+  /* ---- the page */
+  main { --top: 3.9em; margin-inline: 14px; margin-bottom: 14px; }
+  section > header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); } section > header > h1 { grid-column: 2; } section > header > div { grid-column: 3; justify-self: end; }
+  section > header > h1 { display: flex; align-items: center; gap: 0.85em; font-size: 1.62em; font-weight: 300; letter-spacing: 0.26em; }
+  /* A rule on each side, its end stepped like everything else here. */
+  section > header > h1::before, section > header > h1::after { content: ''; flex: none; width: clamp(1em, 9cqi, 8em); height: 9px; background: linear-gradient(var(--inlay), var(--inlay)) 100% 50% / 100% 2px no-repeat, linear-gradient(var(--inlay), var(--inlay)) 100% 1px / 74% 1px no-repeat, linear-gradient(var(--inlay), var(--inlay)) 100% 8px / 74% 1px no-repeat; }
+  section > header > h1::after { scale: -1 1; margin-inline-start: -0.26em; }
+  @container (width < 46em) {
+    section > header { grid-template-columns: minmax(0, 1fr) max-content; } section > header > div { grid-column: 2; }
+    section > header > h1 { grid-column: 1; font-size: 1.4em; letter-spacing: 0.14em; } section > header > h1::before { display: none; } section > header > h1::after { flex: 0 1 3.4em; width: auto; min-width: 0; margin: 0; }
+  }
+  @container (width < 36em) { section > header.more { height: auto; grid-template: var(--top) auto / minmax(0, 1fr); } section > header.more > div { grid-column: 1; grid-row: 2; justify-self: start; } section > header > h1 { padding: 0; } }
+  /* The doors. They're the page's own stone, so a change of floor never flashes. */
+  main::before, main::after { content: ''; position: absolute; z-index: 30; inset-block: 0; width: 50.1%; opacity: 0; pointer-events: none; background: linear-gradient(90deg, var(--inlay) 2px, #0000 0 6px, var(--inlay) 0 7px, #0000 0 26px, var(--inlay) 0 27px, #0000 0 34px, var(--inlay) 0 35px, #0000 0), repeating-linear-gradient(135deg, var(--ray-2) 0 46px, var(--ray-1) 0 92px), var(--bg); }
+  main::before { left: 0; scale: -1 1; } main::after { right: 0; }
+
+  /* ---- an empty page: the lift's doors with the jars before them on a stepped plinth, the sun coming up behind, and a quiet floor to read on.
+     The plinth's foot is the horizon. It's wherever the picture ends, so the sun and the floor are hung from there. */
+  .drop:not(i) { position: relative; isolation: isolate; overflow: clip; min-height: max-content; padding: 1.2em 2em; border: 0; border-radius: 0; background: var(--panel); clip-path: polygon(0 24px, 8px 24px, 8px 16px, 16px 16px, 16px 8px, 24px 8px, 24px 0, calc(100% - 24px) 0, calc(100% - 24px) 8px, calc(100% - 16px) 8px, calc(100% - 16px) 16px, calc(100% - 8px) 16px, calc(100% - 8px) 24px, 100% 24px, 100% calc(100% - 24px), calc(100% - 8px) calc(100% - 24px), calc(100% - 8px) calc(100% - 16px), calc(100% - 16px) calc(100% - 16px), calc(100% - 16px) calc(100% - 8px), calc(100% - 24px) calc(100% - 8px), calc(100% - 24px) 100%, 24px 100%, 24px calc(100% - 8px), 16px calc(100% - 8px), 16px calc(100% - 16px), 8px calc(100% - 16px), 8px calc(100% - 24px), 0 calc(100% - 24px)); }
+  .drop:not(i)::before { content: ''; position: absolute; z-index: -3; left: 50%; top: calc(anchor(--deco-floor bottom, 0px) + 30px); width: 150vmax; height: 150vmax; margin: -75vmax; background: repeating-conic-gradient(var(--ray-3) 0 0.09deg, var(--ray-1) 0.15deg 7.85deg, var(--ray-3) 7.91deg 8.09deg, var(--ray-2) 8.15deg 9.85deg, var(--ray-3) 9.91deg 10.09deg, var(--ray-1) 10.15deg 11.85deg, var(--ray-3) 11.91deg 12.09deg, var(--ray-2) 12.15deg 19.85deg, var(--ray-3) 19.91deg 20deg); animation: deco-turn 160s linear infinite; }
+  .drop:not(i)::after { content: ''; position: absolute; z-index: -2; inset: calc(anchor(--deco-floor bottom, 0px) + 30px) 0 0; background: linear-gradient(var(--inlay), var(--inlay)) 0 0 / 100% 2px no-repeat, linear-gradient(var(--inlay), var(--inlay)) 50% 5px / calc(100% - 90px) 1px no-repeat, linear-gradient(var(--inlay), var(--inlay)) 50% 9px / calc(100% - 180px) 1px no-repeat, var(--panel); }
+  .drop > h2::before { content: ''; position: absolute; z-index: -1; inset: 0; border: 1px solid #0000; border-image: var(--f-panel); pointer-events: none; }
+  .drop > h2 { max-width: 24em; margin-top: 0; font-size: 1.3em; letter-spacing: 0.16em; text-wrap: balance; }
+  .drop > .scene { anchor-name: --deco-floor; flex: none; min-height: 214px; margin-bottom: 62px; align-items: flex-end; } .drop > .scene.convert, .drop > .scene.download { align-items: center; justify-content: flex-end; } .drop > .scene > .over { bottom: 0; } .plank { display: none; }
+  .drop > .scene::before { content: ''; position: absolute; z-index: -1; left: calc(50% - 198px); bottom: 0; width: 396px; height: 244px; background: var(--i-stage), var(--i-left) calc(48px - var(--deco-gap)) 44px no-repeat, var(--i-right) calc(198px + var(--deco-gap)) 44px no-repeat, radial-gradient(closest-side, #fff, var(--glow) 42%, var(--brass)) 50% 100% / 300px 200px no-repeat; transition: --deco-gap 0.34s var(--settle); }
+  .scene::after { content: ''; position: absolute; z-index: -1; left: calc(50% - min(235px, 46cqi)); top: 100%; width: min(470px, 92cqi); height: 30px; background: linear-gradient(var(--high), var(--brass)) 50% 0 / 410px 1.500px no-repeat, linear-gradient(var(--high), var(--brass)) 50% 10px / 440px 1.500px no-repeat, linear-gradient(var(--high), var(--brass)) 50% 20px / 470px 1.500px no-repeat, linear-gradient(var(--leaf), var(--leaf)) 50% 0 / 410px 10px no-repeat, linear-gradient(var(--leaf), var(--leaf)) 50% 10px / 440px 10px no-repeat, linear-gradient(var(--leaf), var(--leaf)) 50% 20px / 470px 10px no-repeat; }
+  /* A picture that isn't over a drop zone has a round window behind it instead, with a fan of glass. */
+  :not(.drop) > .scene { position: relative; isolation: isolate; margin-bottom: 44px; }
+  :not(.drop) > .scene::before { content: ''; position: absolute; z-index: -1; left: calc(50% - 190px); bottom: 0; width: 380px; height: 190px; border-radius: 190px 190px 0 0; corner-shape: round; background: radial-gradient(circle at 50% 100%, var(--panel) 0 42px, var(--inlay) 42.500px 44px, #0000 44.500px 176px, var(--inlay) 176.500px 178px, var(--panel) 178.500px 186px, var(--inlay) 186.500px 190px), repeating-conic-gradient(from -90deg at 50% 100%, var(--ray-3) 0 0.300deg, var(--ray-1) 0.600deg 14.400deg, var(--ray-3) 14.700deg 15.300deg, var(--ray-2) 15.600deg 29.400deg, var(--ray-3) 29.700deg 30deg); }
+  /* Files are held over it: the doors give a hand's width, and there's light behind them. */
+  .drop.over > .scene::before { --deco-gap: 30px; }
+  .split .drop > .scene { zoom: 0.86; } @media (height < 740px) { .drop > .scene, .split .drop > .scene { zoom: 0.72; } } @media (height < 560px) { .drop > .scene, .split .drop > .scene { zoom: 0.5; } } @media (height >= 940px) and (width >= 1500px) { .drop > .scene, .split .drop > .scene { zoom: 1.3; } }
+  /* On any page, dawn from below instead of a rising sea. */
+  .flood:not(i) .tint { display: none; } .flood:not(i)::before { content: ''; position: absolute; inset: 30% -20% 0; transform-origin: 50% 100%; background: repeating-conic-gradient(from -2.5deg at 50% 100%, color-mix(in oklch, var(--brass) 46%, #0000) 0 5deg, #0000 5.100deg 9.900deg, color-mix(in oklch, var(--brass) 46%, #0000) 10deg); mask: linear-gradient(#0000, #000); opacity: 0.55; animation: deco-dawn 0.3s var(--settle); }
+
+  /* ---- cut crystal: facets on the glass, and a stopper like a fan */
+  .in-deco .bars { display: block; d: path('M16.400 10.800L12 22.500v17L14.500 46M23.600 10.800L28 22.500v17L25.500 46M3.800 24.500L12 22.500h16l8.200 2M3.800 38l8.200 1.500h16l8.200-1.500M12 39.500L20 46l8-6.500'); fill: none; stroke: color-mix(in oklch, var(--high), var(--soft) 40%); stroke-width: 0.7; opacity: 0.55; }
+  .in-deco .edge { stroke: color-mix(in oklch, var(--soft), var(--inlay) 45%); stroke-width: 1.4; stroke-linejoin: bevel; opacity: 1; } .in-deco .shine { d: path('M5.300 26.500L10.600 25v13.300L5.300 37z'); fill: #fff; stroke: none; opacity: 0.24; } .in-deco .shine.thin { d: path('M24.600 12.600L32 18.900l2 3.900-5.400-1.300z'); fill: #fff; stroke: none; opacity: 0.2; }
+  .in-deco .lid rect { x: 16.800px; y: 0.400px; width: 6.400px; height: 3.600px; rx: 0; fill: var(--brass); stroke: var(--low); stroke-width: 0.7; } .in-deco .lid path { d: path('M20 1.200L11.800-3.800l2.300-2.300 2.900-1.300 3-.5 3 .5 2.900 1.300 2.300 2.300zM20 1.200L14.100-6.100M20 1.200L17-7.400M20 1.200V-7.900M20 1.200L23-7.400M20 1.200L25.900-6.100'); fill: var(--pale); stroke: var(--low); stroke-width: 0.7; stroke-linejoin: bevel; opacity: 1; }
+  .failed.in-deco .edge { stroke: var(--bad); }
+
+  /* ---- plates, keys and levers */
+  .card { border-color: var(--line); box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px color-mix(in oklch, var(--inlay) 34%, #0000); }
+  .card > h2 { font-size: 1.12em; letter-spacing: 0.16em; }
+  .lg, .lg-thick, ::picker(select) { border: 1px solid #0000; border-radius: 0; background: none; border-image: var(--f-plate); box-shadow: 0 6px 18px -6px var(--fall); backdrop-filter: none; } footer.lg { box-shadow: none; }
+  .btn, select { border-radius: calc(var(--round) * 0.8); } .btn:not(.bare, .pour, .harm, [aria-pressed='true'], :disabled), select { background: linear-gradient(#ffffff12, #0000 60%), var(--surface); }
+  .btn:hover:not(:disabled, .bare, .pour, .harm, [aria-pressed='true']), select:hover { background: linear-gradient(#ffffff12, #0000 60%), color-mix(in oklch, var(--surface), var(--inlay) 20%); border-color: var(--inlay); }
+  .btn:disabled:not(.bare) { box-shadow: inset 0 0 0 1px var(--line); }
+  /* The main one: enamel in a bezel of polished brass, and the light runs round the bezel when it's pointed at. */
+  .btn.pour:not(:disabled) { border: 2.500px solid #0000; background: linear-gradient(#ffffff30, #0000 52%) padding-box, linear-gradient(var(--pour), var(--pour)) padding-box, var(--satin) 0 0 / 260% 100% border-box; box-shadow: inset 0 0 0 1px #00000052, 0 3px 0 -0.5px var(--side); transition: background-position 0.6s cubic-bezier(0.3, 0, 0.2, 1), translate 0.2s var(--spring), box-shadow 0.2s var(--spring); }
+  .btn.pour:hover:not(:disabled) { background-position: 0 0, 0 0, 100% 0; box-shadow: inset 0 0 0 1px #00000052, 0 3px 0 -0.5px var(--side), 0 7px 14px -3px var(--fall); } .btn.pour:active:not(:disabled) { box-shadow: inset 0 0 0 1px #00000052, inset 0 3px 6px #0006, 0 1px 0 -0.5px var(--side); transition-duration: 0.04s; }
+  .btn[aria-pressed='true'], .btn[aria-pressed='true']:hover:not(:disabled) { border: 1px solid #0000; background: linear-gradient(#0000002e, #0000 40%) padding-box, linear-gradient(var(--pour), var(--pour)) padding-box, var(--satin) border-box; box-shadow: inset 0 0 0 1px #00000040, inset 0 2px 4px #0005; }
+  .glide.fill::before { border: 1.500px solid #0000; background: linear-gradient(#ffffff2b, #0000 52%) padding-box, linear-gradient(var(--pour), var(--pour)) padding-box, var(--satin) border-box; box-shadow: inset 0 0 0 1px #00000045; }
+  .seg { background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line), inset 0 2px 3px var(--fall); } .seg::before { background: linear-gradient(#ffffff14, #0000 60%), var(--surface); box-shadow: inset 0 0 0 1px var(--inlay), inset 0 0 0 3px var(--surface), inset 0 0 0 4px color-mix(in oklch, var(--inlay) 36%, #0000), 0 1px 2px var(--fall); }
+  kbd { border-radius: 3px; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--inlay) 72%, #0000); background-clip: padding-box; border: 4px solid #0000; } ::-webkit-scrollbar-thumb:hover { background-color: var(--inlay); }
+
+  /* A lever out of a round collar, with a ball at its end. It goes over like a real one: shorter, then long again on the other side. */
+  .switch { border-radius: 5px; background: var(--hole); box-shadow: inset 0 0 0 1px var(--edge), inset 0 2px 3px var(--fall); } .switch:checked { background: var(--pour); box-shadow: inset 0 0 0 1px var(--low), inset 0 2px 3px #0005; } .discord .switch:checked { background: #5865f2; }
+  .switch::before { content: ''; position: absolute; left: calc(50% - 5px); top: calc(50% - 5px); width: 10px; height: 10px; border: 2px solid var(--low); border-radius: 50%; corner-shape: round; background: #0009; }
+  .switch::after, .switch:checked::after { inset: auto; left: 50%; top: calc(50% - 7px); width: calc(50% - 2px); height: 14px; border-radius: 0; background: radial-gradient(circle 4px at calc(100% - 8px) 4.500px, var(--pale), #0000), radial-gradient(circle at calc(100% - 7px) 50%, var(--high), var(--brass) 4.500px, var(--low) 6px, #0000 6.600px), linear-gradient(var(--high), var(--brass), var(--low)) 0 50% / calc(100% - 10px) 5px no-repeat; box-shadow: none; translate: none; transform-origin: 0 50%; transform: scaleX(calc(-1 * var(--way))); transition: transform 0.2s var(--spring); }
+  .switch:checked::after { transform: scaleX(var(--way)); } .switch:active:not(:disabled)::after { scale: none; }
+  /* A diamond on a rail of beads. */
+  input[type='range']::-webkit-slider-runnable-track { height: 8px; border-radius: 0; background: radial-gradient(circle at 4px 50%, var(--inlay) 1.900px, #0000 2.400px) 0 0 / 8px 100%, linear-gradient(to right, var(--pour) var(--at, 50%), var(--edge) var(--at, 50%)) 0 50% / 100% 2px no-repeat; }
+  &:dir(rtl) input[type='range']::-webkit-slider-runnable-track { background: radial-gradient(circle at 4px 50%, var(--inlay) 1.900px, #0000 2.400px) 0 0 / 8px 100%, linear-gradient(to left, var(--pour) var(--at, 50%), var(--edge) var(--at, 50%)) 0 50% / 100% 2px no-repeat; }
+  input[type='range']::-webkit-slider-thumb, input[type='range']:active::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -6px; border: 2.500px solid #0000; border-radius: 50%; corner-shape: bevel; background: linear-gradient(90deg, #ffffff47 50%, #0000 0) padding-box, linear-gradient(var(--pour), var(--pour)) padding-box, var(--satin) border-box; box-shadow: 0 1px 3px #0005; } input[type='range']:active::-webkit-slider-thumb { scale: 1.25; }
+
+  /* ---- the sheet it opens with: the same lacquer as the lintel it draws back into, and the sun below */
+  .splash { background: linear-gradient(var(--gloss-1), #0000 calc(var(--deco-bar) * 0.55)), linear-gradient(var(--lacquer) var(--deco-bar), #0000 calc(var(--deco-bar) + 22em)), repeating-conic-gradient(from -2.5deg at 50% 104%, color-mix(in oklch, var(--brass) 26%, var(--lacquer)) 0 4.900deg, var(--lacquer) 5.100deg 9.900deg, color-mix(in oklch, var(--brass) 26%, var(--lacquer)) 10deg), var(--lacquer); }
+
+  /* The keys on the two brass plates are small, so they're ivory with black letters. */
+  .handy.handy kbd { border-color: var(--low); background: var(--pale); box-shadow: none; color: #140d02; font-weight: 700; }
+  @media (width < 560px) { .btn:not(.pour, .icon) { padding-inline: 0.5em; } }
+
+  /* ---- other scripts: letters that join, or hang from one line, can't be set wide apart, and the rules beside a name change sides with it */
+  &:is(:lang(ar), :lang(fa), :lang(ur), :lang(he), :lang(hi), :lang(bn), :lang(th)) :is(h1, h2) { letter-spacing: 0; } &:is(:lang(ja), :lang(zh), :lang(ko)) :is(h1, h2) { letter-spacing: 0.1em; }
+  &:is(:lang(ar), :lang(fa), :lang(ur), :lang(he), :lang(hi), :lang(bn), :lang(th), :lang(ja), :lang(zh), :lang(ko)) h1::after { margin-inline-start: 0; }
+  &:dir(rtl) section > header > h1::before { scale: -1 1; } &:dir(rtl) section > header > h1::after { scale: none; }
+
+  /* ---- the sun stands still while the window is away, and on a slow PC it's only a picture */
+  &[data-idle] .drop:not(i)::before { animation-play-state: paused; } &[data-lite] .drop:not(i)::before { animation: none; } &[data-lite] .flood:not(i)::before { mask: none; animation: none; }
+}
+@property --deco-gap { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes deco-turn { to { rotate: 20deg; } }
+@keyframes deco-dawn { from { opacity: 0; scale: 1 0.5; } }
