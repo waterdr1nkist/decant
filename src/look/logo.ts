@@ -49,6 +49,7 @@ export type LogoArt = {
   /** The D on its own, and how wide the whole name is, in the units everything here is drawn in. */ box: readonly [w: number, h: number]; wide: number
   /** Where the liquid shows, as one outline. A hair larger than the hole in the glass, so that no gap is seen. */ inside: string
   /** How high its waves are (0 is level), how long, and whether they're steps. In the same units. */ wave?: { high: number; long: number; step?: boolean }
+  /** One colour and one wave, for a look that has no shine and no depth. */ flat?: true
   /** Behind the liquid, and in front of it. */ back?: string; front: string
   /** e, c, a, n and t. The mark is used without them where there's no room. */ letters: string
   /** What's behind the mark as an app icon, 512 square. {tile} and {tile2} are the theme's own colours. */ tile?: string
@@ -66,18 +67,14 @@ export const CLASSIC: LogoArt = {
   letters: `<g fill="none" stroke="currentColor" stroke-linejoin="round">${LETTERS.map((l) => `<path stroke-width="${l.w}" d="${l.d}"/>`).join('')}</g>`,
 }
 
-/** The mark on its own, in a 308 x 344 space. `id` keeps two drawings on one page apart. */
-export function mark(id: string, p: Pick<Paint, 'glass' | 'pale' | 'pour' | 'deep'>, level = 0) {
-  return `<clipPath id="${id}v"><path d="${FILLED}"/></clipPath><linearGradient id="${id}l" x1="0" y1="140" x2="0" y2="344" gradientUnits="userSpaceOnUse"><stop stop-color="${p.pale}"/><stop offset=".42" stop-color="${p.pour}"/><stop offset="1" stop-color="${p.deep}"/></linearGradient>` +
-    `<path d="${INSIDE}" fill="${p.glass}" opacity=".16"/><path d="${RIM}" fill="${p.glass}" fill-rule="evenodd"/><g clip-path="url(#${id}v)"><path d="${FAR}" transform="translate(0 ${level})" fill="${p.deep}" opacity=".78"/><path d="${NEAR}" transform="translate(0 ${level})" fill="url(#${id}l)"/></g>`
-}
 /** A piece of a look's drawing as a picture by itself, where the page's colours don't reach. */
 export const painted = (svg: string, id: string, p: Paint) => svg.replaceAll('{id}', id).replaceAll('{tile}', p.tile).replaceAll('{tile2}', p.tile2).replaceAll('currentColor', p.glass).replaceAll('var(--pour-pale)', p.pale).replaceAll('var(--pour-deep)', p.deep).replaceAll('var(--pour)', p.pour)
 /** A look's own mark, half full, in the same 308 x 344 space. */
-export function markOf(id: string, p: Paint, art: LogoArt) {
+export function markOf(id: string, paint: Paint, art: LogoArt) {
+  const p = art.flat ? { ...paint, pale: paint.pour, deep: paint.pour } : paint
   const [w, h] = art.box, s = Math.min(308 / w, 344 / h), n = (v: number) => +v.toFixed(3)
   return `<clipPath id="${id}v"><path d="${art.inside}"/></clipPath><linearGradient id="${id}l" x1="0" y1="${n(h * 0.4)}" x2="0" y2="${h}" gradientUnits="userSpaceOnUse"><stop stop-color="${p.pale}"/><stop offset=".42" stop-color="${p.pour}"/><stop offset="1" stop-color="${p.deep}"/></linearGradient>` +
-    `<g transform="translate(${n((308 - w * s) / 2)} ${n((344 - h * s) / 2)}) scale(${n(s)})">${painted(art.back ?? '', id, p)}<g clip-path="url(#${id}v)"><path d="${wave(art, h * 0.436, 0.5)}" fill="${p.deep}" opacity=".78"/><path d="${wave(art, h * 0.5, 0.1)}" fill="url(#${id}l)"/></g>${painted(art.front, id, p)}</g>`
+    `<g transform="translate(${n((308 - w * s) / 2)} ${n((344 - h * s) / 2)}) scale(${n(s)})">${painted(art.back ?? '', id, p)}<g clip-path="url(#${id}v)">${art.flat ? '' : `<path d="${wave(art, h * 0.436, 0.5)}" fill="${p.deep}" opacity=".78"/>`}<path d="${wave(art, h * 0.5, 0.1)}" fill="url(#${id}l)"/></g>${painted(art.front, id, p)}</g>`
 }
 
 /** The name as one drawing, in the units its art is drawn in. */

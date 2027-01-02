@@ -25,6 +25,7 @@ const drawn = (() => {
 })()
 
 export default {
+  flat: true,
   box: [308, 344], wide: drawn.wide, inside: wall(LINE + GAP),
   // Level, and only one surface: a step this long never comes into view, and it puts the liquid behind exactly as low as the one in front.
   wave: { high: -22, long: 2000, step: true },

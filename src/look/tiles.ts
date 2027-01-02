@@ -1,5 +1,5 @@
 // The app icons. Each is the same mark on its own tile, drawn here as text so that a page, the taskbar and the installer get the same one.
-import { FAR, FILLED, NEAR, RIM, VESSEL, mark, markOf, painted, type Paint } from './logo.ts'
+import { FAR, FILLED, NEAR, RIM, VESSEL, markOf, painted, type Paint } from './logo.ts'
 import GLASS from './logos/glass.ts'
 
 type Draw = (id: string, theme: Paint) => string
@@ -11,11 +11,13 @@ const flat = (c: string) => `<path d="M0 0h512v512H0z" fill="${c}"/>`
 const many = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join('')
 /** The same scatter every time. */
 const dice = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+/** The mark, in colours of its own. */
+const mark = (id: string, p: Pick<Paint, 'glass' | 'pale' | 'pour' | 'deep'>) => markOf(id, { tile: '', tile2: '', ...p }, GLASS)
 /** Decant as it comes: the theme Clear, in Glass. */
 export const CLEAR: Paint = { tile: '#24262d', tile2: '#4c4f5a', glass: '#eaebee', pale: '#a4bdff', pour: '#5063ec', deep: '#3735ba', art: GLASS }
 const amber = { glass: '#e9f0fb', pale: '#ffd771', pour: '#ffb02e', deep: '#f07c12' }
 /** In the colours of a theme, the way a look draws it. */
-const matched: Draw = (id, t) => tile(id, t.art?.tile ? painted(t.art.tile, id, t) : slope(id, t.tile2, t.tile), t.art ? markOf(id, t, t.art) : mark(id, t))
+const matched: Draw = (id, t) => tile(id, t.art?.tile ? painted(t.art.tile, id, t) : slope(id, t.tile2, t.tile), markOf(id, t, t.art ?? GLASS))
 
 const ART = {
   theme: { name: 'Match theme', draw: matched },
