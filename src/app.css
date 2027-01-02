@@ -107,7 +107,7 @@ svg.lucide { flex: none; }
    Backgrounds vary behind it, so everything on it uses the main text colour. */
 .lg { background: var(--lg); box-shadow: var(--lg-light), var(--shadow); backdrop-filter: var(--lens, blur(8px)) saturate(1.5); --soft: var(--ink); }
 .lg :focus-visible { outline-color: var(--ink); }
-:root:is([data-solid], [data-look='paper'], [data-look='deck'], [data-look='pixel']) .lg { backdrop-filter: none; }
+:root:is([data-solid], [data-opaque]) .lg { backdrop-filter: none; }
 /* Wide soft shadows are slow to draw without a graphics chip. */
 :root[data-lite] { --shadow: 0 1px 3px #0004; }
 .lg .btn.bare:hover:not(:disabled, [aria-pressed='true']) { background: color-mix(in oklch, var(--ink) 11%, transparent); }

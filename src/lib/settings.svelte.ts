@@ -320,6 +320,8 @@ export function applyLook(systemSolid: boolean, systemStill: boolean, slow: bool
   // What a pack brings goes on the page itself, and comes off again with it. Every value here was put together by pack.ts.
   const p = pack(), own = p?.font ? `'Decant ${p.id}', ` : '', letters = p?.letters ?? (own ? 'sans' : null), world = isWorld(settings.look) ? WORLDS[settings.look] : null
   root.dataset.layout = layout()
+  // Nothing in these is see-through, so nothing is worked out for what's behind them.
+  root.toggleAttribute('data-opaque', isWorld(settings.look) || ['paper', 'deck', 'pixel'].includes(settings.look))
   if (letters === 'serif') void fonts('paper')
   const extras = {
     '--display': letters ? own + LETTERS[letters] : world?.display, '--ui': letters ? (p?.font === 'titles' ? (p.letters ? LETTERS[p.letters] : world?.ui) : own + LETTERS[letters]) : world?.ui,

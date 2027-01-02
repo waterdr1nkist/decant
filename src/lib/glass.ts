@@ -21,10 +21,8 @@ async function draw(filter: SVGFilterElement, w: number, h: number, radius: numb
 }
 
 let count = 0
-/** Styles with nothing see-through in them. */
-const OPAQUE = ['paper', 'deck', 'pixel']
 /** Whether there's anything to bend: not with solid glass, in performance mode or in a style without any. */
-const bends = ({ dataset: d }: HTMLElement) => d.solid === undefined && d.lite === undefined && !OPAQUE.includes(d.look ?? '')
+const bends = ({ dataset: d }: HTMLElement) => d.solid === undefined && d.lite === undefined && d.opaque === undefined
 
 /** Attach to an element with the `lg` class. Until the bend is drawn, and while its size is changing, it's plain blurred glass. */
 export function lens(el: HTMLElement) {

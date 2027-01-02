@@ -164,5 +164,5 @@
   .none { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; } .none h2 { font-size: 1.7em; padding-top: 0.8em; } .none p { max-width: 44ch; text-wrap: balance; }
   li[draggable='true'] { cursor: grab; } li :global(.btn) { cursor: default; }
   @container past (max-width: 62em) { li :global(.onward > span) { display: none; } }
-  @container past (max-width: 46em) { li :global(.btn > span) { display: none; } }
+  @container past (max-width: 46em) { li :global(.btn > span) { display: none; } li { flex-wrap: wrap; justify-content: flex-end; } }
 </style>

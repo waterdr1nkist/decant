@@ -13,10 +13,11 @@
 </section>
 
 <style>
-  section { --side: max(0px, (100cqi - 104em) / 2); position: relative; height: 100%; display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 1em; height: var(--top); flex: none; padding-block: 0; padding-inline: calc(1.2em + var(--side)) max(var(--keys), 1.9em + var(--side)); } .wide { --side: 0px; }
+  /* On a very wide window everything keeps to the middle: --centre is what stays empty on either side. */
+  section { --centre: max(0px, (100cqi - 104em) / 2); position: relative; height: 100%; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 1em; height: var(--top); flex: none; padding-block: 0; padding-inline: calc(1.2em + var(--centre)) max(var(--keys), 1.9em + var(--centre)); } .wide { --centre: 0px; }
   header div { display: flex; gap: 0.5em; min-width: 0; }
-  .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.6em; padding-block: 0.4em max(1.6em + var(--rise, 0px), var(--under)); padding-inline: calc(1.2em + var(--side)) calc(1.9em + var(--side)); }
+  .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.6em; padding-block: 0.4em max(1.6em + var(--rise, 0px), var(--under)); padding-inline: calc(1.2em + var(--centre)) calc(1.9em + var(--centre)); }
   @container page (width < 40em) { .body { padding-inline: 0.9em; } header { padding-inline-start: 0.9em; } }
   /* With no room beside the window's buttons, a page's own buttons go under its name. */
   @container page (width < 36em) { .more { height: auto; display: grid; grid-template: var(--top) / minmax(0, 1fr); gap: 0; padding: 0 0.9em 0.5em; } .more h1 { padding-inline-end: calc(var(--keys) - 0.9em); } .more div { flex-wrap: wrap; margin-inline-start: -0.15em; } footer { gap: 0.6em; padding-inline-start: 0.9em; } }
@@ -24,5 +25,5 @@
   @container page (width < 36em) { h1 { font-size: 1.55em !important; line-height: 1.1 !important; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; } }
   /* Two buttons with long names, as in Settings, need that sooner in some languages. */
   @container page (width < 52em) { .more:has(:global(.btn.bare:not(.icon) + .btn.bare:not(.icon))) { height: auto; display: grid; grid-template: var(--top) / minmax(0, 1fr); gap: 0; padding-bottom: 0.5em; } }
-  footer { --in: 0.55em; position: absolute; z-index: 5; inset-block: auto calc(10px + var(--rise, 0px)); inset-inline: calc(1.2em + var(--side) - var(--in)) calc(1.9em + var(--side) - var(--in)); display: flex; align-items: center; gap: 1.2em; padding-block: var(--in); padding-inline: 1.2em var(--in); border-radius: calc(var(--round) * 0.8 + var(--in)); }
+  footer { --in: 0.55em; position: absolute; z-index: 5; inset-block: auto calc(10px + var(--rise, 0px)); inset-inline: calc(1.2em + var(--centre) - var(--in)) calc(1.9em + var(--centre) - var(--in)); display: flex; align-items: center; gap: 1.2em; padding-block: var(--in); padding-inline: 1.2em var(--in); border-radius: calc(var(--round) * 0.8 + var(--in)); }
 </style>
