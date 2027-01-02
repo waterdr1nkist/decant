@@ -12,15 +12,12 @@
   import Jar from './Jar.svelte'
   import { fits, sift } from './sift.svelte'
 
-  import { packs } from './packs.svelte'
+  import { lettersOf, packs } from './packs.svelte'
   import { pack, settings, tone } from './settings.svelte'
   import { spread } from './feel'
-  import { LETTERS } from '../look/pack'
+  import { picture } from '../look/worlds/pictures'
   import { Check, Plus } from '../look/icons'
 
-  /** What each style looks like by day and by night. They're photographs of Decant. */
-  const PICTURES = import.meta.glob<string>('../look/worlds/pictures/*.webp', { eager: true, query: '?url', import: 'default' })
-  const picture = (id: string) => PICTURES[`../look/worlds/pictures/${id}-${tone() === 'light' ? 'light' : 'dark'}.webp`]
 
   void addons.refresh()
   void packs.refresh()
@@ -109,13 +106,14 @@
   <div class="looks">
     {#each styles as p (p.id)}
       {const on = $derived(pack()?.id === p.id)}
+      {const seen = $derived(picture(p.id, tone() === 'light'))}
       {const [page, ink] = $derived([p.colours[tone()]?.bg, p.colours[tone()]?.ink])}
       <article class={['card', 'look', { on }]} data-find={t(p.name)} aria-label={t(p.name)}>
         <button class="picture" disabled={on || packs.busy[p.id]} aria-label={t(`Use ${p.name}`)} onclick={() => packs.use(p)} style:background={page} style:color={ink}>
-          {#if picture(p.id)}<img src={picture(p.id)} alt="" draggable="false" loading="lazy" />{:else}<Jar level={0.6} state="ready" size={72} look={p.base} vessel={p.vessel} />{/if}
+          {#if seen}<img src={seen} alt="" draggable="false" loading="lazy" />{:else}<Jar level={0.6} state="ready" size={72} look={p.base} vessel={p.vessel} />{/if}
           {#if on}<span class="badge"><Check size={14} strokeWidth={3.5} /></span>{/if}
         </button>
-        <div class="what"><h3 style:font-family={p.letters && LETTERS[p.letters]}>{t(p.name)}</h3><p>{t(p.about)}</p>{#if !p.own && p.author}<small class="soft">By {p.author}</small>{/if}</div>
+        <div class="what"><h3 style:font-family={lettersOf(p)}>{t(p.name)}</h3><p>{t(p.about)}</p>{#if !p.own && p.author}<small class="soft">By {p.author}</small>{/if}</div>
         <div class="do">
           {#if on}<small class="soft">In use</small>{/if}
           {#if p.installed}<button class="btn icon" title="Remove" aria-label={t(`Remove ${p.name}`)} onclick={() => packs.remove(p)}><Trash2 size={16} /></button>{/if}

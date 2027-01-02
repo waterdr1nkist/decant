@@ -2,10 +2,11 @@
 import { open as choose } from '@tauri-apps/plugin-dialog'
 import { t } from '../lang/index.svelte'
 import { ALL, LOOKS, type LookId, type OwnLook } from '../look/looks'
-import { readPack, type Pack } from '../look/pack'
+import { LETTERS, readPack, type Pack } from '../look/pack'
 import { audition } from '../look/sound'
 import { worn } from '../look/worn.svelte'
 import { kit } from '../look/worlds/kit.svelte'
+import { isWorld, WORLDS } from '../look/worlds/worlds'
 import { api } from './api'
 import { addons } from './addons.svelte'
 import { app, say } from './app.svelte'
@@ -27,6 +28,8 @@ const WAS: Record<string, LookId> = { 'e-ink': 'plain' }
 const RETIRED: Record<string, string> = { 'blueprint': 'Blueprint', 'crt-terminal': 'CRT Terminal' }
 /** Whose icons it has, for showing them: a look's, or a family's. */
 export const shownAs = (p: Pack): string => (p.icons === 'lucide' ? 'glass' : p.icons ?? p.base)
+/** What its name is written in: its own letters, or those of the world it's based on. */
+export const lettersOf = (p: Pack) => (p.letters ? LETTERS[p.letters] : isWorld(p.base) ? WORLDS[p.base].display : undefined)
 /** Everything that has to be fetched before it can be worn. */
 const fetched = (p: Pack) => kit.get(p.base, p.icons ?? ALL[p.base].icons)
 
@@ -73,8 +76,8 @@ class Packs {
   show() { addons.filter = 'styles'; sift.typed = ''; sift.tab = 'addons'; app.view = 'settings' }
   off() { settings.pack = worn.pack = null; settings.look = 'glass'; settings.round = LOOKS.glass.round }
 
-  /** Puts on one from the Add-ons page. Decant's own join the others in Appearance when they're first used. What was on before is one press away. */
-  async use(p: Listed) {
+  /** Puts on one that may not be installed yet. Decant's own join the others in Appearance when they're first used. What was on before is one press away, unless it's `quiet`. */
+  async use(p: Listed, quiet = false) {
     const { look, pack, round, pour } = settings, before = worn.pack
     this.busy[p.id] = true
     try {
@@ -82,7 +85,7 @@ class Packs {
       const now = this.here.find((x) => x.id === p.id)
       if (!now) return
       await this.wear(now)
-      say(`${t(now.name)} is in use.`, false, { label: 'Undo', go: () => { if (settings.pack === now.id) spread(() => { worn.pack = before; Object.assign(settings, { look, pack, round, pour }) }) } }, 8000)
+      if (!quiet) say(`${t(now.name)} is in use.`, false, { label: 'Undo', go: () => { if (settings.pack === now.id) spread(() => { worn.pack = before; Object.assign(settings, { look, pack, round, pour }) }) } }, 8000)
     } catch (e) { say(String(e), true) } finally { delete this.busy[p.id] }
   }
   /** Asks for a file, looks into it, and only then keeps it and puts it on. */

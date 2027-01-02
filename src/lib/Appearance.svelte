@@ -4,15 +4,16 @@
   import { t } from '../lang/index.svelte'
   import { everyFont } from '../look/fonts'
   import { Check, Crop, FolderOpen, Plus, RefreshCw, Scissors } from '../look/icons'
-  import { LETTERS } from '../look/pack'
   import { ALL, LOOKS, type OwnLook } from '../look/looks'
   import { audition } from '../look/sound'
   import { TILE_IDS, TILES } from '../look/tiles'
   import { BLENDS, COLOURED, QUIET, type ThemeId } from '../look/themes'
+  import { picture } from '../look/worlds/pictures'
+  import { isWorld } from '../look/worlds/worlds'
   import { spread } from './feel'
   import Jar from './Jar.svelte'
   import { addons } from './addons.svelte'
-  import { packs, shownAs } from './packs.svelte'
+  import { lettersOf, packs, shownAs } from './packs.svelte'
   import { fits, sift } from './sift.svelte'
   import { autoTone, look, modeColours, MODES, OLEDS, pack, paint, settings, theme, tone, type Glass, type Mode } from './settings.svelte'
   let { few = false }: { few?: boolean } = $props()
@@ -26,6 +27,8 @@
   // In Setup there's nothing to search with.
   const shown = (name: string, more = '') => few || fits(name, more)
   onMount(() => { void everyFont(); void packs.refresh() })
+  /** In Setup, Decant's own styles are pictures, whether they've been used or not. In Settings they're with the other looks once they have, and the gallery has the rest. */
+  const tiles = $derived(few ? packs.here.filter((p) => !p.own) : packs.here)
   const more = () => { addons.filter = 'styles'; sift.typed = ''; sift.tab = 'addons' }
   /** The theme's own pour first, then the rest. */
   const picked = $derived(settings.pour ?? theme().pour)
@@ -44,17 +47,26 @@
         <span class="called">{t(l.name)}</span>
       </button>
     {/each}
-    {#each packs.here as p (p.id)}
+    {#each tiles as p (p.id)}
       {const on = $derived(pack()?.id === p.id)}
       <button class={['look', `as-${p.base}`, { here: on }]} aria-pressed={on} title={t(p.about)} onclick={() => packs.wear(p)}>
         <span class="taste"><Jar size={28} level={0.6} look={p.base} vessel={p.vessel} /><Scissors size={16} look={shownAs(p)} /><Crop size={16} look={shownAs(p)} /></span>
-        <span class="called" style:font-family={p.letters && LETTERS[p.letters]}>{t(p.name)}</span>
+        <span class="called" style:font-family={lettersOf(p)}>{t(p.name)}</span>
       </button>
     {/each}
   </div>
+  {#if few}<div class="worlds" role="group" aria-label="More styles">
+    {#each packs.all.filter((p) => p.own) as p (p.id)}
+      {const on = $derived(pack()?.id === p.id)}
+      {const seen = $derived(picture(p.id, tone() === 'light'))}
+      <button class={{ on }} aria-pressed={on} title={t(p.about)} disabled={packs.busy[p.id]} onclick={() => packs.use(p, true)}>
+        <span class="seen" style:background={p.colours[tone()]?.bg}>{#if seen}<img src={seen} alt="" draggable="false" />{/if}</span>{@render tick(on)}<span class="clip">{t(p.name)}</span>
+      </button>
+    {/each}
+  </div>{/if}
   {#if !few}<div class="more"><button class="btn" onclick={more}><Plus size={16} />Get more styles</button><button class="btn" onclick={() => packs.take()}><FolderOpen size={16} />Import .decant-look file…</button></div>{/if}
   {const own = $derived(pack())}
-  <small class="soft">{own ? (own.about ? `${t(own.about)}. ` : '') : `${t(ALL[settings.look].about)}. `}{settings.look === 'glow' && !own && tone() === 'light' ? 'Looks best in Dark or Onyx.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
+  <small class="soft">{own ? (own.about ? `${t(own.about)}. ` : '') : `${t(ALL[settings.look].about)}. `}{settings.look === 'glow' && !own && tone() === 'light' ? 'Looks best in Dark or Onyx.' : isWorld(settings.look) ? 'Changes the layout, scenery, icons, logo, sounds and movement.' : 'Changes materials, icons, jars, sounds and movement.'}</small>
 </fieldset>{/if}
 {#if shown(t('Mode'), MODES.map(([, name]) => t(name)).join(' '))}<fieldset data-find={t('Mode')}>
   <legend>Mode</legend>
@@ -117,6 +129,10 @@
   .look { display: grid; gap: 0.5em; padding: 0.7em 0.2em 0.55em; min-width: 0; border: 1px solid var(--line); border-radius: var(--round); background: var(--sunk); text-align: center; }
   .look:hover { background: color-mix(in oklch, var(--sunk), var(--ink) 5%); } .look:active { scale: 0.97; }
   .more { display: flex; flex-wrap: wrap; gap: 0.5em; margin-block: 0.2em 0.7em; } .look .called { overflow-wrap: anywhere; }
+  .worlds { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.2em, 1fr)); gap: 0.6em 0.5em; margin-bottom: 0.5em; }
+  .worlds button { position: relative; display: grid; gap: 0.3em; min-width: 0; padding: 0; border: 0; background: none; font-size: 0.92em; font-weight: 500; text-align: center; transition: scale 0.2s var(--spring); } .worlds button:active { scale: 0.96; transition-duration: 0.04s; }
+  .seen { display: block; aspect-ratio: 1180 / 780; border-radius: calc(var(--round) * 0.5); overflow: clip; box-shadow: 0 0 0 1px var(--edge); } .seen img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .worlds button:hover .seen { box-shadow: 0 0 0 1px var(--ink); } .worlds .on .seen { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus); }
   .taste { display: flex; align-items: center; justify-content: center; gap: 4px; }
   .called { font: 600 1.05em/1.2 var(--display); } .look.here .called { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--pour); }
   /* Each name in its own look's letters, with Windows' own behind them for the languages those don't have. See looks.css. */
