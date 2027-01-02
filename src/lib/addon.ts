@@ -1,11 +1,11 @@
 // What the Add-ons tab works out from the list. Kept apart from the page, so it can be tested.
 import type { Addon } from './api'
 
-export type Filter = 'all' | 'installed' | 'audio' | 'video' | 'photo' | 'pdf' | 'workflow'
-export const FILTERS: [Filter, string][] = [['all', 'All'], ['installed', 'Installed'], ['audio', 'Audio & Voice'], ['video', 'Video & Clips'], ['photo', 'Photos'], ['pdf', 'PDF & Text'], ['workflow', 'Workflow & Looks']]
+export type Filter = 'all' | 'installed' | 'audio' | 'video' | 'photo' | 'pdf' | 'workflow' | 'styles'
+export const FILTERS: [Filter, string][] = [['all', 'All'], ['installed', 'Installed'], ['styles', 'Styles'], ['audio', 'Audio & Voice'], ['video', 'Video & Clips'], ['photo', 'Photos'], ['pdf', 'PDF & Text'], ['workflow', 'Workflow']]
 
 export const among = <T extends Pick<Addon, 'category' | 'installed'>>(all: T[], f: Filter) =>
-  all.filter((a) => f === 'all' || (f === 'installed' ? a.installed : a.category === f || (f === 'workflow' && a.category === 'looks')))
+  all.filter((a) => f === 'all' || (f === 'installed' ? a.installed : a.category === (f === 'styles' ? 'looks' : f)))
 /** What's installed, and what it takes up together. */
 export function total(all: Pick<Addon, 'installed' | 'bytes'>[]) {
   const here = all.filter((a) => a.installed)

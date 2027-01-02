@@ -56,7 +56,7 @@
       ...settings.recipes.map((r): Hit => ({ name: r.name, also: both(ALSO.recipe, inShort(r)), kind: 'Recipe', icon: Repeat, lead: 12, go: () => pickFor(r) })),
       ...MODES.map(([m, name]): Hit => ({ name: t(name), also: both(name, ALSO.mode), kind: 'Mode', dots: modeColours(m === 'system' ? autoTone() : m).slice(0, 2), lead: 8, go: () => spread(() => (settings.mode = m)) })),
       ...Object.entries(LOOKS).map(([l, x]): Hit => ({ name: t(x.name), also: both(x.name, ALSO.look), kind: 'Style', icon: Square, lead: 7, go: () => packs.look(l as OwnLook) })),
-      ...packs.here.map((p): Hit => ({ name: t(p.name), also: both(p.name, ALSO.look), kind: 'Style', icon: Square, lead: 7, go: () => packs.wear(p) })),
+      ...packs.all.map((p): Hit => ({ name: t(p.name), also: both(p.name, ALSO.look), kind: 'Style', icon: Square, lead: 7, go: () => packs.use(p) })),
       ...GLASSES.map((g): Hit => { const x = look(g); return { name: x.name, also: ALSO.theme, kind: 'Theme', dots: [`oklch(0.42 ${0.085 * x.c} ${x.h})`, x.pour], lead: 5, go: () => spread(() => { settings.glass = g; settings.oled = null; settings.pour = null }) } }),
       ...OLEDS.map((g): Hit => { const x = look(g); return { name: x.name, also: ALSO.black, kind: 'Theme', dots: ['#000', x.pour], lead: 5, go: () => spread(() => { settings.mode = 'oled'; settings.oled = g; settings.pour = null }) } }),
       { name: t('Settings'), also: ALSO.settings, kind: 'Tool', icon: Settings2, lead: 20, hint: 'Ctrl+,', go: () => spot('') },

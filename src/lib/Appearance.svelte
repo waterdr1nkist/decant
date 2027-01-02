@@ -26,7 +26,7 @@
   // In Setup there's nothing to search with.
   const shown = (name: string, more = '') => few || fits(name, more)
   onMount(() => { void everyFont(); void packs.refresh() })
-  const more = () => { addons.filter = 'workflow'; sift.typed = ''; sift.tab = 'addons' }
+  const more = () => { addons.filter = 'styles'; sift.typed = ''; sift.tab = 'addons' }
   /** The theme's own pour first, then the rest. */
   const picked = $derived(settings.pour ?? theme().pour)
   const pours = $derived([[theme().pour, 'Theme default'], ...POURS.filter(([c]) => c !== theme().pour)])

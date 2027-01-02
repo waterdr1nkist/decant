@@ -5,8 +5,10 @@ into colours, the jar into one outline, and sounds into numbers. Whatever can't 
 
 Put one on in **Settings → Appearance → Style → Import .decant-look file…**, or in **Settings → Add-ons → Styles**. Removing the one that's on goes back to Glass.
 
-Three come with Decant: [Blueprint](../src-tauri/looks/blueprint), [CRT Terminal](../src-tauri/looks/crt-terminal) and [E-Ink](../src-tauri/looks/e-ink). They're packs like any
-other and go through the same checks, so they're a good place to start. They're CC0: copy whatever you like.
+Eleven come with Decant: [Sakura](../src-tauri/looks/sakura), [Ocean](../src-tauri/looks/ocean), [Parchment](../src-tauri/looks/parchment), [Stained Glass](../src-tauri/looks/stained),
+[Star Atlas](../src-tauri/looks/atlas), [Comic](../src-tauri/looks/comic), [Metro](../src-tauri/looks/metro), [Art Deco](../src-tauri/looks/deco), [Campfire](../src-tauri/looks/campfire),
+[Northern Lights](../src-tauri/looks/polar) and [E-Ink](../src-tauri/looks/e-ink). Their colours and sounds are in packs like any other, which go through the same checks and are CC0: copy whatever you like.
+Their layout, scenery, icons and movement are code, so those are part of Decant itself, as a **world** that a pack can be based on. Yours can be too: see `base` below.
 
 ## What's in one
 
@@ -36,13 +38,13 @@ Compress-Archive -Path manifest.json, look.css -DestinationPath mine.zip; Rename
 
 | | |
 |---|---|
-| `format` | `1` |
+| `format` | `1`, or `2` if it's based on a world. Decant 0.9 and later read both |
 | `id` | 2 to 32 small letters, digits and dashes. A pack with the same id takes the place of the one before, and Decant's own ids are taken |
 | `name` | Up to 30 characters |
 | `about`, `author`, `license` | Up to 80, 60 and 40 characters. Can be left out, and so can everything below |
-| `base` | The look it changes: `glass`, `plain`, `paper`, `deck`, `clay`, `pixel` or `glow`. Buttons, switches and the sidebar are built like that look's |
+| `base` | The look it changes: `glass`, `plain`, `paper`, `deck`, `clay`, `pixel` or `glow`. Buttons, switches and the sidebar are built like that look's. With format 2 it can also be a world: `sakura`, `ocean`, `parchment`, `stained`, `atlas`, `comic`, `metro`, `deco`, `campfire`, `polar` or `eink`. Then the layout, scenery, logo and movement come with it, in your colours |
 | `round` | Corners, 0 to 18 pixels |
-| `icons` | `lucide`, `plain`, `pixel`, `paper`, `deck` or `clay` |
+| `icons` | `lucide`, `plain`, `pixel`, `paper`, `deck` or `clay`. With format 2 also those the worlds have: `brush`, `pen`, `chart`, `glass`, `lead`, `print`, `line`, `deco`, `carved`, `frost` or `ink` |
 | `letters` | `narrow`, `mono`, `serif` or `sans`, which every copy of Windows has |
 | `page` | What's behind everything: `grid`, `dots`, `scan` or `plain` |
 | `surface` | The liquid's surface: `wave`, `flat` or `step` |

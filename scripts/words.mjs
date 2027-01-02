@@ -25,7 +25,9 @@ const scripts = (n, where) => {
   if (n.type === 'Literal' || n.type === 'TemplateLiteral') { phrases(n).forEach((p) => add(p, where)); if (n.type === 'Literal') return }
   for (const k in n) if (!['parent', 'metadata', 'loc'].includes(k)) scripts(n[k], where)
 }
-for (const f of under('src', /\.svelte$/)) {
+// The worlds and logos are only drawings: nothing in them is ever read.
+const drawn = /[\\/](worlds|logos|extra)[\\/]/
+for (const f of under('src', /\.svelte$/).filter((f) => !drawn.test(f))) {
   const page = walk(readFileSync(f, 'utf8'), (_a, _b, _c, keys) => keys.forEach((k) => add(k, f)))
   scripts(page.instance?.content, f); scripts(page.module?.content, f)
   // Choices listed in the page itself: options={[['size', 'Target size'], ['quality', 'Quality']]}.
@@ -35,7 +37,7 @@ for (const f of under('src', /\.svelte$/)) {
   const calls = (n) => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(calls); if (n.type === 'CallExpression' && ['say', 't', 'notice'].includes(n.callee.name)) scripts(n.arguments, f); if (n.type !== 'RegularElement' || n.name !== 'svg') for (const k in n) if (!['parent', 'metadata', 'css', 'instance', 'module'].includes(k)) calls(n[k]) }
   calls(page.fragment)
 }
-for (const f of under('src', /\.ts$/)) if (!/lang|icons\.ts|palette\.ts|themes\.ts|sound\.ts|voice\.ts|palette|colour\.ts|glass\.ts|also\.ts|match\.ts/.test(f.replace(/^src./, ''))) scripts(parse(`<script lang="ts">${readFileSync(f, 'utf8').replaceAll('</script', '<\\/script')}</script>`, { modern: true }).instance.content, f)
+for (const f of under('src', /\.ts$/)) if (!drawn.test(f) && !/lang|icons\.ts|palette\.ts|themes\.ts|sound\.ts|voice\.ts|palette|colour\.ts|glass\.ts|also\.ts|match\.ts/.test(f.replace(/^src./, ''))) scripts(parse(`<script lang="ts">${readFileSync(f, 'utf8').replaceAll('</script', '<\\/script')}</script>`, { modern: true }).instance.content, f)
 
 // The engine: sentences, and short notes that start with a capital.
 for (const f of under('src-tauri/src', /\.rs$/)) {

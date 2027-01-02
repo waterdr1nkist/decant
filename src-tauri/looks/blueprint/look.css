@@ -1,6 +1,0 @@
-/* Drafting paper by day, and the blue print of it at night. */
-:root { --spring: cubic-bezier(0.2, 0.7, 0.2, 1); --settle: cubic-bezier(0.2, 0.7, 0.2, 1); }
-:root[data-tone='light'] { --bg: #eef3fa; --sunk: #e2eaf5; --surface: #fafcff; --line: #c3d2e8; --edge: #6b82a8; --ink: #0f2a52; --soft: #3f577d; --focus: #1d4f9e; }
-:root[data-tone='slate'] { --bg: #24487c; --sunk: #1d3d6c; --surface: #2b5189; --line: #4a70a8; --edge: #9ab4da; --ink: #ffffff; --soft: #dbe7f8; --focus: #cfe2ff; }
-:root[data-tone='dark'] { --bg: #12305c; --sunk: #0d274d; --surface: #183a6b; --line: #2f5590; --edge: #7d9cca; --ink: #f4f8ff; --soft: #bfd2ee; --focus: #a9cbff; }
-:root[data-tone='oled'] { --bg: #000000; --sunk: #000000; --surface: #0b1c38; --line: #23406e; --edge: #6685b5; --ink: #e8f0fd; --soft: #a9bfdf; --focus: #9cc2fb; }

@@ -6,6 +6,8 @@
   import { app, NAMES, say } from '../lib/app.svelte'
   import { spread, still } from '../lib/feel'
   import { audition, captured } from '../look/sound'
+  import { kit } from '../look/worlds/kit.svelte'
+  import { isWorld } from '../look/worlds/worlds'
   import { drafts } from '../edit/drafts.svelte'
   import AddonList from '../lib/AddonList.svelte'
   import Appearance from '../lib/Appearance.svelte'
@@ -29,6 +31,8 @@
   import { check, update as newer } from '../lib/updates.svelte'
   import { CAPTURE, resetLook, settings, TOOLS, type Tool } from '../lib/settings.svelte'
 
+  /** Whether the style in use has anything behind the page that moves. */
+  const scene = $derived(isWorld(settings.look) && !!(kit.back[settings.look] ?? kit.front[settings.look]))
   let updating = $state(false)
   let looking = $state(false)
   /** What the editors' working copies take up. */
@@ -169,6 +173,7 @@
       <Part title="Motion and effects" tab="look">
         <Line label="Animation effects"><input class="switch" type="checkbox" role="switch" bind:checked={settings.motion} /></Line>
         <Line label="Transparency effects" hint="See-through bars and menus. Off when transparency is off in Windows."><input class="switch" type="checkbox" role="switch" bind:checked={settings.effects} /></Line>
+        {#if scene}<Line label="Moving scenery" hint="What’s alive behind the page in this style. It rests while you’re in another app."><input class="switch" type="checkbox" role="switch" bind:checked={settings.scenery} /></Line>{/if}
         <Line label="Start-up animation"><input class="switch" type="checkbox" role="switch" bind:checked={settings.splash} /></Line>
         <Line label="Performance mode" hint="Simpler effects, for slower PCs. Auto also turns it on while battery saver is on."><select bind:value={settings.lite}><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select></Line>
       </Part>

@@ -48,7 +48,7 @@ The AI narrator isn't included. If you choose it, Decant downloads [Kokoro-82M](
 
 Decant checks that each of these is the right file, and isn't made or endorsed by any of their makers.
 
-The film colours in Edit video and the styles Blueprint, CRT Terminal and E-Ink were made for Decant, and are yours to use under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+The film colours in Edit video and the styles in Settings → Add-ons, with their drawings, icons and sounds, were made for Decant, and are yours to use under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 The Modern AI Runtime add-on isn't included. If you install it, or something that needs it, Decant downloads [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.24.4 (MIT, Microsoft) with DirectML support, from Microsoft's [NuGet package](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.DirectML/1.24.4), and checks that it's the right file. It uses the DirectML that comes with Windows.
 

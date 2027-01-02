@@ -16,12 +16,14 @@ const MOST: u64 = 3 << 20;
 const NOT: &str = "This isn't a Decant style.";
 
 /// The ones that come with Decant. They're packs like any other, and go through the same checks when they're installed.
-struct Own { id: &'static str, files: [(&'static str, &'static str); 4] }
-macro_rules! own { ($id:literal) => { Own { id: $id, files: [
-    ("manifest.json", include_str!(concat!("../looks/", $id, "/manifest.json"))), ("look.css", include_str!(concat!("../looks/", $id, "/look.css"))),
-    ("vessel.svg", include_str!(concat!("../looks/", $id, "/vessel.svg"))), ("voice.json", include_str!(concat!("../looks/", $id, "/voice.json"))),
-] } } }
-const OWN: [Own; 3] = [own!("blueprint"), own!("crt-terminal"), own!("e-ink")];
+/// Each is a world: its drawings, layout and movement are part of the app (src/look/worlds), and the pack says which, with its colours and sounds.
+struct Own { id: &'static str, files: [(&'static str, &'static str); 3] }
+macro_rules! own { ($($id:literal),+) => { [$(Own { id: $id, files: [
+    ("manifest.json", include_str!(concat!("../looks/", $id, "/manifest.json"))), ("look.css", include_str!(concat!("../looks/", $id, "/look.css"))), ("voice.json", include_str!(concat!("../looks/", $id, "/voice.json"))),
+] }),+] } }
+const OWN: &[Own] = &own!("sakura", "ocean", "parchment", "stained", "atlas", "comic", "metro", "deco", "campfire", "polar", "e-ink");
+/// These came with 0.8 and have made way for better ones. Nobody else's could have had their names, so what's left of them is Decant's to clear away.
+const RETIRED: [&str; 2] = ["blueprint", "crt-terminal"];
 
 /// A pack as the page gets it: its text, and whether there are letters to fetch.
 #[derive(Serialize, Debug, PartialEq)]
@@ -78,11 +80,12 @@ fn load(file: &Path) -> Res<(Vec<u8>, BTreeMap<String, Vec<u8>>)> {
 
 /// Every pack there is: the ones that come with Decant, installed or not, and the ones somebody added. One that can't be read any more isn't listed.
 pub fn all(home: &Path) -> Vec<Pack> {
+    // Decant's own are always read from the app, so they get better when it does. The file only says that somebody wants to have it.
     let mut list: Vec<Pack> = OWN.iter().filter_map(|o| {
-        let here = place(home, o.id).ok().filter(|f| f.is_file());
-        if let Some(mut p) = here.and_then(|f| { let (b, got) = load(&f).ok()?; pack(true, true, b.len() as u64, got).ok() }).filter(|p| p.id == o.id) { p.own = true; return Some(p) }
-        pack(true, false, o.files.iter().map(|(_, t)| t.len() as u64).sum(), o.files.iter().map(|(n, t)| (n.to_string(), t.as_bytes().to_vec())).collect()).ok()
+        let here = place(home, o.id).is_ok_and(|f| f.is_file());
+        pack(true, here, o.files.iter().map(|(_, t)| t.len() as u64).sum(), o.files.iter().map(|(n, t)| (n.to_string(), t.as_bytes().to_vec())).collect()).ok()
     }).collect();
+    for id in RETIRED { let _ = remove(home, id); }
     let mut more: Vec<Pack> = std::fs::read_dir(home).into_iter().flatten().flatten().filter_map(|e| {
         let id = e.file_name().to_str()?.strip_prefix("pack-")?.strip_suffix(".decant-look")?.to_string();
         if OWN.iter().any(|o| o.id == id) { return None }
@@ -98,7 +101,7 @@ pub fn peek(file: &Path) -> Res<Pack> {
     if proc::ext(file) != "decant-look" { return Err(NOT.into()) }
     let (b, got) = load(file)?;
     let p = pack(false, false, b.len() as u64, got)?;
-    if OWN.iter().any(|o| o.id == p.id) { return Err("This style has the same id as one that comes with Decant.".into()) }
+    if OWN.iter().any(|o| o.id == p.id) || RETIRED.contains(&p.id.as_str()) { return Err("This style has the same id as one that comes with Decant.".into()) }
     Ok(p)
 }
 /// Keeps a pack: one of Decant's own by its id, or a file as it came. One with the same id makes way for it.
@@ -145,16 +148,27 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let home = d.path().join("looks");
         let before = all(&home);
-        assert_eq!(before.iter().map(|p| (p.id.as_str(), p.own, p.installed)).collect::<Vec<_>>(), [("blueprint", true, false), ("crt-terminal", true, false), ("e-ink", true, false)]);
-        for o in &OWN { assert_eq!(install(&home, Some(o.id), None).unwrap(), o.id); }
+        assert!(before.len() == OWN.len() && before.iter().all(|p| p.own && !p.installed));
+        for o in OWN { assert_eq!(install(&home, Some(o.id), None).unwrap(), o.id); }
         let now = all(&home);
         assert!(now.iter().all(|p| p.own && p.installed && p.bytes > 0));
         // What comes out of the zip is what went in.
-        for (a, b) in before.iter().zip(&now) { assert_eq!(a.text, b.text); }
-        remove(&home, "crt-terminal").unwrap();
-        remove(&home, "crt-terminal").unwrap();
-        assert!(!all(&home).iter().find(|p| p.id == "crt-terminal").unwrap().installed);
+        for p in &before { let (_, got) = load(&place(&home, &p.id).unwrap()).unwrap(); assert_eq!(pack(true, false, p.bytes, got).unwrap().text, p.text, "{}", p.id); }
+        remove(&home, "ocean").unwrap();
+        remove(&home, "ocean").unwrap();
+        assert!(!all(&home).iter().find(|p| p.id == "ocean").unwrap().installed);
         assert!(install(&home, Some("nobody"), None).is_err());
+    }
+    #[test]
+    fn what_an_older_version_left_behind_is_brought_up_to_date() {
+        let d = tempfile::tempdir().unwrap();
+        // E-Ink was another look before, and the other two are no longer there at all.
+        for id in ["e-ink", "blueprint", "crt-terminal"] { std::fs::write(d.path().join(format!("pack-{id}.decant-look")), zipped(&[("manifest.json", format!(r#"{{ "id": "{id}", "base": "plain" }}"#).as_bytes())])).unwrap(); }
+        let now = all(d.path());
+        assert_eq!(now.len(), OWN.len());
+        let ink = now.iter().find(|p| p.id == "e-ink").unwrap();
+        assert!(ink.installed && ink.text["manifest.json"].contains("\"eink\""));
+        for id in RETIRED { assert!(!place(d.path(), id).unwrap().exists() && install(d.path(), Some(id), None).is_err()); }
     }
     #[test]
     fn a_pack_from_a_file_is_kept_as_it_came() {
@@ -172,6 +186,8 @@ mod tests {
         std::fs::write(home.join("pack-mine.decant-look"), b"PK").unwrap();
         assert_eq!(all(&home).len(), OWN.len());
         // It can't pass for one of Decant's own, or be another kind of file.
+        std::fs::write(&file, zipped(&[("manifest.json", br#"{ "id": "sakura" }"#)])).unwrap();
+        assert!(peek(&file).unwrap_err().contains("same id"));
         std::fs::write(&file, zipped(&[("manifest.json", br#"{ "id": "blueprint" }"#)])).unwrap();
         assert!(peek(&file).unwrap_err().contains("same id"));
         assert!(peek(&d.path().join("a.zip")).is_err());

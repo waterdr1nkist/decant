@@ -491,8 +491,9 @@ show, the tool Decant opens with, where each tool saves, where add-ons are kept,
 
 ## Looks
 
-A look changes what Decant is made of: materials, type for titles, icons, jars, window buttons, sounds and movement. It never changes layout, wording, sizes or shortcuts, so nobody has to
-learn the app again after switching. Any look goes with any theme and any mode, and choosing one also sets the corner rounding it was drawn for.
+A look changes what Decant is made of: materials, type for titles, icons, the logo, jars, window buttons, sounds and movement. The seven that are always there never change layout, wording, sizes or
+shortcuts, so nobody has to learn the app again after switching. Any look goes with any theme and any mode, and choosing one also sets the corner rounding it was drawn for. Styles that go further are
+[worlds](#worlds).
 
 | Look | Made of | Pressing | Moving | Icons |
 | --- | --- | --- | --- | --- |
@@ -507,6 +508,47 @@ learn the app again after switching. Any look goes with any theme and any mode, 
 - **Where they live:** `src/look/looks.ts` lists them, `looks.css` has one block for each, `voices/` has their sounds, and `icons.json` is made by `scripts/icons.mjs` from open families.
 - **Style packs** (`.decant-look`) change a look's colours, corners, letters, jar, sounds and movement, and come from anybody. [PACKS.md](PACKS.md) says what one can hold. Nothing in one is run
   or put on the page as it was written, and one that couldn't be read in some theme or mode isn't put on. Taking off or deleting the one in use goes back to Glass.
+- **The logo** is the same in every look, in another material: seven drawings of it are in `src/look/logos/`. The D is always a vessel, and its liquid is the work that's been done. It has to read as a D with
+  next to nothing in it, half full, and full, and at 16 pixels by itself. **Match theme** draws the app icon from the one that's on.
 - **Adding an icon:** put it in `src/look/icons.ts` and in the table in `scripts/icons.mjs`, then run the script. It stops if any family lacks a match.
 - **Sounds** are recipes, not files. `node --test tests/sounds.test.ts` checks every one for loudness, length and clicks, so no look is louder than another. They're off until switched on.
 - **Contrast** is checked by `node --test tests/themes.test.ts`, which reads the real style sheets in every look, mode and theme, with and without more contrast. Text is at least 4.5:1, and edges and marks that say something are at least 3:1.
+
+## Worlds
+
+A world is a style that isn't only another material but another place. Ten of them, and E-Ink, are in Settings → Add-ons → Styles, each with a photograph of itself, and one press puts one on. They're what somebody
+chooses for the fun of it, so they may do what a look may not: lay out the tools along the top or the bottom, draw the frames by hand, have scenery behind the page.
+
+| World | The tools are | Choosing one | A page arrives | Layout |
+| --- | --- | --- | --- | --- |
+| Sakura | Strips of a shop curtain | A blossom rolls along to it | The curtain parts | Top |
+| Ocean | Bubbles on the waves | It bobs up through the surface | The view dips under | Bottom |
+| Parchment | The contents of an old book | The bookmark slides | The page is turned | Side |
+| Stained Glass | Panes in a leaded window | The sun moves behind it | Light sweeps the wall | Side |
+| Star Atlas | A constellation | Light runs along its line | The astrolabe turns | Side |
+| Comic | Panels that lock together | It leaps out of its panel | The panel slams in | Side |
+| Metro | Stations on a line | The train goes there | The sign flaps over | Side |
+| Art Deco | Floors over a lift | The needle swings | The doors part | Top |
+| Campfire | Boards on a signpost | The board swings, lit | The forest pans | Side |
+| Northern Lights | Blocks of ice | The lantern slides through them | Blown snow | Bottom |
+| E-Ink | The contents of an e-reader | The tab inverts | A partial refresh | Top |
+
+What keeps them good to work in:
+
+- **The work stays quiet.** Scenery is loudest at the edges and nearly gone behind files and words. Nothing in it ever takes a click or is needed for anything.
+- **Everything stays where somebody would look for it.** The tools are in the same order with the same names, Clips and Record come first, and the shortcuts for Save clip and Record can always be seen.
+- **Nobody waits.** What was clicked can be used at once, a page is there in under 0.4 seconds, a press answers in under 50 ms, and springs overshoot only a little.
+- **Movement can be turned off** three ways: all of it, only the scenery (**Moving scenery**), or whatever a slow PC can't do (**Performance mode**). Each leaves a good still picture. Scenery rests by itself while
+  the window is behind another one, while there's a game, and during a recording.
+- **Any theme, any accent.** A world brings its own page colours and a first colour for the liquid, and the accent can still be anything.
+- **Four modes are four times of day**, not one picture in four tints. Onyx is black, and only what shines is left.
+
+How they're made:
+
+- Everything for one is in files that start with its id, in `src/look/worlds/`: `ocean.ts` says what it is, `ocean.css` changes the page, `Ocean.svelte` is behind it, `OceanFront.svelte` is in the sidebar,
+  and `ocean.logo.ts` is its logo. They're found by their names and fetched when they're first worn, so a style nobody uses costs nothing.
+- The drawings are made by scripts in `scripts/worlds/`, with brushes, pens and seeded chance, and not one of them is a picture from somewhere else. `pen.mjs` has the tools, and `icons.mjs` turns Lucide's icons
+  into each world's own hand.
+- `src/look/worlds/moves.svelte.ts` tells a world that a page has changed or a file is ready. It says nothing when movement is off.
+- Frames with colours in them go through `src/look/worlds/ink.ts`, because CSS can't reach into a picture.
+- A sheet stays on the page once it's been fetched, so every rule in it starts with the world's own name, and so does every animation. `node --test tests/worlds.test.ts` checks that, and that nothing is missing.
