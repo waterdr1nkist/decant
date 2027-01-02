@@ -105,7 +105,7 @@
   --display: Bahnschrift, 'Segoe UI Variable Display', var(--cjk), sans-serif; --ui: Bahnschrift, 'Segoe UI', var(--cjk), sans-serif;
   --spring: linear(0, 0.19, 0.56, 0.89, 1.09, 1.16, 1.14, 1.08, 1.03, 1); --settle: cubic-bezier(0.3, 0.9, 0.3, 1);
   --glass: color-mix(in oklch, oklch(0.27 0.006 var(--h)), var(--line) 12%); --on-glass: #f4f2ec; --on-glass-soft: #e0ddd5;
-  --side: color-mix(in oklch, var(--line), #000 42%); --gloss: linear-gradient(oklch(1 0 0 / 0.16), transparent 45%) !important;
+  --side: color-mix(in oklch, var(--line), #000 42%); --gloss: linear-gradient(oklch(1 0 0 / 0.13), transparent 45%) !important;
   --lg: var(--surface); --lg-thick: var(--surface); --lg-frost: none;
   h1, h2 { letter-spacing: 0; font-weight: 600; font-stretch: 88%; }
   nav { --lip: #fff2; --deep: #000b; background: repeating-linear-gradient(90deg, #fff0 0 2px, #ffffff07 2px 3px), linear-gradient(#ffffff14, #0003), var(--glass); box-shadow: inset 0 1px 0 #fff4, inset 0 0 0 1px #0008, 0 3px 10px #0004; }

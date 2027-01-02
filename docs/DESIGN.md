@@ -496,15 +496,15 @@ A look changes what Decant is made of: materials, type for titles, icons, the lo
 shortcuts, so nobody has to learn the app again after switching. Any look goes with any theme and any mode, and choosing one also sets the corner rounding it was drawn for. Styles that go further are
 [worlds](#worlds).
 
-| Look | Made of | Pressing | Moving | Icons |
-| --- | --- | --- | --- | --- |
-| Glass | Coloured glass and liquid | Keys sink and spring back | Springs | Lucide |
-| Plain | Flat Windows surfaces | The face dims | Short and plain | Fluent |
-| Paper | Ink lines, a serif, a marker pen | Slides onto its shadow | Pages slide in sideways | Material Symbols Sharp, outlined |
-| Deck | Metal, deep keys, a lamp beside the tool that's on | Travels 3 px | None between pages; the key does the moving | Material Symbols Sharp, filled |
-| Clay | Soft, round and puffed up | Squashes | A bigger bounce | MingCute |
-| Pixel | Two-pixel lines and square corners | Jumps 2 px | Whole steps, never smooth | Pixelarticons |
-| Glow | Lit outlines on near-black | The tube brightens | Fades | Lucide |
+| Look | Made of | Pressing | Choosing a tool | A page arrives | Files held over the page | Icons |
+| --- | --- | --- | --- | --- | --- | --- |
+| Glass | Coloured glass and liquid | Keys sink and spring back | The highlight draws itself in like a drop, and light runs over where it lands | Light runs over it | Rings spread across it | Lucide |
+| Plain | Flat Windows surfaces | The face dims | The tile is there at once, only its mark travels | Short and plain | The level rises, without a wave | Fluent |
+| Paper | Ink lines, a serif, a marker pen | Slides onto its shadow | The marker is drawn across it | Slides in sideways | The marker hatches it | Material Symbols Sharp, outlined |
+| Deck | Metal, deep keys, a lamp beside the tool that's on | Travels 3 px | The old key springs up, then the new one catches and its lamp warms up | Seats itself like a cassette | Its meter climbs, a bar at a time | Material Symbols Sharp, filled |
+| Clay | Soft, round and puffed up | Squashes flat and wide | The highlight is thrown there and lands soft | A bigger bounce | The liquid rises | MingCute |
+| Pixel | Two-pixel lines and square corners | Jumps 2 px | The highlight hops there in four frames | Drawn from the top in rows of blocks | The liquid rises | Pixelarticons |
+| Glow | Lit outlines on near-black | The tube brightens | Its tube strikes, from both ends | Fades in | The liquid rises | Lucide |
 
 - **Where they live:** `src/look/looks.ts` lists them, `looks.css` has one block for each, `voices/` has their sounds, and `icons.json` is made by `scripts/icons.mjs` from open families.
 - **Style packs** (`.decant-look`) change a look's colours, corners, letters, jar, sounds and movement, and come from anybody. [PACKS.md](PACKS.md) says what one can hold. Nothing in one is run

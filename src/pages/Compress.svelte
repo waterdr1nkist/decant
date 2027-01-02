@@ -123,7 +123,7 @@
 <style>
   /* The list runs on under the floating bar. The settings stop above it. */
   .split { flex: 1; margin-bottom: calc(-1 * var(--under)); min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 18.5em; gap: 1.4em; }
-  .list { min-height: 0; overflow: auto; padding-bottom: var(--under); display: flex; flex-direction: column; }
+  .list { min-height: 0; overflow: hidden auto; padding-bottom: var(--under); display: flex; flex-direction: column; }
   .empty { flex: 1; display: flex; min-height: 0; } .hide { display: none; }
   aside { display: flex; flex-direction: column; gap: 1.25em; overflow: auto; padding: 1.2em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); align-self: start; max-height: calc(100% - var(--under)); }
   .target { display: flex; align-items: baseline; gap: 0.35em; font: 600 1.25em/1 var(--display); white-space: nowrap; }
