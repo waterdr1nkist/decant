@@ -26,7 +26,7 @@
 </div>
 
 <style>
-  .toasts { position: absolute; z-index: 50; left: 50%; bottom: 5.5em; translate: -50% 0; display: grid; justify-items: center; gap: 0.5em; width: max-content; max-width: min(36em, 92%); }
+  .toasts { position: absolute; z-index: 50; left: 50%; bottom: calc(5.5em + var(--rise, 0px)); translate: -50% 0; display: grid; justify-items: center; gap: 0.5em; width: max-content; max-width: min(36em, 92%); }
   .toast { display: flex; align-items: center; gap: 0.8em; max-width: 100%; padding-block: 0.7em; padding-inline: 1.1em 0.7em; border-radius: calc(var(--round) * 0.7 + 0.5em); animation: rise 0.22s var(--spring); }
   .toast span { white-space: pre-line; user-select: text; }
   .toast.bad { background: color-mix(in oklch, var(--bad-bg) 94%, transparent); color: var(--bad); }

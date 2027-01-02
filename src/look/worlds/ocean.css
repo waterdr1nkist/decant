@@ -1,0 +1,83 @@
+/* Ocean: everything happens under water. The tools are bubbles on the waves along the bottom, and the one you're in has come up to the surface.
+   What's behind it is in Ocean.svelte, the waves are in OceanFront.svelte, and everything drawn is in ocean.art.css. */
+@import './flat.css';
+@import './ocean.art.css';
+
+/* ---- a lagoon, a northern sea, the deep, and the deepest part of it */
+:root[data-look='ocean'][data-tone='light'] { --pearl: #fdfbfc, #f3e6ef 38%, #cfe2ea 68%, #9fbccb; --in-pearl: #173f4f; --s-sky: #f1fbfa; --s-sky-2: #e2f5f6; --s-sky-3: #c9eaee; --s-ray: #ffffffc2; --s-light: #ffffff; --s-gleam: #ffffff; --s-rim: #8fcdd6; --s-fish: #b5dfe4; --s-fish-2: #a3d5dc; --s-eye: #6fb0bb; --s-weed: #b9e0d3; --s-weed-2: #a9d8ca; --s-weed-3: #9bd0c2; --s-coral: #f6cfc4; --s-coral-2: #efbdb1; --s-jelly: #0000; --s-jelly-2: #0000; --w-1: #a8dde4; --w-2: #55b4c4; --w-3: #157a92; --w-4: #0b5670; --drop: #0d4a5c1c; --bub: #ffffff2e; --bub-2: #ffffff8c; }
+:root[data-look='ocean'][data-tone='slate'] { --glint: 46%; --pearl: #f4f1f5, #ddd2dd 38%, #b4c6d1 68%, #8299a8; --in-pearl: #1c3441; --s-sky: #4c626c; --s-sky-2: #455a65; --s-sky-3: #3b4f5b; --s-ray: #86a3ad38; --s-light: #5f7882; --s-gleam: #a9c1c9; --s-rim: #6f8a94; --s-fish: #5f7a84; --s-fish-2: #56707a; --s-eye: #3a4f59; --s-weed: #3d5a58; --s-weed-2: #365250; --s-weed-3: #304a49; --s-coral: #6b5a5b; --s-coral-2: #5d4f52; --s-jelly: #0000; --s-jelly-2: #0000; --w-1: #55707b; --w-2: #3a5460; --w-3: #2b424e; --w-4: #1f323d; --drop: #0e1b2233; --bub: #ffffff17; --bub-2: #ffffff55; }
+:root[data-look='ocean'][data-tone='dark'] { --glint: 42%; --pearl: #e9e6ee, #cbbfd0 38%, #93aebf 68%, #5c7d93; --in-pearl: #0a2231; --s-sky: #0f3044; --s-sky-2: #0a2234; --s-sky-3: #071827; --s-ray: #2f6b8530; --s-light: #17475d; --s-gleam: #6fb2c8; --s-rim: #2c5f75; --s-fish: #143a4e; --s-fish-2: #113245; --s-eye: #4d8ea6; --s-weed: #0e3340; --s-weed-2: #0b2a36; --s-weed-3: #0a2430; --s-coral: #3b2c40; --s-coral-2: #2f2437; --s-jelly: #1f4c6b; --s-jelly-2: #3c7893; --w-1: #0f3a50; --w-2: #0b2c40; --w-3: #082131; --w-4: #04131e; --drop: #0006; --bub: #ffffff12; --bub-2: #bfeaff4d; }
+:root[data-look='ocean'][data-tone='oled'] { --glint: 38%; --pearl: #d3dbe2, #a99fb6 38%, #6f93a5 68%, #3b6175; --in-pearl: #04141c; --s-sky: #000; --s-sky-2: #000; --s-sky-3: #000; --s-ray: #0000; --s-light: #04171f; --s-gleam: #46b8c9; --s-rim: #1a5563; --s-fish: #07202a; --s-fish-2: #061a22; --s-eye: #2c8494; --s-weed: #051a1c; --s-weed-2: #041517; --s-weed-3: #031113; --s-coral: #1f1222; --s-coral-2: #190f1c; --s-jelly: #0b3040; --s-jelly-2: #256f82; --w-1: #06222c; --w-2: #041820; --w-3: #020d12; --w-4: #000; --drop: #000; --bub: #ffffff0d; --bub-2: #9beaff40; }
+
+:root[data-look='ocean'] { --shadow: 0 1px 2px var(--drop), 0 10px 28px var(--drop); --lg-rim: #0000; --lg-low: #0000; --lg-edge: var(--line); --fit: 0.5; --side: #0000; --pour-side: #0000; --gloss: radial-gradient(ellipse 46% 30% at 50% 104%, #ffffff52, #0000), linear-gradient(#ffffff3d, #ffffff00 58%) !important; --shine: inset 0 0 0 1px #ffffff30; }
+
+:root[data-look='ocean'][data-mode][data-mode][data-mode] {
+  body { background: linear-gradient(var(--s-sky), var(--s-sky-2) 50%, var(--s-sky-3)); font-feature-settings: 'lnum'; }
+  h1, h2 { font-weight: 700; letter-spacing: -0.01em; font-size-adjust: 0.5; }
+
+  /* ---- the waves and what floats on them */
+  --rise: 24px;
+  nav { --between: 1px; --apart: 7px; align-items: stretch; height: 6.7em; padding-inline: 20px 16px; gap: 12px; }
+  .brand { gap: 0.3em; padding-block-start: 12px; } nav .seek { background: none; box-shadow: none; color: var(--on-glass-soft); border-radius: 50%; } nav .seek:hover { background: var(--bub); color: var(--on-glass); box-shadow: inset 0 0 0 1px var(--bub-2); }
+  .tray, .scroll { align-items: stretch; } .scroll { margin-block-start: -24px; padding-block-start: 24px; } .studio { align-items: stretch; gap: 10px; }
+  nav .tray button {
+    --push: 0px; flex: 0 1 4.9em; width: 4.9em; min-width: max(3.4em, min-content); padding: 8px 0.1em 0; justify-content: flex-start; gap: 0.95em; border-radius: 1.4em; background: none; box-shadow: none; color: var(--on-glass-soft); font-weight: 500; isolation: isolate;
+  }
+  .studio .tray button { flex: none; width: 4.5em; padding: 8px 0.1em 0; color: var(--on-glass); font-weight: 600; }
+  nav .tray button > svg { position: relative; margin-top: 0.72em; transition: translate 0.36s var(--spring), scale 0.3s var(--spring); }
+  /* A bubble: clear in the middle, bright at the rim, with a window reflected in it. */
+  nav .tray button::before {
+    content: ''; position: absolute; z-index: -1; top: 7px; left: 50%; width: 3.05em; height: 3.05em; margin-left: -1.525em; border-radius: 50%;
+    background: radial-gradient(circle at 31% 25%, var(--bub-2) 0 7%, #0000 21%), radial-gradient(circle at 70% 82%, #ffffff24, #0000 30%), radial-gradient(circle, var(--bub) 40%, #0000 62%, var(--bub-2) 104%), var(--key); box-shadow: inset 0 0 0 1px var(--bub-2), 0 3px 6px #0000002b; transition: translate 0.36s var(--spring), scale 0.34s var(--spring), opacity 0.12s;
+  }
+  /* Clips and Record are the two pearls among them. */
+  .studio .tray button::before { background: radial-gradient(circle at 33% 26%, #fff 0 9%, #ffffff00 30%), radial-gradient(circle at 36% 30%, var(--pearl)); box-shadow: inset 0 0 0 1px #ffffff80, inset -3px -4px 8px #5b7a944d, 0 3px 8px #0000003d; scale: 1.06; }
+  .studio .tray button:not(.here) > svg { color: var(--in-pearl); }
+  nav .tray button:hover { background: none; box-shadow: none; color: var(--on-glass); } nav .tray button:hover::before, nav .tray button:hover > svg { translate: 0 -5px; } nav .tray button:hover::before { scale: 1.06 1.02; }
+  nav .tray button:is(:active, .aim) { background: none; box-shadow: none; } nav .tray button:is(:active, .aim)::before { translate: 0 4px; scale: 1.1 0.88; transition-duration: 0.05s; } nav .tray button:is(:active, .aim) > svg { translate: 0 4px; transition-duration: 0.05s; }
+  nav .tray button.here { color: var(--on-glass); font-weight: 700; } nav .tray button.here::before { opacity: 0; translate: 0 -18px; } nav .tray button.here > svg { color: var(--on-pour); translate: 0 -19px; scale: 1.2; }
+  nav .tray button.here:active > svg { translate: 0 -15px; }
+  nav .tray button:focus-visible { outline-offset: -3px; }
+  nav::before {
+    inset: auto; top: calc(anchor(top) - 14px); left: calc(anchor(center) - 1.85em); width: 3.7em; height: 3.7em; border-radius: 50%; box-shadow: inset 0 0 0 1.500px #ffffff5c, inset -4px -6px 12px #0000002e, 0 5px 14px -2px color-mix(in oklch, var(--pour) 65%, #0000), 0 0 0 6px color-mix(in oklch, var(--pour) 16%, transparent);
+    background: radial-gradient(circle at 30% 23%, #ffffffd9 0 6%, #ffffff00 22%), radial-gradient(circle at 70% 84%, #ffffff3d, #0000 34%), var(--pour); transition: left 0.3s var(--settle), top 0.3s var(--spring), scale 0.3s var(--spring);
+  }
+  nav:has(.tray .here:active)::before { scale: 1.07 0.9; transition-duration: 0.3s, 0.3s, 0.05s; }
+  nav .last .help { flex: none; width: 2.5em; min-width: 2.5em; } nav .last .help::before { scale: 0.74; } nav .last .help strong { margin-top: 0.68em; }
+  nav .tray b, nav .tray i { top: 6px; inset-inline-end: 4px; } nav .tray b { background: var(--pour); box-shadow: 0 0 0 2px var(--w-3); } nav b.live { background: #ff5247; } nav .tray i { background: var(--w-4); color: var(--on-glass); }
+  nav .new { outline: 0; }
+  .handy.handy { order: 9; align-self: center; margin-block-start: 8px; color: var(--on-glass); } .handy button { justify-content: flex-start; gap: 0.5em; width: auto; flex-direction: row; padding: 0 0.5em; border-radius: 1em; } .handy .caps { flex-direction: row; } .handy button:hover { background: var(--bub); } @media (width < 1340px) { .handy .clip { display: none; } }
+  .handy kbd { border-radius: 0.8em; background: var(--bub); box-shadow: inset 0 0 0 1px var(--bub-2); line-height: 1.55; }
+  .tray.files { margin-inline: auto; } .tray.end { margin-inline-start: 0; }
+  .tight nav { height: 5em; }
+
+  /* ---- bubbles and pearls */
+  .btn { border-radius: 1.4em; } .btn.icon { border-radius: 50%; } .btn.big { border-radius: 1.7em; padding-inline: 1.7em; }
+  .btn:active:not(:disabled), .btn.pour:active:not(:disabled) { translate: 0 1px; scale: 1.02 0.93; } .btn { transition: background-color 0.12s, border-color 0.12s, box-shadow 0.2s, translate 0.3s var(--spring), scale 0.34s var(--spring); }
+  .btn.pour { box-shadow: var(--shine), 0 4px 12px -3px color-mix(in oklch, var(--pour) 60%, transparent); } .btn.pour:hover:not(:disabled) { box-shadow: var(--shine), 0 7px 18px -3px color-mix(in oklch, var(--pour) 70%, transparent); translate: 0 -1px; }
+  .btn.pour:disabled { background: color-mix(in oklch, var(--ink) 8%, transparent); box-shadow: none; color: var(--mute); }
+  .input, select { border-radius: 1.2em; box-shadow: none; } .input:not([role='searchbox'], textarea), select { padding-inline-start: 1.05em; } textarea.input { border-radius: 1em; }
+  .switch { box-shadow: inset 0 1px 4px var(--drop); }
+  .switch::after, .seg::before { background: radial-gradient(circle at 34% 28%, #fff, #f6eef4 42%, #cfe3ea 74%, #b9c9dc); }
+  .switch::after { box-shadow: 0 1px 3px #0005; } .switch:checked::after { background: radial-gradient(circle at 34% 28%, #fff, #fff3ee 42%, #ffd9cb 78%, #f1b7a5); }
+  input[type='range']::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -7px; border: 0; background: radial-gradient(circle at 34% 28%, #fff, #f6eef4 42%, #cfe3ea 74%, #b9c9dc); box-shadow: 0 1px 4px #0006, 0 0 0 3px color-mix(in oklch, var(--pour) 50%, transparent); }
+  input[type='range']:active::-webkit-slider-thumb { scale: 1.3 1.16; border: 0; background: radial-gradient(circle at 34% 28%, #fff, #f6eef4 42%, #cfe3ea 74%, #b9c9dc); box-shadow: 0 2px 8px #0006, 0 0 0 3px color-mix(in oklch, var(--pour) 70%, transparent); }
+  .seg { border-radius: 1.5em; } .seg label { border-radius: 1.3em; } .seg::before { border-radius: 1.3em; background: var(--surface); box-shadow: 0 1px 4px var(--drop), inset 0 0 0 1px var(--line); }
+  main .glide.fill::before { border-radius: 1.3em; background: var(--gloss), var(--pour); }
+
+  /* ---- sea glass */
+  .card { border-color: color-mix(in oklch, var(--line), var(--surface) 30%); background: linear-gradient(165deg, color-mix(in oklch, var(--surface), #fff var(--frost, 0%)), var(--surface) 40%); box-shadow: inset 1px 1px 0 var(--lip, #ffffffb0), var(--shadow); } &:is([data-mode='dark']) .card { --lip: #ffffff12; }
+  .card.failed { background: var(--bad-bg); }
+  /* Nothing in it yet: one large bubble, with what there is to say inside. */
+  .drop { position: relative; isolation: isolate; border-color: #0000; } .drop:not(.over) { background: none; }
+  .drop::before { content: ''; position: absolute; z-index: -1; inset: 50% auto auto 50%; width: min(33em, 94cqi, calc(100vh - 17em)); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(ellipse 17% 9% at 29% 17%, var(--bub-rim), #0000), radial-gradient(ellipse 9% 5% at 72% 88%, var(--bub-rim), #0000), radial-gradient(circle, color-mix(in oklch, var(--surface) 62%, transparent) 52%, color-mix(in oklch, var(--s-rim) 18%, transparent) 62%, color-mix(in oklch, var(--s-rim) 52%, transparent) 70.500%); box-shadow: inset 0 0 0 1.500px var(--bub-rim), inset 0 0 34px color-mix(in oklch, var(--s-rim) 45%, transparent); --bub-rim: color-mix(in oklch, var(--s-gleam) var(--glint, 90%), transparent); animation: bob 7s ease-in-out infinite alternate; transition: scale 0.4s var(--spring); }
+  &:is([data-idle], [data-lite]) .drop::before { animation-play-state: paused; }
+  .drop h2 { max-width: 13em; text-wrap: balance; } .drop.over { border-color: var(--pour); } .drop.over::before { scale: 1.06; }
+  .toast { border-radius: 1.8em; padding-inline-start: 1.4em; } .toast .do { border-radius: 1.2em; }
+
+  /* ---- the window's own buttons: three bubbles, and one of them pops */
+  .keys span { border-radius: 50%; background: radial-gradient(circle at 31% 25%, var(--s-gleam) 0 7%, #0000 22%), color-mix(in oklch, var(--surface) 60%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--edge) 55%, transparent); }
+  .keys button:is(:hover, .over) span { scale: 1.1; }
+}
+@keyframes bob { from { border-radius: 50% 50% 50% 50% / 51% 50% 50% 49%; transform: translateY(-4px) scale(1.006, 0.994); } to { border-radius: 50% 50% 50% 50% / 49% 50% 50% 51%; transform: translateY(4px) scale(0.994, 1.006); } }
+:root[data-look='ocean'][data-solid]:not([data-lite]) :is(.behind) { display: none; }

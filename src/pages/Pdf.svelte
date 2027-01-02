@@ -717,10 +717,10 @@
   .pageacts { display: flex; justify-content: center; gap: 0.2em; padding: 0.4em; border-top: 1px solid var(--line); }
   .view { height: 100%; scroll-padding-top: calc(var(--bars) - 10px); overflow: auto scroll; overflow-anchor: none; background: var(--sunk); }
   .sheets { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: var(--bars) 28px 80px; width: max-content; min-width: 100%; }
-  .find { inset-inline-start: 14px; bottom: 1.1em; gap: 2px; max-width: calc(100% - 15em); } .find .input { width: 12em; min-width: 6em; flex-shrink: 1; border-color: transparent; background: color-mix(in oklch, var(--surface) 70%, transparent); } .find select { min-height: 2.1em; } .count { min-width: 5.4em; max-width: 19em; padding: 0 0.6em; text-wrap: balance; }
-  @container (max-width: 46em) { .find { bottom: 4.2em; max-width: calc(100% - 28px); } }
+  .find { inset-inline-start: 14px; bottom: calc(1.1em + var(--rise, 0px)); gap: 2px; max-width: calc(100% - 15em); } .find .input { width: 12em; min-width: 6em; flex-shrink: 1; border-color: transparent; background: color-mix(in oklch, var(--surface) 70%, transparent); } .find select { min-height: 2.1em; } .count { min-width: 5.4em; max-width: 19em; padding: 0 0.6em; text-wrap: balance; }
+  @container (max-width: 46em) { .find { bottom: calc(4.2em + var(--rise, 0px)); max-width: calc(100% - 28px); } }
   .at { display: flex; align-items: center; gap: 0.45em; padding-block: 0; padding-inline: 0.7em 0.9em; margin-inline-end: 4px; border-inline-end: 1px solid var(--line); font-weight: 500; } .at .input { min-height: 1.9em; padding: 0 0.3em; text-align: center; }
-  .zoom { inset-inline-end: 1.6em; bottom: 1.1em; } .zoom .btn.num { min-width: 4.2em; padding: 0; }
+  .zoom { inset-inline-end: 1.6em; bottom: calc(1.1em + var(--rise, 0px)); } .zoom .btn.num { min-width: 4.2em; padding: 0; }
   .opt { display: flex; align-items: center; justify-content: space-between; gap: 1.5em; font-weight: 500; } .opt input[type='range'] { max-width: 65%; }
   .bad { color: var(--bad); }
   canvas { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: var(--round); touch-action: none; cursor: crosshair; }

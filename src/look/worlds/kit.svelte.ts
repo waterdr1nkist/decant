@@ -8,6 +8,7 @@ export type Drawings = { box: number; draw: Record<string, string> }
 type Parts = { sheet: () => Promise<unknown>; back?: () => Promise<{ default: Component }>; front?: () => Promise<{ default: Component }> }
 const PARTS: Record<WorldId, Parts> = {
   sakura: { sheet: () => import('./sakura.css'), back: () => import('./Sakura.svelte') },
+  ocean: { sheet: () => import('./ocean.css'), back: () => import('./Ocean.svelte'), front: () => import('./OceanFront.svelte') },
 }
 const ICONS: Record<Hand, () => Promise<{ default: unknown }>> = {
   brush: () => import('./brush.json'), pen: () => import('./pen.json'), chart: () => import('./chart.json'), glass: () => import('./glass.json'), lead: () => import('./lead.json'), print: () => import('./print.json'),
