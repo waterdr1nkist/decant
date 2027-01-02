@@ -1,7 +1,10 @@
 // The name on the cover: cut letters, leant over, inked all round, with a hard shadow and their lower half in dots. The D's counter is the vessel, and what's in it has splashed over the top.
 // The shapes come from scripts/worlds/comic.mjs. Their classes are there so that comic.css can print them in each tone's own inks.
 import type { LogoArt } from '../logo'
-import { logo } from './comic.json'
+// The attribute is for Node, which runs the tests.
+import drawn from './comic.json' with { type: 'json' }
+
+const { logo } = drawn
 
 const INK = '#17130d', YELLOW = '#ffd21f', RED = '#e02d26'
 const drop = (d: string) => `<path class="co-drop" transform="translate(16 18)" fill="${INK}" stroke="${INK}" stroke-width="40" stroke-miterlimit="3" d="${d}"/>`
