@@ -52,7 +52,7 @@
       const files = nav.querySelector('.files'), groups = files ? [...files.querySelectorAll('.group')].map((g) => g.getBoundingClientRect()) : []
       const none = groups.length > 0 && Math.max(...groups.map((g) => g.right)) - Math.min(...groups.map((g) => g.left)) > files!.getBoundingClientRect().width + 1
       if (none) nav.dataset.words = 'none'
-      for (const b of nav.querySelectorAll<HTMLElement>('.tray:not(.end) button')) {
+      for (const b of nav.querySelectorAll<HTMLElement>('.tray button')) {
         if (none && !b.title) { b.title = b.querySelector('span')?.textContent ?? ''; b.dataset.named = '' } else if (!none && b.dataset.named === '') { b.removeAttribute('title'); delete b.dataset.named }
       }
     }

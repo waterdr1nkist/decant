@@ -1,7 +1,7 @@
 /* A screen like this can't glide. Everything that moves goes in a few steps. */
 :root { --spring: steps(4, end); --settle: steps(5, end); }
 /* White paper. */
-:root[data-tone='light'] { --bg: #f3f2ec; --sunk: #e6e5de; --surface: #f8f7f2; --line: #bdbbb2; --edge: #6b6a63; --ink: #171715; --soft: #474641; --focus: #171715; --nav: #f3f2ec; --nav-light: #f3f2ec; --nav-hover: #e6e5de; --nav-held: #d9d8d0; --nav-line: #171715; --nav-ink: #171715; --nav-soft: #474641; }
+:root[data-tone='light'] { --bg: #f3f2ec; --sunk: #e6e5de; --surface: #f8f7f2; --line: #bdbbb2; --edge: #6b6a63; --ink: #171715; --soft: #474641; --focus: #171715; --nav: #f3f2ec; --nav-light: #f3f2ec; --nav-hover: #e6e5de; --nav-held: #d9d8d0; --nav-line: #171715; --nav-ink: #171715; --nav-soft: #383733; }
 /* With more contrast asked for. Otherwise it's the grey of the screen itself, without its front light: see eink.css. */
 :root[data-tone='slate'] { --bg: #3a3a38; --sunk: #31312f; --surface: #444442; --line: #5c5c59; --edge: #a5a49f; --ink: #fbfaf6; --soft: #dddcd6; --focus: #fbfaf6; --nav: #3a3a38; --nav-light: #3a3a38; --nav-hover: #444442; --nav-held: #4a4a47; --nav-line: #a5a49f; --nav-ink: #fbfaf6; --nav-soft: #dddcd6; }
 /* The same page, turned inside out. */

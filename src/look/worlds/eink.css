@@ -81,7 +81,7 @@
     .studio .tray button { display: flex; gap: 0.5em; width: auto; height: 100%; padding: 0 0.8em; } .studio .tray button::before { content: none; } .studio .tray button > svg { display: block; } .studio .tray button > span { border: 0; }
   }
   .frame:is(.tight, :has(> nav[data-words='none'])) {
-    nav .tray:not(.end) button > span { position: absolute; width: 1px; height: 1px; border: 0; clip-path: inset(50%); }
+    nav .tray button > span { position: absolute; width: 1px; height: 1px; border: 0; clip-path: inset(50%); }
     nav { column-gap: 0.8em; } nav .scroll { gap: 0.7em; } nav .group { flex: 0 0 auto; grid-template-rows: 2.5em; gap: 2px; padding-block-start: 0; } nav .head, .tray .new span { display: none; }
     nav .tray button { justify-content: center; width: 2.5em; height: 2.5em; padding: 0; } nav .tray button > svg { display: block; } .files button::after { content: none; }
     .studio .tray { gap: 3px; } .studio .tray button { display: flex; width: 3em; } .studio .tray button::before { content: none; } .tray.end button { width: 2.1em; height: 2.1em; } nav .files i { top: 0; inset-inline-end: -2px; translate: none; font-size: 0.72em; }
