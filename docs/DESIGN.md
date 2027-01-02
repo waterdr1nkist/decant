@@ -162,6 +162,8 @@ These are what make the app feel fluid. Each one is about liquid, glass or keys,
   contrast is what makes the swell join the surface.
 - **Spreading.** A new theme, mode or pour spreads out from where it was picked, using a view transition.
 - **Light on the sidebar** follows the mouse, as if the glass were being turned.
+- **Squeezed to fit.** Switching on Fit for Discord squeezes its pill, liquid in Discord's colour pours across from the switch, and the logo jumps as
+  it gets there. About 0.7 seconds, only when it's switched on by hand, and then it's calm again, so Export is still the button that stands out.
 - **Rows** drop in one after another, at most 0.25 s behind the first, and close up when one leaves. Past 80 files they
   just appear.
 
@@ -297,6 +299,8 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
   other windows hide Decant it's 2, and it ends the moment a recording starts or the page is left.
 - Nothing is drawn around what's recorded. Windows 10 can't hide its yellow border, so displays are captured there with Desktop Duplication,
   which has none. It can't do single windows, and the page says so when one is picked.
+- The key that saves a clip is the first thing on the instant replay page, as large as a key. It's also where it's changed: press it, then press the new one.
+  It isn't repeated further down, because one setting in two places makes people wonder which one counts.
 - One key works in every program, and only while there's something for it to do, so Decant doesn't take keys from other programs. While a
   new one is being chosen, pressing the old one does nothing else. Outside games, a key with Ctrl or Alt held is someone else's shortcut.
 - The card that says a clip is saved sits in the top right corner of the display being played on, at that display's own scale. It shows a
@@ -317,6 +321,11 @@ One box finds everything: tools, settings, themes, presets, clips and finished f
 - Clips and recording have an area of their own at the top of the sidebar: two large keys in the accent colour's light, with the two shortcuts
   that work in any app under them. People come back to these every time they play, and to the file tools only when there's a file to deal with.
 - The page is a wall of pictures, because that's how people recognise a clip. Resting on one plays it without sound.
+- A click makes a clip large, over the whole window, and plays it. Most of the time people only want to watch. It grows out of its card and goes back into it,
+  and a click anywhere beside it, Esc or the mouse's back button closes it. There's always room beside the picture to click on.
+- **Edit clip** is the one coloured button there. It opens the trimmer at the moment that was being watched.
+- F, a double click or the button fills the display, in the trimmer as well. The controls go away while it plays and nothing is touched.
+  Back leaves full screen first, then the clip.
 - Each clip is filed under its game. The name comes from the game's shop (Steam, Epic or Xbox), then a short list of well-known games, then the
   window's title. It can be put right by hand, and it's remembered by the moment the clip was taken, so renamed clips and copies keep it.
 - A game's icon stands beside its name, because people know it at a glance. It's read from the game's own files, checked against Steam's
@@ -384,7 +393,8 @@ Edit video and Edit audio are one timeline (`src/edit`). Video and its own sound
 - The first setup has four steps and can be skipped from every one. Choices take effect at once, so the window itself is the preview.
   Tools can be picked one by one, or with one press: Gamer and clips, File toolkit or All tools.
 - The tour points at up to five things, and leaves out what's been hidden. Both can be started again from Settings.
-- The two shortcuts that work in other apps are always in the sidebar, under Clips and Record.
+- The shortcuts that work in other apps are always in the sidebar, under Clips and Record. Each has its sign, so it's found without reading: a green disk saves a clip,
+  a red dot records, an amber flag marks a moment. Only the signs are coloured. The dot has a pale ring where the sidebar's glass is too close to red.
 - A shortcut can be almost any key. Keys that do something elsewhere, such as ` or Insert, are listened for and never taken from other apps, and the
   settings say that typing one saves a clip too. Keys that are pressed all the time need Ctrl or Alt. A key that can't be used says so.
 

@@ -124,6 +124,7 @@
  "Captions": "Субтитры",
  "Centre": "По центру",
  "Chalk": "Мел",
+ "Change": "Изменить",
  "Change or remove password": "Изменить или удалить пароль",
  "Change password": "Изменить пароль",
  "Change shortcut": "Изменить сочетание",
@@ -1907,5 +1908,14 @@
  "Decant can't translate into this language.": "Decant не умеет переводить на этот язык.",
  "Decant can translate SRT, VTT and TXT files.": "Decant переводит файлы SRT, VTT и TXT.",
  "This file is too long to translate.": "Этот файл слишком длинный для перевода.",
- "There's no text in this file.": "В этом файле нет текста."
+ "There's no text in this file.": "В этом файле нет текста.",
+ "Full screen (F)": "Во весь экран (F)",
+ "This PC can't preview this kind of video here.": "Этот ПК не может показать здесь такое видео.",
+ "Open in another app": "Открыть в другом приложении",
+ "Delete clip (Del)": "Удалить клип (Del)",
+ "Trim, mute and share (E)": "Обрезать, выключить звук и поделиться (E)",
+ "Edit clip": "Изменить клип",
+ "Press Esc to cancel": "Нажмите Esc для отмены",
+ "Works in any game or app": "Работает в любой игре и приложении",
+ "Instant replay settings": "Параметры мгновенного повтора"
 }

@@ -124,6 +124,7 @@
  "Captions": "Sous-titres",
  "Centre": "Centre",
  "Chalk": "Craie",
+ "Change": "Modifier",
  "Change or remove password": "Changer ou supprimer le mot de passe",
  "Change password": "Changer le mot de passe",
  "Change shortcut": "Changer le raccourci",
@@ -1840,5 +1841,14 @@
  "Decant can't translate into this language.": "Decant ne peut pas traduire dans cette langue.",
  "Decant can translate SRT, VTT and TXT files.": "Decant peut traduire des fichiers SRT, VTT et TXT.",
  "This file is too long to translate.": "Ce fichier est trop long pour être traduit.",
- "There's no text in this file.": "Il n’y a pas de texte dans ce fichier."
+ "There's no text in this file.": "Il n’y a pas de texte dans ce fichier.",
+ "Full screen (F)": "Plein écran (F)",
+ "This PC can't preview this kind of video here.": "Ce PC ne peut pas afficher ce type de vidéo ici.",
+ "Open in another app": "Ouvrir dans une autre application",
+ "Delete clip (Del)": "Supprimer le clip (Suppr)",
+ "Trim, mute and share (E)": "Découper, couper le son et partager (E)",
+ "Edit clip": "Modifier le clip",
+ "Press Esc to cancel": "Appuyez sur Échap pour annuler",
+ "Works in any game or app": "Fonctionne dans tous les jeux et applications",
+ "Instant replay settings": "Paramètres de la rediffusion instantanée"
 }

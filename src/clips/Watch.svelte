@@ -102,7 +102,7 @@
     const to = library.trim ? undefined : card()?.getBoundingClientRect()
     if (!inSight(to)) return { duration: 120, easing: cubicOut, css: (t: number) => `opacity: ${t}; scale: ${0.97 + 0.03 * t}` }
     const { x, y, k } = between(el.getBoundingClientRect(), to!)
-    return { duration: 190, easing: cubicOut, css: (t: number, u: number) => `transform: translate(${x * u}px, ${y * u}px) scale(${1 - (1 - k) * u}); opacity: ${Math.min(1, t * 5)}` }
+    return { duration: 190, easing: cubicOut, css: (t: number, u: number) => `opacity: ${Math.min(1, t * 5)}; scale: ${1 - (1 - k) * u}; translate: ${x * u}px ${y * u}px` }
   }
   const fade = (_: Element) => ({ duration: still() ? 0 : 170, css: (t: number) => `opacity: ${t}` })
 
@@ -111,7 +111,7 @@
   const beside = (e: Event) => (e.target as Element).hasAttribute('data-beside')
   function keys(e: KeyboardEvent) {
     const on = e.target as HTMLElement
-    if (e.defaultPrevented || e.ctrlKey || e.altKey || document.querySelector('dialog[open], [popover]:popover-open')) return
+    if (e.defaultPrevented || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || document.querySelector(':popover-open')) return
     const k = letter(e), go: Record<string, () => void> = {
       ' ': toggle, ArrowLeft: () => seek(now - (e.shiftKey ? 5 : 1)), ArrowRight: () => seek(now + (e.shiftKey ? 5 : 1)), ']': jump, f: full, m: () => controls?.mute(), e: edit,
       PageUp: () => step(-1), PageDown: () => step(1), Delete: remove, Escape: () => (frame.film ? full() : shut()),
@@ -182,8 +182,9 @@
   .about { flex: 1; min-width: 0; pointer-events: none; } h2 { font-size: 1.25em; } h2 span { margin-inline-start: 0.35em; font-weight: 400; } .about p { margin-top: 0.15em; }
   /* In the space beside it. They sit in the middle of the window's height, where the picture is. */
   .hop { position: absolute; inset-inline: 0; top: calc(50% - 1.4em); display: flex; justify-content: space-between; padding-inline: 1.1em; pointer-events: none; } .hop .btn { pointer-events: auto; width: 2.8em; min-height: 2.8em; } .hop .btn:disabled { visibility: hidden; }
-  .watch > :global(.toasts) { bottom: 6.6em; }
+  .watch > :global(.toasts) { bottom: 10.8em; }
   @media (width < 760px) { .about p, .under > :global(.badge) { display: none; } }
   @media (width < 760px) { .room { margin-inline: 1em; } .under { padding-inline: 1em; } .hop { top: auto; bottom: 1.35em; z-index: 1; justify-content: flex-start; gap: 0.4em; padding-inline: 1em; } .hop .btn { width: 2.4em; min-height: 2.4em; } }
+  @media (width < 760px) { .about { margin-inline-start: 5.6em; } }
   @media (width < 620px) { .about { visibility: hidden; } }
 </style>

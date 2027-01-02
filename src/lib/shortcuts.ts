@@ -12,7 +12,7 @@ export const ANYWHERE: Shortcut[] = [
 const MARKS: Shortcut[] = [['I', 'Set start'], ['O', 'Set end']]
 export const BY_TOOL: Group[] = [
   { name: 'Clips', tools: ['clips'], keys: [
-    ['Space', 'Play or pause'], ['← →', 'Back or forward 1 second'], ['Shift+← Shift+→', 'Back or forward 5 seconds'], ...MARKS, [']', 'Jump to next marker'],
+    ['Space', 'Play or pause'], ['← →', 'Back or forward 1 second'], ['Shift+← Shift+→', 'Back or forward 5 seconds'], ['F', 'Full screen'], ['M', 'Mute'], ['E', 'Edit clip'], ...MARKS, [']', 'Jump to next marker'],
     ['PgUp PgDn', 'Previous or next clip'], ['Del', 'Delete clip'], ['Esc', 'Close clip'],
   ] },
   { name: 'Edit video and audio', tools: ['video', 'sound'], keys: [

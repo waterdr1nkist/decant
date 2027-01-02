@@ -124,6 +124,7 @@
  "Captions": "Altyazılar",
  "Centre": "Orta",
  "Chalk": "Tebeşir",
+ "Change": "Değiştir",
  "Change or remove password": "Parolayı değiştir veya kaldır",
  "Change password": "Parolayı değiştir",
  "Change shortcut": "Kısayolu değiştir",
@@ -1818,5 +1819,14 @@
  "Decant can't translate into this language.": "Decant bu dile çeviri yapamaz.",
  "Decant can translate SRT, VTT and TXT files.": "Decant SRT, VTT ve TXT dosyalarını çevirebilir.",
  "This file is too long to translate.": "Bu dosya çevrilemeyecek kadar uzun.",
- "There's no text in this file.": "Bu dosyada metin yok."
+ "There's no text in this file.": "Bu dosyada metin yok.",
+ "Full screen (F)": "Tam ekran (F)",
+ "This PC can't preview this kind of video here.": "Bu bilgisayar bu tür videoyu burada gösteremiyor.",
+ "Open in another app": "Başka bir uygulamada aç",
+ "Delete clip (Del)": "Klibi sil (Del)",
+ "Trim, mute and share (E)": "Kısalt, sesini kapat ve paylaş (E)",
+ "Edit clip": "Klibi düzenle",
+ "Press Esc to cancel": "İptal etmek için Esc tuşuna basın",
+ "Works in any game or app": "Her oyunda ve uygulamada çalışır",
+ "Instant replay settings": "Anında tekrar ayarları"
 }

@@ -124,6 +124,7 @@
  "Captions": "Legendas",
  "Centre": "Centro",
  "Chalk": "Giz",
+ "Change": "Alterar",
  "Change or remove password": "Alterar ou remover senha",
  "Change password": "Alterar senha",
  "Change shortcut": "Alterar atalho",
@@ -1841,5 +1842,14 @@
  "Decant can't translate into this language.": "O Decant não consegue traduzir para este idioma.",
  "Decant can translate SRT, VTT and TXT files.": "O Decant pode traduzir arquivos SRT, VTT e TXT.",
  "This file is too long to translate.": "Este arquivo é longo demais para traduzir.",
- "There's no text in this file.": "Não há texto neste arquivo."
+ "There's no text in this file.": "Não há texto neste arquivo.",
+ "Full screen (F)": "Tela inteira (F)",
+ "This PC can't preview this kind of video here.": "Este PC não consegue mostrar este tipo de vídeo aqui.",
+ "Open in another app": "Abrir em outro aplicativo",
+ "Delete clip (Del)": "Excluir clipe (Del)",
+ "Trim, mute and share (E)": "Cortar, silenciar e compartilhar (E)",
+ "Edit clip": "Editar clipe",
+ "Press Esc to cancel": "Pressione Esc para cancelar",
+ "Works in any game or app": "Funciona em qualquer jogo ou aplicativo",
+ "Instant replay settings": "Configurações do replay instantâneo"
 }

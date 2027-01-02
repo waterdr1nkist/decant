@@ -124,6 +124,7 @@
  "Captions": "Untertitel",
  "Centre": "Mitte",
  "Chalk": "Kreide",
+ "Change": "Ändern",
  "Change or remove password": "Kennwort ändern oder entfernen",
  "Change password": "Kennwort ändern",
  "Change shortcut": "Tastenkürzel ändern",
@@ -1114,7 +1115,7 @@
  "Favourites": "Favoriten",
  "Try another game, or part of a clip's name.": "Versuche ein anderes Spiel oder einen Teil des Clip-Namens.",
  "No clips yet": "Noch keine Clips",
- "Instant replay is on. Press {} in any game, and the last {} seconds appear here.": "Instant Replay ist an. Drücke in einem Spiel {}, und die letzten {} Sekunden erscheinen hier.",
+ "Instant replay is on. Press {} in any game, and the last {} seconds appear here.": "Instant Replay ist an. Drücken Sie in einem Spiel {}, und die letzten {} Sekunden erscheinen hier.",
  "Turn on instant replay, then press {} when something good happens. The moments before are saved here, sorted by game.": "Schalte Instant Replay ein und drücke {}, wenn etwas Gutes passiert. Die Momente davor werden hier gespeichert, nach Spiel sortiert.",
  "Set up instant replay": "Instant Replay einrichten",
  "Delete this clip?": "Diesen Clip löschen?",
@@ -1840,5 +1841,14 @@
  "Decant can't translate into this language.": "In diese Sprache kann Decant nicht übersetzen.",
  "Decant can translate SRT, VTT and TXT files.": "Decant kann SRT-, VTT- und TXT-Dateien übersetzen.",
  "This file is too long to translate.": "Diese Datei ist zu lang zum Übersetzen.",
- "There's no text in this file.": "In dieser Datei ist kein Text."
+ "There's no text in this file.": "In dieser Datei ist kein Text.",
+ "Full screen (F)": "Vollbild (F)",
+ "This PC can't preview this kind of video here.": "Dieser PC kann diese Art von Video hier nicht anzeigen.",
+ "Open in another app": "In einer anderen App öffnen",
+ "Delete clip (Del)": "Clip löschen (Entf)",
+ "Trim, mute and share (E)": "Kürzen, stummschalten und teilen (E)",
+ "Edit clip": "Clip bearbeiten",
+ "Press Esc to cancel": "Esc zum Abbrechen",
+ "Works in any game or app": "Funktioniert in jedem Spiel und jeder App",
+ "Instant replay settings": "Instant-Replay-Einstellungen"
 }

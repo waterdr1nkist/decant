@@ -15,7 +15,7 @@
   const FILES = [['Ctrl+V', 'Paste files'], ['Ctrl+O', 'Choose files'], ['Ctrl+K', 'Search']]
   const HERE: Record<string, string[][]> = { clips: [['Space', 'Play'], ['F', 'Full screen'], ['E', 'Edit']], video: EDIT, sound: EDIT, download: [['Ctrl+V', 'Paste link'], ['Ctrl+K', 'Search']], pdf: [['Ctrl+S', 'Save'], ['Ctrl+F', 'Find'], ['Ctrl+Z', 'Undo']] }
   const TRIM = [['Space', 'Play'], ['I', 'Set start'], ['O', 'Set end']]
-  const here = $derived(app.view === 'clips' && library.open ? TRIM : HERE[app.view] ?? FILES)
+  const here = $derived(app.view === 'clips' && library.trim ? TRIM : HERE[app.view] ?? FILES)
   const ready = $derived(rec.clips !== null)
   function clip() { if (ready) api.record.saveClip(); else { clipsTab(); show('record') } }
   /** Only while there's something to mark a moment in. */

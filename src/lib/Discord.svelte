@@ -26,7 +26,7 @@
   /* Its mark, its edge and its switch are in Discord's colour. The rest is the page's own, so Export stays the one button that stands out. */
   .discord { --blurple: #4752c4; position: relative; display: flex; align-items: center; gap: 0.65em; flex: none; padding-block: 0.3em; padding-inline: 0.75em 0.7em; border: 1px solid color-mix(in oklch, var(--blurple) 45%, transparent); border-radius: calc(var(--round) * 0.8); transition: background 0.15s, border-color 0.15s; }
   :global([data-mode='dark']) .discord { --blurple: #98a1ff; }
-  .logo { position: relative; display: grid; color: var(--blurple); } .discord span { position: relative; display: grid; line-height: 1.2; } .discord b { font-weight: 600; } .discord small { color: var(--soft); }
+  .logo { position: relative; display: grid; color: var(--blurple); } .discord span { position: relative; display: grid; line-height: 1.2; } .discord b { font-weight: 600; } .discord small { --own: var(--soft); color: var(--own); }
   .discord:hover { background: color-mix(in oklch, var(--blurple) 9%, transparent); } .discord.on { border-color: var(--blurple); background: color-mix(in oklch, var(--blurple) 13%, transparent); }
   .discord .switch:checked { background: #5865f2; box-shadow: none; } .discord .switch:checked::after { background: #fff; }
   .discord:active { scale: 0.975; transition: scale 0.05s; }
@@ -48,7 +48,7 @@
   @keyframes pour { from { translate: 84% 0; } to { translate: -18% 0; } }
   @keyframes settle { 0%, 56% { opacity: 1; } }
   /* Dark words only turn white once the liquid is behind them, and back again as it goes. */
-  @keyframes white { 15% { color: inherit; } 24%, 68% { color: #fff; } 82% { color: inherit; } }
+  @keyframes white { 15%, 82% { color: var(--own, inherit); } 24%, 68% { color: #fff; } }
   @keyframes jump { 26% { scale: 0.72; rotate: 9deg; } 56% { scale: 1.34; rotate: -13deg; } 78% { scale: 0.95; rotate: 4deg; } }
   @keyframes fly { from { translate: 0 0; opacity: 0; scale: 0.5; } 4% { opacity: 1; } 55% { opacity: 1; scale: 1; } to { translate: var(--x) var(--y); opacity: 0; scale: 0.25; } }
 

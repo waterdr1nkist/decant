@@ -47,7 +47,7 @@ Optional add-ons go further, and they all run on your PC: take the vocals out of
 
 ![Instant replay, ready to save the last 30 seconds](docs/screenshots/record.png)
 
-**Clips.** Every clip and recording in one place, sorted by game. Decant recognises what you were playing from Steam, Epic, Xbox or the game itself, and shows the game's own icon. Rest on a clip to preview it, open it to trim the ends or mute a track, then copy it straight into a chat. Star the good ones, and delete the rest to the Recycle Bin. Your mouse's side button goes back to all of them.
+**Clips.** Every clip and recording in one place, sorted by game. Decant recognises what you were playing from Steam, Epic, Xbox or the game itself, and shows the game's own icon. Rest on a clip to preview it, or click to watch it large or in full screen. One more press trims the ends or mutes a track, then you can copy it straight into a chat. Star the good ones, and delete the rest to the Recycle Bin. Your mouse's side button goes back to all of them.
 
 ![Clips from different games, newest first](docs/screenshots/clips.png)
 
