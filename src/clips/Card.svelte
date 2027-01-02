@@ -46,7 +46,7 @@
 
 <li class={{ chosen, choosing }} style:grid-area={at} aria-posinset={place} aria-setsize={of} data-clip={clip.path} {@attach seen} {@attach context(choices)}>
   <button class="shot" aria-label="Open {clip.name}, {when}" draggable="true" ondragstart={carry} onpointerenter={over} onpointerleave={away}
-    onclick={(e) => { if (choosing || e.ctrlKey) choose(); else library.open = clip.path }}>
+    onclick={(e) => { if (choosing || e.ctrlKey) choose(); else { away(); library.open = clip.path } }}>
     {#if about}<img src={about.url} alt="" draggable="false" />{/if}
     {#if moving}<video src={moving} muted autoplay loop playsinline onerror={away}></video>{/if}
     {#if about}<span class="long num">{clock(about.info.duration) || '0:00'}</span>{/if}

@@ -6,11 +6,12 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { t, lang } from '../lang/index.svelte'
-  import { ArrowLeft, ArrowRight, Check, Copy, FolderOpen, Play, Star, Trash2, X } from '../look/icons'
+  import { ArrowLeft, ArrowRight, Check, Copy, FolderOpen, Play, Scissors, Settings2, Star, Trash2, X } from '../look/icons'
   import Badge from '../clips/Badge.svelte'
   import Card from '../clips/Card.svelte'
   import { columns, inSight, place as placeAll } from '../clips/grid'
   import Viewer from '../clips/Viewer.svelte'
+  import Watch from '../clips/Watch.svelte'
   import { api, size } from '../lib/api'
   import { queue, say, show } from '../lib/app.svelte'
   import Ask from '../lib/Ask.svelte'
@@ -55,6 +56,8 @@
     return [...by]
   })
   const now = $derived(library.all.find((c) => c.path === library.open))
+  /** The one that's being edited, in place of all the others. */
+  const edited = $derived(library.trim ? now : undefined)
   const place = $derived(shown.findIndex((c) => c.path === library.open))
   const chosen = $derived(shown.filter((c) => picked.has(c.path)))
   const jobs = $derived(queue.of('clips').filter((j) => j.state !== 'done'))
@@ -83,14 +86,14 @@
     picked = new Set()
     try { await library.remove(list); say(list.length === 1 ? 'Clip moved to the Recycle Bin.' : `${list.length} clips moved to the Recycle Bin.`) } catch (e) { fail(e) }
   }
-  const choices = (c: Clip) => (): Choice[] => {
+  const choices = (c: Clip, watched = false) => (): Choice[] => {
     // On one of those that are chosen, it's for all of them.
-    const these = picked.has(c.path) && chosen.length > 1 ? chosen : [c]
+    const these = !watched && picked.has(c.path) && chosen.length > 1 ? chosen : [c]
     return [
-      ...(these.length > 1 ? [] : [{ label: 'Open', icon: Play, go: () => { library.open = c.path } }]),
+      ...(these.length > 1 ? [] : [...(watched ? [] : [{ label: 'Open', icon: Play, go: () => { library.open = c.path } }]), { label: 'Edit clip', icon: Scissors, go: () => { library.open = c.path; library.edit(0) } }]),
       { label: 'Copy', icon: Copy, hint: these.length > 1 ? String(these.length) : undefined, go: () => copy(these) },
       ...(these.length > 1 ? [] : [{ label: 'Show in folder', icon: FolderOpen, go: () => api.reveal(c.path) }]),
-      { label: picked.has(c.path) ? 'Deselect' : 'Select', icon: Check, go: () => choose(c) },
+      ...(watched ? [] : [{ label: picked.has(c.path) ? 'Deselect' : 'Select', icon: Check, go: () => choose(c) }]),
       ...(these.length > 1 ? [] : [{ label: library.starred(c) ? 'Remove from favourites' : 'Add to favourites', icon: Star, go: () => library.star(c) }]),
       null, ...onward(these.map((x) => x.path), 'clips'), null,
       { label: 'Delete', icon: Trash2, hint: these.length > 1 ? String(these.length) : undefined, go: () => remove(these) },
@@ -150,9 +153,9 @@
   <button class="btn" onclick={() => remove(chosen)}><Trash2 size={16} />Delete</button>
 {/snippet}
 
-<Page wide title="Clips" foot={!now && chosen.length ? foot : undefined}>
+<Page wide title="Clips" inert={library.watching} foot={!edited && chosen.length ? foot : undefined}>
   {#snippet actions()}
-    {#if now}
+    {#if edited}
       <button class="btn" title="Back to all clips (Esc)" onclick={() => (library.open = null)}><ArrowLeft class="onwards" size={16} />All clips</button>
       <button class="btn icon" title="Previous clip (Page Up)" aria-label="Previous clip" disabled={place < 1} onclick={() => step(-1)}><ArrowLeft class="onwards" size={16} /></button>
       <button class="btn icon" title="Next clip (Page Down)" aria-label="Next clip" disabled={place < 0 || place >= shown.length - 1} onclick={() => step(1)}><ArrowRight class="onwards" size={16} /></button>
@@ -163,9 +166,9 @@
     {/if}
   {/snippet}
 
-  {#if now}
+  {#if edited}
     <!-- Its name can change while it's open, and what's been trimmed and muted stays. -->
-    {#key `${now.taken} ${now.rest} ${now.changed} ${now.size}`}<Viewer clip={now} {step} remove={() => remove([now])} copy={() => copy([now])} />{/key}
+    {#key `${edited.taken} ${edited.rest} ${edited.changed} ${edited.size}`}<Viewer clip={edited} {step} remove={() => remove([edited])} copy={() => copy([edited])} />{/key}
   {:else}
     {#if library.all.length}
       <div class="sieve">
@@ -193,12 +196,15 @@
       {#if library.ready}<div class="none"><Scene set="video" />
         {#if library.all.length}<h2>No results</h2><p class="soft">Try another game, or part of a clip’s name.</p>
         {:else if rec.clips !== null}<h2>No clips yet</h2><p class="soft">Instant replay is on. Press {settings.keys.save} in any game, and the last {settings.clips.seconds} seconds appear here.</p>
+          <button class="btn big" onclick={() => { clipsTab(); show('record') }}><Settings2 size={17} />Instant replay settings</button>
         {:else}<h2>No clips yet</h2><p class="soft">Turn on instant replay, then press {settings.keys.save} when something good happens. The moments before are saved here, sorted by game.</p>
           <button class="btn pour big" onclick={() => { clipsTab(); show('record') }}>Set up instant replay</button>{/if}
       </div>{/if}
     {/if}
   {/if}
 </Page>
+
+{#if now && !edited}<Watch clip={now} first={place < 1} last={place < 0 || place >= shown.length - 1} {step} remove={() => remove([now])} copy={() => copy([now])} choices={choices(now, true)} />{/if}
 
 <Ask bind:this={ask} title={going.length === 1 ? 'Delete this clip?' : `Delete ${going.length} clips?`} ok="Delete"><p>{going.length === 1 ? 'It goes to the Recycle Bin, so you can still get it back.' : 'They go to the Recycle Bin, so you can still get them back.'}</p></Ask>
 

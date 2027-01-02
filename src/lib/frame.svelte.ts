@@ -5,7 +5,8 @@ import type { Paint } from '../look/logo'
 import { TILES, type TileId } from '../look/tiles'
 
 const win = getCurrentWindow()
-export const frame = $state({ big: false, full: false, away: false })
+/** `film` is one thing on the page, such as a video, filling the whole display. */
+export const frame = $state({ big: false, full: false, away: false, film: false })
 
 /** Each is asked before the window closes, and can say no. */
 const guards: (() => boolean | Promise<boolean>)[] = []
@@ -23,12 +24,15 @@ async function leave() {
 export const minimise = () => win.minimize()
 export const close = () => win.close()
 export async function maximise() { if (frame.full) await fullscreen(); else await win.toggleMaximize() }
-export async function fullscreen() { frame.full = !frame.full; await win.setFullscreen(frame.full) }
+/** Shows one thing across the whole display, or puts it back. The window goes along by itself. */
+export const fill = (el: HTMLElement): Promise<void> => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen())
+export async function fullscreen() { if (frame.film) return document.exitFullscreen(); frame.full = !frame.full; await win.setFullscreen(frame.full) }
 
 /** Follows what happens to the window. */
 export function follow() {
   const look = async () => { frame.big = await win.isMaximized() }
   win.onResized(look)
+  document.addEventListener('fullscreenchange', () => { frame.film = frame.full = !!document.fullscreenElement })
   win.onFocusChanged(({ payload }) => (frame.away = !payload))
   win.onCloseRequested((e) => { e.preventDefault(); leave() })
   look()

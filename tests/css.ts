@@ -99,7 +99,7 @@ export class Sheet {
       let parts = split(main, ' '), from: Lch | undefined, a = 1
       if (parts[0] === 'from') { const p = this.colour(parts[1]); from = p.c; a = p.a; parts = parts.slice(2) }
       const [l, c, h] = parts.map((p) => this.number(p, from))
-      return { c: [Math.min(1, Math.max(0, l)), Math.max(0, c), ((h % 360) + 360) % 360], a: alpha === undefined ? a : this.number(alpha) }
+      return { c: [Math.min(1, Math.max(0, l)), Math.max(0, c), ((h % 360) + 360) % 360], a: alpha === undefined ? a : this.number(alpha, from) }
     }
     if (fn === 'color-mix') {
       const [space, ...two] = split(inner, ',')

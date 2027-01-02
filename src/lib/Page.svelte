@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { lens } from './glass'
-  let { title, wide = false, actions, children, foot }: { title: string; /** Uses all the room there is, however big the window. Lists are easier to read when they stop somewhere. */ wide?: boolean; actions?: Snippet; children: Snippet; foot?: Snippet } = $props()
+  let { title, wide = false, inert = false, actions, children, foot }: { title: string; /** Uses all the room there is, however big the window. Lists are easier to read when they stop somewhere. */ wide?: boolean; /** Something lies over it for now. */ inert?: boolean; actions?: Snippet; children: Snippet; foot?: Snippet } = $props()
   let bar = $state(0)
 </script>
 
 <!-- --under is the room the floating bar needs, so the last thing on the page can scroll clear of it. -->
-<section class={{ wide }} style:--under="{foot ? bar + 24 : 0}px">
+<section class={{ wide }} {inert} style:--under="{foot ? bar + 24 : 0}px">
   <header class={['arrive', { more: !!actions }]} data-tauri-drag-region="deep"><h1>{title}</h1><div>{@render actions?.()}</div></header>
   <div class="body arrive">{@render children()}</div>
   {#if foot}<footer class="lg" bind:offsetHeight={bar} {@attach lens}>{@render foot()}</footer>{/if}

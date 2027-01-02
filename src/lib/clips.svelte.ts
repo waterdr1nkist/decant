@@ -19,14 +19,23 @@ const id = (f: ClipFile) => f.taken ?? f.path
 class Library {
   files = $state.raw<ClipFile[]>([])
   ready = $state(false)
-  /** The clip that's open, by its path. */
-  open = $state<string | null>(null)
+  #open = $state<string | null>(null)
+  /** The clip that's open, by its path. It's enlarged to be watched, until `trim` is set. */
+  get open() { return this.#open }
+  set open(path) { this.#open = path; if (!path) this.trim = false }
+  /** It's being edited instead. */
+  trim = $state(false)
+  /** Where it was while it was watched, so that editing goes on from there. */
+  at = 0
+  edit(at: number) { this.at = at; this.trim = true }
   #notes = $state.raw(read())
   #stars = $derived(new Set(this.#notes.stars))
   all = $derived(this.files.map((f): Clip => {
     const game = this.#notes.games[id(f)] ?? (f.taken ? gameIn(f.title) : '')
     return { ...f, game, name: gameIn(f.title) || game || f.title, at: f.taken ? +new Date(f.taken) : f.changed }
   }))
+  /** One that's really there is enlarged. */
+  watching = $derived(!!this.#open && !this.trim && this.all.some((c) => c.path === this.#open))
   /** Every game there are clips of, the one with the most first. */
   games = $derived.by(() => {
     const n = new Map<string, number>()
@@ -65,7 +74,7 @@ class Library {
     this.#keep({ stars: this.#notes.stars.filter((p) => !away.has(p)) })
   }
   /** Opens the page at one clip. */
-  async view(path: string) { show('clips'); this.open = path; await this.refresh() }
+  async view(path: string) { show('clips'); this.open = path; this.trim = false; await this.refresh() }
 }
 export const library = new Library()
 

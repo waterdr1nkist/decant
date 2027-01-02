@@ -1,13 +1,15 @@
 <script lang="ts">
   // One clip, large, with what people do to clips most: cut off the ends, mute a track, send it.
   import Badge from './Badge.svelte'
+  import Controls from './Controls.svelte'
   import { onDestroy, untrack } from 'svelte'
-  import { ArrowRight, Copy, ExternalLink, FolderOpen, History, Minimize2, Pause, Play, RotateCcw, Save, Scissors, Smartphone, Star, Trash2, Volume2, VolumeX } from '../look/icons'
+  import { ArrowRight, Copy, ExternalLink, FolderOpen, History, Maximize, Minimize2, Pause, Play, RotateCcw, Save, Scissors, Smartphone, Star, Trash2, Volume2, VolumeX } from '../look/icons'
   import { t, lang, local } from '../lang/index.svelte'
   import { api, clock, precise, size } from '../lib/api'
   import { Job, queue, say, show } from '../lib/app.svelte'
   import { library, type Clip } from '../lib/clips.svelte'
   import Discord from '../lib/Discord.svelte'
+  import { fill, frame } from '../lib/frame.svelte'
   import { lens } from '../lib/glass'
   import { near } from '../lib/near.svelte'
   import { context, type Choice } from '../lib/ContextMenu.svelte'
@@ -29,7 +31,8 @@
   let now = $state(0), start = $state(0), end = $state(0)
   let off = $state.raw<number[]>([])
   let wide = $state(0)
-  let bar = $state<HTMLElement>()
+  let bar = $state<HTMLElement>(), stage = $state<HTMLElement>()
+  let controls = $state<Controls>()
   const long = $derived(src?.info.duration ?? 0)
   const scale = $derived(long ? wide / long : 0)
   const name = untrack(() => clip.name)
@@ -38,6 +41,9 @@
     if (!s.video) { trouble = 'This file has no picture.'; return }
     src = s
     end = s.info.duration
+    // On from where it was being watched, unless that was the end.
+    if (library.at < end - 0.5) now = library.at
+    library.at = 0
     s.tracks.forEach((a) => s.see(a.index, 'all'))
   }, (e) => (trouble = String(e)))
 
@@ -50,7 +56,7 @@
   const call = (n: string, i: number) => n || (src!.tracks.length > 1 ? `Track ${i + 1}` : 'Sound')
   const mute = (track: number) => { off = off.includes(track) ? off.filter((n) => n !== track) : [...off, track] }
 
-  let frame = 0
+  let tock = 0
   function tick() {
     if (!video) return
     if (!video.seeking) now = video.currentTime
@@ -65,15 +71,15 @@
       v.playbackRate = Math.abs(gap) < 0.015 ? 1 : 1 - Math.max(-0.05, Math.min(0.05, gap))
       if (v.paused) v.play().catch(() => {})
     }
-    if (playing) frame = requestAnimationFrame(tick)
+    if (playing) tock = requestAnimationFrame(tick)
   }
   function play() {
     if (!video || !src?.plays) return
     if (now >= end - 0.05 || now < start - 0.05) seek(start)
     playing = true
     video.play().catch(() => (playing = false))
-    cancelAnimationFrame(frame)
-    frame = requestAnimationFrame(tick)
+    cancelAnimationFrame(tock)
+    tock = requestAnimationFrame(tick)
   }
   function pause() { playing = false; video?.pause(); for (const v of Object.values(voices)) v?.pause() }
   const toggle = () => (playing ? pause() : play())
@@ -83,7 +89,8 @@
     video.currentTime = Math.min(now, long - 0.02)
     for (const v of Object.values(voices)) if (v) v.currentTime = now
   }
-  onDestroy(() => cancelAnimationFrame(frame))
+  onDestroy(() => cancelAnimationFrame(tock))
+  const full = () => fill(stage!).catch(() => {})
 
   const LEAST = 0.3
   const setStart = (to: number) => { start = Math.max(0, Math.min(end - LEAST, to)); if (start < 0.05) start = 0 }
@@ -121,12 +128,12 @@
     const on = e.target as HTMLElement
     if (e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || on.closest('input:not([type=checkbox], [type=range]), select, textarea')) return
     const go: Record<string, () => void> = {
-      ' ': toggle, ArrowLeft: () => seek(now - (e.shiftKey ? 5 : 1)), ArrowRight: () => seek(now + (e.shiftKey ? 5 : 1)), i: () => setStart(now), o: () => setEnd(now), ']': jump,
-      PageUp: () => step(-1), PageDown: () => step(1), Delete: remove, Escape: () => (library.open = null),
+      ' ': toggle, ArrowLeft: () => seek(now - (e.shiftKey ? 5 : 1)), ArrowRight: () => seek(now + (e.shiftKey ? 5 : 1)), i: () => setStart(now), o: () => setEnd(now), ']': jump, f: full, m: () => controls?.mute(),
+      PageUp: () => step(-1), PageDown: () => step(1), Delete: remove, Escape: () => { if (frame.film) full(); else library.open = null },
     }
     const act = go[letter(e)]
     // Space on a button presses that button, and arrows on a slider move it.
-    if (!act || (e.key === ' ' && on.closest('button, [type=checkbox]')) || (e.key.startsWith('Arrow') && on.matches('[type=range]'))) return
+    if (!act || (e.key === ' ' && on.closest('button, [type=checkbox]')) || (e.key.startsWith('Arrow') && on.matches('[type=range]:not(.seek)'))) return
     e.preventDefault()
     act()
   }
@@ -173,12 +180,15 @@
 
 <div class="view">
   <div class="top">
-    <div class="stage">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class={['stage', { film: frame.film }]} bind:this={stage} ondblclick={full}>
       {#if src?.plays && src.url}
         <!-- svelte-ignore a11y_media_has_caption -->
         <video bind:this={video} src={src.url} muted={quiet} volume={settings.clipVolume} playsinline onclick={toggle} onseeked={tick} onloadeddata={tick} onloadedmetadata={() => { if (now) seek(now) }}
           onerror={() => (src!.plays = false)} onended={() => { pause(); now = end }}></video>
         {#if !playing}<button class="start" aria-label="Play" onclick={play}><Play size={30} fill="currentColor" /></button>{/if}
+        {#if frame.film}<Controls bind:this={controls} {playing} {now} {long} {marks} {toggle} {seek} {full} />
+        {:else}<button class="btn icon full" title="Full screen (F)" aria-label="Full screen" onclick={full}><Maximize size={17} /></button>{/if}
         {#each src.tracks as a (a.index)}
           {#if src.tracks.length > 1 && src.urls[`${a.index} all`]}<audio bind:this={voices[a.index]} src={src.urls[`${a.index} all`]} preload="auto" muted={!apart || off.includes(a.index)}></audio>{/if}
         {/each}
@@ -256,6 +266,8 @@
   .top { display: grid; grid-template-columns: minmax(0, 1fr) 17.5em; gap: 1.3em; flex: 1; min-height: 15em; }
   .stage { position: relative; display: grid; place-items: center; min-height: 0; border-radius: var(--round); background: #0b0c0e; color: #e8e9ec; overflow: hidden; text-align: center; }
   .stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; } .stage p { max-width: 36ch; text-wrap: balance; }
+  .full { position: absolute; inset-inline-end: 0.7em; bottom: 0.7em; opacity: 0; transition: opacity 0.12s, translate 0.2s var(--spring), box-shadow 0.2s var(--spring); } .stage:hover .full, .full:focus-visible { opacity: 1; }
+  .film { container: film / inline-size; }
   .start { position: absolute; display: grid; place-items: center; width: 4.6em; height: 4.6em; padding: 0 0 0 0.3em; border: 0; border-radius: 50%; background: var(--pour); color: var(--on-pour); box-shadow: var(--shine), 0 4px 18px #0008; transition: scale 0.22s var(--spring); }
   .start:hover { scale: 1.06; } .start:active { scale: 0.93; transition-duration: 0.04s; }
   aside { display: flex; flex-direction: column; gap: 0.75em; min-width: 0; overflow: auto; padding: 1px 1px 4px; }

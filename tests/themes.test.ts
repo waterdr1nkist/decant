@@ -57,6 +57,8 @@ function unseen(look: string, tone: Tone, id: ThemeId, more: boolean, pack?: Pac
   text('a shortcut that’s off', 4.5, hint, studio)
   text('a shortcut', 4.5, hint, nav)
   text('its keys', 4.5, 'var(--on-glass)', cap)
+  for (const k of ['save', 'flag']) text(`its ${k} icon`, 3, css.get(`button :global(.${k})`, /^color$/, KEYS)!, studio)
+  text('the record dot in its ring', 3, css.get('button :global(.rec)', /^color$/, KEYS)!, css.over(css.get('button :global(.rec)', /^stroke$/, KEYS)!, studio))
   // In Plain and Deck the accent is only a mark beside the name, and the last layer is what's behind it.
   const mark = look === 'plain' || look === 'deck', fill = css.get('nav::before', /^background$/, APP) ?? 'var(--pour)'
   text('the tool that’s open', 4.5, css.get('nav .tray button.here', /^color$/) ?? css.get('nav button.here', /^color$/, APP)!, css.over(mark ? fill.slice(fill.lastIndexOf('color-mix')) : fill, slot))

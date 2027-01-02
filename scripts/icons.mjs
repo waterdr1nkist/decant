@@ -80,12 +80,33 @@ VolumeX       speaker-mute              volume-x            volume-off          
 ZoomIn        zoom-in                   zoom-in             zoom-in                    zoom-in
 ZoomOut       zoom-out                  zoom-out            zoom-out                   zoom-out
 AppWindow     window                    app-windows         select-window-2            app-window
+Maximize      drawn                     drawn               drawn                      drawn
+Minimize      drawn                     drawn               drawn                      drawn
+Flag          drawn                     drawn               drawn                      drawn
 `.trim().split('\n').map((l) => l.trim().split(/\s+/))
 // Drawn for Decant, where a family has nothing that fits.
 const OWN = {
-  paper: { Square: '<rect x="4" y="4" width="16" height="16" rx="0" fill="none" stroke="currentColor" stroke-width="2"/>' },
-  deck: { Square: '<rect x="4" y="4" width="16" height="16" rx="0" fill="none" stroke="currentColor" stroke-width="2.4"/>', Circle: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.4"/>' },
+  plain: {
+    Maximize: '<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M3.500 7.500V5A1.500 1.500 0 0 1 5 3.500h2.500M12.500 3.500H15A1.500 1.500 0 0 1 16.500 5v2.500M16.500 12.500V15a1.500 1.500 0 0 1-1.500 1.500h-2.500M7.500 16.500H5A1.500 1.500 0 0 1 3.500 15v-2.500"/>',
+    Minimize: '<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M7.500 3.500V6A1.500 1.500 0 0 1 6 7.500H3.500M16.500 7.500H14A1.500 1.500 0 0 1 12.500 6V3.500M12.500 16.500V14a1.500 1.500 0 0 1 1.500-1.500h2.500M3.500 12.500H6A1.500 1.500 0 0 1 7.500 14v2.500"/>',
+    Flag: '<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M4.500 17.500v-14h11.200a.4.4 0 0 1 .3.700L13.500 7.500l2.500 3.300a.4.4 0 0 1-.3.700H4.500"/>',
+  },
+  paper: {
+    Square: '<rect x="4" y="4" width="16" height="16" rx="0" fill="none" stroke="currentColor" stroke-width="2"/>',
+    Maximize: '<path fill="currentColor" d="M3 3h7v2H5v5H3zm11 0h7v7h-2V5h-5zM3 14h2v5h5v2H3zm16 0h2v7h-7v-2h5z"/>',
+    Minimize: '<path fill="currentColor" d="M8 3h2v7H3V8h5zm6 0h2v5h5v2h-7zM3 14h7v7H8v-5H3zm11 0h7v2h-5v5h-2z"/>',
+    Flag: '<path fill="currentColor" d="M5 3h8.400l.6 2.200H20V15h-6.400l-.6-2.200H7V21H5zm2 2v5.800h7.500l.6 2.200H18V7.200h-5.600L11.800 5z"/>',
+  },
+  deck: {
+    Square: '<rect x="4" y="4" width="16" height="16" rx="0" fill="none" stroke="currentColor" stroke-width="2.4"/>', Circle: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.4"/>',
+    Maximize: '<path fill="currentColor" d="M3 3h7.500v2.800H5.800v4.700H3zm10.500 0H21v7.500h-2.800V5.800h-4.700zM3 13.500h2.800v4.700h4.700V21H3zm15.200 0H21V21h-7.500v-2.800h4.700z"/>',
+    Minimize: '<path fill="currentColor" d="M7.700 3h2.800v7.500H3V7.700h4.700zm5.800 0h2.800v4.700H21v2.800h-7.500zM3 13.500h7.500V21H7.700v-4.700H3zm10.500 0H21v2.800h-4.700V21h-2.800z"/>',
+    Flag: '<path fill="currentColor" d="M5 3h15l-3.500 5 3.500 5H7.800v8H5z"/>',
+  },
   pixel: {
+    Maximize: '<path fill="currentColor" d="M3 3h8v2H5v6H3zm10 0h8v8h-2V5h-6zM3 13h2v6h6v2H3zm16 0h2v8h-8v-2h6z"/>',
+    Minimize: '<path fill="currentColor" d="M8 3h2v7H3V8h5zm6 0h2v5h5v2h-7zM3 14h7v7H8v-5H3zm11 0h7v2h-5v5h-2z"/>',
+    Flag: '<path fill="currentColor" d="M5 3h14v2h-2v2h-2v2h2v2h2v2H7v8H5zm2 2v6h8V9h-2V7h2V5z"/>',
     Slash: '<path fill="currentColor" d="M18 4h2v4h-2v2h-2v2h-2v2h-2v2h-2v2H8v2H4v-2h2v-2h2v-2h2v-2h2v-2h2V8h2V6h2z"/>',
     Type: '<path fill="currentColor" d="M5 4h14v5h-2V6h-4v12h2v2H9v-2h2V6H7v3H5z"/>',
     MonitorDot: '<path fill="currentColor" fill-rule="evenodd" d="M8 3h8v2h2v2h2v10h-2v2h-2v2H8v-2H6v-2H4V7h2V5h2zm0 4H6v10h2v2h8v-2h2V7h-2V5H8zm2 1h4v2h2v4h-2v2h-4v-2H8v-4h2z"/>',
@@ -94,6 +115,9 @@ const OWN = {
     Highlighter: '<path fill="currentColor" d="M14 4h4v2h2v4h-2v2h-2v2h-2v2h-4v2H4v-2h2v-4h2v-2h2V8h2V6h2zM4 20h16v2H4z"/>',
   },
   clay: {
+    Maximize: '<path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M4 9V6.500A2.500 2.500 0 0 1 6.500 4H9M15 4h2.500A2.500 2.500 0 0 1 20 6.500V9M20 15v2.500a2.500 2.500 0 0 1-2.500 2.500H15M9 20H6.500A2.500 2.500 0 0 1 4 17.500V15"/>',
+    Minimize: '<path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M9 4v2.500A2.500 2.500 0 0 1 6.500 9H4M20 9h-2.500A2.500 2.500 0 0 1 15 6.500V4M15 20v-2.500a2.500 2.500 0 0 1 2.500-2.500H20M4 15h2.500A2.500 2.500 0 0 1 9 17.500V20"/>',
+    Flag: '<path fill="currentColor" d="M5.500 2A1.500 1.500 0 0 1 7 3.500h10.400c1.700 0 2.600 2 1.500 3.300L17 9l1.900 2.200c1.100 1.300.2 3.300-1.500 3.300H7v6a1.500 1.500 0 0 1-3 0v-17A1.500 1.500 0 0 1 5.500 2z"/>',
     Square: '<rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="3"/>',
     Circle: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="3"/>',
     Highlighter: '<path fill="currentColor" d="M14.6 3.3a2 2 0 0 1 2.800 0l3.300 3.300a2 2 0 0 1 0 2.800l-7.400 7.400a2 2 0 0 1-1.400.6H9.500l-1.100 1.100a1.500 1.500 0 0 1-1 .4H4.600a1 1 0 0 1-.7-1.700l2.700-2.700v-2.400a2 2 0 0 1 .6-1.400zM14 20h6a1.500 1.500 0 0 1 0 3h-6a1.500 1.500 0 0 1 0-3z"/>',

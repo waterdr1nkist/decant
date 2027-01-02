@@ -43,6 +43,8 @@
   import WindowKeys from './lib/WindowKeys.svelte'
   import { hush, tune } from './look/sound'
 
+  /** A clip is enlarged over everything. */
+  const watching = $derived(app.view === 'clips' && library.watching)
   const capture = $derived(CAPTURE.filter((t) => !settings.hidden.includes(t)))
   const files = $derived(settings.order.filter((t) => !CAPTURE.includes(t) && !settings.hidden.includes(t)))
   const shown = $derived([...capture, ...files])
@@ -128,6 +130,7 @@
   function travel(way: 'back' | 'forward') {
     // A question waits for an answer, and the setup and tour have buttons of their own.
     if (opening || guide.now || document.querySelector('dialog[open]')) return
+    if (way === 'back' && frame.film) return void fullscreen()
     const to = trail[way]((p) => !p.clip || library.all.some((c) => c.path === p.clip))
     if (!to) return
     document.querySelectorAll<HTMLElement>('[popover]:popover-open').forEach((m) => m.hidePopover())
@@ -360,7 +363,7 @@
 {/snippet}
 
 <div class={['frame', { slim, ...trip }]}>
-  <nav class="glide fill" aria-label="Tools" data-tauri-drag-region bind:this={nav} onpointermove={shine} onpointerleave={() => nav!.style.removeProperty('--mx')}>
+  <nav class="glide fill" aria-label="Tools" inert={watching} data-tauri-drag-region bind:this={nav} onpointermove={shine} onpointerleave={() => nav!.style.removeProperty('--mx')}>
     <div class="brand" data-tauri-drag-region="deep"><Logo level={queue.overall ?? 0.5} working={queue.overall !== null} {slim} />
       <button class="seek" data-tauri-drag-region="false" title="Search everything (Ctrl+K)" aria-label="Search everything" onclick={() => search()}><Search size={18} strokeWidth={2.1} /></button></div>
     <section class="studio" aria-label="Clips and recording">
@@ -392,7 +395,8 @@
     {#if Page}<Page />{/if}
     {#if Pdf}<div class="keep" hidden={app.view !== 'pdf'}><Pdf /></div>{/if}
     {#if app.dragging && !(app.view === 'video' && !cut.empty) && !(app.view === 'sound' && !mix.empty)}<Flood text={t(doing)!} />{/if}
-    <Toasts />
+    <!-- Over an enlarged clip, it shows them itself. -->
+    {#if !watching}<Toasts />{/if}
   </main>
 </div>
 

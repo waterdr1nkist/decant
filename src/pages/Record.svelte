@@ -166,6 +166,8 @@
         <div class="strip">{@render game()}<Levels {hear} /></div>
       {:else}
         <section class={['clips', { on: rec.clips !== null }]} aria-label="Instant replay">
+          <div class="key"><KeyBox big label="Save clip" bind:value={settings.keys.save} others={[settings.keys.record, settings.keys.mark]} />
+            {#if shared(settings.keys.save)}<small class="soft">This key still works as usual in other apps, so typing it saves a clip too.</small>{/if}</div>
           <div class="top">
             <Jar size={104} level={rec.clips === null ? 0.25 : status.kept ? 0.2 + 0.7 * Math.min(1, status.kept.seconds / c.seconds) : 0.2} state={rec.clips !== null ? 'running' : 'ready'} label={rec.clips !== null ? 'ON' : 'OFF'} />
             <div>
@@ -235,7 +237,6 @@
         {#if clips}<label class="row"><span>Store replay on disk<small class="soft">Uses less RAM. Best for long replays.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={c.onDisk} /></label>
         {:else}<label class="row"><span>Minimise while recording</span><input class="switch" type="checkbox" role="switch" bind:checked={settings.recordHide} /></label>{/if}
         <label class="row"><span>3-second countdown<small class="soft">Before a screen recording starts. Press again to cancel.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={settings.countdown} /></label>
-        {#if clips}<div class="row"><span>Save clip{#if shared(settings.keys.save)}<small class="soft">This key still works as usual in other apps, so typing it saves a clip too.</small>{/if}</span><KeyBox label="Save clip" bind:value={settings.keys.save} others={[settings.keys.record, settings.keys.mark]} /></div>{/if}
         <div class="row"><span>Start or stop recording<small class="soft">Stops a recording from any app. Also starts one while instant replay is on.</small>{#if shared(settings.keys.record)}<small class="soft">This key still works as usual in other apps, so typing it starts or stops a recording too.</small>{/if}</span><KeyBox label="Start or stop recording" bind:value={settings.keys.record} others={[settings.keys.save, settings.keys.mark]} /></div>
         <div class="row"><span>Mark moment<small class="soft">Marks this moment in a recording or the next clip, so you can jump to it later. Works in any app.</small></span><KeyBox label="Mark moment" optional bind:value={settings.keys.mark} others={[settings.keys.save, settings.keys.record]} /></div>
         <label class="row"><span>Auto-mark loud moments<small class="soft">Also marks when the sound suddenly gets much louder. It only listens to what’s being recorded.</small></span><input class="switch" type="checkbox" role="switch" bind:checked={o.autoMark} /></label>
@@ -263,7 +264,7 @@
   .taping { grid-auto-flow: column; justify-content: center; gap: 2em; text-align: start; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); padding: 1em; }
   .taping h2 { display: flex; align-items: center; gap: 0.35em; font-size: 3em; } .taping i { width: 0.36em; height: 0.36em; border-radius: 50%; background: #e53935; animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: 0.35; } }
   .clips { display: flex; flex-direction: column; justify-content: center; gap: 1.5em; flex: 1 0 auto; padding: 2em; border-radius: calc(var(--round) * 1.4); background: var(--surface); border: 1px solid var(--line); }
-  .top { display: flex; align-items: center; gap: 2em; }
+  .top { display: flex; align-items: center; gap: 2em; } .key { display: grid; gap: 0.6em; }
   dl { display: flex; flex-wrap: wrap; gap: 0.9em 2.6em; margin: 0; padding-top: 1.3em; border-top: 1px solid var(--line); } dl div { min-width: 0; } dt { color: var(--soft); } dd { display: flex; align-items: center; min-height: 1.9em; margin: 0; font-weight: 600; }
   .game { display: inline-flex; align-items: center; gap: 0.5em; min-width: 0; max-width: 17em; padding-block: 0.2em; padding-inline: 0.5em 0.9em; border-radius: 99px; background: var(--sunk); } .game.none { padding-inline-start: 0.9em; color: var(--soft); font-weight: 400; } .game b { font-weight: 600; }
   .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 1.4em; } .strip > :global(.levels) { flex: 1 1 16em; }
