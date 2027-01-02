@@ -63,5 +63,6 @@ const COMES: Partial<Record<LookId, Comes>> = {
   campfire: fills('below', 84, flames),
   polar: fills('above', 54, folds, 680),
   eink: redraws,
+  decord: (r) => ({ steps: [`circle(0 at ${r.x}px ${r.y}px)`, `circle(${reach(r, r.x, r.y).toFixed()}px at ${r.x}px ${r.y}px)`], ms: 340, easing: 'cubic-bezier(0.2, 0.9, 0.25, 1)' }),
 }
 export const comesIn = (look: LookId, room: Room): Entrance => (COMES[look] ?? spreads())(room)

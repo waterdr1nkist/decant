@@ -72,7 +72,7 @@
     pages.observe(main, { childList: true })
     const turned = (e: AnimationEvent) => { if (e.target === main && e.pseudoElement) delete main.dataset.turn }
     main.addEventListener('animationend', turned)
-    return () => { room.disconnect(); names.disconnect(); nav.removeAttribute('data-words'); colours.disconnect(); pages.disconnect(); removeEventListener('resize', draw); main.removeEventListener('animationend', turned); delete main.dataset.turn; document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet) }
+    return () => { clearTimeout(stampAt); room.disconnect(); names.disconnect(); nav.removeAttribute('data-words'); colours.disconnect(); pages.disconnect(); removeEventListener('resize', draw); main.removeEventListener('animationend', turned); delete main.dataset.turn; document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet) }
   })
 
   // ---- turning a page
@@ -86,14 +86,18 @@
 
   // ---- a job that's done is stamped, beside the title
   let stamp = $state<{ x: number; y: number; n: number } | null>(null)
-  ondone(() => setTimeout(() => {
-    if (!document.querySelector('main section .jar.done')) return
-    const h = document.querySelector('main section > header h1')?.getBoundingClientRect(), more = document.querySelector('main section > header > div')?.getBoundingClientRect()
-    if (!h || still()) return
-    const rtl = getComputedStyle(root).direction === 'rtl', x = rtl ? h.left - 66 : h.right + 18
-    if (more?.width && (rtl ? x < more.right : x + 52 > more.left)) return
-    stamp = { x, y: h.top + h.height / 2 - 25, n: (stamp?.n ?? 0) + 1 }
-  }, 60))
+  let stampAt: ReturnType<typeof setTimeout>
+  ondone(() => {
+    clearTimeout(stampAt)
+    stampAt = setTimeout(() => {
+      if (!document.querySelector('main section .jar.done')) return
+      const h = document.querySelector('main section > header h1')?.getBoundingClientRect(), more = document.querySelector('main section > header > div')?.getBoundingClientRect()
+      if (!h || still()) return
+      const rtl = getComputedStyle(root).direction === 'rtl', x = rtl ? h.left - 66 : h.right + 18
+      if (more?.width && (rtl ? x < more.right : x + 52 > more.left)) return
+      stamp = { x, y: h.top + h.height / 2 - 25, n: (stamp?.n ?? 0) + 1 }
+    }, 60)
+  })
 </script>
 
 <div class="ghost" bind:this={ghost} inert></div>

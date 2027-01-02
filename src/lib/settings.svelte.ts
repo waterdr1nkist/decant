@@ -248,6 +248,7 @@ export const save = () => localStorage.setItem(KEY, JSON.stringify(settings))
 
 export function resetLook() {
   const { look, pack, mode, contrast, glass, oled, pour, icon, round, spacing, text, motion, effects, scenery, lite, slim, sounds, typing, clipSound, splash, volume, previews } = structuredClone(defaults)
+  dressed.pack = null
   Object.assign(settings, { look, pack, mode, contrast, glass, oled, pour, icon, round, spacing, text, motion, effects, scenery, lite, slim, sounds, typing, clipSound, splash, volume, previews })
 }
 

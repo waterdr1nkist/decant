@@ -21,7 +21,7 @@ struct Own { id: &'static str, files: [(&'static str, &'static str); 3] }
 macro_rules! own { ($($id:literal),+) => { [$(Own { id: $id, files: [
     ("manifest.json", include_str!(concat!("../looks/", $id, "/manifest.json"))), ("look.css", include_str!(concat!("../looks/", $id, "/look.css"))), ("voice.json", include_str!(concat!("../looks/", $id, "/voice.json"))),
 ] }),+] } }
-const OWN: &[Own] = &own!("sakura", "ocean", "parchment", "stained", "atlas", "comic", "metro", "deco", "campfire", "polar", "e-ink");
+const OWN: &[Own] = &own!("sakura", "ocean", "parchment", "stained", "atlas", "comic", "metro", "deco", "campfire", "polar", "e-ink", "decord");
 /// These came with 0.8 and have made way for better ones. Nobody else's could have had their names, so what's left of them is Decant's to clear away.
 const RETIRED: [&str; 2] = ["blueprint", "crt-terminal"];
 

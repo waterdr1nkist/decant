@@ -1,0 +1,579 @@
+/* Decord: Discord-inspired dual-rail server + channel sidebar, Blurple buttons, green switches, matte embed cards, and Light / Ash / Dark / Onyx tones. */
+
+:root[data-look='decord'] {
+  --dc-rail-w: 3.75em;
+  --beside: calc(19.2em + 20px);
+  --top: 3.2em;
+  --dc-blurple: #5865f2;
+  --dc-blurple-h: #4752c4;
+  --dc-blurple-a: #3c45a5;
+  --dc-green: #23a55a;
+  --dc-red: #da373c;
+  --dc-red-h: #a12828;
+  --gloss: none !important;
+  --shine: 0 0 #0000;
+  --latched: 0 0 #0000;
+  --side: transparent;
+  --pour-side: transparent;
+  --lg: var(--surface);
+  --lg-thick: var(--surface);
+  --lg-rim: #0000;
+  --lg-low: #0000;
+  --lg-edge: #0000;
+}
+
+:root[data-look='decord'][data-tone='light'] {
+  --dc-rail: #e3e5e8;
+  --dc-dock: #e9ebee;
+  --dc-user: #ebedef;
+  --dc-sel: #dcdfe4;
+  --dc-btn: #e3e5e8;
+  --dc-btn-h: #d4d7dc;
+  --dc-eye: #f2f3f5;
+  --dc-guild: #ffffff;
+  --dc-guild-ink: #2e3338;
+  --dc-pill: #1e1f22;
+}
+:root[data-look='decord'][data-tone='slate'] {
+  --dc-rail: #1e1f22;
+  --dc-dock: #232428;
+  --dc-user: #232428;
+  --dc-sel: #404249;
+  --dc-btn: #4e5058;
+  --dc-btn-h: #6d6f78;
+  --dc-eye: #2b2d31;
+  --dc-guild: #313338;
+  --dc-guild-ink: #dbdee1;
+  --dc-pill: #f2f3f5;
+}
+:root[data-look='decord'][data-tone='dark'] {
+  --dc-rail: #0b0b0d;
+  --dc-dock: #18191c;
+  --dc-user: #16171a;
+  --dc-sel: #2c2e35;
+  --dc-btn: #2e3037;
+  --dc-btn-h: #3b3e47;
+  --dc-eye: #1a1a1e;
+  --dc-guild: #1e1f24;
+  --dc-guild-ink: #dbdee1;
+  --dc-pill: #f2f3f5;
+}
+:root[data-look='decord'][data-tone='oled'] {
+  --dc-rail: #000000;
+  --dc-dock: #0c0d10;
+  --dc-user: #0b0c0e;
+  --dc-sel: #22242c;
+  --dc-btn: #1f2128;
+  --dc-btn-h: #2c2f38;
+  --dc-eye: #070709;
+  --dc-guild: #14151a;
+  --dc-guild-ink: #dbdee1;
+  --dc-pill: #f2f3f5;
+}
+
+/* Match Clyde logo eyes to whichever surface it sits on in the live app. */
+:root[data-look='decord'] .as-decord .dc-eye { fill: var(--dc-eye); }
+
+:root[data-look='decord'][data-mode][data-mode][data-mode] {
+  body { background: var(--bg); }
+  h1, h2 { font-weight: 700; letter-spacing: -0.015em; }
+
+  .frame { grid-template-columns: var(--beside) 1fr; }
+  .frame.slim { grid-template-columns: calc(4.8em + 20px) 1fr; }
+
+  /* ---- dual-rail Discord sidebar */
+  nav {
+    position: relative;
+    margin: 0;
+    padding: 0 0.55em 0 calc(var(--dc-rail-w) + 0.55em);
+    border-radius: 0;
+    background: var(--nav);
+    color: var(--nav-ink);
+    box-shadow: none;
+    border-inline-end: 1px solid var(--nav-line);
+    gap: 0;
+    overflow: hidden;
+  }
+  nav:dir(rtl) {
+    padding-inline: calc(var(--dc-rail-w) + 0.55em) 0.55em;
+  }
+  nav::before, nav::after { display: none; }
+  .trim { display: block; position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+  nav > :not(.trim) { position: relative; z-index: 1; }
+
+  /* Server header bar at top of channel column */
+  .brand {
+    min-height: var(--top);
+    margin-inline: -0.55em;
+    margin-bottom: 0.55em;
+    padding: 0.55em 0.65em 0.55em 0.85em;
+    border-bottom: 1px solid var(--nav-line);
+    gap: 0.45em;
+  }
+  nav .seek {
+    width: 2.1em;
+    height: 2.1em;
+    min-height: 0;
+    border-radius: 6px;
+    background: var(--sunk);
+    box-shadow: inset 0 0 0 1px var(--nav-line);
+    color: var(--nav-soft);
+  }
+  nav .seek:hover { background: var(--nav-hover); color: var(--nav-ink); }
+  nav .seek:active { --push: 0px; background: var(--nav-held); }
+
+  /* Voice / Capture activity dock */
+  .studio {
+    margin: 0 0 0.55em;
+    padding: 0.4em;
+    border-radius: 8px;
+    background: var(--dc-dock);
+    box-shadow: inset 0 0 0 1px var(--nav-line);
+  }
+  .studio .tray { margin: 0; padding: 0; background: none; box-shadow: none; gap: 0.35em; }
+  .studio .tray button {
+    min-height: 3.65em;
+    padding: 0.35em 0.25em;
+    border-radius: 6px;
+    background: none;
+    box-shadow: none;
+    color: var(--nav-ink);
+    font-weight: 600;
+    font-size: 0.92em;
+  }
+  .studio .tray button:hover { --push: 0px; background: var(--nav-hover); box-shadow: none; }
+  .studio .tray button:active, .studio .tray button.aim { --push: 0px; background: var(--nav-held); box-shadow: none; }
+  .studio .tray button.here { --push: 0px; background: var(--dc-blurple); color: #fff; box-shadow: none; }
+  .studio .tray button.here:hover { background: var(--dc-blurple-h); }
+
+  /* Channel list */
+  .tray.files {
+    flex: 1 1 auto;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    gap: 0;
+  }
+  .scroll { margin: 0; padding: 0 0 0.5em; gap: 2px; }
+  .scroll::-webkit-scrollbar { width: 4px; }
+  .scroll::-webkit-scrollbar-thumb { border-radius: 4px; }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 0.48em;
+    padding: 0.9em 0.4em 0.28em;
+    font-size: 0.72em;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--nav-soft);
+  }
+  .head::before {
+    content: '';
+    width: 0.44em;
+    height: 0.44em;
+    flex: none;
+    border-inline-end: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg) translateY(-1.5px);
+    opacity: 0.8;
+  }
+  .group:first-child .head { padding-top: 0.3em; }
+  .group + .group .head { padding-top: 0.9em; }
+
+  nav .files button {
+    position: relative;
+    flex: none;
+    min-height: 2.15em;
+    padding: 0 0.55em;
+    gap: 0.55em;
+    border-radius: 6px;
+    background: none;
+    box-shadow: none;
+    color: var(--nav-soft);
+    font-weight: 500;
+    transition: background-color 0.1s, color 0.1s;
+  }
+  nav .files button > svg { opacity: 0.8; transition: opacity 0.1s; }
+  nav .files button:hover {
+    --push: 0px;
+    background: var(--nav-hover);
+    color: var(--nav-ink);
+    box-shadow: none;
+  }
+  nav .files button:hover > svg { opacity: 1; }
+  nav .files button:active, nav .files button.aim {
+    --push: 0px;
+    background: var(--nav-held);
+    color: var(--nav-ink);
+    box-shadow: none;
+  }
+  nav .files button.here {
+    --push: 0px;
+    background: var(--dc-sel);
+    color: var(--nav-ink);
+    font-weight: 600;
+    box-shadow: none;
+  }
+  nav .files button.here > svg { opacity: 1; color: var(--dc-blurple); }
+  nav .files button.here::before {
+    content: '';
+    position: absolute;
+    inset-block: 0.42em;
+    inset-inline-start: 0;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--dc-blurple);
+  }
+
+  /* Live / replay indicator dots */
+  nav b { background: var(--dc-green); width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--dc-dock); }
+  nav b.live { background: var(--dc-red); box-shadow: 0 0 0 2px var(--dc-dock); }
+  nav i { background: var(--dc-red); color: #fff; font-weight: 700; font-size: 0.78em; }
+  nav button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+  /* Shortcuts card styled as Discord voice/activity info bar */
+  nav .handy {
+    margin: 0.2em 0 0.45em;
+    padding: 0.35em 0.3em;
+    border-radius: 6px;
+    background: var(--dc-dock);
+    box-shadow: inset 0 0 0 1px var(--nav-line);
+    color: var(--nav-ink);
+  }
+  nav .handy button { border-radius: 5px; color: var(--nav-ink); background: none; box-shadow: none; }
+  nav .handy button:hover { background: var(--nav-hover); }
+  nav .handy kbd {
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: inset 0 -1.5px 0 var(--nav-line), 0 0 0 1px var(--nav-line);
+    font-weight: 600;
+  }
+  @media (height < 860px) { nav .handy.own { display: none; } }
+
+  /* Bottom Discord user-status panel */
+  .tray.end {
+    margin-top: auto;
+    margin-inline: -0.55em;
+    padding: 0.5em 0.55em;
+    border-radius: 0;
+    border-top: 1px solid var(--nav-line);
+    background: var(--dc-user);
+    box-shadow: none;
+    gap: 0.35em;
+  }
+  .tray.end button {
+    border-radius: 6px;
+    background: none;
+    box-shadow: none;
+    color: var(--nav-ink);
+    min-height: 2.35em;
+    padding-inline: 0.55em;
+  }
+  .tray.end button:hover { --push: 0px; background: var(--nav-hover); box-shadow: none; }
+  .tray.end button:active { --push: 0px; background: var(--nav-held); box-shadow: none; }
+  .tray.end button.here { --push: 0px; background: var(--dc-sel); color: var(--nav-ink); font-weight: 600; box-shadow: none; }
+  .last { gap: 0.3em; align-items: center; }
+  .last > :first-child { position: relative; }
+  .last > :first-child::after {
+    content: '';
+    position: absolute;
+    bottom: 0.26em;
+    inset-inline-start: 1.48em;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--dc-green);
+    box-shadow: 0 0 0 2px var(--dc-user);
+    pointer-events: none;
+  }
+  .last .help { width: 2.25em; min-height: 2.25em; border-radius: 6px; }
+  nav .new { outline: 1px solid var(--dc-blurple); outline-offset: -1px; }
+
+  /* ---- Slim sidebar: becomes Discord's server icon rail */
+  .frame.slim { grid-template-columns: 4.5em 1fr; }
+  .frame.slim nav {
+    background: var(--dc-rail);
+    padding: 0.45em 0.35em;
+    align-items: center;
+    overflow: hidden auto;
+  }
+  .frame.slim .brand {
+    margin-inline: 0;
+    margin-bottom: 0.4em;
+    padding: 0.2em 0 0.55em;
+    min-height: 0;
+    width: 100%;
+    justify-content: center;
+  }
+  .frame.slim .studio {
+    margin: 0 0 0.35em;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    width: 100%;
+  }
+  .frame.slim .studio .tray { align-items: center; }
+  .frame.slim nav .files button,
+  .frame.slim .studio .tray button,
+  .frame.slim .tray.end button {
+    position: relative;
+    width: 2.55em;
+    height: 2.55em;
+    min-height: 2.55em;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--dc-guild);
+    color: var(--dc-guild-ink);
+    transition: border-radius 0.16s var(--settle), background-color 0.14s, color 0.12s;
+  }
+  .frame.slim nav .files button::before { display: none; }
+  .frame.slim nav .files button:hover,
+  .frame.slim .studio .tray button:hover,
+  .frame.slim .tray.end button:hover,
+  .frame.slim nav .files button.here,
+  .frame.slim .studio .tray button.here,
+  .frame.slim .tray.end button.here {
+    border-radius: 34%;
+    background: var(--dc-blurple);
+    color: #fff;
+  }
+  .frame.slim nav .files button.here > svg { color: #fff; }
+  .frame.slim nav :is(.files, .studio .tray, .last) button::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: -0.58em;
+    top: 50%;
+    width: 4px;
+    height: 0;
+    border-start-end-radius: 4px;
+    border-end-end-radius: 4px;
+    background: var(--dc-pill);
+    transform: translateY(-50%);
+    transition: height 0.18s var(--settle);
+    pointer-events: none;
+    box-shadow: none;
+  }
+  .frame.slim nav :is(.files, .studio .tray, .last) button:hover::after { height: 1.15em; }
+  .frame.slim nav :is(.files, .studio .tray, .last) button.here::after { height: 2em; }
+  .frame.slim .group .head { padding: 0; height: 2px; width: 1.8em; margin: 4px auto; background: var(--nav-line); text-indent: -99em; overflow: hidden; }
+  .frame.slim .group .head::before { display: none; }
+  .frame.slim .tray.end {
+    margin-inline: 0;
+    padding: 0.55em 0 0.2em;
+    background: none;
+    width: 100%;
+    align-items: center;
+  }
+  .frame.slim .last { width: 100%; align-items: center; gap: 0.4em; }
+  .frame.slim .last > :first-child::after { display: none; }
+  .frame.slim .last .help { min-height: 2.2em; height: 2.2em; width: 2.2em; }
+
+  /* ---- Top channel header bar & flush Discord window controls */
+  main { --top: 3.2em; }
+  main section > header {
+    min-height: var(--top);
+    padding-inline-end: 9.8em;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+  }
+  main section > header h1 {
+    display: flex;
+    align-items: center;
+    gap: 0.28em;
+    font-size: 1.2em;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  main section > header h1::before {
+    content: '#';
+    color: var(--soft);
+    font-weight: 600;
+    opacity: 0.72;
+  }
+  main section > .body { padding-top: 1em; }
+  .body.arrive { animation: decord-in 0.16s var(--settle); }
+
+  .keys { height: var(--top); }
+  .keys .fill { display: none; }
+  .keys button { width: 2.8em; height: 100%; color: var(--soft); }
+  .keys .shut { width: 3.1em; padding-inline-end: 0; }
+  .keys button span {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    transition: background-color 0.1s;
+  }
+  .keys .mark { stroke-width: 1.4; stroke-linecap: square; stroke-linejoin: miter; }
+  .keys button:hover span, .keys .over span { background: var(--hover); }
+  .keys button:hover .mark, .keys .over .mark { color: var(--ink); }
+  .keys .shut:hover span { background: var(--dc-red); }
+  .keys .shut:hover .mark { color: #fff; }
+  .keys button:active span, .keys .down span { scale: 1; background: var(--held); box-shadow: none; }
+  .keys .shut:active span { background: var(--dc-red-h); }
+
+  /* ---- Matte Discord embed cards */
+  .card {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 1px 2px #00000014;
+  }
+  :is(.row, li, article).card:not(.look) {
+    border-inline-start: 3px solid var(--pour);
+  }
+  .row.card.done { border-inline-start-color: var(--dc-green); }
+  .row.card.failed { border-inline-start-color: var(--dc-red); }
+  .row.card.cancelled { border-inline-start-color: var(--edge); }
+
+  /* ---- Flat Discord buttons */
+  .btn {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--dc-btn);
+    color: var(--ink);
+    box-shadow: none;
+    font-weight: 500;
+    transition: background-color 0.12s, color 0.1s, transform 0.08s;
+  }
+  .btn:hover:not(:disabled) { background: var(--dc-btn-h); box-shadow: none; }
+  .btn:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+  .btn.pour {
+    background: var(--pour);
+    border-color: transparent;
+    color: var(--on-pour);
+    font-weight: 600;
+  }
+  .btn.pour:hover:not(:disabled) { background: var(--pour-hover, var(--dc-blurple-h)); color: var(--on-pour); }
+  .btn.pour:active:not(:disabled) { background: var(--pour-held, var(--dc-blurple-a)); }
+  .btn.harm { background: var(--dc-red); border-color: transparent; color: #fff; font-weight: 600; }
+  .btn.harm:hover:not(:disabled) { background: var(--dc-red-h); }
+  .btn.bare { background: none; border-color: transparent; box-shadow: none; }
+  .btn.bare:hover:not(:disabled) { background: var(--hover); }
+  .btn:disabled { opacity: 0.5; box-shadow: none; }
+
+  /* ---- Discord green toggle switch */
+  .switch {
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: #80848e;
+    box-shadow: none;
+    transition: background-color 0.16s;
+  }
+  .switch::after {
+    inset-block: 3px;
+    inset-inline-start: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 3px #0004;
+  }
+  .switch:checked { background: var(--dc-green); }
+  .switch:checked::after { translate: calc(var(--way, 1) * 18px) 0; }
+
+  /* ---- Inputs, selects, segments, sliders */
+  .input, select {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--sunk);
+    box-shadow: none;
+  }
+  .input:focus-visible, select:focus-visible {
+    border-color: var(--dc-blurple);
+    outline: 2px solid color-mix(in srgb, var(--dc-blurple) 38%, transparent);
+    outline-offset: 0;
+  }
+  .seg.glide {
+    border-radius: 8px;
+    background: var(--sunk);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .seg.glide::before {
+    border-radius: 6px;
+    background: var(--surface);
+    box-shadow: 0 1px 2px #0003;
+  }
+  input[type='range']::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--pour) var(--at, 50%), var(--line) var(--at, 50%));
+  }
+  input[type='range']:dir(rtl)::-webkit-slider-runnable-track {
+    background: linear-gradient(to left, var(--pour) var(--at, 50%), var(--line) var(--at, 50%));
+  }
+  input[type='range']::-webkit-slider-thumb {
+    width: 11px;
+    height: 22px;
+    margin-top: -8px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+    background: #ffffff;
+    box-shadow: 0 2px 4px #0004;
+  }
+
+  /* ---- Discord upload dropzone */
+  .drop {
+    border: 2px dashed var(--edge);
+    border-radius: 10px;
+    background: var(--sunk);
+    box-shadow: none;
+  }
+  .drop.over {
+    border-color: var(--dc-blurple);
+    background: color-mix(in srgb, var(--dc-blurple) 10%, var(--sunk));
+  }
+
+  /* ---- Floating Discord message-bar footer */
+  main section > footer.lg {
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: 0 4px 16px #00000024;
+    backdrop-filter: none;
+  }
+
+  /* ---- Popovers, dialogs & toasts */
+  .lg, .lg-thick { backdrop-filter: none; }
+  .lg-thick {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 8px 28px #00000048;
+  }
+  .menu:popover-open, dialog.lg-thick[open] { animation: decord-pop 0.14s var(--settle); }
+  .toast.lg-thick {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 8px 24px #0000003d;
+  }
+  .toast.lg-thick.bad { border-inline-start: 3px solid var(--dc-red); }
+
+  /* ---- Discord loading splash screen */
+  .splash {
+    background: radial-gradient(36em 24em at 50% 50%, color-mix(in srgb, var(--dc-blurple) 20%, transparent), transparent 72%), var(--bg);
+    color: var(--ink);
+  }
+  .splash .as-decord .dc-eye { fill: var(--bg); }
+
+  /* ---- Narrow window & container responsiveness */
+  @media (width < 720px) {
+    main section > header { padding-inline: 0.9em 8.2em; }
+    main section > header h1 { font-size: 1.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    main section > footer.lg { padding-inline: 0.8em; }
+  }
+  @container (max-width: 29em) {
+    li.card { flex-wrap: wrap; justify-content: flex-end; row-gap: 0.5em; }
+  }
+}
+
+@keyframes decord-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes decord-pop { from { opacity: 0; transform: scale(0.97); } }

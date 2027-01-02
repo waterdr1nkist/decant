@@ -69,10 +69,16 @@ export async function captured() {
   if (!settings.clipSound || !settings.volume) return
   emit(await rendered(worn()), 'clip')
 }
+let preview = 0
+let previewTimers: ReturnType<typeof setTimeout>[] = []
 /** For Settings: a taste of a look's sounds, or of what's in use. */
 export async function audition(id?: LookId) {
+  const run = ++preview
+  previewTimers.forEach(clearTimeout)
+  previewTimers = []
   const r = await rendered(id ? ALL[id].voice : worn())
-  ;([['press', 0], ['release', 110], ['type', 260], ['type', 345], ['type', 455], ['done', 640]] as const).forEach(([c, t]) => setTimeout(() => emit(r, c), t))
+  if (run !== preview) return
+  previewTimers = ([['press', 0], ['release', 110], ['type', 260], ['type', 345], ['type', 455], ['done', 640]] as const).map(([c, t]) => setTimeout(() => { if (run === preview) emit(r, c) }, t))
 }
 /** No sounds while this is held, for recordings that would catch them. Gives back the way to let go. */
 export function hush() { hushed++; return () => { hushed-- } }

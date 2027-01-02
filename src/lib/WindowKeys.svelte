@@ -4,6 +4,7 @@
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import { onMount } from 'svelte'
   import { api } from './api'
+  import { lang } from '../lang/index.svelte'
   import { close, frame, maximise, minimise } from './frame.svelte'
   import type { OwnLook } from '../look/looks'
   import others from '../look/worlds/marks.json'
@@ -61,7 +62,11 @@
     const top = frame.big ? 0 : 6
     api.coverMaximise(frame.full || hidden ? null : [r.left * k, top * k, r.width * k, (r.bottom - top) * k].map(Math.round)).catch(() => {})
   }
-  $effect(() => { void frame.big; void frame.full; void hidden; cover() })
+  $effect(() => {
+    void [frame.big, frame.full, hidden, settings.look, settings.text, lang.rtl]
+    const id = requestAnimationFrame(cover)
+    return () => cancelAnimationFrame(id)
+  })
   onMount(() => {
     const o = new ResizeObserver(cover)
     o.observe(box!)

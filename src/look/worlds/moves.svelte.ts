@@ -8,10 +8,19 @@ const calm = () => still() || lite() || document.hidden
 /** Another page has just been put in place. `back` is whether its tool comes before the last one's. */
 export function onpage(move: (back: boolean) => void) {
   let first = true
-  $effect(() => { void app.view; untrack(() => { if (first) first = false; else if (!calm()) void tick().then(() => move(document.querySelector('.frame')?.classList.contains('up') ?? false)) }) })
+  $effect(() => {
+    void app.view
+    let live = true
+    untrack(() => { if (first) first = false; else if (!calm()) void tick().then(() => { if (live) move(document.querySelector('.frame')?.classList.contains('up') ?? false) }) })
+    return () => { live = false }
+  })
 }
 /** A file is ready. Several at once come as one. */
 export function ondone(move: () => void) {
   let first = true, wait: ReturnType<typeof setTimeout>
-  $effect(() => { void kit.done; untrack(() => { if (first) first = false; else if (!calm()) { clearTimeout(wait); wait = setTimeout(move, 120) } }) })
+  $effect(() => {
+    void kit.done
+    untrack(() => { if (first) first = false; else if (!calm()) { clearTimeout(wait); wait = setTimeout(move, 120) } })
+    return () => clearTimeout(wait)
+  })
 }

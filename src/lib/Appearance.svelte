@@ -30,6 +30,12 @@
   onMount(() => { void everyFont(); void packs.refresh() })
   /** In Setup, Decant's own styles are pictures, whether they've been used or not. In Settings they're with the other looks once they have, and the gallery has the rest. */
   const tiles = $derived(few ? packs.here.filter((p) => !p.own) : packs.here)
+  const hasColours = (p: { colours: Record<string, unknown> }) => Object.keys(p.colours).length > 0
+  const basePacks = $derived(tiles.filter((p) => !hasColours(p)))
+  const fullPacks = $derived(tiles.filter(hasColours))
+  const showSplit = $derived(few || fullPacks.length > 0)
+  const coloured = $derived(pack())
+  const locked = $derived(!!coloured && hasColours(coloured))
   // Each tile has Decant's name the way that style draws it.
   $effect(() => { for (const p of tiles) if (isWorld(p.base)) void kit.logo(p.base) })
   const more = () => { addons.filter = 'styles'; sift.typed = ''; sift.tab = 'addons' }
@@ -42,6 +48,7 @@
 
 {#if shown(t('Style'), [...Object.values(LOOKS), ...packs.here].map((l) => t(l.name)).join(' '))}<fieldset data-find={t('Style')}>
   <legend>Style</legend>
+  {#if showSplit}<div class="part-head"><span>Base styles</span><small class="soft">Work with every theme colour</small></div>{/if}
   <div class="looks glide ring">
     {#each Object.entries(LOOKS) as [id, l]}
       {const on = $derived(settings.look === id && !pack())}
@@ -50,7 +57,7 @@
         <span class="called">{t(l.name)}</span>
       </button>
     {/each}
-    {#each tiles as p (p.id)}
+    {#each basePacks as p (p.id)}
       {const on = $derived(pack()?.id === p.id)}
       <button class={['look', `as-${p.base}`, { here: on }]} aria-pressed={on} title={t(p.about)} onclick={() => packs.wear(p)}>
         <span class="taste"><Logo look={p.base} level={0.55} height="min(1.7em, 19cqi)" /></span>
@@ -58,14 +65,26 @@
       </button>
     {/each}
   </div>
-  {#if few}<div class="worlds" role="group" aria-label="More styles">
-    {#each packs.all.filter((p) => p.own) as p (p.id)}
-      {const on = $derived(pack()?.id === p.id)}
-      {const seen = $derived(picture(p.id, tone() === 'light'))}
-      <button class={{ on }} aria-pressed={on} title={t(p.about)} disabled={packs.busy[p.id]} onclick={() => packs.use(p, true)}>
-        <span class="seen" style:background={p.colours[tone()]?.bg}>{#if seen}<img src={seen} alt="" draggable="false" />{/if}</span>{@render tick(on)}<span class="clip">{t(p.name)}</span>
-      </button>
-    {/each}
+  {#if showSplit}<div class="style-split">
+    <div class="part-head"><span>Full styles</span><small class="soft">Keep their own page colours</small></div>
+    {#if few}<div class="worlds" role="group" aria-label="More styles">
+      {#each packs.all.filter((p) => p.own) as p (p.id)}
+        {const on = $derived(pack()?.id === p.id)}
+        {const seen = $derived(picture(p.id, tone() === 'light'))}
+        <button class={{ on }} aria-pressed={on} title={t(p.about)} disabled={packs.busy[p.id]} onclick={() => packs.use(p, true)}>
+          <span class="seen" style:background={p.colours[tone()]?.bg}>{#if seen}<img src={seen} alt="" draggable="false" />{/if}</span>{@render tick(on)}<span class="clip">{t(p.name)}</span>
+        </button>
+      {/each}
+    </div>{/if}
+    {#if fullPacks.length}<div class="looks glide ring">
+      {#each fullPacks as p (p.id)}
+        {const on = $derived(pack()?.id === p.id)}
+        <button class={['look', `as-${p.base}`, { here: on }]} aria-pressed={on} title={t(p.about)} onclick={() => packs.wear(p)}>
+          <span class="taste"><Logo look={p.base} level={0.55} height="min(1.7em, 19cqi)" /></span>
+          <span class="called" style:font-family={lettersOf(p)}>{t(p.name)}</span>
+        </button>
+      {/each}
+    </div>{/if}
   </div>{/if}
   {#if !few}<div class="more"><button class="btn" onclick={more}><Plus size={16} />Get more styles</button><button class="btn" onclick={() => packs.take()}><FolderOpen size={16} />Import .decant-look file…</button></div>{/if}
   {const own = $derived(pack())}
@@ -86,7 +105,8 @@
 </fieldset>{/if}
 {#if shown(t('Theme'), [...SETS.flatMap(([, ids]) => ids), ...OLEDS].map((id) => look(id).name).join(' '))}<fieldset data-find={t('Theme')}>
   <legend>Theme<span class="soft">{over || theme().name}</span></legend>
-  <div class="sets">
+  {#if locked}<small class="soft note">{t(coloured!.name)} has its own page colours, so a theme changes little besides the app icon.</small>{/if}
+  <div class={['sets', { dim: locked }]}>
     {#snippet swatch(g: Theme, pick: () => void, black = false)}
       {const on = $derived(theme().id === g.id)}
       <button class={['sq', { on }]} aria-pressed={on} title={g.name} aria-label={g.name} onpointerenter={() => (over = g.name)} onpointerleave={() => (over = '')} style="--h:{g.h};--h2:{g.h2};--c:{g.c};--pour:{g.pour}" onclick={() => spread(() => { pick(); settings.pour = null })}>
@@ -98,8 +118,6 @@
     {/each}
     <div role="group" aria-label="OLED"><small class="soft" aria-hidden="true">OLED</small><div class="squares">{#each OLEDS as id (id)}{@render swatch(look(id), () => { settings.mode = 'oled'; settings.oled = id }, true)}{/each}</div></div>
   </div>
-  {const coloured = $derived(pack())}
-  {#if coloured && Object.keys(coloured.colours).length}<small class="soft">{t(coloured.name)} has its own page colours, so a theme changes little besides the app icon.</small>{/if}
   <small class="soft">The two black ones are made for Onyx, and choosing one turns it on.</small>
 </fieldset>{/if}
 {#if !few}
@@ -128,6 +146,12 @@
 
 <style>
   fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } legend { padding: 0 0 0.5em; font-weight: 500; }
+  .part-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2em 0.6em; margin-bottom: 0.45em; font-size: 0.92em; font-weight: 500; }
+  .part-head small { font-weight: 400; font-size: 0.94em; }
+  .style-split { margin-top: 0.85em; padding-top: 0.85em; border-top: 1px solid var(--line); }
+  .note { display: block; margin: -0.15em 0 0.65em; }
+  .sets.dim { opacity: 0.55; transition: opacity 0.16s; }
+  .sets.dim:is(:hover, :focus-within) { opacity: 1; }
   .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(5.6em, 22%), 1fr)); gap: 0.6em 0.5em; margin-bottom: 0.5em; } .looks::before { border-radius: var(--round); }
   .look { display: grid; gap: 0.5em; padding: 0.7em 0.2em 0.55em; min-width: 0; border: 1px solid var(--line); border-radius: var(--round); background: var(--sunk); text-align: center; }
   .look:hover { background: color-mix(in oklch, var(--sunk), var(--ink) 5%); } .look:active { scale: 0.97; }

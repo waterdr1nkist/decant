@@ -1,5 +1,6 @@
 # Phrases scripts/words.mjs finds that are never translated: names, units, file formats and things only code reads.
 Decant
+Decord
 HEIC
 MP4
 PDF

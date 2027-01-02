@@ -1,0 +1,6 @@
+/* Discord Light, Ash, Dark and Onyx. */
+:root { --settle: cubic-bezier(0.2, 0.85, 0.3, 1); --spring: cubic-bezier(0.3, 1.35, 0.5, 1); }
+:root[data-tone='light'] { --bg: #ffffff; --sunk: #ebedef; --surface: #f2f3f5; --line: #d4d7dc; --edge: #6d727c; --ink: #1e1f22; --soft: #4e5058; --focus: #5865f2; --nav: #f2f3f5; --nav-light: #e3e5e8; --nav-hover: #e5e7eb; --nav-held: #d8dbe0; --nav-line: #cfd3da; --nav-ink: #1e1f22; --nav-soft: #4e5058; }
+:root[data-tone='slate'] { --bg: #313338; --sunk: #232428; --surface: #2b2d31; --line: #3f4147; --edge: #949ba4; --ink: #f2f3f5; --soft: #cfd3da; --focus: #99a3ff; --nav: #2b2d31; --nav-light: #35373c; --nav-hover: #35373c; --nav-held: #3f4147; --nav-line: #1e1f22; --nav-ink: #f2f3f5; --nav-soft: #c9cdd4; }
+:root[data-tone='dark'] { --bg: #1a1a1e; --sunk: #111214; --surface: #222327; --line: #33353b; --edge: #80848e; --ink: #f2f3f5; --soft: #c2c6ce; --focus: #8f9bff; --nav: #121214; --nav-light: #1d1e22; --nav-hover: #25262b; --nav-held: #2c2e34; --nav-line: #26272c; --nav-ink: #f2f3f5; --nav-soft: #bcc0c8; }
+:root[data-tone='oled'] { --bg: #000000; --sunk: #000000; --surface: #101114; --line: #272930; --edge: #787c87; --ink: #f2f3f5; --soft: #bcc0c8; --focus: #8f9bff; --nav: #070709; --nav-light: #141519; --nav-hover: #1b1c22; --nav-held: #23252c; --nav-line: #24262d; --nav-ink: #f2f3f5; --nav-soft: #b8bcc4; }

@@ -29,10 +29,10 @@
   import { ANYWHERE, BY_TOOL } from '../lib/shortcuts'
   import { fits, sift, TABS } from '../lib/sift.svelte'
   import { check, update as newer } from '../lib/updates.svelte'
-  import { CAPTURE, resetLook, settings, TOOLS, type Tool } from '../lib/settings.svelte'
+  import { CAPTURE, layout, resetLook, settings, TOOLS, type Tool } from '../lib/settings.svelte'
 
   /** Whether the style in use has anything behind the page that moves. */
-  const scene = $derived(isWorld(settings.look) && !!(kit.back[settings.look] ?? kit.front[settings.look]))
+  const scene = $derived(isWorld(settings.look) && settings.look !== 'eink' && settings.look !== 'decord' && !!(kit.back[settings.look] ?? kit.front[settings.look]))
   let updating = $state(false)
   let looking = $state(false)
   /** What the editors' working copies take up. */
@@ -166,7 +166,7 @@
         <Line label="Text size" value="{settings.text} px"><input type="range" min="12" max="18" bind:value={settings.text} style="--at:{((settings.text - 12) / 6) * 100}%" /></Line>
         <Line label="Corner rounding" value="{settings.round} px"><input type="range" min="0" max="18" bind:value={settings.round} style="--at:{(settings.round / 18) * 100}%" /></Line>
         <Line label="Spacing" group><Seg label="Spacing" bind:value={settings.spacing} options={[['cosy', 'Comfortable'], ['compact', 'Compact']]} /></Line>
-        <Line label="Icon-only sidebar"><input class="switch" type="checkbox" role="switch" bind:checked={settings.slim} /></Line>
+        <Line label="Icon-only sidebar" hint={layout() !== 'side' ? 'Only used by styles with a sidebar.' : undefined}><input class="switch" type="checkbox" role="switch" bind:checked={settings.slim} /></Line>
         <Line label="Thumbnails" hint="Shows a preview beside each photo, video and PDF."><input class="switch" type="checkbox" role="switch" bind:checked={settings.previews} /></Line>
         {#if displays > 1}<Line label="Open on the other display" hint="When a game fills one display, Decant opens on another."><input class="switch" type="checkbox" role="switch" bind:checked={() => beside, (on) => { beside = on; api.besideGames(on) }} /></Line>{/if}
       </Part>
@@ -181,7 +181,7 @@
         <Line label="Sound effects" hint="Plays on button clicks and when a file is done."><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.sounds, (on) => { settings.sounds = on; if (on) audition() }} /></Line>
         {#if settings.sounds}<Line label="Typing sounds"><input class="switch" type="checkbox" role="switch" bind:checked={settings.typing} /></Line>{/if}
         <Line label="Clip sound" hint="Plays when instant replay saves a clip, even in a game."><input class="switch" type="checkbox" role="switch" bind:checked={() => settings.clipSound, (on) => { settings.clipSound = on; if (on) captured() }} /></Line>
-        {#if settings.sounds || settings.clipSound}<Line label="Volume" value="{settings.volume}%"><input type="range" min="10" max="100" bind:value={settings.volume} onchange={() => audition()} style="--at:{((settings.volume - 10) / 90) * 100}%" /></Line>{/if}
+        {#if settings.sounds || settings.clipSound}<Line label="Volume" value="{settings.volume}%"><input type="range" min="10" max="100" bind:value={settings.volume} onchange={() => (settings.sounds ? audition() : captured())} style="--at:{((settings.volume - 10) / 90) * 100}%" /></Line>{/if}
       </Part>
       <Part title="Start over" tab="look">
         <Line label="Reset appearance" hint="Puts everything on this tab back to how Decant came, except the language." group><button class="btn" onclick={() => spread(resetLook)}>Reset appearance</button></Line>

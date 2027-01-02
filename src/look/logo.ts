@@ -54,10 +54,17 @@ export type LogoArt = {
   /** e, c, a, n and t. The mark is used without them where there's no room. */ letters: string
   /** What's behind the mark as an app icon, 512 square. {tile} and {tile2} are the theme's own colours. */ tile?: string
 }
+/** How far a wave extends past the D on each side, and its total width, so sliding one wavelength never exposes an edge. */
+export function waveBox(art: LogoArt) {
+  const [w] = art.box, { high, long } = art.wave ?? { high: 36, long: 400 }
+  const pad = high === 0 ? w : Math.max(w * 1.2, long), span = w + pad * 2
+  return { pad, span, shift: high === 0 ? 0 : (long / span) * 100 }
+}
 /** One wave, drawn on for as long as it takes to slide a whole one sideways without an end showing. */
 export function wave(art: LogoArt, y: number, from: number) {
-  const [w, h] = art.box, { high, long, step } = art.wave ?? { high: 36, long: 400 }, half = long / 2, n = (v: number) => +v.toFixed(1), times = Math.ceil((w * 3.2) / long) + 1
-  const x = n(-w * 1.2 - long * from)
+  const [, h] = art.box, { high, long, step } = art.wave ?? { high: 36, long: 400 }, { pad, span } = waveBox(art)
+  const half = long / 2, n = (v: number) => +v.toFixed(1), times = Math.ceil((span + long) / long) + 1
+  const x = n(-pad - long * from)
   if (step) return `M${x} ${n(y)}${`h${n(half)}v${n(-high)}h${n(half)}v${n(high)}`.repeat(times + 1)}V${n(h * 2.3)}H${x}z`
   return `M${x} ${n(y)}c${n(half * 0.36)}-${n(high)} ${n(half * 0.64)}-${n(high)} ${n(half)} 0${`s${n(half * 0.64)} ${n(high)} ${n(half)} 0s${n(half * 0.64)}-${n(high)} ${n(half)} 0`.repeat(times)}V${n(h * 2.3)}H${x}z`
 }

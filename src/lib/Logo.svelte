@@ -1,6 +1,6 @@
 <script lang="ts">
   // Decant's name, or just its mark when there's no room, as the look you're in draws it. The liquid in the D rises with the work in progress.
-  import { CLASSIC, wave } from '../look/logo'
+  import { CLASSIC, wave, waveBox } from '../look/logo'
   import { LOGOS } from '../look/logos'
   import type { LookId, OwnLook } from '../look/looks'
   import { kit } from '../look/worlds/kit.svelte'
@@ -11,10 +11,12 @@
   const now = $derived(look ?? settings.look)
   const art = $derived((isWorld(now) ? kit.logos[now] : LOGOS[now as OwnLook]) ?? CLASSIC)
   const w = $derived(art.box[0]), h = $derived(art.box[1]), all = $derived(slim ? art.box[0] : art.wide)
+  const wb = $derived(waveBox(art))
+  const layers = $derived(art.flat ? ([['near', 0.5, 0.1]] as const) : ([['far', 0.436, 0.5], ['near', 0.5, 0.1]] as const))
   const own = (svg?: string) => (svg ?? '').replaceAll('{id}', uid)
 </script>
 
-<span class={['logo', `as-${now}`, { working }]} role="img" aria-label="Decant" style="--u:calc({height} / {h});--one:{((art.wave?.long ?? 400) / (w * 3.2)) * 100}%;width:calc({height} * {all / h});height:{height}">
+<span class={['logo', `as-${now}`, { working }]} role="img" aria-label={now === 'decord' ? 'Decord' : 'Decant'} style="--u:calc({height} / {h});--one:{wb.shift}%;width:calc({height} * {all / h});height:{height}">
   <svg viewBox="0 0 {all} {h}">
     <defs>
       <clipPath id="{uid}v" clipPathUnits="objectBoundingBox"><path transform="scale({1 / w} {1 / h})" d={art.inside} /></clipPath>
@@ -25,7 +27,7 @@
   <span class="tank" style="width:calc(var(--u) * {w});clip-path:url(#{uid}v)">
     <!-- Half full is how the mark is drawn, so that's where nothing moves. -->
     <span class="liquid" style="transform:translateY(calc(var(--u) * {(0.5 - level) * h * 0.96}))">
-      {#each [['far', 0.436, 0.5], ['near', 0.5, 0.1]] as const as [c, y, from]}<svg class={c} style="left:calc(var(--u) * {-w * 1.2});width:calc(var(--u) * {w * 3.2});height:calc(var(--u) * {h * 2.2})" viewBox="{-w * 1.2} 0 {w * 3.2} {h * 2.2}"><path d={wave(art, h * y, from)} fill={c === 'near' ? `url(#${uid}l)` : undefined} /></svg>{/each}
+      {#each layers as [c, y, from]}<svg class={c} style="left:calc(var(--u) * {-wb.pad});width:calc(var(--u) * {wb.span});height:calc(var(--u) * {h * 2.2})" viewBox="{-wb.pad} 0 {wb.span} {h * 2.2}"><path d={wave(art, h * y, from)} fill={c === 'near' ? (art.flat ? 'var(--pour)' : `url(#${uid}l)`) : undefined} /></svg>{/each}
     </span>
   </span>
   <svg class="name" viewBox="0 0 {all} {h}"><g class="vessel">{@html own(art.front)}</g>{#if !slim}<g class="letters">{@html own(art.letters)}</g>{/if}</svg>
@@ -34,7 +36,7 @@
 <style>
   /* E-Ink's is black on paper as an app icon. On somebody else's page it's in the page's ink. */
   :global(:root:not([data-look='eink'])) .as-eink { --eink-mark: currentColor; }
-  .logo { flex: none; display: block; position: relative; color: var(--on-glass); --pour-pale: color-mix(in oklch, var(--pour), white 30%); --pour-deep: oklch(from var(--pour) calc(l * 0.78) calc(c * 1.05) calc(h - 16)); }
+  .logo { direction: ltr; flex: none; display: block; position: relative; color: var(--on-glass); --pour-pale: color-mix(in oklch, var(--pour), white 30%); --pour-deep: oklch(from var(--pour) calc(l * 0.78) calc(c * 1.05) calc(h - 16)); }
   .logo > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
   .tank { position: absolute; left: 0; top: 0; height: 100%; }
   .liquid { position: absolute; inset: 0; transform-origin: 50% 60%; transition: transform 0.7s var(--settle); }

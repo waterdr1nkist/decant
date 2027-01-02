@@ -15,7 +15,7 @@ const fails = (f: () => unknown, why: RegExp, what: string) => assert.throws(f, 
 const svg = (d: string, more = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 48">${more}<path d="${d}"/></svg>`
 
 test('the packs that come with Decant can be put on, and each brings colours and every sound', () => {
-  assert.deepEqual(IDS, ['atlas', 'campfire', 'comic', 'deco', 'e-ink', 'metro', 'ocean', 'parchment', 'polar', 'sakura', 'stained'])
+  assert.deepEqual(IDS, ['atlas', 'campfire', 'comic', 'deco', 'decord', 'e-ink', 'metro', 'ocean', 'parchment', 'polar', 'sakura', 'stained'])
   for (const p of CURATED) {
     assert.ok(Object.keys(p.colours).length === 4 && Object.keys(p.voice).length > 10, p.name)
     for (const tone of TONES) for (const id of Object.keys(THEMES) as ThemeId[]) { const c = palette(THEMES[id], tone, { frame: 'deep', accent: p.pour, own: p.colours[tone] }); assert.ok(contrast(c.ink, c.bg) >= 4.5 && contrast(c.soft, c.surface) >= 4.5, `${p.name} ${tone} ${id}`) }

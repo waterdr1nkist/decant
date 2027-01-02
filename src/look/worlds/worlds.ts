@@ -13,11 +13,12 @@ import deco from './deco.ts'
 import campfire from './campfire.ts'
 import polar from './polar.ts'
 import eink from './eink.ts'
+import decord from './decord.ts'
 
 /** Where the tools are: down the side, hanging from the top edge, or along the bottom. */
 export type Layout = 'side' | 'top' | 'dock'
 /** Who drew the icons: the files in icons/. */
-export const HANDS = ['brush', 'pen', 'chart', 'glass', 'lead', 'print', 'line', 'deco', 'carved', 'frost', 'ink'] as const
+export const HANDS = ['brush', 'pen', 'chart', 'glass', 'lead', 'print', 'line', 'deco', 'carved', 'frost', 'ink', 'cord'] as const
 export type Hand = (typeof HANDS)[number]
 export type Mark = { /** A line. */ d?: string; /** A filled shape. */ f?: string; /** A line that moves. */ l?: string }
 export type World = {
@@ -26,7 +27,7 @@ export type World = {
   /** Its window buttons, in 16 x 16. Left out if they're in marks.json. */ marks?: Record<'min' | 'max' | 'back' | 'shut', Mark>
 }
 
-export const WORLDS = { sakura, ocean, parchment, stained, atlas, comic, metro, deco, campfire, polar, eink } satisfies Record<string, World>
+export const WORLDS = { sakura, ocean, parchment, stained, atlas, comic, metro, deco, campfire, polar, eink, decord } satisfies Record<string, World>
 export type WorldId = keyof typeof WORLDS
 export const WORLD_IDS = Object.keys(WORLDS) as WorldId[]
 export const isWorld = (id: string): id is WorldId => Object.hasOwn(WORLDS, id)

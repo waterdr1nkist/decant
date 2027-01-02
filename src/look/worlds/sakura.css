@@ -24,8 +24,9 @@
   .zones b { font: 400 1.6em/1.1 var(--display); font-size-adjust: 0.46; } .jar text { font-family: var(--ui); font-weight: 700; }
 
   /* ---- the pole and the curtain */
-  nav { --between: 1px; --apart: 7px; --long: 5.35em; align-items: flex-start; height: calc(var(--long) + 28px); padding-block: 16px 0; padding-inline: 8px calc(var(--keys) - 1.15em); gap: 7px; }
-  nav::after { display: block; inset: 6px 0 auto; z-index: -2; height: 10px; background: linear-gradient(90deg, #0000 207px, var(--pole-2) 0 208.500px, var(--pole-3) 0 211px, #0000 0) 42px 0 / 236px 100%, linear-gradient(var(--pole-3), var(--pole) 32%, var(--pole-2)); box-shadow: 0 2px 4px -1px var(--wash); }
+  .frame { container: sakura-bar / inline-size; }
+  nav { --between: 1px; --apart: 7px; --long: 5.35em; align-items: flex-start; height: calc(var(--long) + 28px); padding-block: 16px 0; padding-inline: 8px calc(var(--keys) - 0.3em); gap: 7px; }
+  nav::after { display: block; inset: 6px auto auto 0; inset-inline: 0 calc(var(--keys) - 0.9em); z-index: -2; height: 10px; border-start-end-radius: 4px; border-end-end-radius: 4px; background: linear-gradient(90deg, #0000 207px, var(--pole-2) 0 208.500px, var(--pole-3) 0 211px, #0000 0) 42px 0 / 236px 100%, linear-gradient(var(--pole-3), var(--pole) 32%, var(--pole-2)); box-shadow: 0 2px 4px -1px var(--wash); }
   .tray { filter: drop-shadow(0 1px 1px var(--wash)) drop-shadow(0 5px 6px var(--wash)); }
   nav :is(.tray button, .brand) { --cloth-1: var(--linen); --cloth-2: var(--linen-2); --stitch: color-mix(in oklch, var(--on-glass) 38%, transparent); }
   /* The shop's name has a panel of its own. */
@@ -67,8 +68,9 @@
   }
   .tight nav { --long: 3.4em; } .tight .brand { flex-direction: row; align-items: center; gap: 4px; padding-bottom: 3px; } .tight .seek { margin: 0; } .tight nav .tray button, .tight nav .studio .tray button { flex-basis: 3em; width: 3em; min-width: 2.7em; padding-top: 0.78em; } .tight nav .tray .last button:first-child { flex-basis: 3em; width: 3em; } .tight nav .tray .last .help { padding-top: 0.62em; }
   /* In the smallest window, the mark stands for the name, and the list of shortcuts is in Settings. */
-  @media (width < 660px) { nav { gap: 7px; padding-inline-start: 6px; } .brand { padding-inline: 7px; } .brand .logo { margin-inline-end: calc(var(--u) * -900); } .brand .letters { display: none; } .studio { gap: 7px; } .handy.handy { font-size: min(0.84em, 12px); } .tight nav .tray button, .tight nav .studio .tray button, .tight nav .tray .last button:first-child { flex-basis: min(3em, 42px); width: min(3em, 42px); min-width: min(2.7em, 38px); } nav .tray .last .help { display: none; } }
-  @media (width < 560px) { .brand .logo { display: none; } .handy kbd { min-width: 1.4em; padding: 0 0.25em; } }
+  @container sakura-bar (width < 52em) { nav { gap: 7px; padding-inline-start: 6px; } .brand { padding-inline: 7px; } .brand .logo { margin-inline-end: calc(var(--u) * -900); } .brand .letters { display: none; } .studio { gap: 7px; } .handy.handy { font-size: min(0.84em, 12px); } .tight nav .tray button, .tight nav .studio .tray button, .tight nav .tray .last button:first-child { flex-basis: min(3em, 42px); width: min(3em, 42px); min-width: min(2.7em, 38px); } nav .tray .last .help { display: none; } }
+  @container sakura-bar (width < 41em) { .brand .logo { display: none; } .handy kbd { min-width: 1.4em; padding: 0 0.25em; } }
+  @container sakura-bar (width < 36em) { .handy.handy { display: none; } }
 
   /* ---- the two shortcuts, on a votive board with a little roof, hung from the same pole by a red cord */
   .studio { align-items: flex-start; gap: 9px; }
@@ -143,7 +145,7 @@
 
   /* ---- the window's own buttons, inked. A circle is drawn round the one you point at. */
   .keys span { background: none; box-shadow: none; overflow: visible; } .keys .fill { display: none; }
-  .keys button { padding-top: 15px; width: 2.6em; } .keys .shut { width: 3.3em; --pour: #c8372d; }
+  .keys button { width: 2.6em; } .keys .shut { width: 3.3em; --pour: #c8372d; }
   .keys span::before { content: ''; position: absolute; inset: -0.2em; background: var(--pour); mask: conic-gradient(from 208deg, #000 var(--sakura-drawn), #0000 0), var(--ring) center / contain no-repeat; mask-composite: intersect; transition: --sakura-drawn 0.3s var(--ease); }
   .keys button:is(:hover, .over, .down) span::before { --sakura-drawn: 360deg; } .keys button:is(:hover, .over, .down) .mark { color: var(--ink); }
 

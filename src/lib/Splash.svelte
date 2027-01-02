@@ -18,8 +18,9 @@
       level = 0.5; named = true
       later.forEach(clearTimeout)
       const nav = document.querySelector('nav'), to = nav?.querySelector('.brand .logo')?.getBoundingClientRect()
-      if (!nav || !to) return end()
+      if (!nav || !to || !to.width || !to.height) return end()
       const box = nav.getBoundingClientRect(), from = mark.getBoundingClientRect(), round = getComputedStyle(nav).borderTopLeftRadius
+      if (!from.width || !from.height) return end()
       // The slim sidebar shows the mark alone, so the letters go on the way there.
       if (to.width < from.width * (to.height / from.height) * 0.6) named = false
       const o = { duration: 420, easing: 'cubic-bezier(0.3, 0.9, 0.25, 1)', fill: 'forwards' } as const

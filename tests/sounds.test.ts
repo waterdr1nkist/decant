@@ -37,3 +37,13 @@ for (const [id, load] of all) {
     assert.deepEqual(wrong, [])
   })
 }
+
+test('a silent cue renders with zero gain instead of NaN or Infinity', async () => {
+  const silent = Object.fromEntries(CUES.map((c) => [c, c === 'press' ? [['sine', 440, 0, 50]] : []])) as Voice
+  const { cuts } = await render(silent, OfflineAudioContext as never)
+  assert.ok(cuts.press && cuts.press.length > 0)
+  for (const s of cuts.press) {
+    assert.ok(Number.isFinite(s.gain), `expected finite gain, got ${s.gain}`)
+    assert.equal(s.gain, 0)
+  }
+})

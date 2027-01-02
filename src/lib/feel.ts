@@ -43,6 +43,7 @@ let pouring: ViewTransition | null = null
 // The browser gives the page no clicks while it's spreading. So a press ends it at once, and the click is passed on to what was under it.
 let missed = false
 addEventListener('pointerdown', () => { missed = !!pouring; pouring?.skipTransition() }, true)
+addEventListener('pointercancel', () => (missed = false), true)
 addEventListener('click', (e) => {
   if (!missed || !e.isTrusted) return
   missed = false
@@ -51,6 +52,7 @@ addEventListener('click', (e) => {
 }, true)
 /** Changes what the whole window looks like. `look` is the style that's coming, when that's what changes: each has its own way in. */
 export function spread(change: () => void, look: LookId = 'glass') {
+  missed = false
   if (still() || lite()) return change()
   pouring?.skipTransition()
   const { x, y } = at

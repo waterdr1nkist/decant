@@ -79,7 +79,7 @@
   // The font and the shortcuts come a moment after the buttons, so it's measured again whenever a button or the room for them changes size.
   let fits = $state(0), fonts = $state(0)
   const tight = $derived(flat && wide < fits)
-  const sizes = $derived([settings.look, settings.text, lang.code, shown.length, update.version, update.state, near.on, settings.keys.save, settings.keys.record, fonts].join())
+  const sizes = $derived([settings.look, settings.text, settings.spacing, lang.code, shown.join(), update.version, update.state, near.on, settings.keys.save, settings.keys.record, settings.keys.mark, fonts].join())
   document.fonts.onloadingdone = () => fonts++
   $effect.pre(() => { void sizes; fits = 0 })
   $effect(() => {

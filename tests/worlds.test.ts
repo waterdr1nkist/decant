@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import type { LogoArt } from '../src/look/logo.ts'
+import { waveBox, type LogoArt } from '../src/look/logo.ts'
 import { LOGOS } from '../src/look/logos/index.ts'
 import { WORLD_IDS, WORLDS, type World } from '../src/look/worlds/worlds.ts'
 import { CURATED } from './tools/packs.ts'
@@ -66,6 +66,10 @@ test('every style draws the whole name, and a D that the liquid can rise in', ()
     for (const [, name] of (l.front + l.letters + (l.back ?? '') + (l.tile ?? '')).matchAll(/ id="([^"]*)"/g)) assert.ok(name.includes('{id}'), `${id}: ${name}`)
     assert.ok(!drawn.has(l.letters), `${id} has another style’s letters`)
     drawn.add(l.letters)
+    if ((l.wave?.high ?? 36) > 0) {
+      const wb = waveBox(l), long = l.wave?.long ?? 400
+      assert.ok(wb.pad >= long, `${id}: wave pad ${wb.pad} < wavelength ${long}`)
+    }
   }
 })
 

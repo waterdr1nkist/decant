@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "id": "decord",
+  "name": "Decord",
+  "about": "Server rail, channel list and Blurple buttons",
+  "author": "Decant",
+  "license": "CC0-1.0",
+  "base": "decord",
+  "round": 8,
+  "pour": "#5865f2"
+}

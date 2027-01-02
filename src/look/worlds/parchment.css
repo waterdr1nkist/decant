@@ -33,8 +33,8 @@
   .tray { margin: 0; padding: 0; gap: 0; background: none; box-shadow: none; } .scroll { margin: 0; padding: 0; }
   nav .scroll button { counter-increment: leaf; position: relative; } nav .tray .scroll button.here { z-index: 1; }
   /* Chapter, a row of dots, and its number. */
-  nav .scroll button > span { flex: 1; min-width: 0; display: flex; align-items: baseline; white-space: nowrap; } nav .scroll button > span::after { content: ''; flex: 1; min-width: 0.5em; margin-inline: 0.35em 0; border-bottom: 2px dotted color-mix(in oklab, var(--on-glass-soft) 55%, transparent); }
-  nav .scroll button::after { content: counter(leaf, upper-roman); min-width: 1.5em; font-size: 0.84em; text-align: end; color: inherit; } nav .scroll button:is(.here, :has(> i, > b))::after { content: none; } nav .scroll button.here > span::after { border-color: #0000; }
+  nav .scroll button > span { flex: 1; min-width: 0; display: flex; align-items: baseline; white-space: nowrap; } nav .scroll button > span::after { content: ''; flex: 1; min-width: 0; margin-inline: 0.25em 0; border-bottom: 2px dotted color-mix(in oklab, var(--on-glass-soft) 55%, transparent); }
+  nav .scroll button::after { content: counter(leaf, upper-roman); min-width: 1.5em; font-size: 0.84em; text-align: end; color: inherit; } nav .scroll button:is(.here, :has(> i, > b))::after { content: none; } nav .scroll button.here > span::after { display: none; }
   /* A line under the one you point at. */
   nav .scroll button::before, nav .last button:first-child::before { content: ''; position: absolute; inset-inline: 2.4em 30%; bottom: 0.1em; height: 6px; background: var(--pour); mask: var(--scrawl) 0 0 / 100% 100%; clip-path: inset(0 100% 0 0); transition: clip-path 0.24s var(--ease); } nav :is(.scroll, .last) button:is(:hover, .aim):not(.here)::before { clip-path: inset(0 -2% 0 0); } nav .last button:first-child { position: relative; }
   /* And a hand in the margin, the way a scribe would mark a line that matters. */

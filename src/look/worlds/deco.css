@@ -17,7 +17,7 @@
   --swing: linear(0, 0.021, 0.08, 0.17, 0.283, 0.411, 0.545, 0.678, 0.801, 0.909, 0.996, 1.058, 1.094, 1.104, 1.092, 1.064, 1.028, 0.993, 0.967, 0.955, 0.958, 0.973, 0.993, 1.011, 1.021, 1.021, 1.013, 1.002, 0.993, 0.99, 0.993, 0.999, 1.004, 1.005, 1.002, 1);
   --shadow: 0 1px 2px var(--fall), 0 8px 24px -4px var(--fall); --lg: var(--surface); --lg-thick: var(--surface); --lg-rim: #0000; --lg-low: #0000; --lg-edge: #0000; --shine: 0 0 #0000; --gloss: linear-gradient(#0000, #0000) !important; --side: var(--low); --pour-side: var(--low); --latched: inset 0 2px 4px #0005;
 }
-:root[data-look='deco']:has(.frame.tight) { --deco-bar: 5.4em; --top: 2.5em; }
+:root[data-look='deco']:has(.frame.tight) { --deco-bar: 5.9em; --top: 2.5em; }
 
 :root[data-look='deco'][data-mode][data-mode][data-mode] {
   /* Every corner that would be round is cut instead, and as far as people have set it. */

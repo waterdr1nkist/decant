@@ -127,7 +127,7 @@ export async function render(voice: Voice, Offline: new (channels: number, lengt
     const cut = x.subarray(Math.round(at * RATE), Math.round((at + dur) * RATE))
     let peak = 0
     for (const v of cut) peak = Math.max(peak, Math.abs(v))
-    ;(cuts[cue] ??= []).push({ at, dur, gain: Math.min(10 ** ((LEVEL[cue] - loudness(cut)) / 20), PEAK / peak) })
+    ;(cuts[cue] ??= []).push({ at, dur, gain: peak > 1e-9 ? Math.min(10 ** ((LEVEL[cue] - loudness(cut)) / 20), PEAK / peak) : 0 })
   }
   return { buffer, cuts }
 }

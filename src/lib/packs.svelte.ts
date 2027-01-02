@@ -21,6 +21,7 @@ export const ABOUT: Record<string, [name: string, about: string]> = {
   'stained': ['Stained Glass', 'A leaded window that casts coloured light on stone'], 'atlas': ['Star Atlas', 'Your tools form a constellation on an engraved star chart'], 'comic': ['Comic', 'Inked panels, halftone dots and tools that burst out'],
   'metro': ['Metro', 'Every tool is a station, and a train takes you there'], 'deco': ['Art Deco', 'Brass and black lacquer, with a lift’s needle to show where you are'], 'campfire': ['Campfire', 'A signpost in a forest clearing, lit by the fire'],
   'polar': ['Northern Lights', 'Blocks of ice under a moving aurora'], 'e-ink': ['E-Ink', 'Like an e-reader: paper-white, crisp and very still'],
+  'decord': ['Decord', 'Server rail, channel list and Blurple buttons'],
 }
 /** What they were based on before, in versions that had them already. */
 const WAS: Record<string, LookId> = { 'e-ink': 'plain' }
@@ -37,6 +38,7 @@ class Packs {
   busy = $state<Record<string, boolean>>({})
   get here() { return this.all.filter((p) => p.installed) }
   #faces = new Map<string, FontFace>()
+  #pick = 0
 
   /** `quiet` is for when it was just taken away on purpose. */
   async refresh(quiet = false) {
@@ -64,25 +66,29 @@ class Packs {
     try { const f = await new FontFace(`Decant ${p.id}`, await api.packs.font(p.id)).load(); document.fonts.add(f); this.#faces.set(p.id, f) } catch { /* Windows' own letters are there instead */ }
   }
   /** Puts on one of Decant's seven looks. */
-  look(id: OwnLook) { spread(() => { settings.look = id; settings.round = LOOKS[id].round; settings.pack = worn.pack = null }, id) }
-  async wear(p: Listed) {
+  look(id: OwnLook) { this.#pick++; spread(() => { settings.look = id; settings.round = LOOKS[id].round; settings.pack = worn.pack = null }, id) }
+  async wear(p: Listed, turn = ++this.#pick) {
     await Promise.all([this.#letters(p), fetched(p)])
+    if (turn !== this.#pick) return
     spread(() => { worn.pack = p; settings.pack = p.id; settings.look = p.base; settings.round = p.round }, p.base)
     if (settings.sounds) void audition()
   }
   /** Where the styles are. */
   show() { addons.filter = 'styles'; sift.typed = ''; sift.tab = 'addons'; app.view = 'settings' }
-  off() { settings.pack = worn.pack = null; settings.look = 'glass'; settings.round = LOOKS.glass.round }
+  off() { this.#pick++; settings.pack = worn.pack = null; settings.look = 'glass'; settings.round = LOOKS.glass.round }
 
   /** Puts on one that may not be installed yet. Decant's own join the others in Appearance when they're first used. What was on before is one press away, unless it's `quiet`. */
   async use(p: Listed, quiet = false) {
+    const turn = ++this.#pick
     const { look, pack, round, pour } = settings, before = worn.pack
     this.busy[p.id] = true
     try {
       if (!p.installed) { await api.packs.install({ id: p.id }); await this.refresh() }
+      if (turn !== this.#pick) return
       const now = this.here.find((x) => x.id === p.id)
       if (!now) return
-      await this.wear(now)
+      await this.wear(now, turn)
+      if (turn !== this.#pick) return
       if (!quiet) say(`${t(now.name)} is in use.`, false, { label: 'Undo', go: () => { if (settings.pack === now.id) spread(() => { worn.pack = before; Object.assign(settings, { look, pack, round, pour }) }, look) } }, 8000)
     } catch (e) { say(String(e), true) } finally { delete this.busy[p.id] }
   }
@@ -107,6 +113,8 @@ class Packs {
   async remove(p: Listed) {
     try {
       await api.packs.remove(p.id)
+      const old = this.#faces.get(p.id)
+      if (old) { document.fonts.delete(old); this.#faces.delete(p.id) }
       const on = settings.pack === p.id
       if (on) spread(() => this.off())
       await this.refresh(true)

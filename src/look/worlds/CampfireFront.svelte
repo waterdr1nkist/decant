@@ -31,6 +31,7 @@
   }
 
   let owl: SVGSVGElement
+  const ripples = new Set<ReturnType<typeof setTimeout>>()
   onMount(() => {
     const nav = document.querySelector('nav')!, sparks = document.body.appendChild(document.createElement('div'))
     sparks.className = 'campfire-sparks'
@@ -57,6 +58,7 @@
     const key = (e: KeyboardEvent) => { const b = !e.repeat && (e.key === 'Enter' || e.key === ' ') && main(e); if (b) strike(b) }
     addEventListener('pointerdown', press, true); addEventListener('keydown', key, true)
     return () => {
+      ripples.forEach(clearTimeout); ripples.clear()
       sparks.remove(); removeEventListener('pointerdown', press, true); removeEventListener('keydown', key, true)
       nav.removeEventListener('pointermove', move); nav.removeEventListener('pointerover', over); nav.removeEventListener('pointerleave', out); nav.removeEventListener('pointerdown', down)
     }
@@ -67,7 +69,10 @@
     const all = [...document.querySelectorAll<HTMLElement>('nav button:is([data-tool], .last > :first-child)')], n = all.findIndex((b) => b.classList.contains('here'))
     if (n < 0) return
     touch(all[n], back ? 1 : -1, back ? -1 : 1, 1.7)
-    for (const [i, hard] of [[n - 1, 0.42], [n + 1, 0.42], [n - 2, 0.16], [n + 2, 0.16]]) if (all[i]) setTimeout(() => touch(all[i], 1, back ? -1 : 1, hard), 30 + Math.abs(i - n) * 34)
+    for (const [i, hard] of [[n - 1, 0.42], [n + 1, 0.42], [n - 2, 0.16], [n + 2, 0.16]]) if (all[i]) {
+      const id = setTimeout(() => { ripples.delete(id); touch(all[i], 1, back ? -1 : 1, hard) }, 30 + Math.abs(i - n) * 34)
+      ripples.add(id)
+    }
     owl.querySelector('.face')?.animate([{ transform: 'none' }, { transform: `translate(${-1.2 * way()}px, 1.6px) rotate(${-7 * way()}deg)`, offset: 0.2 }, { transform: `translate(${-1.2 * way()}px, 1.6px) rotate(${-7 * way()}deg)`, offset: 0.7 }, { transform: 'none' }], { duration: 1500, easing: 'ease-in-out' })
   })
 </script>
