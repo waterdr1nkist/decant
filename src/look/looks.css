@@ -87,6 +87,7 @@
 :root[data-look='clay'][data-mode][data-mode][data-mode] {
   --display: 'Nunito Variable', 'Segoe UI Variable Display', var(--cjk), sans-serif; --ui: 'Nunito Variable', 'Segoe UI', var(--cjk), sans-serif; --fit: 0.5;
   --spring: linear(0, 0.04, 0.13, 0.27, 0.42, 0.57, 0.72, 0.85, 0.96, 1.04, 1.1, 1.14, 1.16, 1.15, 1.13, 1.1, 1.06, 1.02, 1);
+  --wobble: linear(0, 0.1, 0.36, 0.69, 0.98, 1.16, 1.22, 1.19, 1.1, 1.01, 0.95, 0.93, 0.945, 0.975, 1);
   --puff: inset 0 2px 3px oklch(1 0 0 / 0.38), inset 0 -4px 6px oklch(0.2 0.03 var(--h) / 0.16);
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
   --glass: oklch(0.43 calc(0.085 * var(--c)) var(--h)); --on-glass: #fff; --on-glass-soft: oklch(0.94 calc(0.025 * var(--c)) var(--h));
@@ -95,20 +96,32 @@
   nav { background: var(--glass); box-shadow: inset 0 3px 5px oklch(1 0 0 / 0.22), inset 0 -6px 12px oklch(0.15 0.03 var(--h) / 0.3), 0 6px 18px oklch(0.2 0.03 var(--h) / 0.22); --lip: transparent; --deep: oklch(0.15 0.03 var(--h) / 0.3); }
   nav::after { display: none; }
   .tray { background: none; box-shadow: none; gap: 5px; }
-  nav .tray button { background: color-mix(in oklch, var(--glass), #000 12%); box-shadow: inset 0 1px 2px oklch(1 0 0 / 0.16), inset 0 -2px 3px oklch(0.1 0.03 var(--h) / 0.18); }
+  nav .tray button { background: color-mix(in oklch, var(--glass), #000 12%); box-shadow: inset 0 1px 2px oklch(1 0 0 / 0.16), inset 0 -2px 3px oklch(0.1 0.03 var(--h) / 0.18); transition: background-color 0.14s, color 0.1s, box-shadow 0.14s, scale 0.34s var(--wobble); }
   nav .tray button:hover { --push: 0px; background: color-mix(in oklch, var(--glass), #000 20%); box-shadow: inset 0 2px 4px oklch(0.1 0.03 var(--h) / 0.25); }
   nav .tray button:active, nav .tray button.aim { --push: 1px; background: color-mix(in oklch, var(--glass), #000 27%); box-shadow: inset 0 3px 6px oklch(0.1 0.03 var(--h) / 0.4); }
-  nav .tray button.here { --push: 0px; background: none; box-shadow: none; }
+  nav .tray button.here { --push: 0px; background: none; box-shadow: none; transition: color 0.08s 0.04s, scale 0.34s var(--wobble); }
   nav::before, .glide.fill::before { box-shadow: var(--puff); }
-  .btn, select { background: var(--surface); box-shadow: var(--puff), 0 2px 6px oklch(0.2 0.03 var(--h) / 0.16); transition: background-color 0.12s, box-shadow 0.15s, scale 0.19s var(--spring); }
+  /* Choosing a tool throws the highlight at it. --turn counts on with every choice (App.svelte) and --clay-at runs after it, so --to-go is how much of the way is left: 1 as it
+     sets off, 0 at rest. --pull is what that does to it: long and thin on the way, wide and flat as it lands, and one last small wobble. */
+  nav::before { --clay-at: var(--turn); --clay-from: var(--turn); --to-go: calc(max(var(--turn) - var(--clay-at), var(--clay-at) - var(--turn)) / max(1, var(--turn) - var(--clay-from), var(--clay-from) - var(--turn)));
+    --pull: calc(sin(540deg * var(--to-go)) * var(--to-go)); scale: calc(1 - 0.1 * var(--pull)) calc(1 + 0.2 * var(--pull)) !important;
+    --run: --clay-at 0.34s linear, --clay-from 0s 0.34s; --ahead: 0.13s cubic-bezier(0.2, 0.8, 0.3, 1); --behind: 0.2s cubic-bezier(0.55, 0, 0.3, 1); transition: var(--run), top var(--behind), bottom var(--ahead), left 0.17s var(--settle), right 0.17s var(--settle); }
+  .up nav::before { transition: var(--run), top var(--ahead), bottom var(--behind), left 0.17s var(--settle), right 0.17s var(--settle); }
+  /* From one area to another it's dropped in from just beside where it's going. Every look does that (App.svelte), but here it's the clay that lands, so this has to outrank it. */
+  .leap nav::before { transition: var(--run); translate: 0 calc(var(--from) * -30px * var(--to-go) * var(--to-go)) !important; opacity: min(1, 6 - 6 * var(--to-go)) !important; }
+  &[data-sizing] nav::before { transition: none; } &[data-lite] nav::before { --pull: 0; }
+  .btn, select { background: var(--surface); box-shadow: var(--puff), 0 2px 6px oklch(0.2 0.03 var(--h) / 0.16); transition: background-color 0.12s, box-shadow 0.15s, scale 0.34s var(--wobble); }
   .btn.pour { background: var(--pour); } .btn.pour:hover:not(:disabled) { background: color-mix(in oklch, var(--pour), #fff 10%); box-shadow: var(--puff), 0 4px 12px color-mix(in oklch, var(--pour) 35%, transparent); }
   .btn.bare { background: transparent; box-shadow: none; }
-  .btn:active:not(:disabled), select:active, select:open { translate: none; scale: 0.96; transition-duration: 0.06s; box-shadow: inset 0 3px 6px oklch(0.15 0.03 var(--h) / 0.25); }
+  .btn:active:not(:disabled), select:active, select:open { translate: none; transition-duration: 0.05s; box-shadow: inset 0 3px 6px oklch(0.15 0.03 var(--h) / 0.25); }
+  /* A press squeezes it flat and wide under the finger. Let go, it comes back a little too far, once. */
+  .btn:active:not(:disabled), select:active:not(:open) { scale: 1.05 0.87; } .btn.icon:active:not(:disabled) { scale: 1.08 0.85; } nav .tray button:active { scale: 1.02 0.88; transition-duration: 0.05s; }
   .btn[aria-pressed='true'] { background: var(--pour); box-shadow: var(--latched); }
   .switch { width: 42px; height: 24px; border-radius: 24px; } .switch::after { width: 18px; box-shadow: inset 0 -2px 3px #0002, 0 1px 3px #0004; }
   .arrive { animation: arrive-fade 0.09s linear, clay-in 0.19s var(--spring); }
 }
 @keyframes clay-in { from { scale: 0.985; } }
+@property --clay-at { syntax: '<number>'; inherits: false; initial-value: 0; } @property --clay-from { syntax: '<number>'; inherits: false; initial-value: 0; }
 
 /* ---- Pixel: an old console. Square corners, two-pixel lines, and everything moves in whole steps. */
 :root[data-look='pixel'][data-mode][data-mode][data-mode] {
@@ -128,6 +141,16 @@
   nav .tray button:active, nav .tray button.aim { --push: 2px; background: #0004; box-shadow: inset 0 0 0 2px #ffffff59; }
   nav .tray button.here { --push: 0px; background: none; box-shadow: none; }
   nav::before, .glide.fill::before { transition: none; background: var(--pour); box-shadow: inset 2px 2px 0 #ffffff73, inset -2px -2px 0 #0003; }
+  /* Choosing a tool: the highlight hops there in four frames, out to the side and back in, a whole dot at a time. --turn counts on with every choice (App.svelte) and --pixel-at
+     runs after it, so --to-go is how much of the way is left. Between two areas it's drawn where it's going, in rows. Both outrank the smooth way App.svelte does that. */
+  nav.glide.fill::before { --pixel-at: var(--turn); --pixel-from: var(--turn); --to-go: calc(max(var(--turn) - var(--pixel-at), var(--pixel-at) - var(--turn)) / max(1, var(--turn) - var(--pixel-from), var(--pixel-from) - var(--turn)));
+    --frames: 0.12s steps(4, start); --run: --pixel-at var(--frames), --pixel-from 0s 0.12s; transition: var(--run), top var(--frames), bottom var(--frames), left var(--frames), right var(--frames);
+    translate: calc(var(--way) * round(sin(180deg * var(--to-go)) * 8px, 2px)) 0 !important; scale: none !important; opacity: 1 !important; }
+  .leap nav.glide.fill::before { transition: var(--run); clip-path: inset(0 0 calc(100% * var(--to-go)) 0); }
+  &[data-sizing] nav.glide.fill::before { transition: none; }
+  /* Nothing on a console is round. */
+  nav, .studio, nav .seek, nav :is(b, i), .sq, .face, .badge, .dot, .pours::before, input[type='color'] { border-radius: 0; } .scene rect { rx: 0; } .studio { box-shadow: inset 0 0 0 2px oklch(from var(--pour) l c h / 0.6); }
+  .logo.working :is(.near, .far) { animation-timing-function: steps(10); } .logo .liquid { transition-timing-function: steps(8); }
   .btn, select, .input { border: 2px solid var(--px); } .btn, select { transition: none; box-shadow: inset -2px -2px 0 color-mix(in oklch, var(--ink) 16%, transparent), 2px 2px 0 #0004; }
   .btn.pour { border-color: var(--px); box-shadow: inset 2px 2px 0 #ffffff73, inset -2px -2px 0 #0003, 2px 2px 0 #0004; }
   .btn.bare { border-color: transparent; box-shadow: none; }
@@ -136,8 +159,11 @@
   .switch, .switch::after { border-radius: 0; transition: none; } .switch { box-shadow: inset 0 0 0 2px var(--px); } .switch::after { inset-block: 5px; inset-inline: 5px auto; width: 12px; box-shadow: none; }
   input[type='range']::-webkit-slider-runnable-track, input[type='range']::-webkit-slider-thumb { border-radius: 0; }
   ::-webkit-scrollbar-thumb { border-radius: 0; }
-  .arrive { animation: arrive-slide 0.15s steps(3, start); }
+  /* A page is drawn from the top in rows of blocks, all there after an eighth of a second. */
+  .arrive { animation: pixel-draw 0.16s step-end; } &[data-lite] .arrive { animation: arrive-fade 0.1s steps(2, start); }
 }
+@keyframes pixel-draw { 0% { clip-path: polygon(0 0, 100% 0, 100% 12.5%, 87.5% 12.5%, 87.5% 25%, 75% 25%, 75% 12.5%, 62.5% 12.5%, 62.5% 25%, 50% 25%, 50% 37.5%, 37.5% 37.5%, 37.5% 12.5%, 25% 12.5%, 25% 25%, 12.5% 25%, 12.5% 12.5%, 0 12.5%); } 20% { clip-path: polygon(0 0, 100% 0, 100% 50%, 87.5% 50%, 87.5% 62.5%, 75% 62.5%, 75% 37.5%, 62.5% 37.5%, 62.5% 50%, 50% 50%, 50% 62.5%, 37.5% 62.5%, 37.5% 37.5%, 25% 37.5%, 25% 50%, 12.5% 50%, 12.5% 37.5%, 0 37.5%); } 40% { clip-path: polygon(0 0, 100% 0, 100% 62.5%, 87.5% 62.5%, 87.5% 75%, 75% 75%, 75% 87.5%, 62.5% 87.5%, 62.5% 62.5%, 50% 62.5%, 50% 75%, 37.5% 75%, 37.5% 87.5%, 25% 87.5%, 25% 75%, 12.5% 75%, 12.5% 62.5%, 0 62.5%); } 60% { clip-path: polygon(0 0, 100% 0, 100% 100%, 87.5% 100%, 87.5% 87.5%, 75% 87.5%, 75% 100%, 62.5% 100%, 62.5% 87.5%, 50% 87.5%, 50% 100%, 37.5% 100%, 37.5% 100%, 25% 100%, 25% 87.5%, 12.5% 87.5%, 12.5% 100%, 0 100%); } 80%, 100% { clip-path: none; } }
+@property --pixel-at { syntax: '<number>'; inherits: false; initial-value: 0; } @property --pixel-from { syntax: '<number>'; inherits: false; initial-value: 0; }
 
 /* ---- Glow: lit tubes in the dark. Outlines instead of surfaces, and only what matters glows. */
 :root[data-look='glow'][data-mode][data-mode][data-mode] {
@@ -150,13 +176,24 @@
   --latched: 0 0 0 1.5px var(--pour), var(--glow);
   h1, h2 { font-weight: 300; letter-spacing: 0.01em; }
   nav { background: var(--glass); box-shadow: inset 0 0 0 1.5px var(--tube), inset 0 0 22px color-mix(in oklch, var(--focus) 12%, transparent); --lip: transparent; --deep: transparent; }
-  .brand { filter: drop-shadow(0 0 7px color-mix(in oklch, var(--pour) 45%, transparent)); }
+  .logo.as-glow { --gas: var(--focus); } .as-glow .near path { fill: oklch(from var(--pour) l c h / 0.55); stroke: var(--pour-pale); stroke-width: 20px; }
   .tray { background: none; box-shadow: none; }
   nav .tray button { background: none; box-shadow: none; }
   nav .tray button:hover { --push: 0px; background: color-mix(in oklch, var(--focus) 9%, transparent); box-shadow: inset 0 0 0 1px var(--tube); }
   nav .tray button:active, nav .tray button.aim { --push: 1px; background: color-mix(in oklch, var(--focus) 18%, transparent); box-shadow: inset 0 0 0 1px var(--focus); }
   nav .tray button.here { --push: 0px; background: none; color: var(--ink); }
+  /* Choosing a tool strikes its tube: at once at half strength, with the gas lighting from both ends, and when that has met in the middle, all the way. It only ever gets brighter, so nothing
+     flickers. The tube you leave goes out along its length. --turn counts on with every choice (App.svelte) and --glow-at runs after it, so --to-go is how much of that is left. */
+  nav::before, .brand::after { --glow-at: var(--turn); --glow-from: var(--turn); --to-go: calc(max(var(--turn) - var(--glow-at), var(--glow-at) - var(--turn)) / max(1, var(--turn) - var(--glow-from), var(--glow-from) - var(--turn))); }
   nav::before { background: color-mix(in oklch, var(--pour) 13%, transparent); box-shadow: inset 0 0 0 1.5px var(--pour-line), var(--glow); }
+  nav::before { transition: --glow-at 0.3s linear, --glow-from 0s 0.3s; translate: none !important; scale: none !important; --hot: oklch(from var(--pour) l c h / calc(0.7 * var(--to-go))); --met: calc(50% * min(1, 1.8 - 1.8 * var(--to-go)));
+    opacity: calc(0.45 + 0.2 * min(1, 4 - 4 * var(--to-go)) + 0.35 * clamp(0, 1.25 - 2.5 * var(--to-go), 1)) !important; background-image: linear-gradient(90deg, var(--hot), #0000 var(--met) calc(100% - var(--met)), var(--hot)); }
+  .brand::after { content: ''; position: absolute; z-index: -1; position-anchor: --here; inset: anchor(top) anchor(right) anchor(bottom) anchor(left); border-radius: var(--round); pointer-events: none; background: color-mix(in oklch, var(--pour) 13%, transparent); box-shadow: inset 0 0 0 1.5px var(--pour-line);
+    transition: --glow-at 0.24s linear, --glow-from 0s 0.24s, inset 0s 0.24s; opacity: min(1, 2 * var(--to-go)); clip-path: inset(0 0 0 calc(100% - 100% * var(--to-go))); }
+  /* A finished job sends one pulse round its row, and the row's own tube lights and dies down with it. */
+  .row:has(> .jar.now-done) { position: relative; animation: glow-row 1.05s 0.3s ease-out; }
+  .row:has(> .jar.now-done)::after { content: ''; position: absolute; top: 0; left: 0; width: 0.8em; height: 4px; border-radius: 4px; pointer-events: none; opacity: 0; background: color-mix(in oklab, var(--pour), var(--ink) 55%); box-shadow: -0.7em 0 9px var(--pour), -1.7em 0 12px -1px oklch(from var(--pour) l c h / 0.6); offset-path: inset(0 round var(--round)); offset-anchor: 100% 50%; animation: glow-round 0.95s 0.3s cubic-bezier(0.45, 0, 0.4, 1); }
+  &[data-lite] :is(.brand, .row)::after { display: none; }
   .btn, select { background: transparent; border: 1.5px solid color-mix(in oklch, var(--focus) 75%, transparent); box-shadow: none; } .btn:hover:not(:disabled), select:hover { background: color-mix(in oklch, var(--focus) 10%, transparent); }
   .btn.bare { border-color: transparent; }
   .btn.pour { background: var(--pour); border-color: transparent; box-shadow: var(--glow); } .btn.pour:hover:not(:disabled) { background: var(--pour); box-shadow: 0 0 18px color-mix(in oklch, var(--pour) 62%, transparent); }
@@ -166,6 +203,8 @@
   .arrive { animation: arrive-fade 0.12s linear; }
 }
 :root[data-look='glow'][data-mode='light'][data-mode][data-mode][data-mode] { --glow: 0 0 0 transparent; --glass: var(--surface); }
+@property --glow-at { syntax: '<number>'; inherits: false; initial-value: 0; } @property --glow-from { syntax: '<number>'; inherits: false; initial-value: 0; }
+@keyframes glow-round { from { offset-distance: 3%; opacity: 0; } 8% { opacity: 1; } 90% { opacity: 1; } to { offset-distance: 103%; opacity: 0; } } @keyframes glow-row { 35% { border-color: var(--pour); } }
 
 /* ---- in every look: what can't be used is flat and quiet, and can still be read */
 :root[data-mode][data-mode][data-mode][data-mode] {

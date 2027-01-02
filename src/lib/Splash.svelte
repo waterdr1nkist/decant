@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { settings } from './settings.svelte'
   // Decant opening: a full window of coloured glass, the mark fills, and then the glass draws in to become the sidebar. The page underneath is ready all along,
   // so any click or key takes it away at once, without the drawing in.
   import { onMount } from 'svelte'
@@ -34,7 +35,7 @@
 </script>
 
 <div class="splash" bind:this={sheet} aria-hidden="true">
-  <div class={['mark', { named }]} bind:this={mark}><Logo {level} working height="84px" /></div>
+  <div class={['mark', { named }]} bind:this={mark}><Logo {level} working height={settings.look === 'pixel' ? '81px' : '84px'} /></div>
 </div>
 
 <style>
