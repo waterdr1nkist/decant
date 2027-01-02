@@ -7,6 +7,27 @@
   --lit: oklch(from var(--glass) calc(l + 0.085) calc(c * 1.35) var(--h2)); --key: oklch(from var(--glass) calc(l + 0.035) c h); --cap: oklch(from var(--glass) calc(l + 0.07) c h);
 }
 
+/* ---- Glass: what it's made of is in app.css and App.svelte. Here is only how it moves: a drop of liquid, and light that runs over it. */
+:root[data-look='glass'][data-mode][data-mode][data-mode] {
+  --sheen: 0.09; &[data-mode='light'] { --sheen: 0.7; }
+  /* On its way from one tool to the next the highlight draws itself in like a drop. --turn jumps when you choose and --hop follows it, and it's thin for as long as they differ. */
+  nav { --hop: var(--turn, 0); } &:not([data-lite]) nav { transition: --hop 0.22s cubic-bezier(0.2, 0.7, 0.3, 1); }
+  nav::before { --thin: sin(min(1, max(var(--turn, 0) - var(--hop), var(--hop) - var(--turn, 0))) * 180deg); border-radius: calc(var(--round) + 0.5em * var(--thin)); scale: calc(1 - 0.05 * var(--thin)) 1; }
+  &:not([data-solid], [data-lite]) {
+    /* Light runs over the tool it lands on, over a page as it arrives, and over a file that's finished. */
+    nav .tray button.here::after, .row:has(.now-done)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(105deg, transparent 30%, oklch(1 0 0 / 0.4) 50%, transparent 70%) -130% 0 / 60% 100% no-repeat; animation: glass-glint 0.4s 0.07s ease-out; }
+    .row:has(.now-done) { position: relative; } .row:has(.now-done)::after { background-image: linear-gradient(105deg, transparent 30%, color-mix(in oklch, var(--pour) 38%, transparent) 50%, transparent 70%); animation-duration: 0.75s; }
+    main > section::after { content: ''; position: absolute; z-index: 4; inset: 0; pointer-events: none; opacity: 0; background: linear-gradient(100deg, transparent 36%, oklch(1 0 0 / var(--sheen)) 50%, transparent 53%); animation: glass-sheen 0.36s ease-out; }
+    /* Files over an empty page send rings across it. */
+    .drop.over { position: relative; isolation: isolate; overflow: clip; }
+    .drop.over::before, .drop.over::after { content: ''; position: absolute; z-index: -1; inset: calc(50% - 15em) auto auto calc(50% - 15em); width: 30em; height: 30em; border: 3px solid var(--pour); border-radius: 50%; opacity: 0; animation: glass-ripple 1.5s linear infinite; } .drop.over::after { animation-delay: 0.75s; }
+  }
+}
+@property --hop { syntax: '<number>'; inherits: true; initial-value: 0; }
+@keyframes glass-glint { to { background-position: 230% 0; } }
+@keyframes glass-sheen { from { opacity: 1; translate: -60% 0; } to { opacity: 1; translate: 60% 0; } }
+@keyframes glass-ripple { from { opacity: 0.8; scale: 0.25; } to { opacity: 0; scale: 2; } }
+
 /* ---- Plain: Windows' own manners. Flat, quiet, and nothing moves that doesn't have to. */
 :root[data-look='plain'][data-mode][data-mode][data-mode] {
   --display: 'Segoe UI Variable Display', 'Segoe UI', var(--cjk), sans-serif;
@@ -15,18 +36,27 @@
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
   --latched: inset 0 0 0 1px oklch(from var(--pour) calc(l * 0.6) c h / 0.5);
   nav { background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); --lip: transparent; --deep: transparent; }
-  nav::after { display: none; }
+  .studio { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--pour) 45%, transparent); } nav .seek:not(:hover, :active) { background: none; }
+  .logo { --pour-pale: var(--pour); --pour-deep: var(--pour); } .logo.working :is(.near, .far) { animation: none; }
   .tray { background: none; box-shadow: none; }
   nav .tray button { background: none; box-shadow: none; }
   nav .tray button:hover { --push: 0px; background: color-mix(in oklch, var(--ink) 6%, transparent); box-shadow: none; }
   nav .tray button:active, nav .tray button.aim { --push: 0px; background: color-mix(in oklch, var(--ink) 10%, transparent); box-shadow: none; }
-  nav .tray button.here { --push: 0px; background: none; color: var(--ink); } nav:dir(rtl)::before { --edge-of: 100%; }
-  nav::before { background: linear-gradient(var(--pour), var(--pour)) var(--edge-of, 0) 50% / 3px 1.1em no-repeat, color-mix(in oklch, var(--ink) 9%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+  nav .tray button.here { --push: 0px; background: none; color: var(--ink); }
+  /* The tile is under the tool you chose at once. Only the mark at its edge travels, front end first, and it's there before you look. */
+  nav::before { transition: none; translate: none !important; background: color-mix(in oklch, var(--ink) 9%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+  nav::after { display: block; position-anchor: --here; position-visibility: anchors-visible; inset-block: anchor(28%) anchor(72%); inset-inline: anchor(start) auto; width: 3px; border-radius: 3px; background: var(--pour); transition: top 0.15s var(--settle), bottom 0.1s var(--settle); }
+  .up nav::after { transition-duration: 0.1s, 0.15s; } .leap nav::after { transition: none; } &[data-sizing] nav::after { transition: none; } nav:not(:has(.here))::after { display: none; }
   .btn, select { box-shadow: none; font-weight: 400; } .btn.pour { font-weight: 600; border-color: transparent; } .btn.bare { border-color: transparent; }
   .btn:active:not(:disabled), select:active, select:open { translate: none; box-shadow: none; background: var(--sunk); color: var(--soft); }
   .btn.pour:active:not(:disabled) { background: color-mix(in oklch, var(--pour), var(--surface) 18%); color: var(--on-pour); }
-  .arrive { animation: arrive-fade 0.08s linear, arrive-slide 0.16s var(--settle); }
+  .arrive { animation: arrive-fade 0.06s linear, plain-in 0.12s var(--settle); }
+  /* Files over the window raise a level, without a wave. A finished one is underlined once. */
+  .flood .sea { filter: none; opacity: 0.2; } .flood .wave { mask: none; animation: none; } .flood .swell { display: none; }
+  &:not([data-lite]) .row:has(.now-done) { position: relative; } &:not([data-lite]) .row:has(.now-done)::after { content: ''; position: absolute; inset: auto 0 -1px; height: 2px; pointer-events: none; background: var(--pour); opacity: 0; animation: plain-line 0.6s var(--settle); transform-origin: calc(50% - var(--way) * 50%) 0; }
 }
+@keyframes plain-in { from { translate: 0 calc(var(--from, 1) * 6px); } }
+@keyframes plain-line { from { opacity: 1; scale: 0 1; } 45%, 70% { opacity: 1; scale: 1; } }
 
 /* ---- Paper: ink on a page. Thin drawn lines, a serif for titles, and a marker pen for whatever's chosen. */
 :root[data-look='paper'][data-mode][data-mode][data-mode] {
@@ -35,6 +65,7 @@
   --spring: cubic-bezier(0.2, 0.6, 0.2, 1); --settle: cubic-bezier(0.2, 0.6, 0.2, 1);
   --pen: color-mix(in oklch, var(--ink) 72%, transparent);
   --side: transparent; --pour-side: transparent; --gloss: none !important; --shine: 0 0 #0000;
+  --marker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M2 19.5q1-13.5 3.5-14.3q2.5-.7 9-1q6.5-.2 13-.4q6.5-.2 13-.9q6.5-.6 13-.8q6.5-.2 13 .1q6.5.4 13 .3q6.5 0 13-.3q6.5-.3 13-.1q6.5.3 13 .8q6.5.4 13 .3q6.5 0 13-.2q6.5-.1 13-.3q6.5-.1 13-.2q6.5-.1 13 0q6.5.2 11 1.9q4.5 1.6 2 15.6q-2.5 14-4.5 14.8q-2 .7-8.5 1.5q-6.5.9-13 .9q-6.5.1-13 0q-6.5 0-13-.4q-6.5-.5-13-.9q-6.5-.5-13-.6q-6.5-.2-13-.2q-6.5 0-13 1.1q-6.5 1.1-13 1.3q-6.5.2-13-.5q-6.5-.7-13-.7q-6.5 0-13 .2q-6.5.2-13 .3q-6.5.1-13 .3q-6.5.2-10-2q-3.5-2.1-2.5-15.6zM200 13l-34 1.7 34 .7zM200 25l-20 .8 20 1.10z'/%3E%3C/svg%3E"); /* Drawn by scripts/logos/paper.mjs. */
   --latched: inset 0 0 0 1px var(--pen); --shadow: 3px 4px 0 color-mix(in oklch, var(--ink) 13%, transparent);
   --lg: var(--surface); --lg-thick: var(--surface); --lg-light: 0 0 0 1.2px var(--pen); --lg-frost: none;
   font-variant-numeric: lining-nums; h1, h2 { letter-spacing: -0.01em; font-weight: 600; }
@@ -46,14 +77,28 @@
   nav .tray button:active, nav .tray button.aim { --push: 1px; background: color-mix(in oklch, var(--ink) 7%, transparent); box-shadow: inset 0 -1.2px 0 var(--pen); }
   nav .tray button.here { --push: 0px; background: none; box-shadow: none; }
   nav::before, .glide.fill::before { border-radius: 3px 9px 4px 11px / 9px 3px 10px 4px; background: var(--pour); box-shadow: none; }
+  /* In the sidebar it's a real stroke of the marker, drawn across the tool as you choose it. */
+  nav::before { visibility: hidden; } nav .tray button.here::before { content: ''; position: absolute; z-index: -1; inset: 1px -3px; background: var(--pour); mask: var(--marker) 0 0 / 100% 100% no-repeat; clip-path: inset(0); animation: paper-mark 0.16s ease-out; } nav .tray button.here:dir(rtl)::before { scale: -1 1; }
+  .studio { box-shadow: inset 0 0 0 1.2px color-mix(in oklch, var(--pour), var(--pen) 40%); } nav .seek:not(:hover, :active) { background: none; }
+  .logo { --pour-pale: var(--pour); --pour-deep: var(--pour); } .logo .far { display: none; }
   .btn, select, .input { border: 1.2px solid var(--pen); } .btn, select { box-shadow: 2px 2px 0 color-mix(in oklch, var(--ink) 22%, transparent); }
   .btn.pour { border-color: var(--pen); } .btn.bare { border-color: transparent; box-shadow: none; }
+  /* Paper lifts a little under the pointer, and a press lays it flat on its shadow. */
+  .btn:hover:not(:disabled, :active, .bare, .here, [aria-pressed='true']) { translate: -1px -1px; box-shadow: 3px 3px 0 color-mix(in oklch, var(--ink) 22%, transparent); }
   .btn:active:not(:disabled), select:active, select:open { translate: 2px 2px; box-shadow: 0 0 0 transparent; }
   .btn[aria-pressed='true'] { box-shadow: none; }
   .switch { background: none; box-shadow: inset 0 0 0 1.2px var(--pen); } .switch::after { background: var(--ink); box-shadow: none; } .switch:checked { background: var(--pour); } .switch:checked::after { background: var(--on-pour); }
-  .arrive { animation: arrive-fade 0.07s linear, paper-in 0.17s var(--settle); }
+  .arrive { animation: arrive-fade 0.07s linear, paper-in 0.17s var(--settle); transform-origin: 50% 0; }
+  /* The marker hatches an empty page that files are held over, the same way as the D, and goes once over a file that's finished. */
+  &:not([data-lite]) :is(.drop.over, .row:has(.now-done)) { position: relative; isolation: isolate; } &:not([data-lite]) .drop.over { background: none; }
+  &:not([data-lite]) :is(.drop.over, .row:has(.now-done))::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: repeating-linear-gradient(126deg, color-mix(in oklch, var(--pour) 24%, transparent) 0 0.95em, transparent 0.95em 1.3em); animation: paper-mark 0.28s ease-out; }
+  &:not([data-lite]) .row:has(.now-done)::before { opacity: 0; animation: paper-done 1s ease-out; }
 }
-@keyframes paper-in { from { translate: calc(var(--way) * 16px) 0; } }
+/* A tall key has its name near the bottom, where the edge of a stroke just as tall would cut into it. */
+@media (min-height: 761px) { :root[data-look='paper'][data-mode][data-mode][data-mode] .frame:not(.slim) .studio .tray button.here::before { inset: -4px -3px -6px; } }
+@keyframes paper-in { from { translate: calc(var(--way) * 16px) 0; rotate: calc(var(--way) * 0.45deg); } }
+@keyframes paper-mark { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes paper-done { from { opacity: 1; clip-path: inset(0 100% 0 0); } 35%, 60% { opacity: 1; clip-path: inset(0); } }
 
 /* ---- Deck: a hi-fi with real keys. Deep square buttons, a metal face, and a lamp beside the one that's on. */
 :root[data-look='deck'][data-mode][data-mode][data-mode] {
@@ -70,9 +115,14 @@
   nav .tray button:hover { --push: 0px; background: linear-gradient(#ffffff24, #ffffff10), color-mix(in oklch, var(--glass), #fff 6%); box-shadow: inset 0 1px 0 #fff4, 0 3px 0 #000a; }
   nav .tray button:active, nav .tray button.aim { --push: 3px; background: color-mix(in oklch, var(--glass), #000 20%); box-shadow: inset 0 3px 6px #000a; }
   nav .tray button.here { --push: 2px; background: none; box-shadow: none; color: #fff; }
-  nav::before { transition: none; background: radial-gradient(circle at var(--lamp, calc(100% - 1.1em) 50%), #fff 0 1.5px, var(--pour) 2.5px 4.5px, color-mix(in oklch, var(--pour) 45%, transparent) 5px, transparent 1.3em), color-mix(in oklch, var(--glass), #000 38%); box-shadow: inset 0 3px 6px #000b, inset 0 0 0 1px #0009; }
-  /* In the slim sidebar there's no room beside the icon. */
-  .slim nav::before { --lamp: calc(100% - 8px) 8px; } nav:dir(rtl)::before { --lamp: 1.1em 50%; } .slim nav:dir(rtl)::before { --lamp: 8px 8px; }
+  nav::before { transition: none; background: color-mix(in oklch, var(--glass), #000 38%); box-shadow: inset 0 3px 6px #000b, inset 0 0 0 1px #0009; }
+  /* The key that was down springs up first. Then the new one catches: a little too deep, back, and it stays. */
+  nav .tray button.here > * { animation: deck-latch 0.2s linear; }
+  /* Its lamp warms up. In the slim sidebar there's no room beside the icon. */
+  nav .tray button.here::after { content: ''; position: absolute; top: calc(50% - 4px); inset-inline-end: calc(1.1em - 4px); width: 8px; height: 8px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, #fff 0 1.5px, var(--pour) 2.5px); box-shadow: 0 0 5px 1px color-mix(in oklch, var(--pour) 60%, transparent), 0 0 1.1em color-mix(in oklch, var(--pour) 55%, transparent); animation: deck-lamp 0.34s linear; } .slim nav .tray button.here::after { top: 4px; inset-inline-end: 4px; }
+  /* The meter in the logo stands level, dances while there's work, and kicks when a file is finished. */
+  .logo .liquid { rotate: none !important; } .logo.working :is(.near, .far) { animation: none; }
+  &:not([data-lite]) { .logo.working .liquid { animation: deck-meter 1.1s linear infinite; } .frame:has(main .now-done) .logo .liquid { animation: deck-kick 0.9s linear; } }
   nav .tray button.here i, nav .tray button.here b { margin-inline-end: 1.3em; }
   .btn, select { box-shadow: inset 0 1px 0 #ffffff2e, 0 4px 0 -0.5px var(--side); } .btn.pour { box-shadow: var(--shine), 0 4px 0 -0.5px var(--pour-side); }
   .btn.bare { box-shadow: none; }
@@ -80,8 +130,16 @@
   .btn.pour:active:not(:disabled) { translate: 0 3px; box-shadow: var(--latched), 0 1px 0 -0.5px var(--pour-side); }
   .btn.bare:active:not(:disabled) { translate: 0 1px; }
   .switch, .switch::after { border-radius: 4px; }
-  .arrive { animation: arrive-fade 0.08s linear; }
+  /* A page seats itself like a cassette. Files held over an empty one drive its meter up, a bar at a time. */
+  .arrive { animation: arrive-fade 0.08s linear, deck-in 0.16s linear; }
+  &:not([data-lite]) .drop.over { position: relative; isolation: isolate; background: none; } &:not([data-lite]) .drop.over::before { content: ''; position: absolute; z-index: -1; inset: 0.6em; background: repeating-linear-gradient(0deg, color-mix(in oklch, var(--pour) 20%, transparent) 0 1.2em, transparent 1.2em 1.8em); animation: deck-rise 0.3s steps(9) backwards; }
 }
+@keyframes deck-latch { from, 15% { translate: 0 3.5px; } 55% { translate: 0 1px; } 80% { translate: 0 2.5px; } }
+@keyframes deck-lamp { from, 12% { opacity: 0.1; } 50% { opacity: 0.8; } 65% { opacity: 0.6; } }
+@keyframes deck-in { from { translate: 0 -6px; } 55% { translate: 0 1.5px; } 80% { translate: 0 -0.5px; } }
+@keyframes deck-rise { from { clip-path: inset(100% 0 0); } to { clip-path: inset(0); } }
+@keyframes deck-meter { 15% { translate: 0 -14%; } 30% { translate: 0 2%; } 55% { translate: 0 -8%; } 75% { translate: 0 5%; } }
+@keyframes deck-kick { 12% { translate: 0 -46%; } 30% { translate: 0 -30%; } 42% { translate: 0 -40%; } 70% { translate: 0 6%; } 85% { translate: 0 -4%; } }
 
 /* ---- Clay: soft, round and squashable. */
 :root[data-look='clay'][data-mode][data-mode][data-mode] {
